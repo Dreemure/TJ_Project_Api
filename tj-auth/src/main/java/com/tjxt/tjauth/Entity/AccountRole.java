@@ -16,8 +16,8 @@ import java.io.Serializable;
  * 说明：一个账户可以绑定多个角色；一个角色可以被多个账户绑定。
  */
 @Data
-@EqualsAndHashCode(callSuper = false)
-@Accessors(chain = true)
+@EqualsAndHashCode(callSuper = false) // 让 Lombok 自动生成 equals() 和 hashCode() 方法，并通过 callSuper 控制是否把父类字段/父类实现考虑进去
+@Accessors(chain = true) // 配置 Lombok 生成 setter 的风格。chain = true：生成的 setter 返回当前对象 this，而不是 void
 @TableName("account_role")
 public class AccountRole implements Serializable {
 
