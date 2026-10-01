@@ -1,22 +1,17 @@
 package com.tjxt.tjmicroservice.Client;
 
+import com.tjxt.tjmicroservice.Model.Dto.Course.*;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CataSimpleInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CatalogueDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CategoryBasicDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseFullInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseSearchDTO;
+import com.tjxt.tjmicroservice.Model.Dto.Course.CourseSimpleInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.MediaQuoteDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.SectionInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.SubNumAndCourseNumDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.SubjectDTO;
-import com.tjxt.tjmicroservice.proto.BatchQueryCatalogueRequest;
-import com.tjxt.tjmicroservice.proto.CourseServiceGrpc;
-import com.tjxt.tjmicroservice.proto.GetCourseInfoByIdRequest;
-import com.tjxt.tjmicroservice.proto.GetSearchInfoRequest;
-import com.tjxt.tjmicroservice.proto.InfoByTeacherIdsRequest;
-import com.tjxt.tjmicroservice.proto.MediaUserInfoRequest;
-import com.tjxt.tjmicroservice.proto.QueryByIdsRequest;
-import com.tjxt.tjmicroservice.proto.SectionInfoRequest;
+import com.tjxt.tjmicroservice.proto.*;
 import com.google.protobuf.Empty;
 import com.google.protobuf.Timestamp;
 import io.grpc.StatusRuntimeException;
@@ -223,6 +218,29 @@ public class CourseGrpcClient {
         }
     }
 
+    /**
+     * 根据课程id列表批量查询课程简要信息。
+     * <p>调用失败时降级返回空列表。
+     *
+     * @param ids 课程id列表
+     * @return 课程简要信息列表；异常时返回空列表
+     */
+    public List<CourseSimpleInfoDTO> getSimpleInfoList(List<Long> ids) {
+        try {
+            var builder = GetSimpleInfoListRequest.newBuilder();
+            if (ids != null) {
+                builder.addAllIds(ids);
+            }
+            var response = stub.getSimpleInfoList(builder.build());
+            return response.getCoursesList().stream()
+                    .map(this::convertToBizCourseSimpleInfo)
+                    .toList();
+        } catch (StatusRuntimeException e) {
+            log.error("查询课程服务异常：getSimpleInfoList, ids={}", ids, e);
+            return Collections.emptyList();
+        }
+    }
+
     // ==================== proto → 业务 DTO 转换 ====================
 
     /**
@@ -395,6 +413,30 @@ public class CourseGrpcClient {
         dto.setDifficulty(proto.getDifficulty());
         dto.setAnalysis(proto.getAnalysis());
         dto.setAnswers(proto.getAnswersList());
+        return dto;
+    }
+
+    /**
+     * proto 版 CourseSimpleInfoDTO → 业务版 CourseSimpleInfoDTO。
+     */
+    private CourseSimpleInfoDTO convertToBizCourseSimpleInfo(
+            com.tjxt.tjmicroservice.proto.CourseSimpleInfoDTO proto) {
+        if (proto == null) {
+            return null;
+        }
+        var dto = new CourseSimpleInfoDTO();
+        dto.setId(proto.getId());
+        dto.setName(proto.getName());
+        dto.setCoverUrl(proto.getCoverUrl());
+        dto.setPrice(proto.getPrice());
+        dto.setStatus(proto.getStatus());
+        dto.setFree(proto.getFree());
+        dto.setFirstCateId(proto.getFirstCateId());
+        dto.setSecondCateId(proto.getSecondCateId());
+        dto.setThirdCateId(proto.getThirdCateId());
+        dto.setSectionNum(proto.getSectionNum());
+        dto.setPurchaseEndTime(convertTimestamp(proto.getPurchaseEndTime()));
+        dto.setValidDuration(proto.getValidDuration());
         return dto;
     }
 

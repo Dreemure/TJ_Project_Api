@@ -1,5 +1,6 @@
 package com.tjxt.tjmicroservice.Model.Dto.Course;
 
+import com.alibaba.fastjson2.annotation.JSONField;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
@@ -52,7 +53,7 @@ public class CourseSimpleInfoDTO {
     /**
      * 获取课程的三级分类id列表（不参与 JSON 序列化）。
      */
-    @JsonIgnore
+    @JSONField(serialize = false, deserialize = false)
     public List<Long> getCategoryIds() {
         return List.of(firstCateId, secondCateId, thirdCateId);
     }
