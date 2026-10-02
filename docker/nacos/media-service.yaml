@@ -21,19 +21,19 @@ tj:
     file: ALI
     media: ALI
   ali:
-    access-id: ${ALIYUN_ACCESS_KEY_ID:LTAI5tKCSPpo8NkThonNYrpj}
-    access-key: ${ALIYUN_ACCESS_KEY_SECRET:jRgnRNXiTkrLIWDrFcip9fzHMistcR}
+    access-id: ${ALIYUN_ACCESS_KEY_ID:}
+    access-key: ${ALIYUN_ACCESS_KEY_SECRET:}
     oss:
-      region: ${ALIYUN_OSS_REGION:cn-beijing}
-      endpoint: ${ALIYUN_OSS_ENDPOINT:oss-cn-beijing.aliyuncs.com}
-      bucket: ${ALIYUN_OSS_BUCKET_NAME:bucketsea}
+      region: ${ALIYUN_OSS_REGION:}
+      endpoint: ${ALIYUN_OSS_ENDPOINT:}
+      bucket: ${ALIYUN_OSS_BUCKET_NAME:}
     vod:
-      region-id: ${ALIYUN_VOD_REGION:cn-shanghai}
-      endpoint: ${ALIYUN_VOD_ENDPOINT:vod.cn-shanghai.aliyuncs.com}
+      region-id: ${ALIYUN_VOD_REGION:}
+      endpoint: ${ALIYUN_VOD_ENDPOINT:}
       app-id: ${ALIYUN_VOD_APP_ID:}
       # URL 鉴权主 Key，用于本地生成播放签名
       # 注意：播放地址（media_url）由 GetPlayInfo 接口返回，不需要配置播放域名
-      url-key: ${ALIYUN_VOD_URL_KEY:HZFlxjPYoOm5AfShupOx}
+      url-key: ${ALIYUN_VOD_URL_KEY:}
       # 可选：工作流ID
       workflow-id: ${ALIYUN_VOD_WORKFLOW_ID:}
       # 可选：转码模板组ID
