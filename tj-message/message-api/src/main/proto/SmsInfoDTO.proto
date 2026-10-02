@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+
+option java_package = "com.tjxt.messageApi.proto";
+option java_multiple_files = true;
+option java_outer_classname = "SmsInfoDTOProto";
+
+message SmsInfoDTO {
+  string templateCode = 1;
+
+  repeated string phones = 2;
+
+  map<string,string> templateParams = 3;
+}

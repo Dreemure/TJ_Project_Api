@@ -110,7 +110,7 @@
                 </executions>
             </plugin>
 
-            <!-- 库模块禁用 repackage，生成普通 jar -->
+            <!-- 库模块禁用 repackage，生成普通 jar(重要，否则无法正常引用proto文件) -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
