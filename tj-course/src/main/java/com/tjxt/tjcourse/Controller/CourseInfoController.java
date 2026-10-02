@@ -21,7 +21,7 @@ import java.util.Map;
  * 内部服务接口调用
  **/
 @RestController
-@RequestMapping("course")
+@RequestMapping("/v2/course")
 @Tag(name = "课程相关接口", description = "课程相关接口，内部调用")
 public class CourseInfoController {
 

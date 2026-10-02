@@ -7,7 +7,7 @@ import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 
-/*
+/**
  * 带线程上下文传递能力的 Executor 装饰器。
  * 职责：把「提交任务的线程」的上下文（MDC + UserContext 等已注册 ThreadLocal）搬运到
  *      「执行任务的线程」上，执行完自动清理。

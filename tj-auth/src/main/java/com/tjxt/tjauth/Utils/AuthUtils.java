@@ -34,7 +34,7 @@ import static com.tjxt.tjauth.Constants.AuthErrorInfo.Code.EXPIRED_TOKEN_CODE;
 import static com.tjxt.tjauth.Constants.AuthErrorInfo.Code.INVALID_TOKEN_CODE;
 import static com.tjxt.tjauth.Constants.AuthErrorInfo.Msg.*;
 
-/*
+/**
  * 认证与权限校验工具（与 Spring Security 互补）。
  *
  * ==================== 职责 ====================

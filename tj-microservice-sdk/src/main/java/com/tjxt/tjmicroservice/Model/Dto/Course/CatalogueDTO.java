@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import java.util.List;
 
-/*
+/**
  * 课程目录 DTO。
  * 职责：承载课程章、节、练习的层级结构信息，支持嵌套（sections 递归包含子目录）。
  */

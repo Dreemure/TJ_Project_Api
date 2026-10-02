@@ -6,7 +6,7 @@ import lombok.Data;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/*
+/**
  * 登录记录视图对象。
  * 职责：向前端暴露登录记录的展示数据（时间、时长、IP），不包含敏感字段。
  * 说明：与 LoginRecord（PO）相比，去掉了 cellPhone 等敏感/冗余字段。

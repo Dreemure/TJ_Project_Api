@@ -28,7 +28,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 
-/*
+/**
  * 用户上下文自动配置。
  * 职责：
  *   1. 注册 UserContextFilter（从请求头解析用户信息）

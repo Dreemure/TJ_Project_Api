@@ -11,7 +11,7 @@ import lombok.experimental.Accessors;
 import java.io.Serial;
 import java.io.Serializable;
 
-/*
+/**
  * 角色-菜单关联实体。
  * 职责：映射 role_menu 表，表示"角色"与"菜单"的多对多关系。
  * 说明：一个角色可绑定多个菜单；一个菜单可被多个角色绑定。

@@ -1,6 +1,7 @@
 package com.tjxt.tjxeam.Entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.AllArgsConstructor;
@@ -37,11 +38,13 @@ public class QuestionBiz implements Serializable {
     /**
      * 业务id，要关联问题的某业务id，例如小节id
      */
+    @TableField
     private Long bizId;
 
     /**
      * 问题id
      */
+    @TableField
     private Long questionId;
 
 

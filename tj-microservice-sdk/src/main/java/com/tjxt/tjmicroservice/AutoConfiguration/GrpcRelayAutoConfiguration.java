@@ -8,7 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 
-/*
+/**
  * gRPC 用户信息透传自动配置。
  * 职责：把"用户信息透传"拦截器注册为全局 gRPC 拦截器（客户端 + 服务端各一个），
  *      并注册服务端链路追踪拦截器（requestId → MDC）。

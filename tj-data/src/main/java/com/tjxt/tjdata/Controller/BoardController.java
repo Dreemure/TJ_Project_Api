@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/data/board")
+@RequestMapping("/v2/data/board")
 @Tag(name = "看板数据相关操作")
 @Slf4j
 public class BoardController {
@@ -22,13 +22,13 @@ public class BoardController {
     private IBoardService boardService;
 
     @GetMapping
-    @Operation(description = "看板数据获取")
+    @Operation(summary = "看板数据获取")
     public EchartsVO boardData(@RequestParam("types") List<Integer> types){
         return boardService.boardData(types);
     }
 
     @PutMapping("set")
-    @Operation(description = "看板数据设置")
+    @Operation(summary = "看板数据设置")
     public void setiBoardData(@Validated @RequestBody BoardDataSetDTO boardDataSetDTO){
         boardService.setBoardData(boardDataSetDTO);
     }

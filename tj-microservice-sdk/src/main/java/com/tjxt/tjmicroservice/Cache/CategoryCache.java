@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/*
+/**
  * 分类缓存管理。
  * 职责：基于 Caffeine 缓存一级分类数据（key=分类id），提供分类名称拼接、分类查询等业务方法。
  * 数据来源：通过 CourseGrpcClient 调用课程服务获取全部分类，懒加载进缓存。

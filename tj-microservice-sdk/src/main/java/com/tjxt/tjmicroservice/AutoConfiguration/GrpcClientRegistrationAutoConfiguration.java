@@ -12,7 +12,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.grpc.client.ImportGrpcClients;
 
-/*
+/**
  * gRPC 客户端（Stub）注册配置。
  * 职责：为每个下游服务显式声明"通道名"，把 Stub 绑定到对应通道。
  * 为什么不用包扫描：@ImportGrpcClients 的包扫描注册出来的 Stub 走的是**默认通道**

@@ -7,7 +7,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.List;
 
-/*
+/**
  * 考试问题详情 DTO。
  * 职责：承载试题的详细信息（题干、选项、分值、类型、难度、解析、答案），用于考试与练习场景。
  */

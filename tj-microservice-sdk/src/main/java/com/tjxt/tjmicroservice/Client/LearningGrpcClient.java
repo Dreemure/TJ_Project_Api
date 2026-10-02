@@ -14,7 +14,7 @@ import java.util.List;
 
 //编译命令：mvn clean compile
 
-/*
+/**
  * 学习服务 gRPC 客户端封装。
  * 职责：通过 Spring Boot 4.1 gRPC Starter 注入 Stub，调用 LearningService，
  *       将 proto 对象转换为业务 DTO，并内聚降级逻辑（失败返回默认值）。

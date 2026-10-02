@@ -998,6 +998,17 @@ INSERT INTO `course_catalogue_draft` (`id`, `name`, `trailer`, `course_id`, `typ
 	(1550382258627547162, '4、小程序基础语法与常用API', 1, 1552558707325374469, 2, 1550382258627547158, 0, 0, '', NULL, NULL, 0, 4, 2090, 1, 0, '2022-07-31 21:25:31', '2022-07-31 21:25:31', 0, 0, 0),
 	(1550382258627547163, '5、小程序开发工具的调试办法', 1, 1552558707325374469, 2, 1550382258627547158, 0, 0, '', NULL, NULL, 0, 5, 2484, 1, 0, '2022-07-31 21:25:31', '2022-07-31 21:25:31', 0, 0, 0);
 
+-- 导出  表 tj_course.course_cata_subject 结构
+DROP TABLE IF EXISTS `course_cata_subject`;
+CREATE TABLE IF NOT EXISTS `course_cata_subject` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '小节题目关系id',
+  `course_id` bigint DEFAULT NULL comment '课程Id',
+  `cata_id` bigint NOT NULL COMMENT '小节id',
+  `subject_id` bigint NOT NULL COMMENT '题目id',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程-题目关系表';
+
 -- 导出  表 tj_course.course_cata_subject_draft 结构
 DROP TABLE IF EXISTS `course_cata_subject_draft`;
 CREATE TABLE IF NOT EXISTS `course_cata_subject_draft` (
@@ -1005,6 +1016,7 @@ CREATE TABLE IF NOT EXISTS `course_cata_subject_draft` (
   `course_id` bigint DEFAULT NULL comment '课程Id',
   `cata_id` bigint NOT NULL COMMENT '小节id',
   `subject_id` bigint NOT NULL COMMENT '题目id',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=118 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程-题目关系表草稿';
 

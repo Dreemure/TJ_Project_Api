@@ -3,7 +3,7 @@ package com.tjxt.tjcommon.Utils;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 
-/*
+/**
  * 线程上下文传递 Callable 包装器（MarkedRunnable 的带返回值版本）。
  * 职责：捕获当前线程的「MDC + 已注册业务 ThreadLocal（如 UserContext）」快照，
  *      在目标线程执行前恢复，执行后清理。

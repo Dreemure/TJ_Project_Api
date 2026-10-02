@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 
-/*
+/**
  * 请求参数处理工具类。
  * 职责：对 URL 查询字符串进行解码、按参数名升序排序，并重新拼接为 key1=value1&key2=value2 格式。
  * 使用：常用于签名计算等需要参数有序的场景，如 RequestUtils.toSortQueryParams("b=2&a=1")。

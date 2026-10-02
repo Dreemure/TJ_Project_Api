@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/*
+/**
  * 菜单管理相关接口。
  * 职责：
  *   - 查询菜单（按父 id、按主键、整树、当前用户可见树）

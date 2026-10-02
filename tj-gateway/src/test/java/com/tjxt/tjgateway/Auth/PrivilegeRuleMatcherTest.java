@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/*
+/**
  * 权限规则解析与匹配测试（纯逻辑，不依赖 Redis）。
  * 覆盖：Redis JSON 解析（method:uri / roles / internal）、方法匹配、ant 风格路径、路由前缀双候选、空规则放行。
  */

@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.util.HashSet;
 import java.util.Set;
 
-/*
+/**
  * SDK 自动鉴权的白名单配置。
  * 职责：读取 tj.auth.exclude-path，业务服务在 Nacos 中配置。
  */

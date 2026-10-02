@@ -26,7 +26,7 @@ import java.util.List;
  **/
 @Tag(name = "课程相关接口", description = "课程相关接口")
 @RestController
-@RequestMapping("courses")
+@RequestMapping("/v2/courses")
 @Slf4j
 @Validated
 public class CourseController {

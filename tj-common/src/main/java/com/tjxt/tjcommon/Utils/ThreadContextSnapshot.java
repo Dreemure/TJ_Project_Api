@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/*
+/**
  * 线程上下文快照 —— 跨线程（虚拟线程 / 线程池 / MQ 异步发送）传递上下文的统一机制。
  *
  * 职责：

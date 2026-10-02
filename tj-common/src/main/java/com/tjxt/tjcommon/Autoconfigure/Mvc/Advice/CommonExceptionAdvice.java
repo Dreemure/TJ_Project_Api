@@ -21,7 +21,7 @@ import org.springframework.web.context.request.WebRequest;
 
 import java.util.stream.Collectors;
 
-/*
+/**
  * 全局异常处理器
  * 职责：统一处理 Controller 层抛出的各类异常，返回标准 R 响应体（含 requestId）。
  */

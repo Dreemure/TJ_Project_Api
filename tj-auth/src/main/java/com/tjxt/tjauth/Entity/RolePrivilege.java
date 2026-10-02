@@ -11,7 +11,7 @@ import lombok.experimental.Accessors;
 import java.io.Serial;
 import java.io.Serializable;
 
-/*
+/**
  * 角色-权限关联实体。
  * 职责：映射 role_privilege 表，表示"角色"与"权限"的多对多关系。
  * 说明：一个角色可拥有多个权限；一个权限可被多个角色拥有。

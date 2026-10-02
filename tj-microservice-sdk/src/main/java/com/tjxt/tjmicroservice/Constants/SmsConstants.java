@@ -1,6 +1,6 @@
 package com.tjxt.tjmicroservice.Constants;
 
-/*
+/**
  * 短信常量定义。
  * 职责：集中管理短信服务相关的常量（模板参数名等）。
  */

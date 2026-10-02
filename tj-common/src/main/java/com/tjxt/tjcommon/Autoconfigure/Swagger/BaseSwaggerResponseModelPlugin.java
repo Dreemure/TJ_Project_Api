@@ -10,7 +10,7 @@ import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.core.Ordered;
 import java.util.LinkedHashMap;
 
-/*
+/**
  * Swagger 响应模型注册器（springdoc-openapi 版）。
  * 职责：将统一响应体 R 的模型定义注册到 OpenAPI components/schemas 中，
  * 使文档中 R 类型可被复用，与 BaseSwaggerResponseBuilderPlugin 协同工作。

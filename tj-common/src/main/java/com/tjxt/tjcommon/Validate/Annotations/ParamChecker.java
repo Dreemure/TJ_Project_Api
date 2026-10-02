@@ -5,7 +5,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/*
+/**
  * 参数校验标记注解。
  * 职责：标记在方法上，配合 CheckerAspect 切面，自动触发参数校验逻辑。
  * 行为：当方法被调用时，CheckerAspect 会拦截并检查参数是否实现 Checker 接口或为 List 类型，执行对应的校验方法。

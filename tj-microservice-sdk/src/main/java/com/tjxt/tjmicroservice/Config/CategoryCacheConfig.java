@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Bean;
 import java.time.Duration;
 import java.util.Map;
 
-/*
+/**
  * 课程分类缓存自动配置。
  * 职责：注册分类缓存（Caffeine）与分类缓存工具类（CategoryCache）两个 Bean。
  * 说明：

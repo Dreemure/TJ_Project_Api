@@ -16,7 +16,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
-/*
+/**
  * 账号服务实现。
  * 职责：处理登录、登出、刷新 token 三大核心流程。
  * 说明：

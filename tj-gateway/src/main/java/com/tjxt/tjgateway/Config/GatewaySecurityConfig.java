@@ -18,7 +18,7 @@ import org.springframework.security.web.server.context.NoOpServerSecurityContext
 
 import java.util.Set;
 
-/*
+/**
  * 网关安全配置（响应式 Spring Security）。
  * 职责：构建 SecurityWebFilterChain —— 白名单放行 + 其余请求"认证 + 路径级鉴权" + 401/403 返回 R 格式 JSON。
  * 说明：

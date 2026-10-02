@@ -15,7 +15,7 @@ import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 
-/*
+/**
  * RSA 密钥加载工具。
  * 职责：从 PEM 文件读取公钥/私钥，支持 classpath: 和 file: 两种前缀（也支持裸文件路径）。
  * 说明：

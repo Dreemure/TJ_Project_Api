@@ -16,7 +16,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 
-/*
+/**
  * 网关鉴权管理器（Spring Security 的 ReactiveAuthorizationManager）。
  * 职责：对"非白名单"请求做两件事（顺序固定）：
  *   1. 认证：必须已登录（匿名/未认证一律拒绝，由认证入口输出 401）

@@ -10,7 +10,7 @@ import static com.tjxt.tjcommon.Constants.ErrorInfo.Code.SUCCESS;
 import static com.tjxt.tjcommon.Constants.ErrorInfo.Msg.OK;
 
 
-/*
+/**
  * 统一 API 响应结果封装。
  * 职责：标准化前后端交互格式，包含业务状态码（code）、提示信息（msg）、数据载荷（data）及链路追踪ID（requestId）。
  * 行为：通过静态工厂方法 ok() / error() 快速构建响应，构造时自动从 MDC 获取 REQUEST_ID_HEADER 填充 requestId。

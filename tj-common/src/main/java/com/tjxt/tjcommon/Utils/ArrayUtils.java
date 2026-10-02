@@ -6,7 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/*
+/**
  * 数组工具类
  */
 public class ArrayUtils extends ArrayUtil {

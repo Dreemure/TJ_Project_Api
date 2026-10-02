@@ -25,7 +25,7 @@ import java.util.List;
  **/
 @RestController
 @Tag(name = "课程分类", description = "课程分类相关接口")
-@RequestMapping("categorys")
+@RequestMapping("/v2/categorys")
 @Slf4j
 @Validated
 public class CategoryController {

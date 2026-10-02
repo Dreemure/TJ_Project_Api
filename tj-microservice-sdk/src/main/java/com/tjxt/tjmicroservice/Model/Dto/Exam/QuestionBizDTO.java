@@ -6,7 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
-/*
+/**
  * 题目与业务关联信息 DTO。
  * 职责：承载题目与业务对象（如小节）的关联关系，用于题目与业务的双向绑定。
  */

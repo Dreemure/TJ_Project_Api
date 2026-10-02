@@ -2,7 +2,7 @@ package com.tjxt.tjcommon.Utils;
 
 import java.util.Objects;
 
-/*
+/**
  * 线程上下文传递 Runnable 包装器。
  * 职责：捕获当前线程的「MDC + 已注册业务 ThreadLocal（如 UserContext）」快照，
  *      在目标线程执行任务前恢复，执行后清理。

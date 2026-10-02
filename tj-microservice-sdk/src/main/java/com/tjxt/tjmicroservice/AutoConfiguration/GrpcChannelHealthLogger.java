@@ -21,7 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/*
+/**
  * gRPC 通道自检（启动完成后执行）。
  * 职责：
  *   1. 打印本服务 gRPC 服务端端口（spring.grpc.server.port）

@@ -5,7 +5,7 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
-/*
+/**
  * 课程分类 DTO。
  * 职责：承载课程分类的完整信息（名称、层级、状态、数量统计、时间等），用于分类管理与展示。
  */

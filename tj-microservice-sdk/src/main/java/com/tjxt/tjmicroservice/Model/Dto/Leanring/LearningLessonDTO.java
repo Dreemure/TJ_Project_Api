@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import java.util.List;
 
-/*
+/**
  * 学习课表进度信息 DTO。
  * 职责：承载课表的学习进度（课表id、最近学习小节id、学习记录列表），用于学习中心展示。
  */

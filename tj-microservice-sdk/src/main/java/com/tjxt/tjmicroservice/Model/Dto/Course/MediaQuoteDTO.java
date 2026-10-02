@@ -5,7 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/*
+/**
  * 媒资被引用情况 DTO。
  * 职责：承载媒资的引用统计信息（媒资id、引用数），用于媒资管理与清理场景。
  */

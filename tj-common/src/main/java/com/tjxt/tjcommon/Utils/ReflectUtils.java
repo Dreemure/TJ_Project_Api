@@ -2,7 +2,7 @@ package com.tjxt.tjcommon.Utils;
 
 import cn.hutool.core.util.ReflectUtil;
 
-/*
+/**
  * 继承自 hutool的ReflectUtil(反射工具类)
  */
 public class ReflectUtils extends ReflectUtil {

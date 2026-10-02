@@ -1,6 +1,6 @@
 package com.tjxt.tjauth.Constants;
 
-/*
+/**
  * 认证常量定义（auth 服务内部）。
  * 职责：集中管理 JWT 声明名、Redis key 前缀、请求头名称、权限缓存 key、角色代号。
  * 使用：通过静态导入（import static ...AuthConstants.*）在认证逻辑中引用。

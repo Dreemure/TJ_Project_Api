@@ -13,7 +13,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
-/*
+/**
  * 菜单实体。
  * 职责：映射 menu 表，同时承载菜单权限与访问路径权限。
  * 说明：

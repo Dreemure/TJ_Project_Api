@@ -12,7 +12,7 @@ import java.net.URLEncoder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
-/*
+/**
  * Cookie 构建器。
  * 职责：链式构建 Cookie，自动处理 domain 推导、UTF-8 URL 编码（防中文乱码），并写入 HttpServletResponse。
  * 使用：new CookieBuilder(request, response).setName("token").setValue("xxx").build()。

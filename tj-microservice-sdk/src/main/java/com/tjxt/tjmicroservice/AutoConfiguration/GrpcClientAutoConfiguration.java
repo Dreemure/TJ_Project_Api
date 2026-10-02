@@ -26,7 +26,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 
-/*
+/**
  * gRPC 客户端包装类自动配置。
  * 职责：把 SDK 中的 8 个 gRPC 客户端包装类（*GrpcClient）注册为 Spring Bean。
  * 说明：

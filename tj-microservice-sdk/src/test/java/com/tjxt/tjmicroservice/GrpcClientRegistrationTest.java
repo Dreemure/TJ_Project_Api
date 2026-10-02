@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Import;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-/*
+/**
  * gRPC 客户端注册与通道地址回归测试。
  * 验证：
  *   1. SDK 显式声明的通道名（@ImportGrpcClients(target = 服务名)）生效：

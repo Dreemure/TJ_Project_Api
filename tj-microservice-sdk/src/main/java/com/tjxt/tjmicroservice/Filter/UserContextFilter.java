@@ -23,7 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 
-/*
+/**
  * 用户上下文过滤器。
  * 职责：从网关传递的 user-info 请求头解析用户信息，放入：
  *   1. Spring Security 上下文（供 @PreAuthorize / 过滤器链授权使用）

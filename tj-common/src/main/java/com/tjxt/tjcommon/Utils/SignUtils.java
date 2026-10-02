@@ -14,7 +14,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 
-/*
+/**
  * 签名工具类（适配 IJPay 聚合支付）。
  * 职责：封装微信支付（V2/V3）与支付宝的签名及验签逻辑。
  * 说明：

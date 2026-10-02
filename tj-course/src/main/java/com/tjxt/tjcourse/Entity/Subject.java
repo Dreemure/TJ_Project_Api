@@ -125,9 +125,13 @@ public class Subject implements Serializable {
     private String analysis;
 
     /**
-     * 回答正确次数
+     * 回答正确次数。
+     * <p>
+     * 注意：{@code subject} 表没有 correct_times 列（该列归属 {@code tj_exam.question}），
+     * 且本实体当前没有任何 Mapper 托管，因此标记为非持久化字段，避免将来接入
+     * BaseMapper 全列查询时出现 Unknown column。
      */
-    @TableField
+    @TableField(exist = false)
     private Integer correctTimes;
 
     /**

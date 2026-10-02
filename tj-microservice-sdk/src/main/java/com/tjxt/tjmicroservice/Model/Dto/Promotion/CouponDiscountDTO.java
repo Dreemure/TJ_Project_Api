@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/*
+/**
  * 订单的可用优惠券及折扣信息 DTO。
  * 职责：承载订单可用的优惠券信息与折扣明细（优惠券id、规则、最大优惠金额、按课程的优惠明细），用于订单结算。
  */

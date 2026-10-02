@@ -31,3 +31,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### 运行期产物 ###
+# 各服务运行/测试时由日志组件生成的日志目录（如 logs/course-service.log），不入库
+logs/

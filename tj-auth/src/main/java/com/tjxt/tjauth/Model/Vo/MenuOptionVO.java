@@ -6,7 +6,7 @@ import lombok.Data;
 
 import java.util.List;
 
-/*
+/**
  * 菜单选项视图对象。
  * 职责：向前端暴露菜单的树形选项结构（id、父id、文本、图标、子菜单），用于下拉树选择。
  * 说明：支持从 Menu（PO）构造，便于快速转换。

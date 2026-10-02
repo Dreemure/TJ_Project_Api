@@ -8,7 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 
-/*
+/**
  * 用户详情 DTO。
  * 职责：承载用户的完整信息（联系方式、身份、角色、个人资料等），用于用户管理与展示。
  */

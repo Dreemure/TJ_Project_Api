@@ -17,7 +17,7 @@ import org.springframework.util.StringUtils;
 
 import java.security.interfaces.RSAPublicKey;
 
-/*
+/**
  * JWT 验签器（RS256）。
  * 职责：用 auth 服务颁发的公钥校验 access token，并把 JWT 声明翻译成 LoginUserDTO。
  * 说明：

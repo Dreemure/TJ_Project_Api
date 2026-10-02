@@ -14,7 +14,7 @@ import java.util.concurrent.Executor;
 
 import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
 
-/*
+/**
  * Spring Cloud Stream 消息发送助手。
  * 职责：封装 StreamBridge 发送消息，支持普通发送、延迟发送、异步发送（虚拟线程）。
  * 说明：
@@ -67,7 +67,7 @@ public class StreamMqHelper {
         streamBridge.send(bindingName, message);
     }
 
-    /*
+    /**
      * 异步发送消息（可带延迟），使用虚拟线程执行
      *
      * @param bindingName 绑定名称
@@ -92,7 +92,7 @@ public class StreamMqHelper {
         }), executor);
     }
 
-    /*
+    /**
      * 异步发送消息（无延迟），使用虚拟线程执行
      *
      * @param bindingName 绑定名称

@@ -1,6 +1,6 @@
 package com.tjxt.tjcommon.Utils;
 
-/*
+/**
  * 用户上下文（当前登录用户ID，基于 ThreadLocal）。
  * 职责：在当前线程内保存 userId，供 MyBatis 自动填充等场景读取。
  * 说明：

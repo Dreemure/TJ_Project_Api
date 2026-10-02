@@ -10,7 +10,7 @@ import java.time.Duration;
 import java.util.HashSet;
 import java.util.Set;
 
-/*
+/**
  * 认证配置属性（auth 服务专属）。
  * 职责：绑定 Nacos 中 auth-service.yaml 的 tj.auth.* 配置。
  */

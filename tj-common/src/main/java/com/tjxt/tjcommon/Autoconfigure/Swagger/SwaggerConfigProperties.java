@@ -4,7 +4,7 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.io.Serializable;
 
-/*
+/**
  * Swagger 配置属性类。
  * 职责：绑定 application.yml 中 tj.swagger.* 前缀的配置项，控制 Swagger 文档开关、响应包装及文档元信息（标题、描述、联系人、版本等）。
  * 使用：由 @EnableConfigurationProperties 注册，通过 @ConfigurationProperties 自动注入到 Knife4jConfiguration。

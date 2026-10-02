@@ -12,7 +12,7 @@ import org.springframework.scheduling.annotation.EnableAsync;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
-/*
+/**
  * 虚拟线程配置类（自动配置，见 META-INF/spring/...AutoConfiguration.imports）。
  * 职责：
  *   1. 注册虚拟线程执行器 Bean（名称固定 virtualThreadExecutor，供 StreamMqHelper 等按名称注入），

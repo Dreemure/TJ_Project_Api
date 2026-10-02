@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import java.time.LocalDateTime;
 
-/*
+/**
  * 学习记录表单数据 DTO。
  * 职责：承载前端提交的学习进度数据（小节类型、课表id、小节id、时长、观看进度、提交时间），用于学习进度上报。
  */

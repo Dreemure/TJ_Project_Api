@@ -8,7 +8,7 @@ import lombok.Data;
 import java.io.Serial;
 import java.io.Serializable;
 
-/*
+/**
  * API 权限。
  * 职责：定义一条 API 权限规则（菜单、说明、请求方式、URI），用于权限管理与动态鉴权。
  */

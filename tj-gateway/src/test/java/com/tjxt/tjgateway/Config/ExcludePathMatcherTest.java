@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/*
+/**
  * 网关免认证白名单匹配测试。
  * 覆盖：纯路径、方法:路径、ANY:路径、空白配置、方法不匹配等（与原项目 tj.auth.exclude-path 写法兼容）。
  */

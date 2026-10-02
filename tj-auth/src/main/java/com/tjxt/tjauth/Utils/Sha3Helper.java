@@ -5,7 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
-/*
+/**
  * SHA3-256 哈希工具类。
  * 职责：计算字符串的 SHA3-256 哈希值，输出小写十六进制字符串，与前端 js-sha3 保持一致。
  * 说明：SHA3-256 算法由 JDK 9+ 的 MessageDigest 原生支持，无需额外依赖。

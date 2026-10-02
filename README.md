@@ -80,7 +80,7 @@
 | `tj-trade` | 交易服务（下单、订单）                                                                                                                                                                                            |
 | `tj-pay` | 支付服务（IJPay：支付宝/微信）                                                                                                                                                                                    |
 | `tj-promotion` | 促销服务（优惠券）                                                                                                                                                                                                |
-| `tj-media` | 媒资服务（视频/文件，阿里云 OSS；腾讯云 COS/VOD 待引入）                                                                                                                                                          |
+| `tj-media` | 媒资服务（视频/文件，全部使用阿里云 V2 版 SDK：OSS V2 存文件、VOD V2 管视频）。对接方式见 [`docs/media.md`](docs/media.md)                                                                                                                                                          |
 | `tj-message` | 消息中心（短信、站内信）                                                                                                                                                                                          |
 | `tj-remark` | 评价/点赞服务                                                                                                                                                                                                     |
 | `tj-data` | 数据服务（统计）                                                                                                                                                                                                  |
@@ -298,7 +298,7 @@
   `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 里才会生效。
 - **本地 `application.yaml` 只写默认值**：Nacos 会覆盖；新增共享配置优先放 `shared-*.yaml`。
 - 老项目的 Feign 已全部替换为 gRPC；XXL-Job → PowerJob；spring-amqp → Spring Cloud Stream；hutool-jwt → java-jwt；
-  springfox → Knife4j(OpenAPI3)。迁移对照表见 [`docs/dependency-comparison.md`](docs/dependency-comparison.md)。
+  springfox → Knife4j(OpenAPI3)。媒资相关的新老差异见 [`docs/media.md`](docs/media.md)。
 
 ---
 
@@ -322,7 +322,8 @@ mvn -pl tj-common,tj-microservice-sdk,tj-gateway,tj-auth test
 | 文档 | 内容 |
 |---|---|
 | [`docs/authentication.md`](docs/authentication.md) | 认证鉴权说明：职责分工、端到端流程、Token 声明、配置项、白名单与路由前缀、权限表匹配规则、排查手册 |
-| [`docs/dependency-comparison.md`](docs/dependency-comparison.md) | 新老项目依赖能力对比、破坏性问题清单与**修复记录**、gRPC 端口约定、附录（模块名映射 / Boot 4 artifactId 变化） |
+| [`docs/media.md`](docs/media.md) | 媒资模块说明：OSS V2 + VOD V2 云能力分工、**播放地址契约（前端对接必读）**、上传流程、配置项、排查手册 |
+| [`docs/internal-tls.md`](docs/internal-tls.md) | 内部传输安全：现状风险清单、端口收敛、内部 TLS、mTLS 落地步骤 |
 
 ---
 

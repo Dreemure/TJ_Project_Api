@@ -3,7 +3,7 @@ package com.tjxt.tjauth.Model.Dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
-/*
+/**
  * 菜单表单实体。
  * 职责：承载菜单的层级结构与展示属性（父菜单、文本、路径、图标、排序），用于菜单管理。
  */

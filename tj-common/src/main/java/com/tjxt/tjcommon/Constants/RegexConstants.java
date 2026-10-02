@@ -2,7 +2,7 @@ package com.tjxt.tjcommon.Constants;
 
 import cn.hutool.core.lang.RegexPool;
 
-/*
+/**
  * 正则表达式常量接口。
  * 职责：集中管理项目中常用的正则表达式模式，用于参数校验、格式验证等场景。
  * 内容分类：手机号（PHONE_PATTERN）、邮箱（EMAIL_PATTERN）、密码（PASSWORD_PATTERN）、

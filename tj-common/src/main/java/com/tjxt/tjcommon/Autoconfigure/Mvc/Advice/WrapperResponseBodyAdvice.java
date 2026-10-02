@@ -14,24 +14,20 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 
 
-/*
+/**
  * 响应体统一包装增强器（仅网关请求生效）。
- * 职责：将 Controller 返回的非 R 类型响应体，自动包装为 R<T> 统一格式，并注入链路追踪ID。
- * 行为：若返回类型已是 R 或 /v2/api-docs 路径，则直接放行；否则包装为 R.ok(body)，并设置 requestId。
- * 使用：通过 @RestControllerAdvice 全局生效，仅在 WebUtils.isGatewayRequest() 为 true 时触发。
- */
-
-/*
-@RestControllerAdvice 是 Spring MVC 提供的全局增强注解，它是 @ControllerAdvice 和 @ResponseBody 的组合
-它的核心作用是：
-
-统一异常处理：配合 @ExceptionHandler，为所有 Controller 提供全局异常拦截（如的 CommonExceptionAdvice）。
-
-统一数据格式：配合 ResponseBodyAdvice，对 Controller 的返回值进行统一包装（如本类）。
-
-数据绑定预处理：配合 @InitBinder 或 @ModelAttribute，对请求参数或模型进行全局定制。
-
-生效范围：默认作用于所有标注了 @RestController 的类，也可通过 basePackages、assignableTypes 等属性限定范围。
+ * <p>
+ * 职责：将 Controller 返回的非 {@code R} 类型响应体，自动包装为 {@code R<T>} 统一格式，并注入链路追踪 ID。
+ * <p>
+ * 行为：若返回类型已是 {@code R} 或 {@code /v2/api-docs} 路径，则直接放行；否则包装为 {@code R.ok(body)} 并设置 requestId。
+ * <p>
+ * 使用：通过 {@link RestControllerAdvice} 全局生效，仅在 {@code WebUtils.isGatewayRequest()} 为 true 时触发。
+ * <p>
+ * 说明：{@code @RestControllerAdvice} 是 Spring MVC 提供的全局增强注解，是 {@code @ControllerAdvice}
+ * 与 {@code @ResponseBody} 的组合，核心作用是提供统一异常处理（配合 {@code @ExceptionHandler}）、
+ * 统一数据格式（配合 {@code ResponseBodyAdvice}，如本类）以及数据绑定预处理（配合
+ * {@code @InitBinder} / {@code @ModelAttribute}）。生效范围默认是所有标注 {@code @RestController}
+ * 的类，也可通过 {@code basePackages}、{@code assignableTypes} 等属性限定。
  */
 @RestControllerAdvice
 public class WrapperResponseBodyAdvice implements ResponseBodyAdvice<Object> {

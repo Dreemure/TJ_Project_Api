@@ -1,6 +1,6 @@
 package com.tjxt.tjcommon.Constants;
 
-/*
+/**
  * 认证协议常量（跨模块共享）。
  * 职责：作为 auth 服务（签发 token）、gateway（验签 + 透传用户信息）、microservice-sdk（消费用户信息）
  *       三方共同遵守的“线上协议”，避免各模块各自定义字符串导致协议漂移。
@@ -58,6 +58,16 @@ public final class AuthConstants {
     public static final String AUTH_PRIVILEGE_KEY = "auth:privileges";
     /** 权限表版本号 key：auth 服务每次修改权限后 +1，网关/profile 消费者据此判断是否需要刷新本地缓存 */
     public static final String AUTH_PRIVILEGE_VERSION_KEY = "version";
+
+    // ==================== 请求签名（服务端↔服务端防篡改） ====================
+    /** 调用方标识请求头 */
+    public static final String SIGN_APP_ID_HEADER = "x-sign-app-id";
+    /** 签名值请求头，值为 Base64(IEEE P1363) 的 ECDSA(SHA-256) 签名 */
+    public static final String SIGN_SIGNATURE_HEADER = "x-sign-signature";
+    /** 一次性随机串请求头，防重放 */
+    public static final String SIGN_NONCE_HEADER = "x-sign-nonce";
+    /** 秒级时间戳请求头，配合容差双向校验 */
+    public static final String SIGN_TIMESTAMP_HEADER = "x-sign-timestamp";
 
     // ==================== auth 服务 ====================
     /** auth 服务名（服务发现用） */

@@ -15,7 +15,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-/*
+/**
  * 权限缓存（网关侧）。
  * 职责：从 Redis 读取 auth 服务写入的"路径 → 角色"权限表，缓存到本地供鉴权使用。
  * 数据协议（与 auth 服务 PrivilegeServiceImpl 一致）：

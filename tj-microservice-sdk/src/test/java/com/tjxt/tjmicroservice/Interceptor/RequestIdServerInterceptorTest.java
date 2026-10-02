@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/*
+/**
  * 用「真实的进程内 gRPC 服务端」验证链路追踪拦截器，而不是只做单元级模拟。
  *
  * 为什么要用真实服务端：

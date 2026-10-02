@@ -14,7 +14,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
-/*
+/**
  * 角色实体。
  * 职责：映射 role 表，定义角色基础信息（代号、名称、类型）。
  * 说明：

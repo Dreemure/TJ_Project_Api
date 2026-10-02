@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/*
+/**
  * API 权限管理相关接口。
  * 职责：
  *   - 分页查询权限，供管理端权限列表页使用

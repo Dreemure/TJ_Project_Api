@@ -5,7 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/*
+/**
  * 老师课程数与出题数统计 DTO。
  * 职责：承载老师的课程负责数与出题数统计信息，用于教学数据展示。
  */

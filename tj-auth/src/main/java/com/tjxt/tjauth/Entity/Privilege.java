@@ -11,7 +11,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
-/*
+/**
  * 权限实体。
  * 职责：映射 privilege 表，同时承载菜单权限与访问路径权限。
  * 说明：

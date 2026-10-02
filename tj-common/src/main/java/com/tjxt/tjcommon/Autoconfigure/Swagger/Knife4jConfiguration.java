@@ -16,7 +16,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import java.time.LocalDateTime;
 
-/*
+/**
  * Knife4j / springdoc-openapi 配置类。
  * 职责：配置 OpenAPI 文档信息（标题、描述、联系方式、版本）、按包路径分组扫描 Controller，
  * 并根据开关注册响应包装插件（R<T>）及 Hutool 日期转换器。

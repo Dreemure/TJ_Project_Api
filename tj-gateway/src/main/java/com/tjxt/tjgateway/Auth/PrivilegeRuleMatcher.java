@@ -5,7 +5,7 @@ import org.springframework.util.AntPathMatcher;
 
 import java.util.List;
 
-/*
+/**
  * 权限规则匹配器（纯函数，便于单测）。
  * 职责：在权限规则集合中找出与"请求方法 + 请求路径"匹配的规则。
  * 匹配口径：

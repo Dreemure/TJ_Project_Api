@@ -27,7 +27,7 @@ import java.nio.charset.StandardCharsets;
 import static com.tjxt.tjcommon.Constants.ErrorInfo.Code.FAILED;
 import static com.tjxt.tjcommon.Constants.ErrorInfo.Msg.SERVER_INTER_ERROR;
 
-/*
+/**
  * 网关全局异常处理器。
  * 职责：捕获网关处理过程中抛出的所有异常，统一翻译为 R<T> 格式的 JSON 响应。
  * 说明：

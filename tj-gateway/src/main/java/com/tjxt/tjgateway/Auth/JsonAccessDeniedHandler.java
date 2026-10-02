@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-/*
+/**
  * 网关无权限处理器（HTTP 403）。
  * 职责：已登录但权限不足时返回 R 格式的 403 JSON。
  * 说明：网关当前只做“认证 + 白名单”，角色级授权由下游服务（SDK + Spring Security）承担；

@@ -13,7 +13,7 @@ import org.springframework.http.converter.HttpMessageNotWritableException;
 import java.io.IOException;
 import java.util.List;
 
-/*
+/**
  * 响应包装消息转换器
  * 职责：仅在网关请求下，将响应体通过 Fastjson2 序列化并写入输出流（不处理读操作）。
  * 使用：作为 Spring MVC 的 HttpMessageConverter，由 MvcConfig 注入 FastJsonHttpMessageConverter 实例。

@@ -14,7 +14,7 @@ import io.grpc.Metadata;
 import io.grpc.MethodDescriptor;
 import org.springframework.grpc.client.GlobalClientInterceptor;
 
-/*
+/**
  * gRPC 用户信息透传拦截器。
  * 职责：调用 gRPC 服务时，把 UserContext 中的用户信息放到 Metadata 传递给下游。
  * 说明：@GlobalClientInterceptor 由 Spring gRPC 识别，注册为 Bean 后对全部 gRPC 客户端生效

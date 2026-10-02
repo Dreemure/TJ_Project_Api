@@ -24,7 +24,7 @@ import java.util.Date;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-/*
+/**
  * JWT 签发与校验器（RS256）。
  * 职责：
  *   1. 用私钥签发 access token / refresh token

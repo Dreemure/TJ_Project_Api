@@ -5,7 +5,7 @@ import io.swagger.v3.core.util.Json;
 import io.swagger.v3.oas.models.OpenAPI;
 import lombok.extern.slf4j.Slf4j;
 
-/*
+/**
  * Swagger / OpenAPI 文档工具类（springdoc 版）。
  * 职责：提供 OpenAPI 文档的序列化与浅拷贝能力，便于自定义文档端点或做 URL 改写。
  * 使用：OpenAPI 对象由 Spring 容器注入，工具类只做无状态处理。

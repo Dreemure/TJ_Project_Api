@@ -6,7 +6,7 @@ import lombok.Getter;
 
 import java.util.Arrays;
 
-/*
+/**
  * 课程状态枚举。
  * 职责：定义课程的四种状态（待上架、已上架、下架、已完结），并提供按值查描述的静态方法。
  */

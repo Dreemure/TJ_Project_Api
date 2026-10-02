@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
 
-/*
+/**
  * MyBatis-Plus 公共配置。
  * 职责：
  *   1. 注册 MybatisPlusInterceptor：动态表名（可选）、数据变更记录、分页、乐观锁、非法 SQL 拦截
@@ -87,7 +87,7 @@ public class MybatisPlusConfig {
         return new MyBatisAutoFillHandler();
     }
 
-    /*
+    /**
      * 动态表名配置。
      */
     @Getter

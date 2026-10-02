@@ -8,7 +8,7 @@ import lombok.experimental.Accessors;
 import java.io.Serial;
 import java.io.Serializable;
 
-/*
+/**
  * 角色信息 DTO。
  * 职责：用于跨服务/跨层传输角色基础数据（id、code、name）。
  * 说明：位于 API 模块，供接口调用方使用，字段与后端实体解耦。
@@ -22,19 +22,19 @@ public class RoleDTO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /*
+    /**
      * 主键
      */
     @Schema(description = "主键", example = "1")
     private Long id;
 
-    /*
+    /**
      * 角色代号，例如：admin
      */
     @Schema(description = "角色代号", example = "admin")
     private String code;
 
-    /*
+    /**
      * 角色描述
      */
     @Schema(description = "角色名称", example = "教师")

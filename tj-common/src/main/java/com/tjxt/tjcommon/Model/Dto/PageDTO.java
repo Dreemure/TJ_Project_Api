@@ -1,5 +1,6 @@
 package com.tjxt.tjcommon.Model.Dto;
 
+import com.alibaba.fastjson2.annotation.JSONField;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.tjxt.tjcommon.Utils.BeanUtils;
 import com.tjxt.tjcommon.Utils.CollUtils;
@@ -70,8 +71,8 @@ public class PageDTO<T> {
         return new PageDTO<>(page.getTotal(), page.getPages(), BeanUtils.copyList(page.getRecords(), clazz, convert));
     }
 
-    @Schema(hidden = true)      // ✅ hidden 从 @ApiModelProperty 迁移到 @Schema
-    @JsonIgnore
+    @Schema(hidden = true)
+    @JSONField(serialize = false, deserialize = false)
     public boolean isEmpty() {
         return list == null || list.isEmpty();
     }

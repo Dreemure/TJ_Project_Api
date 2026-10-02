@@ -7,7 +7,7 @@ import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
 import com.github.benmanes.caffeine.cache.Cache;
 import lombok.RequiredArgsConstructor;
 
-/*
+/**
  * 角色缓存管理。
  * 职责：基于 Caffeine 缓存角色数据（key=角色id），提供角色名称查询与员工名称拼接能力。
  * 数据来源：通过 AuthGrpcClient 调用认证服务获取角色，懒加载进缓存。

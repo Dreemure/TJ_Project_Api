@@ -11,7 +11,7 @@ import org.aspectj.lang.annotation.Before;
 
 import java.util.List;
 
-/*
+/**
  * 参数校验切面。
  * 职责：配合 @ParamChecker 注解，在方法执行前自动校验参数。
  * 行为：若参数实现 Checker 接口则调用 check()；若参数为 List 则调用 CollUtils.check() 进行批量校验。

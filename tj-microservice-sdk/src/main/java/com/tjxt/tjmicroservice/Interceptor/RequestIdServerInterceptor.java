@@ -11,7 +11,7 @@ import org.springframework.grpc.server.GlobalServerInterceptor;
 
 import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
 
-/*
+/**
  * gRPC 服务端链路追踪拦截器。
  * 职责：把请求 Metadata 里的 requestId 放进当前线程的 MDC，让 gRPC 服务端的日志也带上链路ID。
  * 说明：

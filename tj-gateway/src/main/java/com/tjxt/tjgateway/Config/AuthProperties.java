@@ -10,7 +10,7 @@ import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/*
+/**
  * 网关认证鉴权配置。
  * 职责：绑定 tj.auth.* 配置，提供 SecurityWebFilterChain（白名单）、JWT 验签与路径级鉴权所需参数。
  * 说明：
@@ -25,7 +25,7 @@ import java.util.Set;
 @ConfigurationProperties(prefix = "tj.auth")
 public class AuthProperties {
 
-    /*
+    /**
      * 代码级兜底白名单（与配置取并集，只增不减）。
      * 目的：某环境 Nacos 配置未同步时，"必须公开"的登录/公钥/健康检查路径不会因为漏配而 401。
      * 注意：路径按项目路由约定书写（/auth/** + StripPrefix=1，见 docker/nacos/gateway-service.yaml），

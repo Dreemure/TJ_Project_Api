@@ -17,7 +17,7 @@ import reactor.core.publisher.Mono;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
-/*
+/**
  * 用户信息透传过滤器。
  * 职责：
  *   1. 无条件剥离客户端传入的 user-info 头（防止伪造身份）—— 该头只能由网关注入

@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.grpc.client.GlobalClientInterceptor;
 
-/*
+/**
  * gRPC 请求链路追踪配置。
  * 职责：为所有 gRPC 客户端请求注入 requestId 和请求来源标识（from），
  *       使下游服务能通过 MDC 拿到相同的链路追踪id。

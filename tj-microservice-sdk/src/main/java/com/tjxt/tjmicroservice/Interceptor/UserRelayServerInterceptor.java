@@ -11,7 +11,7 @@ import io.grpc.ServerInterceptor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.grpc.server.GlobalServerInterceptor;
 
-/*
+/**
  * gRPC 服务端用户信息接收拦截器。
  * 职责：从 Metadata 取出 user-info，放入 UserContext。
  * 说明：请求结束后清理 ThreadLocal，防止线程复用污染。

@@ -5,13 +5,13 @@ import org.aspectj.lang.reflect.MethodSignature;
 import org.springframework.core.StandardReflectionParameterNameDiscoverer;
 import java.lang.reflect.Method;
 
-/*
+/**
  * AOP 切面通用工具类
  */
 public class AspectUtils {
     private AspectUtils(){}
 
-    /*
+    /**
      * 获取被拦截方法对象
      * MethodSignature.getMethod() 获取的是顶层接口或者父类的方法对象
      * 所以应该使用反射获取当前对象的方法对象

@@ -6,7 +6,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/*
+/**
  * 订单基础信息 DTO。
  * 职责：承载订单的核心信息（订单id、用户id、课程id集合、完成时间），用于订单数据传递。
  */

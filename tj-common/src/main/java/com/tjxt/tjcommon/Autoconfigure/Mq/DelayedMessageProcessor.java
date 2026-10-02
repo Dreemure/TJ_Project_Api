@@ -10,7 +10,7 @@ import java.time.Duration;
 
 import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
 
-/*
+/**
  * 延迟消息处理器。
  * 职责：注入链路追踪ID(requestId) + 设置RabbitMQ延迟头(x-delay)。
  * 使用：new DelayedMessageProcessor(duration).postProcessMessage(msg)。

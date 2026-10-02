@@ -10,7 +10,7 @@ import org.springframework.util.StringUtils;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/*
+/**
  * 权限规则（一条"路径 → 允许的角色"）。
  * 数据来源：auth 服务写入 Redis Hash `auth:privileges` 的 PrivilegeRoleDTO（field = "METHOD:/uri"）。
  * 说明：

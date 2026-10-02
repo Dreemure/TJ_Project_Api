@@ -4,7 +4,7 @@ import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
 import com.tjxt.tjcommon.Utils.ThreadContextSnapshot;
 import com.tjxt.tjcommon.Utils.ThreadLocalAccessor;
 
-/*
+/**
  * 用户上下文（基于 ThreadLocal）。
  * 职责：在当前线程内保存登录用户信息，供透传拦截器读取。
  * 说明：替代 Spring Security 的 SecurityContextHolder，避免 SDK 强依赖 Security。

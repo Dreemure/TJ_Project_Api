@@ -15,7 +15,7 @@ import static com.tjxt.tjcommon.Constants.Constant.GATEWAY_ORIGIN_NAME;
 import static com.tjxt.tjcommon.Constants.Constant.REQUEST_FROM_HEADER;
 import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
 
-/*
+/**
  * 请求ID中继过滤器（网关入口，最先执行）。
  * 职责：
  *   1. 生成 requestId，写入 MDC（供日志链路追踪）与请求头（供下游服务透传）

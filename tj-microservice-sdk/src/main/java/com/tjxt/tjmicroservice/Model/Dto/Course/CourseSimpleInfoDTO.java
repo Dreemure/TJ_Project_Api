@@ -7,7 +7,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/*
+/**
  * 课程简要信息 DTO。
  * 职责：承载课程的精简信息（基本属性、分类、价格、有效期等），用于列表展示或关联查询。
  */

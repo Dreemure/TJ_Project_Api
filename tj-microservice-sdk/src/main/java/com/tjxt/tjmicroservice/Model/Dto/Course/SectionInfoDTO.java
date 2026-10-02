@@ -5,7 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/*
+/**
  * 小节信息 DTO。
  * 职责：承载小节与媒资的关联信息（课程id、媒资id、是否免费试看、免费时长），用于课程小节管理。
  */

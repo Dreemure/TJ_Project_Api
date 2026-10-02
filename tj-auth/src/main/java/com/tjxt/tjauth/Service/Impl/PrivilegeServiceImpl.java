@@ -30,7 +30,7 @@ import static com.tjxt.tjauth.Constants.AuthConstants.AUTH_PRIVILEGE_KEY;
 import static com.tjxt.tjauth.Constants.AuthConstants.AUTH_PRIVILEGE_VERSION_KEY;
 import static com.tjxt.tjauth.Constants.AuthErrorInfo.Msg.*;
 
-/*
+/**
  * 权限服务实现。
  * 职责：
  *   1. 权限的 CRUD

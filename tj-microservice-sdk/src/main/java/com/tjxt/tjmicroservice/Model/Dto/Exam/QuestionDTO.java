@@ -6,7 +6,7 @@ import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
 import java.util.List;
 
-/*
+/**
  * 题目数据 DTO。
  * 职责：承载题目的完整信息（题干、类型、难度、分值、选项、答案、解析），用于考试与练习场景。
  */

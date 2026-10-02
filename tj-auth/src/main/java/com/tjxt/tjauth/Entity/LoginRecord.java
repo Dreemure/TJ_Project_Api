@@ -12,7 +12,7 @@ import java.io.Serializable;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/*
+/**
  * 登录信息记录实体。
  * 职责：映射 login_record 表，记录每次登录的上下文（时间、IP、时长）。
  * 说明：用于登录审计、在线时长统计、异常登录检测等场景。

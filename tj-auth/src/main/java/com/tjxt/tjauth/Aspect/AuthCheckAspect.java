@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/*
+/**
  * 动态路径权限校验切面。
  * 职责：拦截所有 Controller 方法，调用 AuthUtil 校验"路径 → 角色"。
  * 说明：仅 auth 服务使用（权限数据在 auth 库）。

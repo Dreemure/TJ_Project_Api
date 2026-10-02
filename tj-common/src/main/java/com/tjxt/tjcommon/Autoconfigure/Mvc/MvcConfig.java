@@ -15,7 +15,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import jakarta.servlet.Filter;
 
-/*
+/**
  * Spring MVC 公共配置
  * 职责：注册全局异常处理器、请求ID过滤器、响应包装转换器（基于Fastjson2）、响应体增强建议。 Fastjson2 作为消息转换器
  */

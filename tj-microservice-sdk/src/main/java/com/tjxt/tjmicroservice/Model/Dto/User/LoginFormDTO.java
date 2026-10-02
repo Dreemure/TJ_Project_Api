@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
-/*
+/**
  * 登录表单实体 DTO。
  * 职责：承载登录请求参数（登录方式、用户名、手机号、密码、是否记住我），用于登录接口。
  */

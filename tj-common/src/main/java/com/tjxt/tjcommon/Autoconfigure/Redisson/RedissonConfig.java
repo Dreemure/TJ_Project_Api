@@ -19,7 +19,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 
-/*
+/**
  * Redisson 自动配置。
  * 职责：
  *   1. 用 spring.data.redis.* 的配置构造 RedissonClient（分布式锁、限流等 Redisson 能力的入口）
@@ -76,7 +76,7 @@ public class RedissonConfig {
         return new LockAspect(redissonClient);
     }
 
-    /*
+    /**
      * Redis 连接配置（与 Boot 的 spring.data.redis.* 同前缀，只取 Redisson 需要的字段）。
      * 说明：只读不写，不会覆盖 Boot 自己的 Redis 配置绑定。
      */

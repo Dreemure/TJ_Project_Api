@@ -2,7 +2,7 @@ package com.tjxt.tjcommon.Utils;
 
 import java.util.Objects;
 
-/*
+/**
  * ThreadLocal 访问器：把某个 ThreadLocal 的「读取 / 恢复 / 清理」暴露给上下文快照机制。
  * 职责：让 ThreadContextSnapshot 能传递 MDC 之外的业务上下文（如 UserContext）。
  * 使用：

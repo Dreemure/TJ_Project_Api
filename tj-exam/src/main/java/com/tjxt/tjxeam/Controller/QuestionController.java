@@ -19,7 +19,7 @@ import java.util.Map;
 
 @Tag(name = "题目管理相关接口")
 @RestController
-@RequestMapping("/questions")
+@RequestMapping("/v2/questions")
 @RequiredArgsConstructor
 public class QuestionController {
 

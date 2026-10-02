@@ -5,7 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/*
+/**
  * 点赞次数 DTO。
  * 职责：承载业务对象的点赞数统计（业务id、点赞次数），用于点赞数据传递。
  */

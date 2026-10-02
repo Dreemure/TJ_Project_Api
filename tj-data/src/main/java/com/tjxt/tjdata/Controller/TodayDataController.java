@@ -9,7 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/data/today")
+@RequestMapping("/v2/data/today")
 @Tag(name = "今日数据相关接口")
 public class TodayDataController {
 
@@ -17,13 +17,13 @@ public class TodayDataController {
     private ITodayDataService todayDataService;
 
     @GetMapping
-    @Operation(description = "获取今日数据")
+    @Operation(summary = "获取今日数据")
     public TodayDataVO get(){
         return todayDataService.get();
     }
 
     @PutMapping("set")
-    @Operation(description = "设置线上数据")
+    @Operation(summary = "设置线上数据")
     public void set(@RequestBody TodayDataDTO todayDataDTO){
         todayDataService.set(todayDataDTO);
     }

@@ -43,11 +43,13 @@ public class QuestionDetail implements Serializable {
     /**
      * 选择题正确答案1到10，如果有多个答案，中间使用逗号隔开，如果是判断题，1：代表正确，其他代表错误
      */
+    @TableField
     private String answer;
 
     /**
      * 答案解析
      */
+    @TableField
     private String analysis;
 
 }

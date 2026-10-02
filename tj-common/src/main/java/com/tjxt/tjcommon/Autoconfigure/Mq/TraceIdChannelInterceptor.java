@@ -9,7 +9,7 @@ import org.springframework.messaging.support.MessageBuilder;
 
 import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
 
-/*
+/**
  * 链路追踪ID拦截器（发送端）。
  * 职责：为出站消息注入 requestId（来源：MDC，取不到则生成）。
  * 说明：

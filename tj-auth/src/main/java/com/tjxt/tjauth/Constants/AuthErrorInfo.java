@@ -1,6 +1,6 @@
 package com.tjxt.tjauth.Constants;
 
-/*
+/**
  * 认证服务错误信息常量。
  * 职责：集中管理认证/鉴权场景下的业务状态码（Code）与提示消息（Msg）。
  * 使用：通过静态导入（import static ...AuthErrorInfo.*）在异常处理和响应构建中引用。

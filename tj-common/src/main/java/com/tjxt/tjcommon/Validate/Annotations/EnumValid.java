@@ -7,7 +7,7 @@ import jakarta.validation.Payload;
 
 import java.lang.annotation.*;
 
-/*
+/**
  * 状态枚举校验注解。
  * 职责：用于校验字段/参数值是否在指定的枚举值范围内，配合 EnumValidator 和 EnumValueValidator 使用。
  * 使用：@EnumValid(enumeration = {1, 2, 3}, message = "用户类型错误")

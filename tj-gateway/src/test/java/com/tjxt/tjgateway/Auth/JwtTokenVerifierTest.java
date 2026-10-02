@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/*
+/**
  * 网关 JWT 验签测试（不依赖 Spring 容器 / Nacos / Redis）。
  * 覆盖：合法 token、过期 token、被篡改 token、refresh token 误用、issuer 不匹配、公钥未就绪、角色映射。
  */

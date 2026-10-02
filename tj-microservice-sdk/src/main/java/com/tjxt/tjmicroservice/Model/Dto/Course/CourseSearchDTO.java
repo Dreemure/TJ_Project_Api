@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import java.time.LocalDateTime;
 
-/*
+/**
  * 课程搜索信息 DTO。
  * 职责：承载课程搜索结果的精简信息（基本属性、分类、价格、销量、评分等），用于课程列表与搜索展示。
  */

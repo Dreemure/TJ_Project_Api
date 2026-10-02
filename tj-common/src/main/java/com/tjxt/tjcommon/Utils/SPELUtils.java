@@ -7,7 +7,7 @@ import org.springframework.expression.spel.support.StandardEvaluationContext;
 import java.util.ArrayList;
 import java.util.regex.Pattern;
 
-/*
+/**
  * SpEL 表达式解析工具类。
  * 职责：将模板字符串中的 #{expression} 占位符，使用方法参数值动态替换。
  * 使用：SPELUtils.parse("user:#{user.id}", new String[]{"user"}, new Object[]{user})。

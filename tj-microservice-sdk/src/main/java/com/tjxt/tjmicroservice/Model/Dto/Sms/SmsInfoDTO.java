@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import java.util.Map;
 
-/*
+/**
  * 短信发送参数 DTO。
  * 职责：承载短信发送所需的模板编码、手机号列表与模板参数，用于短信服务调用。
  */

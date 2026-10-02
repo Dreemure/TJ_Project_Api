@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/*
+/**
  * SDK 用户上下文的跨线程传递回归测试。
  *
  * 背景：UserContext 是普通 ThreadLocal，虚拟线程不继承父线程上下文，

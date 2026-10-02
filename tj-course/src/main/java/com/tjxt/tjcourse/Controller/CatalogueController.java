@@ -16,7 +16,7 @@ import java.util.List;
  **/
 @Tag(name = "章节目录", description = "章节目录相关接口")
 @RestController
-@RequestMapping("catalogues")
+@RequestMapping("/v2/catalogues")
 public class CatalogueController {
 
     @Autowired

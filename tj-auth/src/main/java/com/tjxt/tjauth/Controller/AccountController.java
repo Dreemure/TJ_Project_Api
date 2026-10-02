@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import static org.yaml.snakeyaml.util.UriEncoder.decode;
 
 
-/*
+/**
  * 账户登录相关接口。
  * 职责：
  *   - 前台/管理端登录，返回 access token

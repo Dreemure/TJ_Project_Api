@@ -16,7 +16,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/*
+/**
  * 角色管理相关接口。
  * 职责：
  *   - 查询全部角色，供员工分配角色时使用

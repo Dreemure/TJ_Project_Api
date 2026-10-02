@@ -18,7 +18,7 @@ import java.util.concurrent.Executor;
 
 import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
 
-/*
+/**
  * Spring Cloud Stream 消息公共配置。
  * 职责：
  *   1. 注册消费端/发送端的 TraceId 拦截器（@GlobalChannelInterceptor 生效，按 patterns 应用到 channel）
@@ -31,7 +31,7 @@ import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
 @ConditionalOnClass(MessageConverter.class)
 public class MqConfig {
 
-    /*
+    /**
      * 消费端拦截器：从消息头中提取 TraceId 并放入 MDC，用于日志链路追踪。
      *
      * MDC（Mapped Diagnostic Context）是日志框架提供的线程本地容器，底层为 ThreadLocal<Map<String, String>>，
@@ -79,7 +79,7 @@ public class MqConfig {
             }
         };
 
-        /*
+        /**
          * 进入 preSend 前的 Message 示例：
          *
          * Message<Order> {

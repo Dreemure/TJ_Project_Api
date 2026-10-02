@@ -18,31 +18,31 @@ import java.util.Map;
  */
 @Tag(name = "题目管理相关接口")
 @RestController
-@RequestMapping("/question-biz")
+@RequestMapping("/v2/question-biz")
 @RequiredArgsConstructor
 public class QuestionBizController {
 
     private final IQuestionBizService bizService;
 
-    @Operation(description = "批量保存题目和业务关系")
+    @Operation(summary = "批量保存题目和业务关系")
     @PostMapping("list")
     public void saveQuestionBizInfoBatch(@RequestBody List<QuestionBizDTO> qbs){
         bizService.saveQuestionBizInfoBatch(qbs);
     }
 
-    @Operation(description = "查询与业务有关的题目id")
+    @Operation(summary = "查询与业务有关的题目id")
     @GetMapping("/biz/{id}")
     public List<QuestionBizDTO> queryQuestionIdsByBizId(@Parameter(name = "id",description = "业务id") @PathVariable("id") Long bizId){
         return bizService.queryQuestionIdsByBizId(bizId);
     }
 
-    @Operation(description = "批量查询与业务有关的题目id")
+    @Operation(summary = "批量查询与业务有关的题目id")
     @GetMapping("/biz/list")
     public List<QuestionBizDTO> queryQuestionIdsByBizIds(@Parameter(name = "ids", description = "业务id集合") @RequestParam("ids") List<Long> bizIds){
         return bizService.queryQuestionIdsByBizIds(bizIds);
     }
 
-    @Operation(description = "查询业务下的题目分数和")
+    @Operation(summary = "查询业务下的题目分数和")
     @GetMapping("/scores")
     public Map<Long, Integer> queryQuestionScoresByBizIds(@RequestParam("ids") List<Long> bizIds){
         return bizService.queryQuestionScoresByBizIds(bizIds);

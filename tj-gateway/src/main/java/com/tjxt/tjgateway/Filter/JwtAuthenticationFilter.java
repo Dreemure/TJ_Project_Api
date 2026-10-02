@@ -24,7 +24,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 
-/*
+/**
  * 网关 JWT 认证过滤器（对应原项目 AccountAuthFilter 的“解析 token + 传递用户信息”职责）。
  * 职责：
  *   1. 从 authorization 请求头取出 token 并验签（支持裸 token 与 "Bearer xxx" 两种写法）

@@ -39,7 +39,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-/*
+/**
  * JWT 公钥提供者（RS256 验签）。
  * 职责：为网关提供验签用的 RSA 公钥，来源优先级：
  *   1. 本地公钥 PEM（tj.auth.jwt.public-key-path，配置后不再访问 auth 服务）

@@ -11,7 +11,7 @@ import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
 
-/*
+/**
  * 网关鉴权响应写出工具。
  * 职责：把鉴权失败结果按项目统一格式（R&lt;T&gt; JSON）写回客户端。
  * 说明：供 ServerAuthenticationEntryPoint（401）与 ServerAccessDeniedHandler（403）共用，

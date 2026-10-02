@@ -7,7 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
 
-/*
+/**
  * 角色名解析工具。
  * 职责：把登录用户信息（用户类型 + 角色代号）翻译成 Spring Security 的权限名（ROLE_xxx），
  *       供 gateway（验签后授权）、auth 服务（本服务鉴权）、microservice-sdk（下游服务鉴权）三方共用，

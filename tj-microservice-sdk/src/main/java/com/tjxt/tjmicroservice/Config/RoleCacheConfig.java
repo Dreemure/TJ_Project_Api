@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Bean;
 
 import java.time.Duration;
 
-/*
+/**
  * 角色缓存自动配置。
  * 职责：注册角色缓存（Caffeine）和角色缓存工具类（RoleCache）两个 Bean。
  * 说明：

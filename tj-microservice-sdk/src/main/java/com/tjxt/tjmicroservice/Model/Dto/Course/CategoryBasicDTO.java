@@ -3,7 +3,7 @@ package com.tjxt.tjmicroservice.Model.Dto.Course;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
-/*
+/**
  * 分类基础信息 DTO。
  * 职责：承载分类的精简信息（id、名称、父分类id），用于列表展示或关联查询。
  */

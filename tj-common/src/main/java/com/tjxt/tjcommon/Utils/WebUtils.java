@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 
 import static com.tjxt.tjcommon.Utils.StringUtils.EMPTY;
 
-/*
+/**
  * Web 层通用工具类。
  * 职责：封装 Servlet API 操作，提供请求/响应获取、请求头读取、参数拼接、判断请求来源（网关/Feign）等能力。
  * 使用：通过静态方法直接调用，适用于 Controller 层或拦截器。

@@ -4,7 +4,7 @@ import com.tjxt.tjcommon.Utils.ThreadContextSnapshot;
 import org.jspecify.annotations.NonNull;
 import org.springframework.core.task.TaskDecorator;
 
-/*
+/**
  * 线程上下文传递装饰器（Spring TaskDecorator）。
  * 职责：把「提交任务时的线程」的上下文（MDC + UserContext 等已注册 ThreadLocal）
  *      带到「执行任务的线程」上。

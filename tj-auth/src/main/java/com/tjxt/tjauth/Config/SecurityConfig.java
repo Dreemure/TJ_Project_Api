@@ -26,7 +26,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-/*
+/**
  * 认证服务安全配置（Spring Security）。
  * 职责：
  *   1. 构建 SecurityFilterChain：无状态会话 + 关闭 CSRF/表单登录/HTTP Basic/默认登出

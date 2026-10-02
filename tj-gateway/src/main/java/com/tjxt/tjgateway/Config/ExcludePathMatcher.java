@@ -13,7 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/*
+/**
  * 免认证白名单匹配器。
  * 职责：把 tj.auth.exclude-path 解析成规则，供 SecurityWebFilterChain（授权规则）与
  *       JwtAuthenticationFilter（白名单放行）共用，保证“哪条路径免认证”只有一处口径。

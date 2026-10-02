@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
-/*
+/**
  * 登录信息记录服务实现。
  * 职责：记录用户登录信息，异步写入 login_record 表（虚拟线程执行，不阻塞主流程）。
  */

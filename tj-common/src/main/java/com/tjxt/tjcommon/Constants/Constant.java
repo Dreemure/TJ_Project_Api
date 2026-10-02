@@ -1,6 +1,6 @@
 package com.tjxt.tjcommon.Constants;
 
-/*
+/**
  * 项目公共常量接口。
  * 职责：集中管理全局常量定义，涵盖请求头、数据字段名、逻辑标志及特殊标识。
  * 内容分类：链路追踪头（REQUEST_ID_HEADER）、服务来源标识（GATEWAY_ORIGIN_NAME）、

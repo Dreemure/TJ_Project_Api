@@ -7,7 +7,7 @@ import java.util.concurrent.Callable;
 
 import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
 
-/*
+/**
  * 请求ID（链路追踪ID）工具类 —— 全项目 requestId 的唯一来源（读取 / 生成 / 跨线程传递都走这里）。
  *
  * 职责：

@@ -10,7 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/*
+/**
  * 点赞服务 gRPC 客户端封装。
  * 职责：通过 Spring Boot gRPC Starter 注入 Stub，调用 RemarkService，
  *       将 proto 响应转换为业务 Set，并内聚降级逻辑（失败返回空 Set）。

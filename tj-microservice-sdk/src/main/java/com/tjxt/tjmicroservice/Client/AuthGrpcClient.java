@@ -10,7 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.Collections;
 import java.util.List;
 
-/*
+/**
  * 认证服务 gRPC 客户端封装。
  * 职责：通过 Spring Boot gRPC Starter 注入 Stub，调用 AuthService，
  *       将 proto 对象转换为业务 DTO，并内聚降级逻辑（失败返回默认值）。

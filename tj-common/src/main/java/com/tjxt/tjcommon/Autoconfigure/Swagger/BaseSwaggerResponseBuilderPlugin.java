@@ -16,7 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.method.HandlerMethod;
 
-/*
+/**
  * Swagger 响应包装定制器
  * 职责：自动将 Controller 返回值包装为统一的 R<T>（void 返回则为 R<Void>），
  * 使 Swagger/Knife4j 文档展示的响应结构始终为 R 格式，与 WrapperResponseBodyAdvice 保持一致。

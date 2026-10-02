@@ -11,7 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import java.io.IOException;
 
-/*
+/**
  * 请求ID过滤器。
  * 职责：保证每个 HTTP 请求线程的 MDC 里一定有 requestId，供日志链路追踪与 R 响应体使用。
  * 行为：

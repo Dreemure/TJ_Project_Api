@@ -23,7 +23,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.List;
 
-/*
+/**
  * 认证服务 JWT 认证过滤器。
  * 职责：从 authorization 请求头解析 access token，验签成功后把 LoginUserDTO 写入 SecurityContext，
  *       供后续授权（SecurityFilterChain）、方法级注解（@PreAuthorize）与动态权限切面（AuthCheckAspect）使用。

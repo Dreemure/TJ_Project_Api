@@ -7,7 +7,7 @@ import lombok.Data;
 import java.io.Serial;
 import java.io.Serializable;
 
-/*
+/**
  * API 权限选项视图对象。
  * 职责：向前端暴露权限选项（id、说明、是否选中），用于角色授权时的权限勾选。
  * 说明：支持从 Privilege（PO）构造，便于快速转换。

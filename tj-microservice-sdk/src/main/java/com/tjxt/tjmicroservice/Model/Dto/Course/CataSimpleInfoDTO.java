@@ -3,7 +3,7 @@ package com.tjxt.tjmicroservice.Model.Dto.Course;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
-/*
+/**
  * 课程目录简要信息 DTO。
  * 职责：承载课程目录的精简信息（id、名称、数字序号），用于列表展示或关联查询。
  */

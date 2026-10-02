@@ -13,7 +13,7 @@ import java.security.interfaces.RSAPublicKey;
 import java.util.Base64;
 import java.util.Map;
 
-/*
+/**
  * JWK 公钥端点。
  * 职责：暴露 RSA 公钥的标准 JWK 格式，供其他服务拉取用于 JWT 验签（RS256）。
  * 说明：
