@@ -31,9 +31,8 @@ service CourseService {
   // 根据课程id，获取课程、目录、教师信息
   rpc GetCourseInfoById (GetCourseInfoByIdRequest) returns (CourseFullInfoDTO);
 
-  // 根据题目id列表查询题目信息
-  rpc QueryByIds (QueryByIdsRequest) returns (SubjectList);
-
+  // 注：原先的 rpc QueryByIds（按题目id查题目）已移除 —— 它与 tj-exam 的
+  // ExamService.QueryQuestionByIds 完全重复，且题目数据归属 tj-exam，本服务没有对应业务方法。
   rpc GetSimpleInfoList (GetSimpleInfoListRequest) returns (CourseSimpleInfoList);
 }
 
@@ -65,10 +64,6 @@ message GetCourseInfoByIdRequest {
   int64 id = 1;                    // 课程id
   bool withCatalogue = 2;          // 是否包含目录
   bool withTeachers = 3;           // 是否包含教师信息
-}
-
-message QueryByIdsRequest {
-  repeated int64 ids = 1;          // 题目id列表
 }
 
 message GetSimpleInfoListRequest {
@@ -167,21 +162,6 @@ message CourseFullInfoDTO {
   google.protobuf.Timestamp purchaseEndTime = 9;  // 购买有效期结束时间
   int32 validDuration = 10;        // 学习有效期
   repeated int64 teacherIds = 11;  // 老师id列表（修正类型）
-}
-
-message SubjectDTO {
-  int64 id = 1;                    // 题目id
-  string name = 2;                 // 题干
-  repeated string options = 3;     // 选择题选项
-  int32 score = 4;                 // 分值
-  int32 subjectType = 5;           // 题目类型：1-单选，2-多选，3-不定向，4-判断，5-主观
-  int32 difficulty = 6;            // 难易度：1-简单，2-中等，3-困难
-  string analysis = 7;             // 解析
-  repeated int32 answers = 8;      // 答案（0对应A，1对应B，可多个）
-}
-
-message SubjectList {
-  repeated SubjectDTO subjects = 1;   // 题目列表（字段名改为复数）
 }
 
 message CourseSimpleInfoDTO {

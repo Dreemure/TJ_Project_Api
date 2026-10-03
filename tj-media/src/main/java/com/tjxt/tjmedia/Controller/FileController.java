@@ -15,7 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
  * </p>
  */
 @RestController
-@RequestMapping("/files")
+@RequestMapping("/v2/files")
 @Tag(name = "媒资管理相关接口")
 @RequiredArgsConstructor
 public class FileController {

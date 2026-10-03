@@ -40,9 +40,9 @@ class GrpcClientRegistrationTest {
     }
 
     @Autowired
-    private UserServiceGrpc.UserServiceBlockingStub userStub;
+    private UserServiceGrpc.UserServiceBlockingV2Stub userStub;
     @Autowired
-    private CourseServiceGrpc.CourseServiceBlockingStub courseStub;
+    private CourseServiceGrpc.CourseServiceBlockingV2Stub courseStub;
     @Autowired
     private UserGrpcClient userGrpcClient;
     @Autowired

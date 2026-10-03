@@ -218,7 +218,47 @@ public class LearningLessonServiceImpl extends ServiceImpl<LearningLessonMapper,
         if (lesson == null) {
             return null;
         }
+        // 3.校验有效期：已失效/已过期的课表不再放行
+        //    这里同时承担"把过期状态落库"的职责，见 markExpired
+        if (isExpired(lesson)) {
+            markExpired(lesson);
+            return null;
+        }
         return lesson.getId();
+    }
+
+    /**
+     * 判断课表是否已失效。
+     * <p>两种失效情形：状态已经是「已失效」；或者设置了有效期且有效期已过。</p>
+     * <p>注意：本方法补齐了原先缺失的一环 —— 之前这里只判断"课表行是否存在"，
+     * 既不看 status 也不看 expireTime，导致课程过期后学员仍可继续播放
+     * （tj-media 的播放鉴权正是通过 gRPC 调本方法）。</p>
+     */
+    private boolean isExpired(LearningLesson lesson) {
+        if (LessonStatus.EXPIRED == lesson.getStatus()) {
+            return true;
+        }
+        LocalDateTime expireTime = lesson.getExpireTime();
+        return expireTime != null && expireTime.isBefore(LocalDateTime.now());
+    }
+
+    /**
+     * 把已过期的课表状态落库为「已失效」（幂等：本来就是该状态则不写库）。
+     * <p>采用"鉴权时懒更新"而不是额外的定时任务：过期后学员第一次访问即完成状态同步，
+     * 既不需要新增调度，也不会让 {@code LessonStatus.EXPIRED} 永远无人赋值。</p>
+     */
+    private void markExpired(LearningLesson lesson) {
+        if (LessonStatus.EXPIRED == lesson.getStatus()) {
+            return;
+        }
+        boolean success = lambdaUpdate()
+                .set(LearningLesson::getStatus, LessonStatus.EXPIRED)
+                .eq(LearningLesson::getId, lesson.getId())
+                .update();
+        if (success) {
+            log.info("课表[{}]已过有效期（expireTime={}），状态置为已失效",
+                    lesson.getId(), lesson.getExpireTime());
+        }
     }
 
     @Override

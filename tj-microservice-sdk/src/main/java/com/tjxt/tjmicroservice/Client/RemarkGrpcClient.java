@@ -2,6 +2,7 @@ package com.tjxt.tjmicroservice.Client;
 
 import com.tjxt.tjmicroservice.proto.IsBizLikedRequest;
 import com.tjxt.tjmicroservice.proto.RemarkServiceGrpc;
+import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,7 +24,7 @@ public class RemarkGrpcClient {
      * 自动注入 Stub。
      * 对应 application.yml 中 spring.grpc.client.channels.* 的通道配置。
      */
-    private final RemarkServiceGrpc.RemarkServiceBlockingStub stub;
+    private final RemarkServiceGrpc.RemarkServiceBlockingV2Stub stub;
 
     /**
      * 批量判断业务对象是否被当前用户点赞。
@@ -40,7 +41,7 @@ public class RemarkGrpcClient {
             var response = stub.isBizLiked(request);
             // proto 返回 List<Long>，业务需要 Set<Long>，转一下
             return new HashSet<>(response.getLikedBizIdsList());
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询点赞服务异常：isBizLiked, bizIds={}", bizIds, e);
             return Collections.emptySet();
         }

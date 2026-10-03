@@ -15,18 +15,27 @@ spring:
   cloud:
     stream:
       bindings:
-        orderPay-out-0: { destination: order.topic, producer: { routing-key-expression: "'order.pay'" } }
-        orderRefund-out-0: { destination: order.topic, producer: { routing-key-expression: "'order.refund'" } }
-        orderDelay-out-0:
-          destination: trade.delay.topic
-          producer:
-            routing-key-expression: "'delay.order.query'"
+        # 这一层只写「绑定名 → 交换机」；routingKey / exchangeType / delayedExchange 是
+        # Rabbit binder 专有属性，必须写在下面 spring.cloud.stream.rabbit.bindings 里。
+        orderPay-out-0: { destination: order.topic }
+        orderRefund-out-0: { destination: order.topic }
+        orderDelay-out-0: { destination: trade.delay.topic }
+      rabbit:
+        bindings:
+          orderPay-out-0: { producer: { routing-key-expression: "'order.pay'" } }
+          orderRefund-out-0: { producer: { routing-key-expression: "'order.refund'" } }
+          # 延迟消息：延迟时长由消息头 x-delay 承载（用 mqHelper.sendDelayMessage 发送），
+          # 交换机要声明成 delayed 类型，需要 broker 安装 rabbitmq_delayed_message_exchange 插件。
+          orderDelay-out-0:
+            producer:
+              routing-key-expression: "'delay.order.query'"
+              delayed-exchange: true
 
 powerjob:
   worker:
     enabled: true
     app-name: trade-service
-    server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+    server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
     allow-lazy-connect-server: true   # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
 tj:
   swagger:

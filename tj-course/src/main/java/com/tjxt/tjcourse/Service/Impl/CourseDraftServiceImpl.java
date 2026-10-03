@@ -88,7 +88,7 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
     private ICategoryService categoryService;
 
     @Autowired
-    private StreamMqHelper rabbitMqHelper;
+    private StreamMqHelper mqHelper;
 
     @Autowired
     private TradeGrpcClient tradeClient;
@@ -394,7 +394,7 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
 
         }
         //5.课程上架mq
-        rabbitMqHelper.send(MqConstants.Binding.COURSE_UP_OUT, id);
+        mqHelper.send(MqConstants.Binding.COURSE_UP_OUT, id);
     }
 
     @Override
@@ -461,7 +461,7 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
         //7.课程老师copy到草稿中
         courseTeacherDraftMapper.insertFromCourseTeacher(id);
         //8.下架mq广播
-        rabbitMqHelper.send(MqConstants.Exchange.COURSE_EXCHANGE,id);
+        mqHelper.send(MqConstants.Binding.COURSE_DOWN_OUT, id);
     }
 
     @GlobalTransactional

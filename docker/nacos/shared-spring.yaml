@@ -30,8 +30,14 @@ spring:
           target: ${TJ_GRPC_PROMOTION_TARGET:static://127.0.0.1:11023}
         remark-service:
           target: ${TJ_GRPC_REMARK_TARGET:static://127.0.0.1:11022}
+        search-service:
+          target: ${TJ_GRPC_SEARCH_TARGET:static://127.0.0.1:11021}
         trade-service:
           target: ${TJ_GRPC_TRADE_TARGET:static://127.0.0.1:11020}
+        # 消息服务：message-api 的同步短信客户端（SyncSmsClient）走这个通道
+        # （异步短信走 MQ，见 shared-rabbitmq.yaml 的 sms-out-0）
+        message-service:
+          target: ${TJ_GRPC_MESSAGE_TARGET:static://127.0.0.1:11018}
 
 server:
   shutdown: graceful

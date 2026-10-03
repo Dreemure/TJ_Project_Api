@@ -56,7 +56,7 @@ public class SignRecordServiceImpl implements ISignRecordService {
         };
         // 4.保存积分明细记录
         mqHelper.send(
-                MqConstants.Exchange.LEARNING_EXCHANGE,
+                MqConstants.Binding.SIGN_IN_OUT,
                 SignInMessage.of(userId, rewardPoints + 1));
         // 5.封装返回
         SignResultVO vo = new SignResultVO();

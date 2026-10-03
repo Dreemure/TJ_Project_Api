@@ -28,9 +28,21 @@ public class RoleCache {
      * @return 角色名称；不存在时返回 null
      */
     public String getRoleName(Long roleId) {
-        RoleDTO roleDTO = roleCaches.get(roleId, authGrpcClient::queryRoleById);
-        if (roleDTO == null) return null;
-        return roleDTO.getName();
+        if (roleId == null) {
+            return null;
+        }
+        // ⚠️ 不能用 roleCaches.get(roleId, mappingFunction)：Caffeine 的该方法**不允许映射函数返回 null**
+        // （会直接抛 NullPointerException）。而 queryRoleById 在"调用失败/角色不存在"时正是返回 null，
+        // 所以这里手工处理 miss，把 null 挡在缓存之外。
+        RoleDTO role = roleCaches.getIfPresent(roleId);
+        if (role == null) {
+            role = authGrpcClient.queryRoleById(roleId);
+            if (role == null) {
+                return null;
+            }
+            roleCaches.put(roleId, role);
+        }
+        return role.getName();
     }
 
     /**
@@ -46,8 +58,9 @@ public class RoleCache {
             // 学生，直接返回角色名称
             return u.getName();
         } else {
-            // 管理员需要拼接角色名称
-            return getRoleName(u.getRoleId()) + "-" + u.getName();
+            // 管理员需要拼接角色名称；角色查不到时不要把显示名拼成 "null-张三"
+            String roleName = getRoleName(u.getRoleId());
+            return (roleName == null || roleName.isBlank()) ? u.getName() : roleName + "-" + u.getName();
         }
     }
 }

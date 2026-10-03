@@ -61,10 +61,16 @@ public class UserContextFilter extends OncePerRequestFilter {
 
                 // 3. 放入 UserContext（供 gRPC 拦截器透传）
                 UserContext.set(user);
+                // 4. 同步到 tj-common 的 UserContext（只存 userId）
+                //    注意：这是**另一个独立的 ThreadLocal**。业务代码（含 MyBatis 审计字段自动填充）
+                //    读的是 com.tjxt.tjcommon.Utils.UserContext.getUser()，只写上面那个的话
+                //    业务侧恒为 null —— 表现为审计字段永远填不上、按 userId 的业务逻辑全部拿不到人。
+                com.tjxt.tjcommon.Utils.UserContext.setUser(user.getUserId());
             }
             chain.doFilter(request, response);
         } finally {
             UserContext.clear();
+            com.tjxt.tjcommon.Utils.UserContext.removeUser();
             SecurityContextHolder.clearContext();
         }
     }

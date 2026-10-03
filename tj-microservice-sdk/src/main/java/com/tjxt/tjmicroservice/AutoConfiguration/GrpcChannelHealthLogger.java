@@ -6,6 +6,7 @@ import com.tjxt.tjmicroservice.proto.ExamServiceGrpc;
 import com.tjxt.tjmicroservice.proto.LearningServiceGrpc;
 import com.tjxt.tjmicroservice.proto.PromotionServiceGrpc;
 import com.tjxt.tjmicroservice.proto.RemarkServiceGrpc;
+import com.tjxt.tjmicroservice.proto.SearchServiceGrpc;
 import com.tjxt.tjmicroservice.proto.TradeServiceGrpc;
 import com.tjxt.tjmicroservice.proto.UserServiceGrpc;
 import lombok.extern.slf4j.Slf4j;
@@ -42,14 +43,15 @@ public class GrpcChannelHealthLogger implements ApplicationListener<ApplicationR
     private static final Map<String, Class<?>> CLIENT_CHANNELS = new LinkedHashMap<>();
 
     static {
-        CLIENT_CHANNELS.put("auth-service", AuthServiceGrpc.AuthServiceBlockingStub.class);
-        CLIENT_CHANNELS.put("user-service", UserServiceGrpc.UserServiceBlockingStub.class);
-        CLIENT_CHANNELS.put("course-service", CourseServiceGrpc.CourseServiceBlockingStub.class);
-        CLIENT_CHANNELS.put("learning-service", LearningServiceGrpc.LearningServiceBlockingStub.class);
-        CLIENT_CHANNELS.put("exam-service", ExamServiceGrpc.ExamServiceBlockingStub.class);
-        CLIENT_CHANNELS.put("promotion-service", PromotionServiceGrpc.PromotionServiceBlockingStub.class);
-        CLIENT_CHANNELS.put("remark-service", RemarkServiceGrpc.RemarkServiceBlockingStub.class);
-        CLIENT_CHANNELS.put("trade-service", TradeServiceGrpc.TradeServiceBlockingStub.class);
+        CLIENT_CHANNELS.put("auth-service", AuthServiceGrpc.AuthServiceBlockingV2Stub.class);
+        CLIENT_CHANNELS.put("user-service", UserServiceGrpc.UserServiceBlockingV2Stub.class);
+        CLIENT_CHANNELS.put("course-service", CourseServiceGrpc.CourseServiceBlockingV2Stub.class);
+        CLIENT_CHANNELS.put("learning-service", LearningServiceGrpc.LearningServiceBlockingV2Stub.class);
+        CLIENT_CHANNELS.put("exam-service", ExamServiceGrpc.ExamServiceBlockingV2Stub.class);
+        CLIENT_CHANNELS.put("promotion-service", PromotionServiceGrpc.PromotionServiceBlockingV2Stub.class);
+        CLIENT_CHANNELS.put("remark-service", RemarkServiceGrpc.RemarkServiceBlockingV2Stub.class);
+        CLIENT_CHANNELS.put("search-service", SearchServiceGrpc.SearchServiceBlockingV2Stub.class);
+        CLIENT_CHANNELS.put("trade-service", TradeServiceGrpc.TradeServiceBlockingV2Stub.class);
     }
 
     private final ApplicationContext context;

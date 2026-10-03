@@ -60,10 +60,6 @@
             <artifactId>spring-boot-starter</artifactId>
         </dependency>
         <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-security</artifactId>
-        </dependency>
-        <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <optional>true</optional>
@@ -127,6 +123,12 @@
             <groupId>com.aliyun</groupId>
             <artifactId>alibabacloud-vod20170321</artifactId>
             <version>${aliyun.vod.version}</version>
+        </dependency>
+        <!--  MNS：接收点播（VOD）事件通知 -->
+        <dependency>
+            <groupId>com.aliyun.mns</groupId>
+            <artifactId>aliyun-sdk-mns</artifactId>
+            <version>${aliyun.mns.version}</version>
         </dependency>
     </dependencies>
 </project>

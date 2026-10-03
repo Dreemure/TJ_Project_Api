@@ -77,9 +77,10 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
         // 4.尝试累加积分
         if(replyDTO.getIsStudent()) {
             // 学生才需要累加积分
+            // 消息体是 userId：消费端 LearningPointsConsumer#listenWriteReplyMessage 把它当作用户id用
             mqHelper.send(
-                    MqConstants.Exchange.LEARNING_EXCHANGE,
-                    5);
+                    MqConstants.Binding.WRITE_REPLY_OUT,
+                    userId);
         }
     }
 

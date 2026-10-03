@@ -3,6 +3,7 @@ package com.tjxt.tjmicroservice.Client;
 import com.tjxt.tjmicroservice.proto.QueryCoursesIdByNameRequest;
 import com.tjxt.tjmicroservice.proto.QueryCoursesIdByNameResponse;
 import com.tjxt.tjmicroservice.proto.SearchServiceGrpc;
+import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +21,7 @@ import java.util.List;
 public class SearchGrpcClient {
 
     // Stub：gRPC 生成的客户端代理对象
-    private final SearchServiceGrpc.SearchServiceBlockingStub stub;
+    private final SearchServiceGrpc.SearchServiceBlockingV2Stub stub;
 
     // ==================== 业务方法 ====================
 
@@ -42,7 +43,7 @@ public class SearchGrpcClient {
                     .build();
             QueryCoursesIdByNameResponse response = stub.queryCoursesIdByName(request);
             return response.getCoursesIdList();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询搜索服务异常：queryCoursesIdByName, keyword={}", keyword, e);
             return Collections.emptyList();
         }

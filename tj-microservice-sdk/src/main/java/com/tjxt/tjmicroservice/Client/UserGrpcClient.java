@@ -10,6 +10,7 @@ import com.tjxt.tjmicroservice.proto.QueryUserByIdsRequest;
 import com.tjxt.tjmicroservice.proto.QueryUserDetailRequest;
 import com.tjxt.tjmicroservice.proto.QueryUserTypeRequest;
 import com.tjxt.tjmicroservice.proto.UserServiceGrpc;
+import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,7 +31,7 @@ public class UserGrpcClient {
      * 自动注入 Stub。
      * 对应 application.yml 中 spring.grpc.client.channels.* 的通道配置。
      */
-    private final UserServiceGrpc.UserServiceBlockingStub stub;
+    private final UserServiceGrpc.UserServiceBlockingV2Stub stub;
 
     // ==================== 业务方法 ====================
 
@@ -48,7 +49,7 @@ public class UserGrpcClient {
                     .build();
             ExchangeUserIdWithPhoneResponse response = stub.exchangeUserIdWithPhone(request);
             return response.getUserId();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询用户服务异常：exchangeUserIdWithPhone, phone={}", phone, e);
             return null;
         }
@@ -70,7 +71,7 @@ public class UserGrpcClient {
                     .build();
             var protoResponse = stub.queryUserDetail(request);
             return convertToBizLoginUser(protoResponse);
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询用户服务异常：queryUserDetail, isStaff={}", isStaff, e);
             return null;
         }
@@ -89,7 +90,7 @@ public class UserGrpcClient {
                     .setId(id)
                     .build();
             return stub.queryUserType(request).getType();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询用户服务异常：queryUserType, id={}", id, e);
             return null;
         }
@@ -112,7 +113,7 @@ public class UserGrpcClient {
             return response.getUsersList().stream()
                     .map(this::convertToBizUser)
                     .toList();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询用户服务异常：queryUserByIds, ids={}", ids, e);
             return Collections.emptyList();
         }
@@ -132,7 +133,7 @@ public class UserGrpcClient {
                     .build();
             var protoResponse = stub.queryUserById(request);
             return convertToBizUser(protoResponse);
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询用户服务异常：queryUserById, id={}", id, e);
             return null;
         }

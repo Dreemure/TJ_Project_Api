@@ -21,6 +21,12 @@ import org.springframework.context.annotation.Configuration;
  * <p>
  * 普通文件走 OSS V2；视频媒资走上传凭证（VOD V2） + OSS V2 上传
  * </p>
+ * <p>
+ * 装配开关（与 {@link PlatformProperties} 同一套配置）：
+ * {@code tj.platform.file=ALI} 决定 OSS 相关 Bean，{@code tj.platform.media=ALI} 决定 VOD 相关 Bean。
+ * 注意这两个属性是<b>必需</b>的：{@code IFileStorage} / {@code IMediaStorage} 是服务层的必需依赖，
+ * 不配就是服务启动即失败。
+ * </p>
  */
 @Configuration
 @EnableConfigurationProperties(AliProperties.class)
@@ -29,7 +35,7 @@ public class AliConfig {
     /* ==================== OSS V2 客户端 ==================== */
 
     @Bean
-    @ConditionalOnProperty(prefix = "tj.file", name = "platform", havingValue = "ALI")
+    @ConditionalOnProperty(prefix = "tj.platform", name = "file", havingValue = "ALI")
     public OSSClient aliOssClient(AliProperties prop) {
         AliProperties.OssProperties oss = prop.getOss();
         StaticCredentialsProvider credentialsProvider = new StaticCredentialsProvider(
@@ -44,7 +50,7 @@ public class AliConfig {
     }
 
     @Bean
-    @ConditionalOnProperty(prefix = "tj.file", name = "platform", havingValue = "ALI")
+    @ConditionalOnProperty(prefix = "tj.platform", name = "file", havingValue = "ALI")
     public IFileStorage aliFileStorage(OSSClient aliOssClient, AliProperties prop) {
         return new AliFileStorage(aliOssClient, prop.getOss().getBucket());
     }
@@ -52,7 +58,7 @@ public class AliConfig {
     /* ==================== VOD V2 客户端 ==================== */
 
     @Bean(destroyMethod = "close")
-    @ConditionalOnProperty(prefix = "tj.file", name = "platform", havingValue = "ALI")
+    @ConditionalOnProperty(prefix = "tj.platform", name = "media", havingValue = "ALI")
     public AsyncClient aliVodClient(AliProperties prop) {
         AliProperties.VodProperties vod = prop.getVod();
         // 1.静态凭证
@@ -72,7 +78,7 @@ public class AliConfig {
     /* ==================== 媒资存储 ==================== */
 
     @Bean
-    @ConditionalOnProperty(prefix = "tj.file", name = "platform", havingValue = "ALI")
+    @ConditionalOnProperty(prefix = "tj.platform", name = "media", havingValue = "ALI")
     public IMediaStorage aliMediaStorage(AsyncClient aliVodClient, AliProperties prop) {
         return new AliMediaStorage(aliVodClient, prop);
     }

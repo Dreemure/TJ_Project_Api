@@ -1,6 +1,13 @@
 package com.tjxt.tjmicroservice.Client;
 
-import com.tjxt.tjmicroservice.Model.Dto.Course.*;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.Collections;
+import java.util.List;
+
+import com.google.protobuf.Empty;
+import com.google.protobuf.Timestamp;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CataSimpleInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CatalogueDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CategoryBasicDTO;
@@ -10,20 +17,23 @@ import com.tjxt.tjmicroservice.Model.Dto.Course.CourseSimpleInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.MediaQuoteDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.SectionInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.SubNumAndCourseNumDTO;
-import com.tjxt.tjmicroservice.Model.Dto.Course.SubjectDTO;
-import com.tjxt.tjmicroservice.proto.*;
-import com.google.protobuf.Empty;
-import com.google.protobuf.Timestamp;
+import com.tjxt.tjmicroservice.proto.BatchQueryCatalogueRequest;
+import com.tjxt.tjmicroservice.proto.CourseServiceGrpc;
+import com.tjxt.tjmicroservice.proto.GetCourseInfoByIdRequest;
+import com.tjxt.tjmicroservice.proto.GetSearchInfoRequest;
+import com.tjxt.tjmicroservice.proto.GetSimpleInfoListRequest;
+import com.tjxt.tjmicroservice.proto.InfoByTeacherIdsRequest;
+import com.tjxt.tjmicroservice.proto.MediaUserInfoRequest;
+import com.tjxt.tjmicroservice.proto.SectionInfoRequest;
+
+import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.util.Collections;
-import java.util.List;
 
 // 编译命令：mvn clean compile
+
+// 务必将 target/generated-sources/protobuf 打成源码类型
 
 /**
  * 课程服务 gRPC 客户端封装。
@@ -40,7 +50,7 @@ public class CourseGrpcClient {
      * 自动注入 Stub。
      * 对应 application.yml 中 spring.grpc.client.channels.* 的通道配置。
      */
-    private final CourseServiceGrpc.CourseServiceBlockingStub stub;
+    private final CourseServiceGrpc.CourseServiceBlockingV2Stub stub;
 
     // ==================== 业务方法 ====================
 
@@ -61,7 +71,7 @@ public class CourseGrpcClient {
             return response.getCataSimpleInfosList().stream()
                     .map(this::convertToBizCataSimpleInfo)
                     .toList();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询课程服务异常：batchQueryCatalogue, ids={}", ids, e);
             return Collections.emptyList();
         }
@@ -79,7 +89,7 @@ public class CourseGrpcClient {
             return response.getCategoriesList().stream()
                     .map(this::convertToBizCategory)
                     .toList();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询课程服务异常：getAllOfOneLevel", e);
             return Collections.emptyList();
         }
@@ -102,7 +112,7 @@ public class CourseGrpcClient {
             return response.getSubNumAndCourseList().stream()
                     .map(this::convertToBizSubNumAndCourseNum)
                     .toList();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询课程服务异常：infoByTeacherIds, teacherIds={}", teacherIds, e);
             return Collections.emptyList();
         }
@@ -122,7 +132,7 @@ public class CourseGrpcClient {
                     .build();
             var protoResponse = stub.sectionInfo(request);
             return convertToBizSectionInfo(protoResponse);
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询课程服务异常：sectionInfo, sectionId={}", sectionId, e);
             return null;
         }
@@ -145,7 +155,7 @@ public class CourseGrpcClient {
             return response.getMediaQuotesList().stream()
                     .map(this::convertToBizMediaQuote)
                     .toList();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询课程服务异常：mediaUserInfo, mediaIds={}", mediaIds, e);
             return Collections.emptyList();
         }
@@ -165,7 +175,7 @@ public class CourseGrpcClient {
                     .build();
             var protoResponse = stub.getSearchInfo(request);
             return convertToBizCourseSearch(protoResponse);
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询课程服务异常：getSearchInfo, id={}", id, e);
             return null;
         }
@@ -189,32 +199,9 @@ public class CourseGrpcClient {
                     .build();
             var protoResponse = stub.getCourseInfoById(request);
             return convertToBizCourseFullInfo(protoResponse);
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询课程服务异常：getCourseInfoById, id={}", id, e);
             return null;
-        }
-    }
-
-    /**
-     * 根据题目id列表查询题目信息。
-     * <p>调用失败时降级返回空列表。
-     *
-     * @param ids 题目id列表
-     * @return 题目列表；异常时返回空列表
-     */
-    public List<SubjectDTO> queryByIds(List<Long> ids) {
-        try {
-            var builder = QueryByIdsRequest.newBuilder();
-            if (ids != null) {
-                builder.addAllIds(ids);
-            }
-            var response = stub.queryByIds(builder.build());
-            return response.getSubjectsList().stream()
-                    .map(this::convertToBizSubject)
-                    .toList();
-        } catch (StatusRuntimeException e) {
-            log.error("查询课程服务异常：queryByIds, ids={}", ids, e);
-            return Collections.emptyList();
         }
     }
 
@@ -235,7 +222,7 @@ public class CourseGrpcClient {
             return response.getCoursesList().stream()
                     .map(this::convertToBizCourseSimpleInfo)
                     .toList();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询课程服务异常：getSimpleInfoList, ids={}", ids, e);
             return Collections.emptyList();
         }
@@ -393,26 +380,6 @@ public class CourseGrpcClient {
         dto.setSections(proto.getSectionsList().stream()
                 .map(this::convertToBizCatalogue)
                 .toList());
-        return dto;
-    }
-
-    /**
-     * proto 版 SubjectDTO → 业务版 SubjectDTO。
-     */
-    private SubjectDTO convertToBizSubject(
-            com.tjxt.tjmicroservice.proto.SubjectDTO proto) {
-        if (proto == null) {
-            return null;
-        }
-        var dto = new SubjectDTO();
-        dto.setId(proto.getId());
-        dto.setName(proto.getName());
-        dto.setOptions(proto.getOptionsList());
-        dto.setScore(proto.getScore());
-        dto.setSubjectType(proto.getSubjectType());
-        dto.setDifficulty(proto.getDifficulty());
-        dto.setAnalysis(proto.getAnalysis());
-        dto.setAnswers(proto.getAnswersList());
         return dto;
     }
 

@@ -15,8 +15,13 @@ spring:
   cloud:
     stream:
       bindings:
-        paySuccess-out-0: { destination: pay.topic, producer: { routing-key-expression: "'pay.success'" } }
-        refundChange-out-0: { destination: pay.topic, producer: { routing-key-expression: "'refund.status.change'" } }
+        # 这一层只写「绑定名 → 交换机」；routingKey 是 Rabbit binder 专有属性，写在下面。
+        paySuccess-out-0: { destination: pay.topic }
+        refundChange-out-0: { destination: pay.topic }
+      rabbit:
+        bindings:
+          paySuccess-out-0: { producer: { routing-key-expression: "'pay.success'" } }
+          refundChange-out-0: { producer: { routing-key-expression: "'refund.status.change'" } }
 
 tj:
   pay:
@@ -30,5 +35,5 @@ powerjob:
   worker:
     enabled: true
     app-name: pay-service
-    server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+    server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
     allow-lazy-connect-server: true   # Server 未就绪也能启动（老项目 xxl-job 同样容忍）

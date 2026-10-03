@@ -1,6 +1,5 @@
 package com.tjxt.tjmedia.Service.Impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
@@ -200,22 +199,56 @@ public class MediaServiceImpl extends ServiceImpl<MediaMapper, Media> implements
         if (old == null) {
             // 2.如果不存在，新增
             save(media);
-        } else {
-            // 3.存在，则更新
-            lambdaUpdate()
-                    .set(Media::getStatus, FileStatus.PROCESSED)
-                    .set(Media::getCoverUrl, media.getCoverUrl())
-                    .eq(Media::getId, old.getId())
-                    .update();
+            return;
         }
+        // 3.存在则更新：点播没返回的字段沿用库中原值，避免把已有数据覆盖成空
+        // 注意：状态以传入值为准（回写的是点播的真实状态），传入为空才保留原状态
+        FileStatus status = media.getStatus() != null ? media.getStatus() : old.getStatus();
+        String coverUrl = StringUtils.isNotBlank(media.getCoverUrl()) ? media.getCoverUrl() : old.getCoverUrl();
+        String mediaUrl = StringUtils.isNotBlank(media.getMediaUrl()) ? media.getMediaUrl() : old.getMediaUrl();
+        Float duration = media.getDuration() != null && media.getDuration() > 0
+                ? media.getDuration() : old.getDuration();
+        Long size = media.getSize() != null && media.getSize() > 0 ? media.getSize() : old.getSize();
+        lambdaUpdate()
+                .set(Media::getStatus, status)
+                .set(Media::getCoverUrl, coverUrl)
+                .set(Media::getMediaUrl, mediaUrl)
+                .set(Media::getDuration, duration)
+                .set(Media::getSize, size)
+                .eq(Media::getId, old.getId())
+                .update();
     }
 
     @Override
     @Transactional
-    public void deleteMedia(String fileId) {
-        // 1.删除云端文件
-        mediaStorage.deleteFile(fileId);
-        // 2.删除本地信息
-        remove(new LambdaQueryWrapper<Media>().eq(Media::getFileId, fileId));
+    public void deleteMedia(Long mediaId) {
+        // 1.查询媒资
+        Media media = getById(mediaId);
+        AssertUtils.isNotNull(media, MEDIA_NOT_EXISTS);
+        // 2.先删云端文件：失败会抛异常，本地记录保留，可重试
+        mediaStorage.deleteFile(media.getFileId());
+        // 3.删除本地记录
+        removeById(mediaId);
+    }
+
+    @Override
+    @Transactional
+    public void deleteMedias(List<Long> mediaIds) {
+        if (CollUtils.isEmpty(mediaIds)) {
+            return;
+        }
+        // 1.查询待删除的媒资
+        List<Media> mediaList = listByIds(mediaIds);
+        if (CollUtils.isEmpty(mediaList)) {
+            return;
+        }
+        // 2.批量删除云端文件（内部按点播单次 20 个的上限分批）
+        List<String> fileIds = mediaList.stream()
+                .map(Media::getFileId)
+                .filter(StringUtils::isNotBlank)
+                .toList();
+        mediaStorage.deleteFiles(fileIds);
+        // 3.批量删除本地记录
+        removeByIds(mediaList.stream().map(Media::getId).toList());
     }
 }

@@ -64,7 +64,7 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course> impleme
     private ICourseDraftService courseDraftService;
 
     @Autowired
-    private StreamMqHelper rabbitMqHelper;
+    private StreamMqHelper mqHelper;
 
     @Autowired
     private ICourseCatalogueService courseCatalogueService;
@@ -156,7 +156,7 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course> impleme
         //1.删除草稿信息
         courseDraftService.delete(id);
         //2.发送删除草稿mq
-        rabbitMqHelper.send(MqConstants.Exchange.COURSE_EXCHANGE, id);
+        mqHelper.send(MqConstants.Binding.COURSE_DELETE_OUT, id);
     }
 
     @Override
@@ -520,9 +520,7 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course> impleme
     private void sendFinishedCourse(List<Course> finishedCourse) {
         //1.遍历发送课程完结mq
         for (Course course : finishedCourse) {
-            rabbitMqHelper.sendAsync(MqConstants.Exchange.COURSE_EXCHANGE,
-                    MqConstants.Key.COURSE_EXPIRE_KEY,
-                    course.getId());
+            mqHelper.sendAsync(MqConstants.Binding.COURSE_EXPIRE_OUT, course.getId());
         }
     }
 

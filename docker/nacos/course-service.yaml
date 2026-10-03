@@ -15,12 +15,21 @@ spring:
   cloud:
     stream:
       bindings:
-        # 课程新建：发到 course.topic(交换机)，routing key = course.new
-        courseNew-out-0: { destination: course.topic, producer: { routing-key-expression: "'course.new'" } }
-        courseUp-out-0: { destination: course.topic, producer: { routing-key-expression: "'course.up'" } }
-        courseDown-out-0: { destination: course.topic, producer: { routing-key-expression: "'course.down'" } }
-        courseExpire-out-0: { destination: course.topic, producer: { routing-key-expression: "'course.expire'" } }
-        courseDelete-out-0: { destination: course.topic, producer: { routing-key-expression: "'course.delete'" } }
+        # 这一层只写「绑定名 → 交换机」。routingKey / exchangeType 是 Rabbit binder 专有属性，
+        # 必须写在下面 spring.cloud.stream.rabbit.bindings 里 —— 写在这一层会被静默忽略，
+        # 消息会退化成用「交换机名」当 routingKey 发出，消费者按 key 绑定就永远收不到。
+        courseNew-out-0: { destination: course.topic }
+        courseUp-out-0: { destination: course.topic }
+        courseDown-out-0: { destination: course.topic }
+        courseExpire-out-0: { destination: course.topic }
+        courseDelete-out-0: { destination: course.topic }
+      rabbit:
+        bindings:
+          courseNew-out-0: { producer: { routing-key-expression: "'course.new'" } }
+          courseUp-out-0: { producer: { routing-key-expression: "'course.up'" } }
+          courseDown-out-0: { producer: { routing-key-expression: "'course.down'" } }
+          courseExpire-out-0: { producer: { routing-key-expression: "'course.expire'" } }
+          courseDelete-out-0: { producer: { routing-key-expression: "'course.delete'" } }
 
 seata:
   enabled: true

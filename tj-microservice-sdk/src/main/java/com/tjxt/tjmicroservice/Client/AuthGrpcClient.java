@@ -4,6 +4,7 @@ import com.tjxt.tjmicroservice.Model.Dto.Auth.RoleDTO;
 import com.tjxt.tjmicroservice.proto.AuthServiceGrpc;
 import com.tjxt.tjmicroservice.proto.QueryRoleByIdRequest;
 import com.google.protobuf.Empty;
+import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,7 +19,7 @@ import java.util.List;
 @Slf4j
 @RequiredArgsConstructor
 public class AuthGrpcClient {
-    private final AuthServiceGrpc.AuthServiceBlockingStub stub;
+    private final AuthServiceGrpc.AuthServiceBlockingV2Stub stub;
 
     /**
      * 根据角色id查询角色信息。
@@ -34,7 +35,7 @@ public class AuthGrpcClient {
                     .build();
             var protoResponse = stub.queryRoleById(request); // 使用请求体调用方法(rpc)
             return convertToBizRole(protoResponse);
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询认证服务异常：queryRoleById, roleId={}", roleId, e);
             return null;
         }
@@ -52,7 +53,7 @@ public class AuthGrpcClient {
             return response.getRolesList().stream()
                     .map(this::convertToBizRole)
                     .toList();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询认证服务异常：listAllRoles", e);
             return Collections.emptyList();
         }

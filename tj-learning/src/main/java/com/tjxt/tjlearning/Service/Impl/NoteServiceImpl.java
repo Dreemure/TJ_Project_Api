@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
 import com.tjxt.tjcommon.Constants.Constant;
+import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
 import com.tjxt.tjcommon.Utils.*;
@@ -36,10 +37,6 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
-import static com.tjxt.tjcommon.Constants.MqConstants.Exchange.LEARNING_EXCHANGE;
-import static com.tjxt.tjcommon.Constants.MqConstants.Key.NOTE_GATHERED;
-import static com.tjxt.tjcommon.Constants.MqConstants.Key.WRITE_NOTE;
-
 /**
  * <p>
  * 服务实现类
@@ -67,7 +64,7 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
         // 3.保存
         save(note);
         // 4.发送mq消息
-        mqHelper.send(LEARNING_EXCHANGE, userId);
+        mqHelper.send(MqConstants.Binding.WRITE_NOTE_OUT, userId);
     }
 
     @Override
@@ -88,7 +85,7 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
         note.setId(null);
         save(note);
         // 4.发送mq消息
-        mqHelper.send(LEARNING_EXCHANGE,userId);
+        mqHelper.send(MqConstants.Binding.NOTE_GATHERED_OUT, userId);
     }
 
     @Override

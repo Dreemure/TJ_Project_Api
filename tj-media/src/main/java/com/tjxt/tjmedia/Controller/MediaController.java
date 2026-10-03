@@ -21,7 +21,7 @@ import java.util.List;
  * </p>
  */
 @RestController
-@RequestMapping("/medias")
+@RequestMapping("/v2/medias")
 @Tag(name = "媒资管理相关接口")
 @RequiredArgsConstructor
 public class MediaController {
@@ -67,7 +67,7 @@ public class MediaController {
     public void deleteMedia(
             @Parameter(description = "媒资id", example = "1", required = true)
             @PathVariable("mediaId") Long mediaId) {
-        mediaService.removeById(mediaId);
+        mediaService.deleteMedia(mediaId);
     }
 
     @Operation(summary = "批量删除媒资视频")
@@ -75,6 +75,6 @@ public class MediaController {
     public void deleteMedias(
             @Parameter(description = "媒资id集合，例如1,2,3", required = true)
             @RequestParam("ids") List<Long> mediaIds) {
-        mediaService.removeByIds(mediaIds);
+        mediaService.deleteMedias(mediaIds);
     }
 }

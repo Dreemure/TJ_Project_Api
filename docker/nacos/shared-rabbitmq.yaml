@@ -11,9 +11,22 @@ spring:
       default:
         content-type: application/json
       default-binder: rabbit
+      bindings:
+        # ==================== 由 client 库发送的绑定 ====================
+        # AsyncSmsClient（message-api）会在「任何依赖 message-api 的服务」里发送这条消息
+        # （当前至少 tj-user 与 message-service）。而 producer 绑定必须在**发送方所在服务**的配置里
+        # 声明过，否则 StreamBridge 会临时新建一个名叫 sms-out-0 的交换机，消息静默丢失。
+        # 这类"库拥有的绑定"统一放共享配置，避免每接一个服务就漏配一次。
+        sms-out-0: { destination: sms.direct }
       rabbit:
         binder:
           delayed-exchange: true
+        bindings:
+          sms-out-0:
+            producer:
+              # 交换机叫 sms.direct，且要和生产/消费两侧统一为 direct（默认是 topic）
+              exchange-type: direct
+              routing-key-expression: "'sms.message'"
         default:
           consumer:
             auto-bind-dlq: true

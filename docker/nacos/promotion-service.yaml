@@ -15,13 +15,17 @@ spring:
   cloud:
     stream:
       bindings:
-        couponReceive-out-0: { destination: promotion.topic, producer: { routing-key-expression: "'coupon.receive'" } }
+        # 这一层只写「绑定名 → 交换机」；routingKey 是 Rabbit binder 专有属性，写在下面。
+        couponReceive-out-0: { destination: promotion.topic }
+      rabbit:
+        bindings:
+          couponReceive-out-0: { producer: { routing-key-expression: "'coupon.receive'" } }
 
 powerjob:
   worker:
     enabled: true
     app-name: promotion-service
-    server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+    server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
     allow-lazy-connect-server: true   # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
 tj:
   swagger:

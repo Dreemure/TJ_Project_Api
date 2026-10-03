@@ -9,6 +9,7 @@ import com.tjxt.tjmicroservice.proto.QueryQuestionScoresByBizIdsRequest;
 import com.tjxt.tjmicroservice.proto.QueryQuestionScoresRequest;
 import com.tjxt.tjmicroservice.proto.SaveQuestionBizInfoBatchRequest;
 import com.tjxt.tjmicroservice.proto.CountSubjectNumOfTeacherRequest;
+import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +32,7 @@ public class ExamGrpcClient {
      * 自动注入 Stub。
      * 对应 application.yml 中 spring.grpc.client.channels.* 的通道配置。
      */
-    private final ExamServiceGrpc.ExamServiceBlockingStub stub;
+    private final ExamServiceGrpc.ExamServiceBlockingV2Stub stub;
 
     // ==================== 业务方法 ====================
 
@@ -50,7 +51,7 @@ public class ExamGrpcClient {
                 }
             }
             stub.saveQuestionBizInfoBatch(builder.build());
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("调用题目服务异常：saveQuestionBizInfoBatch, size={}",
                     questionBizInfos == null ? 0 : questionBizInfos.size(), e);
             throw new RuntimeException("保存题目与业务关联信息异常", e);
@@ -74,7 +75,7 @@ public class ExamGrpcClient {
             return response.getQuestionBizInfosList().stream()
                     .map(this::convertToBizQuestionBiz)
                     .toList();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询题目服务异常：queryQuestionIdsByBizIds, bizIds={}", bizIds, e);
             return Collections.emptyList();
         }
@@ -95,7 +96,7 @@ public class ExamGrpcClient {
             }
             var response = stub.queryQuestionScoresByBizIds(builder.build());
             return response.getScoresMap();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询题目服务异常：queryQuestionScoresByBizIds, bizIds={}", bizIds, e);
             return Collections.emptyMap();
         }
@@ -118,7 +119,7 @@ public class ExamGrpcClient {
             return response.getQuestionsList().stream()
                     .map(this::convertToBizQuestion)
                     .toList();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询题目服务异常：queryQuestionByIds, ids={}", ids, e);
             return Collections.emptyList();
         }
@@ -138,7 +139,7 @@ public class ExamGrpcClient {
                     .build();
             var response = stub.queryQuestionScores(request);
             return response.getScoresMap();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询题目服务异常：queryQuestionScores, id={}", id, e);
             return Collections.emptyMap();
         }
@@ -159,7 +160,7 @@ public class ExamGrpcClient {
             }
             var response = stub.countSubjectNumOfTeacher(builder.build());
             return response.getNumOfTeacherMap();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询题目服务异常：countSubjectNumOfTeacher, createrIds={}", createrIds, e);
             return Collections.emptyMap();
         }

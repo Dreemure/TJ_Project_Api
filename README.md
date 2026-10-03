@@ -69,7 +69,7 @@
 | 模块 | 说明                                                                                                                                                                                                              |
 |---|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `tj-common` | 通用工程：统一响应 `R<T>`、全局异常、Fastjson2、MyBatis-Plus 插件与审计字段填充、Redisson/`@Lock`、MQ 助手、Knife4j、虚拟线程、认证协议常量（`AuthConstants`/`RoleUtils`）                                        |
-| `tj-microservice-sdk` | 共享契约：9 个 `.proto` + 8 个 `*GrpcClient`、`UserContext`/`UserContextFilter`、gRPC 双端用户透传、`RoleCache`/`CategoryCache`、各服务 DTO                                                                       |
+| `tj-microservice-sdk` | 共享契约：9 个 `.proto` + 9 个 `*GrpcClient`（Stub 统一用 `*BlockingV2Stub`）、`UserContext`/`UserContextFilter`、gRPC 双端用户透传、`RoleCache`/`CategoryCache`、各服务 DTO                                                                       |
 | `tj-gateway` | 网关：JWT 验签（JWKS）、白名单、**路径级鉴权**（权限表）、`user-info` 透传、401/403 统一 JSON、文档聚合。是所有外部请求的统一门卫：在请求进入微服务前验 Token、按路径做一次粗粒度角色拦截、清洗并注入可信用户信息 |
 | `tj-auth` | 认证服务：登录/刷新/登出（RS256 签发）、`/jwks` 公钥、角色-权限-菜单维护、权限表写 Redis。是身份与权限数据的权威中心：验证账号密码、签发/刷新/注销 Token、保管 RSA 私钥、提供公钥、维护“接口 → 可访问角色”的权限数据                                                                                                                        |
 | `tj-user` | 用户服务（账号、用户信息）                                                                                                                                                                                        |
@@ -136,7 +136,13 @@
 ## 五、gRPC 通信
 
 - **客户端**：通道名 = 目标服务名，由 `GrpcClientRegistrationAutoConfiguration` 用
-  `@ImportGrpcClients(target = "user-service", types = UserServiceGrpc.UserServiceBlockingStub.class)` 显式绑定；
+  `@ImportGrpcClients(target = "user-service", types = UserServiceGrpc.UserServiceBlockingV2Stub.class)` 显式绑定；
+  Stub 类型统一为 **`*BlockingV2Stub`**（grpc-java 的新阻塞式 Stub，四种 RPC 全支持；老的 `*BlockingStub` 只支持
+  unary 与 server-streaming）。本项目 proto 全是 unary，方法签名一致，业务代码无需改动；Spring gRPC 会用预注册的
+  `BlockingV2StubFactory` 自动匹配，不用写 `factory` 属性。
+  ⚠️ **注意异常类型**：`*BlockingV2Stub` 的方法声明的是 **checked 的 `io.grpc.StatusException`**，
+  而老的 `*BlockingStub` 抛的是 unchecked 的 `StatusRuntimeException`。所以客户端必须写成
+  `catch (StatusException | StatusRuntimeException e)` —— 只 catch 后者会直接编译不过（未处理的受检异常）；
   地址在 Nacos `shared-spring.yaml` 统一配置：
   ```yaml
   spring:
@@ -147,6 +153,21 @@
             target: ${TJ_GRPC_USER_TARGET:static://127.0.0.1:11012}
   ```
 - **服务端**：各服务在 `*-service.yaml` 配 `spring.grpc.server.port`（= HTTP + 1000）。
+  实现方式：继承生成类的 `XxxServiceImplBase`（它实现了 `BindableService`）并加 Spring 的 `@Service`，
+  被组件扫描到即自动绑定到 gRPC 服务端，**不需要任何额外注册代码**
+  （可照抄的参考实现：`tj-learning/.../Grpc/LearningGrpcService.java`）。
+  现状分三档：
+  1. **已真实实现**：`AuthService`(2 个 RPC) / `CourseService`(9) / `LearningService`(3) / `ExamService`(6) /
+     `MessageService`(1) —— 都转调已有业务层，不重复实现业务逻辑；
+  2. **只有骨架**：`UserService`(5) —— `tj-user` 模块目前**只有启动类、没有业务层**，骨架对这 5 个 RPC
+     统一返回 `UNIMPLEMENTED`；业务层就绪后注入 Service、替换方法体即可（`@RequiredArgsConstructor` 已加）；
+  3. **完全没有**：`PromotionService` / `RemarkService` / `SearchService` / `TradeService` —— 对应模块
+     （tj-promotion、tj-remark、tj-search、tj-trade）整体未实现，调用方收到生成类的默认 `UNIMPLEMENTED`。
+- **⚠️ 两个 `UserContext` 别混**：`tj-common` 的 `Utils.UserContext`（只存 `Long userId`，**业务代码与 MyBatis
+  审计字段自动填充读的是它**）与 SDK 的 `Context.UserContext`（存 `LoginUserDTO`，透传拦截器读写它）是
+  **两个互相独立的 ThreadLocal**。HTTP 的 `UserContextFilter` 与 gRPC 的 `UserRelayServerInterceptor`
+  已经同时写入两者、并在请求结束时同时清理；**以后新增任何上下文边界（新协议、新消费入口）都必须两边都写**，
+  否则业务侧 `UserContext.getUser()` 恒为 null（表现为审计字段永远填不上、按用户维度的业务逻辑全部拿不到人）。
 - **启动自检**：`GrpcChannelHealthLogger` 会打印 gRPC 服务端端口和每个通道解析到的地址；若某通道没配地址（退回默认
   `static://localhost:9090`）会打 WARN 并给出配置样例。
 - **用户信息透传**：`UserRelayClientInterceptor`/`UserRelayServerInterceptor` 通过 gRPC Metadata 的 `user-info`
@@ -323,6 +344,7 @@ mvn -pl tj-common,tj-microservice-sdk,tj-gateway,tj-auth test
 |---|---|
 | [`docs/authentication.md`](docs/authentication.md) | 认证鉴权说明：职责分工、端到端流程、Token 声明、配置项、白名单与路由前缀、权限表匹配规则、排查手册 |
 | [`docs/media.md`](docs/media.md) | 媒资模块说明：OSS V2 + VOD V2 云能力分工、**播放地址契约（前端对接必读）**、上传流程、配置项、排查手册 |
+| [`docs/mq.md`](docs/mq.md) | 消息队列说明：纯 Spring Cloud Stream 接线模型、**八条硬规则（踩坑记录）**、全量绑定现状矩阵（哪条通、哪条断、为什么）、切换到纯 Stream 的 broker 清理步骤、新增 MQ 事件的 checklist |
 | [`docs/internal-tls.md`](docs/internal-tls.md) | 内部传输安全：现状风险清单、端口收敛、内部 TLS、mTLS 落地步骤 |
 
 ---

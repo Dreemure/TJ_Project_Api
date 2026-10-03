@@ -2,6 +2,7 @@ package com.tjxt.tjmicroservice.Client;
 
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import com.tjxt.tjmicroservice.Model.Dto.Promotion.CouponDiscountDTO;
+import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,7 +31,7 @@ public class PromotionGrpcClient {
      * 自动注入 Stub。
      * 对应 application.yml 中 spring.grpc.client.channels.* 的通道配置。
      */
-    private final PromotionServiceGrpc.PromotionServiceBlockingStub stub;
+    private final PromotionServiceGrpc.PromotionServiceBlockingV2Stub stub;
 
     // ==================== 业务方法 ====================
 
@@ -50,7 +51,7 @@ public class PromotionGrpcClient {
                     .build();
             var response = stub.findDiscountSolution(request);
             return List.of(convertFromFindSolution(response));
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询促销服务异常：findDiscountSolution, userCouponIds={}", userCouponIds, e);
             return Collections.emptyList();
         }
@@ -72,7 +73,7 @@ public class PromotionGrpcClient {
                     .build();
             var response = stub.queryDiscountDetailByOrder(request);
             return convertFromQueryDetail(response);
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询促销服务异常：queryDiscountDetailByOrder, userCouponIds={}", userCouponIds, e);
             return null;
         }
@@ -90,7 +91,7 @@ public class PromotionGrpcClient {
                     .addAllUserCouponIds(userCouponIds == null ? List.of() : userCouponIds)
                     .build();
             stub.writeOffCoupon(request);
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("核销优惠券异常：userCouponIds={}", userCouponIds, e);
             throw new BizIllegalException(500, "核销优惠券异常", e);
         }
@@ -108,7 +109,7 @@ public class PromotionGrpcClient {
                     .addAllUserCouponIds(userCouponIds == null ? List.of() : userCouponIds)
                     .build();
             stub.refundCoupon(request);
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("退还优惠券异常：userCouponIds={}", userCouponIds, e);
             throw new BizIllegalException(500, "退还优惠券异常", e);
         }
@@ -127,7 +128,7 @@ public class PromotionGrpcClient {
                     .addAllUserCouponIds(userCouponIds == null ? List.of() : userCouponIds)
                     .build();
             return stub.queryDiscountRules(request).getCouponsList();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询促销服务异常：queryDiscountRules, userCouponIds={}", userCouponIds, e);
             return Collections.emptyList();
         }

@@ -3,7 +3,6 @@ logging:
     root: info
     com.tjxt: debug
     org.springframework.cloud: info
-    org.springframework.amqp: warn
     com.baomidou.mybatisplus: info
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{requestId}] %-5level %logger{36} - %msg%n"

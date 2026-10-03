@@ -18,13 +18,25 @@ public interface MqConstants {
         String ORDER_REFUND_OUT = "orderRefund-out-0";
         String ORDER_DELAY_OUT = "orderDelay-out-0";
 
-        /* 学习相关（消费者） */
-        String LEARNING_IN = "learning-in-0";
+        /*
+         * 学习相关（消费者）。
+         * 输入绑定名 = SCSt 约定的「<函数名>-in-0」，函数名即 LearningPointsConsumer 里的 @Bean 方法名；
+         * 对应的 group / bindingRoutingKey 配在 docker/nacos/learning-service.yaml。
+         * 改方法名必须同步改这里、改 function.definition、改 yaml 的 bindings。
+         */
+        String LEARN_POINTS_REPLY_IN = "listenWriteReplyMessage-in-0";
+        String LEARN_POINTS_SIGN_IN_IN = "listenSignInMessage-in-0";
+        String LEARN_POINTS_SECTION_IN = "listenLearnSectionMessage-in-0";
+        String LEARN_POINTS_NOTE_IN = "listenWriteNodeMessage-in-0";
+        String LEARN_POINTS_NOTE_GATHERED_IN = "listenNodeGatheredMessage-in-0";
 
         /* 短信相关 */
         String SMS_OUT = "sms-out-0";
 
-        /* 异常消息 */
+        /*
+         * 异常消息：目前是「预留」状态——两个绑定都只在 MqConstants 与 yaml 里声明，
+         * 既没有发送方也没有消费端，tj-message 里也没有对应实体/表。启用前需先设计落地。
+         */
         String ERROR_OUT = "error-out-0";
         String ERROR_IN = "error-in-0";
 
@@ -49,6 +61,14 @@ public interface MqConstants {
     /**
      * 目标交换机名称（对应 YAML 中的 destination）。
      * 注意：SCSt 中交换机的声明由 Binder 自动完成，无需手写 @Bean。
+     * <p>
+     * ⚠️ 未接通提示（2026-10）：以下交换机的绑定已在各 *-service.yaml 声明，
+     * 但对应模块尚未实现，因此<b>既无发送方也（多数）无消费端</b>：
+     * {@code order.topic} / {@code trade.delay.topic}（tj-trade 空壳）、
+     * {@code pay.topic}（tj-pay 空壳）、{@code promotion.topic}（tj-promotion 空壳）、
+     * {@code like.record.topic}（tj-remark 空壳）、{@code error.topic}（零实现）。
+     * 详见 docs/mq.md。
+     * </p>
      */
     interface Exchange {
         /* 课程有关的交换机 */
@@ -85,6 +105,12 @@ public interface MqConstants {
     /**
      * 路由键（对应 YAML 中 routing-key-expression 的值）。
      * 注意：使用 SpEL 引用时需加单引号包裹，如 '''order.pay'''。
+     * <p>
+     * ⚠️ 项目改为纯 Spring Cloud Stream 后，路由键的<b>唯一真实来源是各服务的
+     * {@code *-service.yaml}</b>（{@code spring.cloud.stream.rabbit.bindings.<绑定名>.producer.routing-key-expression}），
+     * Java 代码里已经不需要引用这些常量（绑定名由 yaml 决定）。
+     * 本接口现在只作为"路由键取值一览"保留，改动 yaml 时请同步这里，避免文档漂移。
+     * </p>
      */
     interface Key {
         /* 课程有关的 RoutingKey */

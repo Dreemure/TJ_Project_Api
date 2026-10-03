@@ -12,12 +12,12 @@ import org.springframework.grpc.client.ImportGrpcClients;
 @Configuration
 @ImportGrpcClients(
         target = "message-service",
-        types = MessageServiceGrpc.MessageServiceBlockingStub.class
+        types = MessageServiceGrpc.MessageServiceBlockingV2Stub.class
 )
 public class MessageClientConfiguration {
 
     @Bean
-    public SyncSmsClient syncSmsClient(MessageServiceGrpc.MessageServiceBlockingStub stub) {
+    public SyncSmsClient syncSmsClient(MessageServiceGrpc.MessageServiceBlockingV2Stub stub) {
         return new SyncSmsClient(stub);
     }
 

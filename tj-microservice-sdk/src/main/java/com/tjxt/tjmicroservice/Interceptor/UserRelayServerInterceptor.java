@@ -62,7 +62,7 @@ public class UserRelayServerInterceptor implements ServerInterceptor {
                 try {
                     super.onCancel();
                 } finally {
-                    UserContext.clear();   // ✅ 避免线程池污染
+                    clear();   // ✅ 避免线程池污染
                 }
             }
 
@@ -71,7 +71,7 @@ public class UserRelayServerInterceptor implements ServerInterceptor {
                 try {
                     super.onComplete();
                 } finally {
-                    UserContext.clear();   // ✅ 避免线程池污染
+                    clear();   // ✅ 避免线程池污染
                 }
             }
         };
@@ -95,7 +95,19 @@ public class UserRelayServerInterceptor implements ServerInterceptor {
     private static void withUser(LoginUserDTO user, Runnable action) {
         if (user != null) {
             UserContext.set(user);
+            // 同步到 tj-common 的 UserContext（只存 userId）
+            // 这是**另一个独立的 ThreadLocal**：业务代码（含 MyBatis 审计字段自动填充）读的是
+            // com.tjxt.tjcommon.Utils.UserContext.getUser()。gRPC 服务端方法里拿不到用户，
+            // 根因就在这 —— 只写上面那个的话 UserContext.getUser() 恒为 null
+            // （例如 LearningService#isLessonValid 会一律判定"无权限"）。
+            com.tjxt.tjcommon.Utils.UserContext.setUser(user.getUserId());
         }
         action.run();
+    }
+
+    /** 清理两个用户上下文 ThreadLocal，避免线程复用串号 */
+    private static void clear() {
+        UserContext.clear();
+        com.tjxt.tjcommon.Utils.UserContext.removeUser();
     }
 }

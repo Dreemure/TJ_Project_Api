@@ -6,6 +6,7 @@ import com.tjxt.tjmicroservice.proto.CountEnrollCourseOfStudentRequest;
 import com.tjxt.tjmicroservice.proto.CountEnrollNumOfCourseRequest;
 import com.tjxt.tjmicroservice.proto.GetPurchaseInfoOfCourseRequest;
 import com.tjxt.tjmicroservice.proto.TradeServiceGrpc;
+import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +30,7 @@ public class TradeGrpcClient {
      * 自动注入 Stub。
      * 对应 application.yml 中 spring.grpc.client.channels.* 的通道配置。
      */
-    private final TradeServiceGrpc.TradeServiceBlockingStub stub;
+    private final TradeServiceGrpc.TradeServiceBlockingV2Stub stub;
 
     // ==================== 业务方法 ====================
 
@@ -48,7 +49,7 @@ public class TradeGrpcClient {
             }
             var response = stub.countEnrollNumOfCourse(builder.build());
             return response.getEnrollNumMap();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询交易服务异常：countEnrollNumOfCourse, courseIdList={}", courseIdList, e);
             return new HashMap<>();
         }
@@ -69,7 +70,7 @@ public class TradeGrpcClient {
             }
             var response = stub.countEnrollCourseOfStudent(builder.build());
             return response.getEnrollCourseMap();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询交易服务异常：countEnrollCourseOfStudent, studentIds={}", studentIds, e);
             return new HashMap<>();
         }
@@ -88,7 +89,7 @@ public class TradeGrpcClient {
                     .setId(id)
                     .build();
             return stub.checkMyLesson(request).getValid();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询交易服务异常：checkMyLesson, id={}", id, e);
             return false;
         }
@@ -108,7 +109,7 @@ public class TradeGrpcClient {
                     .build();
             var protoResponse = stub.getPurchaseInfoOfCourse(request);
             return convertToBizDTO(protoResponse);
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询交易服务异常：getPurchaseInfoOfCourse, courseId={}", courseId, e);
             return new CoursePurchaseInfoDTO();
         }

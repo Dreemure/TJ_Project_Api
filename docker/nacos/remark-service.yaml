@@ -15,7 +15,15 @@ spring:
   cloud:
     stream:
       bindings:
-        likeRecord-out-0: { destination: like.record.topic, producer: { routing-key-expression: "'NOTE.times.changed'" } }
+        # 这一层只写「绑定名 → 交换机」；routingKey 是 Rabbit binder 专有属性，写在下面。
+        likeRecord-out-0: { destination: like.record.topic }
+      rabbit:
+        bindings:
+          # ⚠️ 这里的 key 与唯一在跑的消费端对不上：
+          # 消费端 LikeTimesChangeListener 绑定的是 QA.times.changed（见 learning-service.yaml），
+          # 这里发的是 NOTE.times.changed —— 也就是说这条 key 既无生产者也无消费者接收。
+          # 启用本模块前必须先对齐（要么改这里，要么给 NOTE 点赞数新增消费端与落库字段），详见 docs/mq.md。
+          likeRecord-out-0: { producer: { routing-key-expression: "'NOTE.times.changed'" } }
 tj:
   swagger:
     package-path: com.tjxt.tjremark           # 本服务 Controller 所在包（文档按包分组扫描）

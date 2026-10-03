@@ -7,6 +7,7 @@ import com.tjxt.tjmicroservice.proto.CountLearningLessonByCourseRequest;
 import com.tjxt.tjmicroservice.proto.IsLessonValidRequest;
 import com.tjxt.tjmicroservice.proto.LearningServiceGrpc;
 import com.tjxt.tjmicroservice.proto.QueryLearningRecordByCourseRequest;
+import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,7 +28,7 @@ public class LearningGrpcClient {
      * 自动注入 Stub。
      * 值 "learning-service" 对应 application.yml 中 spring.grpc.client.channels.learning-service 配置。
      */
-    private final LearningServiceGrpc.LearningServiceBlockingStub stub;
+    private final LearningServiceGrpc.LearningServiceBlockingV2Stub stub;
 
     /**
      * 统计课程的学习课表数量。
@@ -42,7 +43,7 @@ public class LearningGrpcClient {
                     .setCourseId(courseId)
                     .build();
             return stub.countLearningLessonByCourse(request).getCount();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询学习服务异常：countLearningLessonByCourse, courseId={}", courseId, e);
             return 0;
         }
@@ -61,7 +62,7 @@ public class LearningGrpcClient {
                     .setCourseId(courseId)
                     .build();
             return stub.isLessonValid(request).getLessonId();
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询学习服务异常：isLessonValid, courseId={}", courseId, e);
             return null;
         }
@@ -81,7 +82,7 @@ public class LearningGrpcClient {
                     .build();
             var protoResponse = stub.queryLearningRecordByCourse(request);
             return convertToBizDTO(protoResponse);
-        } catch (StatusRuntimeException e) {
+        } catch (StatusException | StatusRuntimeException e) {
             log.error("查询学习服务异常：queryLearningRecordByCourse, courseId={}", courseId, e);
             return null;
         }

@@ -139,9 +139,5 @@
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-pool2</artifactId>
         </dependency>        <!-- 安全 starter 由可部署服务自行声明（父 POM 不再注入给 api/domain 库模块） -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-security</artifactId>
-        </dependency>
     </dependencies>
 </project>

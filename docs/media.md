@@ -13,8 +13,10 @@
 | 普通文件（图片等） | OSS | `com.aliyun:alibabacloud-oss-v2` | 上传 / 下载 / 删除 |
 | 视频媒资 | VOD | `com.aliyun:alibabacloud-vod20170321`（异步客户端） | 申请上传凭证、查媒资、查播放地址、删除 |
 | 视频实际上传 | OSS | `com.aliyun:alibabacloud-oss-v2` | 拿 VOD 返回的临时凭证直传点播存储桶 |
+| 转码完成通知 | MNS | `com.aliyun.mns:aliyun-sdk-mns` | 消费点播事件通知，回写媒资状态/封面/播放地址 |
 
-**全链路只用 V2 版 SDK**，不含 `aliyun-sdk-oss`(V1) / `aliyun-java-sdk-vod`(V1) / 任何腾讯云依赖。
+**点播 / OSS 全链路只用 V2 版 SDK**，不含 `aliyun-sdk-oss`(V1) / `aliyun-java-sdk-vod`(V1) / 任何腾讯云依赖。
+唯一的 V1 依赖是 MNS（`com.aliyun.mns:aliyun-sdk-mns`）——MNS 官方没有 V2 版 Java SDK。
 
 > 播放器 SDK（Aliplayer）**与本模块无关**。播放器 SDK 是纯前端的 JS/CSS 包，
 > 后端不引用、也不需要为它做任何适配。
@@ -124,7 +126,8 @@ md5hash = MD5(URI-timestamp-rand-uid-PrivateKey-previewTime)
 | `Storage/Ali/AliFileStorage.java` | `IFileStorage` 的 OSS V2 实现：普通文件上传/下载/删除 |
 | `Utils/PlayUrlUtils.java` | 播放地址纯函数：拼完整地址、剥过期鉴权参数、取鉴权路径 |
 | `Config/AliConfig.java` | OSS V2 / VOD V2 客户端与存储实现装配 |
-| `Config/AliProperties.java` | `tj.ali.*` 配置绑定 |
+| `Config/AliProperties.java` | `tj.ali.*` 配置绑定（含 `tj.ali.mns.*`） |
+| `Task/VodEventNotifyTask.java` | 消费 MNS 里的点播事件通知，转码完成后回写媒资信息 |
 | `Service/Impl/MediaServiceImpl.java` | 组装 `VideoPlayVO`（签名 + 完整地址） |
 
 ### 4.1 两条设计约定
@@ -143,6 +146,10 @@ tj:
   platform:
     file: ALI
     media: ALI
+  media:                                              # 事件通知消费任务的调度参数（可选）
+    event:
+      interval: 1s
+      initial-delay: 30s
   ali:
     access-id: ${ALIYUN_ACCESS_KEY_ID:}
     access-key: ${ALIYUN_ACCESS_KEY_SECRET:}
@@ -155,10 +162,21 @@ tj:
       url-key: ${ALIYUN_VOD_URL_KEY:}                 # URL 鉴权主 Key，必填才能出签名
       workflow-id: ${ALIYUN_VOD_WORKFLOW_ID:}         # 可选
       template-group-id: ${ALIYUN_VOD_TEMPLATE_GROUP_ID:}  # 可选
+    mns:                                              # 可选：不配则事件通知消费自动停用
+      endpoint: ${ALIYUN_MNS_ENDPOINT:}
+      queue: ${ALIYUN_MNS_QUEUE:}
+      event-types: TranscodeComplete                  # 要处理的事件类型，逗号分隔
+      batch-size: 15                                  # MNS 上限 16
+      wait-seconds: 20                                # 长轮询秒数，1~30
+      max-retry: 3                                    # 超过后丢弃，避免脏消息无限重投
+      enabled: true
 ```
 
-> `tj.file.platform: ALI` 不配 **服务启动即失败**（`IMediaStorage` 是必需依赖）。
+> `tj.platform.file` / `tj.platform.media` 不配成 `ALI` **服务启动即失败**
+> （`IFileStorage` / `IMediaStorage` 是服务层的必需依赖）。
 > `url-key` 为空时播放签名会快速失败并报"点播播放密钥不能为空"。
+> `tj.ali.mns` 整块可以完全不配 —— 此时事件通知消费只是空转，
+> 并按分钟限流打一条告警，服务照常启动。
 
 ---
 
@@ -172,8 +190,31 @@ tj:
 | `GetPlayInfo` 返回多路流 | 优先 mp4，同格式取码率最高 |
 | 点播返回的地址已带 `auth_key` | 会用服务端新算的替换，**结果里只有一个 `auth_key`** |
 
-**尚未实现**：转码完成的事件回调/轮询。迁移前的腾讯云版本有 `PullEventTask` 轮询任务流事件，
-阿里云版本没有等价实现，转码状态要靠再次查询媒资刷新。
+**转码完成的通知机制**：由 `Task/VodEventNotifyTask` 消费 MNS 队列里的点播事件通知实现。
+迁移前腾讯云版本靠 `PullEvents` 主动拉取任务流事件；阿里云没有该接口，改为「点播控制台配置事件通知 → MNS 队列 → 本任务长轮询消费」。
+
+| 情况 | 行为 |
+|---|---|
+| 只配了 `tj.ali.mns.*`，但控制台没开事件通知 | 任务持续长轮询，队列一直为空，媒资状态不会有变化 |
+| 事件类型不在 `tj.ali.mns.event-types` 里 | 记 debug 日志后**确认（删除）消息**，不触发回查 |
+| 事件到了但媒资记录还不存在 | `updateMediaProcedureResult` 会直接新增记录 |
+| 回查点播失败 / 写库失败 | **不删消息**，等 MNS 重新投递；重投次数超过 `max-retry` 才丢弃并打 error |
+| 转码失败（事件 `Status=fail`） | 回查后状态仍是 `UPLOADED`，不会变 `PROCESSED`，错误码看任务日志 |
+
+### 6.1 控制台需要做的配置
+
+1. **MNS 建队列**：与点播同地域（如 `cn-shanghai`）新建队列并记下队列名；
+   接入点形如 `http://1234567890.mns.cn-shanghai.aliyuncs.com`（MNS 控制台首页可见）。
+2. **点播开事件通知**：点播控制台 → 配置管理 → 事件通知 → 开启；
+   通知方式选 **MNS**，选中上一步的队列，事件类型至少勾选 **全部清晰度转码完成**。
+3. **配置注入**：把接入点与队列名写进 `tj.ali.mns.*`，或用环境变量
+   `ALIYUN_MNS_ENDPOINT` / `ALIYUN_MNS_QUEUE`。
+4. **权限**：所用 AccessKey 需要 `mns:ReceiveMessage` + `mns:DeleteMessage`
+   （RAM 可用 `AliyunMNSFullAccess` 或自定义策略）。
+
+> 控制台勾选的事件类型必须和 `tj.ali.mns.event-types` 对得上，否则消息会被当作
+> "不关心的事件"直接确认丢弃。若勾的是「上传完成」等类型，就把对应事件名
+> （如 `FileUploadComplete`）加进该配置。
 
 ---
 
@@ -185,7 +226,9 @@ tj:
 | 播放 403 | `url-key` 与点播控制台的 URL 鉴权主 Key 是否一致；域名是否开启了 URL 鉴权；`URI` 是否用了真实转码路径 |
 | 播放地址为 null | 视频是否已转码完成（点播控制台看状态） |
 | 签名生成报错 | `tj.ali.vod.url-key` 是否配置 |
-| 启动失败 | `tj.file.platform` 是否配成 `ALI` |
+| 启动失败 | `tj.platform.file` / `tj.platform.media` 是否配成 `ALI` |
+| 转码完成后状态不变 | 控制台是否开了事件通知；`tj.ali.mns.endpoint/queue` 是否配；事件类型是否与 `event-types` 匹配 |
+| 启动日志有"未配置 tj.ali.mns"告警 | 属正常降级，媒资状态将不会自动刷新 |
 
 ---
 

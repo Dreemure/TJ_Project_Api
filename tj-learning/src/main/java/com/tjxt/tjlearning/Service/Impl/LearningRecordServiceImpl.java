@@ -1,6 +1,8 @@
 package com.tjxt.tjlearning.Service.Impl;
 
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
+import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import com.tjxt.tjcommon.Exceptions.DbException;
 import com.tjxt.tjcommon.Utils.BeanUtils;
@@ -39,6 +41,8 @@ public class LearningRecordServiceImpl extends ServiceImpl<LearningRecordMapper,
 
     private final LearningRecordDelayTaskHandler taskHandler;
 
+    private final StreamMqHelper mqHelper;
+
     @Override
     public LearningLessonDTO queryLearningRecordByCourse(Long courseId) {
         // 1.获取登录用户
@@ -76,6 +80,9 @@ public class LearningRecordServiceImpl extends ServiceImpl<LearningRecordMapper,
         }
         // 3.处理课表数据
         handleLearningLessonsChanges(recordDTO);
+        // 4.发送"学完小节"消息，异步加积分
+        // 消费端：LearningPointsConsumer#listenLearnSectionMessage（积分类型 LEARNING，+10）
+        mqHelper.send(MqConstants.Binding.LEARN_SECTION_OUT, userId);
     }
 
     private void handleLearningLessonsChanges(LearningRecordFormDTO recordDTO) {

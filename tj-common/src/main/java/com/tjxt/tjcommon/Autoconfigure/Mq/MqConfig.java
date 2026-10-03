@@ -123,6 +123,18 @@ public class MqConfig {
     }
 
     /**
+     * 消息体 JSON 转换器（fastjson2，替代 SCSt 内置的 Jackson 实现）。
+     * <p>SCSt 会把自定义 MessageConverter 插到转换器栈的最前面，因此本 Bean 会优先命中
+     * {@code application/json}，让 MQ 与 HTTP 两层都用 fastjson2 编解码。</p>
+     * <p>作用范围：只影响 MQ 消息体，不影响 HTTP 的 {@code HttpMessageConverter}。</p>
+     */
+    @Bean
+    @ConditionalOnMissingBean(MessageConverter.class)
+    public MessageConverter fastjson2MessageConverter() {
+        return new Fastjson2MessageConverter();
+    }
+
+    /**
      * 消息发送助手（普通/延迟/异步发送）。
      */
     @Bean
