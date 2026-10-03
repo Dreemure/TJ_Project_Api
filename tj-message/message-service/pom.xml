@@ -34,6 +34,11 @@
              不引它就无法 import com.tjxt.messageApi.proto.* -->
         <dependency>
             <groupId>com.tjxt</groupId>
+            <artifactId>tj-microservice-sdk</artifactId>
+            <version>0.0.1-SNAPSHOT</version>
+        </dependency>
+        <dependency>
+            <groupId>com.tjxt</groupId>
             <artifactId>message-api</artifactId>
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
@@ -137,5 +142,6 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
-        </dependency>    </dependencies>
+        </dependency>
+    </dependencies>
 </project>
