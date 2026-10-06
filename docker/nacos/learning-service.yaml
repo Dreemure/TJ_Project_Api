@@ -2,6 +2,10 @@ server:
   port: 10016
 
 spring:
+  main:
+    # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
+    # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
+    allow-circular-references: true
   datasource:                              # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_learning?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true

@@ -41,15 +41,21 @@ public class PromotionGrpcClient {
      *
      * @param userCouponIds 用户优惠券id列表
      * @param rules         优惠券规则
+     * @param courses       订单中的课程列表（算优惠必需，缺失会算不出按课程的优惠明细）
      * @return 优惠方案列表；异常时返回空列表
      */
-    public List<CouponDiscountDTO> findDiscountSolution(List<Long> userCouponIds, List<String> rules) {
+    public List<CouponDiscountDTO> findDiscountSolution(List<Long> userCouponIds, List<String> rules,
+                                                        List<OrderCourseDTO> courses) {
         try {
-            var request = FindDiscountSolutionRequest.newBuilder()
+            var builder = FindDiscountSolutionRequest.newBuilder()
                     .addAllUserCouponIds(userCouponIds == null ? List.of() : userCouponIds)
-                    .addAllRules(rules == null ? List.of() : rules)
-                    .build();
-            var response = stub.findDiscountSolution(request);
+                    .addAllRules(rules == null ? List.of() : rules);
+            if (courses != null) {
+                for (OrderCourseDTO course : courses) {
+                    builder.addCourses(toProtoOrderCourse(course));
+                }
+            }
+            var response = stub.findDiscountSolution(builder.build());
             return List.of(convertFromFindSolution(response));
         } catch (StatusException | StatusRuntimeException e) {
             log.error("查询促销服务异常：findDiscountSolution, userCouponIds={}", userCouponIds, e);
@@ -63,15 +69,21 @@ public class PromotionGrpcClient {
      *
      * @param userCouponIds 用户优惠券id列表
      * @param rules         优惠券规则
+     * @param courses       订单中的课程列表（算优惠必需）
      * @return 优惠明细；异常时返回 null
      */
-    public CouponDiscountDTO queryDiscountDetailByOrder(List<Long> userCouponIds, List<String> rules) {
+    public CouponDiscountDTO queryDiscountDetailByOrder(List<Long> userCouponIds, List<String> rules,
+                                                        List<OrderCourseDTO> courses) {
         try {
-            var request = QueryDiscountDetailByOrderRequest.newBuilder()
+            var builder = QueryDiscountDetailByOrderRequest.newBuilder()
                     .addAllUserCouponIds(userCouponIds == null ? List.of() : userCouponIds)
-                    .addAllRules(rules == null ? List.of() : rules)
-                    .build();
-            var response = stub.queryDiscountDetailByOrder(request);
+                    .addAllRules(rules == null ? List.of() : rules);
+            if (courses != null) {
+                for (OrderCourseDTO course : courses) {
+                    builder.addCourses(toProtoOrderCourse(course));
+                }
+            }
+            var response = stub.queryDiscountDetailByOrder(builder.build());
             return convertFromQueryDetail(response);
         } catch (StatusException | StatusRuntimeException e) {
             log.error("查询促销服务异常：queryDiscountDetailByOrder, userCouponIds={}", userCouponIds, e);
@@ -179,5 +191,20 @@ public class PromotionGrpcClient {
         dto.setCateId(proto.getCateId());
         dto.setPrice(proto.getPrice());
         return dto;
+    }
+
+    /**
+     * 业务版 OrderCourseDTO → proto 版 OrderCourseDTO（{@link #convertOrderCourse} 的反向转换）。
+     * <p>proto3 的标量不接受 null，缺失值按 0 处理；调用方保证课程列表非空即可。</p>
+     */
+    private com.tjxt.tjmicroservice.proto.OrderCourseDTO toProtoOrderCourse(OrderCourseDTO dto) {
+        if (dto == null) {
+            return com.tjxt.tjmicroservice.proto.OrderCourseDTO.getDefaultInstance();
+        }
+        return com.tjxt.tjmicroservice.proto.OrderCourseDTO.newBuilder()
+                .setId(dto.getId() == null ? 0L : dto.getId())
+                .setCateId(dto.getCateId() == null ? 0L : dto.getCateId())
+                .setPrice(dto.getPrice() == null ? 0 : dto.getPrice())
+                .build();
     }
 }

@@ -59,12 +59,12 @@ public class PowerJobConfig {
 
         // 4. 设置通讯协议 (可选，默认 http)
         if (props.getProtocol() != null) {
-            config.setProtocol(Protocol.valueOf(props.getProtocol()));
+            config.setProtocol(Protocol.valueOf(props.getProtocol().trim().toUpperCase()));   // 容错：写 http/https 也能解析
         }
 
         // 5. 设置存储策略 (可选，默认 disk)
         if (props.getStoreStrategy() != null) {
-            config.setStoreStrategy(StoreStrategy.valueOf(props.getStoreStrategy()));
+            config.setStoreStrategy(StoreStrategy.valueOf(props.getStoreStrategy().trim().toUpperCase()));
         }
 
         // 6. 设置各项最大长度/数量限制

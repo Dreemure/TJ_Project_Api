@@ -2,6 +2,10 @@ server:
   port: 10013
 
 spring:
+  main:
+    # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
+    # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
+    allow-circular-references: true
   grpc:
     # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
     server:
@@ -35,7 +39,7 @@ seata:
   enabled: true
   tx-service-group: default_tx_group
   registry:
-    type: nacos
+    type: file                         # bypass registry: connect TC by grouplist (see below)
     nacos:
       server-addr: ${spring.cloud.nacos.server-addr}
       namespace: public
@@ -43,6 +47,10 @@ seata:
       username: ${spring.cloud.nacos.username}
       password: ${spring.cloud.nacos.password}
   service:
+    grouplist:
+      default: tj-seata-server:8091        # 容器内服务名，直连 TC
+    default:
+      grouplist: tj-seata-server:8091
     vgroup-mapping:
       default_tx_group: default
 

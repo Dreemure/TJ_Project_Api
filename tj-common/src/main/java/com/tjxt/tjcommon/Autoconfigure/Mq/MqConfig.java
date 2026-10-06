@@ -28,7 +28,7 @@ import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
  *   - 发送端只做「MDC → 消息头」，消费端只做「消息头 → MDC」；方向保持单向，互不越界
  */
 @Configuration
-@ConditionalOnClass(MessageConverter.class)
+@ConditionalOnClass({ StreamBridge.class, MessageConverter.class })
 public class MqConfig {
 
     /**

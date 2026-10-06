@@ -4,6 +4,7 @@ import com.tjxt.tjcommon.Constants.AuthConstants;
 import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
 import com.tjxt.tjcommon.Utils.JsonUtils;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NonNull;
 import org.springframework.core.Ordered;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.core.Authentication;
@@ -32,7 +33,7 @@ import java.util.Base64;
 public class UserInfoRelayFilter implements WebFilter, Ordered {
 
     @Override
-    public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
+    public Mono<Void> filter(ServerWebExchange exchange, @NonNull WebFilterChain chain) {
         // 1. 剥离客户端伪造的 user-info
         ServerHttpRequest stripped = exchange.getRequest().mutate()
                 .headers(headers -> headers.remove(AuthConstants.USER_HEADER))

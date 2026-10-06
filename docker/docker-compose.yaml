@@ -64,7 +64,7 @@ services:
     networks:
       - tj-spring
 
-  # ========== ES 9 + IK ==========
+  # ========== ES 8.11.0 + IK（版本见 Dockerfile.elasticsearch；注释曾写"ES 9"，与镜像不符） ==========
   tj-elasticsearch:
     build:
       context: .
@@ -78,9 +78,39 @@ services:
       - "9200:9200"
     volumes:
       - TJ-es-data:/usr/share/elasticsearch/data
+    healthcheck:
+      # 官方镜像自带 curl；等到集群可用（单节点单副本时为 yellow）
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s' || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 60s
     networks:
       - tj-spring
   # =====================================================
+
+  # ---------- ES 索引初始化（一次性任务：建 course 索引 + 校验 mapping） ----------
+  # 为什么必须显式建：见 docker/elasticsearch/init-course-index.ps1 头部说明
+  # （日期字段格式 / name 的 IK 分词 / sold 排序 / teacher 数值类型）。
+  # canal-adapter 依赖它 completed_successfully，保证"先有正确 mapping 再开始同步"。
+  tj-es-init:
+    image: mcr.microsoft.com/powershell:7.4-ubuntu-22.04
+    container_name: TJ-es-init
+    depends_on:
+      tj-elasticsearch:
+        condition: service_healthy
+    volumes:
+      - ./elasticsearch:/elasticsearch:ro
+    entrypoint:
+      - pwsh
+      - -NoLogo
+      - -File
+      - /elasticsearch/init-course-index.ps1
+      - -EsUri
+      - http://tj-elasticsearch:9200
+    networks:
+      - tj-spring
+    restart: "no"
 
   # ---------- Nginx Proxy Manager ----------
   tj-nginx-proxy-manager:
@@ -116,6 +146,13 @@ services:
       - "15672:15672"
     volumes:
       - TJ-rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      # rabbitmq-diagnostics 是官方推荐的存活探针（比探管理端口更可靠）
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 60s
     networks:
       - tj-spring
 
@@ -135,7 +172,9 @@ services:
     volumes:
       - TJ-powerjob-data:/root/powerjob/server/
 
-  # ---------- Canal Server ----------
+  # ---------- PowerJob 任务初始化（一次性、幂等）----------
+  # 为什么需要：PowerJob 的任务不会因为代码里有处理器就自动存在，不建任务 → 定时任务永不触发（静默失效）。
+  # 写法照 tj-nacos-init：pwsh 一次性容器 + 只读挂载脚本目录；脚本自身幂等，可重复执行。
   tj-canal:
     image: canal/canal-server:latest
     container_name: TJ-canal
@@ -149,7 +188,11 @@ services:
       canal.instance.connectionCharset: UTF-8
       canal.instance.tsdb.enable: true
       canal.instance.gtidon: false
-      canal.instance.filter.regex: tj_course\\..*
+      # 【已实测】env 里的 canal.instance.* 会覆盖 conf/example/instance.properties 里的同名 key
+      # （env 里有的 key env 赢；env 里没有的 key 才用文件的值）。
+      # 所以这里必须写成"最终想要的 Java 正则"本身，写文件是没用的。
+      # .* 是 canal 官方文档里"所有库所有表"的写法，且不含反斜杠 → 不存在转义歧义。
+      canal.instance.filter.regex: "tj_course\\..*"
       canal.destinations: example
     ports:
       - "11111:11111"
@@ -165,12 +208,26 @@ services:
     networks:
       - tj-spring
     volumes:
+      # 显式挂载实例配置：canal 镜像的 env 覆盖只对部分参数生效（见该文件头部说明）
+      - ./canal/example/instance.properties:/home/admin/canal-server/conf/example/instance.properties:ro
+      # 日志级别：镜像默认 root=WARN，会把 subscribe/getWithoutAck/ack 这些
+      # 「事件到底有没有交给客户端」的 INFO 日志吞掉（见该文件头部说明）。
+      - ./canal/logback.xml:/home/admin/canal-server/conf/logback.xml:ro
       - TJ-canal-logs:/home/admin/canal-server/logs
 
   # ---------- Canal Adapter ----------
   tj-canal-adapter:
     image: docker.io/funnyzak/canal-adapter:1.1.7
     container_name: TJ-canal-adapter
+    # 【为什么需要覆盖 entrypoint】镜像自带 /entrypoint.sh 只是
+    #     bash .../bin/startup.sh && sleep 3 && tail -f .../adapter.log
+    # 而 startup.sh 开头是 `if [ -f $base/bin/adapter.pid ]; then echo "found adapter.pid , Please run
+    # stop.sh first ,then startup.sh"; exit 1; fi`。
+    # 于是只要上一次退出时没清掉 adapter.pid（docker restart / 被 kill / 崩溃都会留下），
+    # 新一次启动就 **直接 exit 1**，而 entrypoint.sh 接着 tail -f 日志 —— 容器状态一直是 Up，
+    # 但 JVM 根本没起来，表现为 "容器活着、canal 日志停在 subscribe、ES 一条都不写"。
+    # 这里启动前先清掉这个陈旧 pid 文件，其余完全保持镜像原行为。
+    entrypoint: ["/bin/bash", "-c", "rm -f /opt/canal/canal-adapter/bin/adapter.pid && exec /entrypoint.sh"]
     environment:
       canal.adapter.admin.manager: tj-canal:11111
       canal.adapter.elasticsearch.hosts: tj-elasticsearch:9200
@@ -180,6 +237,15 @@ services:
     volumes:
       - ./canal-adapter/application.yaml:/opt/canal/canal-adapter/conf/application.yml:ro
       - ./canal-adapter/es7/:/opt/canal/canal-adapter/conf/es7/:ro
+      # 日志级别：所有 outerAdapter（含 es7）DEBUG，能直接看到每条 DML 和命中的索引
+      - ./canal-adapter/logback.xml:/opt/canal/canal-adapter/conf/logback.xml:ro
+    healthcheck:
+      # Canal Adapter 是 Spring Boot 应用，探它自己的 HTTP 端口（镜像无 curl，用 bash 的 /dev/tcp）
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/8080' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
     depends_on:
       tj-canal:
         condition: service_healthy
@@ -213,6 +279,14 @@ services:
     depends_on:
       tj-mysql:
         condition: service_healthy
+    # Nacos 3.x 镜像自带 healthcheck 为空；这里用官方就绪探针。
+    # 注意 v1 的 /nacos/v1/console/health/readiness 在 3.x 已下线（410 Gone）。
+    healthcheck:
+      test: ["CMD-SHELL", 'curl -fsS http://127.0.0.1:8848/nacos/v1/ns/operator/metrics | grep -q ''"status":"UP"''']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
     networks:
       - tj-spring
     volumes:
@@ -225,13 +299,14 @@ services:
     container_name: TJ-nacos-init
     depends_on:
       tj-nacos:
-        condition: service_started
+        condition: service_healthy
     volumes:
       - ./nacos:/nacos:ro
     entrypoint:
       - /bin/bash
       - -c
       - |
+        set -e
         echo "==========================================="
         echo "   开始发布 Nacos 共享配置"
         echo "==========================================="
@@ -240,7 +315,8 @@ services:
           -Username nacos \
           -Password nacos \
           -Namespace public \
-          -Group DEFAULT_GROUP
+          -Group DEFAULT_GROUP \
+          -WaitSeconds 240
         echo ""
         echo "==========================================="
         echo "   配置发布完成"
@@ -370,7 +446,777 @@ services:
       - TJ-graylog-data:/usr/share/graylog/data
     restart: unless-stopped
 
+  # ==========================================================================
+  # 业务服务（容器化）—— 第一步最小闭环：gateway + auth + user
+  #
+  # 通用约定（后续服务照此模式追加）：
+  #   1. build.context = ..（仓库根目录），dockerfile = docker/Dockerfile.service；
+  #      args.JAR_FILE 是「相对仓库根」的路径 = <module>/target/<module>-0.0.1-SNAPSHOT.jar
+  #      （finalName 未自定义，产物名就是 artifactId-version）
+  #   2. 先在宿主机构建：mvn -B -DskipTests -pl tj-gateway,tj-auth,tj-user -am package
+  #   3. 端口规律（以 docker/nacos/*.yaml 为准）：HTTP 1001x / gRPC 1101x
+  #      gateway 10010 / auth 10011+11011 / user 10012+11012
+  #   4. 配置里所有 ${TJ_XXX:127.0.0.1} 默认值在容器里都不成立，
+  #      必须逐项覆写成容器名（NACOS_SERVER/TJ_MYSQL_HOST/TJ_REDIS_HOST/TJ_GRPC_*_TARGET）
+  #   5. 健康检查：基础镜像 eclipse-temurin:25-jre 里没有 curl/wget/nc（已实测），
+  #      所以用 bash 的 /dev/tcp 发一个真正的 HTTP 请求打 actuator，grep 到 "status":"UP" 才算健康。
+  #      探活端口 = server.port（10010/10011/10012），不是 gRPC 端口。
+  # ==========================================================================
+
+  # ---------- 网关（响应式，server.port 10010；无 gRPC 客户端） ----------
+  tj-gateway:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-gateway/target/tj-gateway-0.0.1-SNAPSHOT.jar
+    image: tj/tj-gateway:dev
+    container_name: TJ-gateway
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      NACOS_SERVER: tj-nacos:8848
+      # 路径级鉴权要读 auth 服务写入的 auth:privileges（shared-redis.yaml）
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: "6379"
+    ports:
+      - "10010:10010"
+    depends_on:
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10010' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    restart: on-failure
+    networks:
+      - tj-spring
+
+  # ---------- 认证服务（server.port 10011 / gRPC 11011；登录时 gRPC 调 user-service） ----------
+  tj-auth:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-auth/target/tj-auth-0.0.1-SNAPSHOT.jar
+    image: tj/tj-auth:dev
+    container_name: TJ-auth
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      NACOS_SERVER: tj-nacos:8848
+      TJ_MYSQL_HOST: tj-mysql
+      TJ_MYSQL_PORT: "3306"
+      TJ_MYSQL_USERNAME: root
+      TJ_MYSQL_PASSWORD: root
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: "6379"
+      # 关键：shared-spring.yaml 默认 static://127.0.0.1:11012（宿主机），容器里必须指到容器名
+      TJ_GRPC_USER_TARGET: static://tj-user:11012
+    ports:
+      - "10011:10011"
+    depends_on:
+      tj-mysql:
+        condition: service_healthy
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10011' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    restart: on-failure
+    networks:
+      - tj-spring
+
+  # ---------- 用户服务（server.port 10012 / gRPC 11012；登录校验的落点） ----------
+  tj-user:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-user/target/tj-user-0.0.1-SNAPSHOT.jar
+    image: tj/tj-user:dev
+    container_name: TJ-user
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      NACOS_SERVER: tj-nacos:8848
+      TJ_MYSQL_HOST: tj-mysql
+      TJ_MYSQL_PORT: "3306"
+      TJ_MYSQL_USERNAME: root
+      TJ_MYSQL_PASSWORD: root
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: "6379"
+      # tj-user 依赖 message-api，MessageClientConfiguration 会声明 message-service 通道
+      # （同步短信走 gRPC、异步短信走 MQ → 还要 rabbit）
+      TJ_RABBITMQ_HOST: tj-rabbitmq
+      TJ_RABBITMQ_PORT: "5672"
+      TJ_GRPC_MESSAGE_TARGET: static://tj-message:11018
+    ports:
+      - "10012:10012"
+    depends_on:
+      tj-mysql:
+        condition: service_healthy
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+      tj-rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10012' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    restart: on-failure
+    networks:
+      - tj-spring
+
 # ---------- 持久化卷 ----------
+
+  # ---------- course ----------
+  tj-course:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-course/target/tj-course-0.0.1-SNAPSHOT.jar
+    image: tj/tj-course:dev
+    container_name: TJ-course
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      NACOS_SERVER: tj-nacos:8848
+      TJ_MYSQL_HOST: tj-mysql
+      TJ_MYSQL_PORT: "3306"
+      TJ_MYSQL_USERNAME: root
+      TJ_MYSQL_PASSWORD: root
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: "6379"
+      TJ_RABBITMQ_HOST: tj-rabbitmq
+      TJ_RABBITMQ_PORT: "5672"
+      TJ_RABBITMQ_USERNAME: admin
+      TJ_RABBITMQ_PASSWORD: admin123
+      TJ_POWERJOB_HOST: tj-powerjob
+      TJ_POWERJOB_PORT: "7700"
+      TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
+      # gRPC 通道：默认是 127.0.0.1，容器里必须指向容器名，否则服务间 gRPC 全不通
+      TJ_GRPC_AUTH_TARGET: static://tj-auth:11011
+      TJ_GRPC_USER_TARGET: static://tj-user:11012
+      TJ_GRPC_COURSE_TARGET: static://tj-course:11013
+      TJ_GRPC_LEARNING_TARGET: static://tj-learning:11016
+      TJ_GRPC_EXAM_TARGET: static://tj-exam:11015
+      TJ_GRPC_PROMOTION_TARGET: static://tj-promotion:11023
+      TJ_GRPC_REMARK_TARGET: static://tj-remark:11022
+      TJ_GRPC_SEARCH_TARGET: static://tj-search:11021
+      TJ_GRPC_TRADE_TARGET: static://tj-trade:11020
+      TJ_GRPC_MESSAGE_TARGET: static://tj-message:11018
+      TJ_GRPC_PAY_TARGET: static://tj-pay:11019
+    ports:
+      - "10013:10013"
+    depends_on:
+      tj-mysql:
+        condition: service_healthy
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+      tj-rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10013' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    networks:
+      - tj-spring
+    restart: on-failure
+
+  # ---------- learning ----------
+  tj-learning:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-learning/target/tj-learning-0.0.1-SNAPSHOT.jar
+    image: tj/tj-learning:dev
+    container_name: TJ-learning
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      NACOS_SERVER: tj-nacos:8848
+      TJ_MYSQL_HOST: tj-mysql
+      TJ_MYSQL_PORT: "3306"
+      TJ_MYSQL_USERNAME: root
+      TJ_MYSQL_PASSWORD: root
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: "6379"
+      TJ_RABBITMQ_HOST: tj-rabbitmq
+      TJ_RABBITMQ_PORT: "5672"
+      TJ_RABBITMQ_USERNAME: admin
+      TJ_RABBITMQ_PASSWORD: admin123
+      TJ_POWERJOB_HOST: tj-powerjob
+      TJ_POWERJOB_PORT: "7700"
+      TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
+      # gRPC 通道：默认是 127.0.0.1，容器里必须指向容器名，否则服务间 gRPC 全不通
+      TJ_GRPC_AUTH_TARGET: static://tj-auth:11011
+      TJ_GRPC_USER_TARGET: static://tj-user:11012
+      TJ_GRPC_COURSE_TARGET: static://tj-course:11013
+      TJ_GRPC_LEARNING_TARGET: static://tj-learning:11016
+      TJ_GRPC_EXAM_TARGET: static://tj-exam:11015
+      TJ_GRPC_PROMOTION_TARGET: static://tj-promotion:11023
+      TJ_GRPC_REMARK_TARGET: static://tj-remark:11022
+      TJ_GRPC_SEARCH_TARGET: static://tj-search:11021
+      TJ_GRPC_TRADE_TARGET: static://tj-trade:11020
+      TJ_GRPC_MESSAGE_TARGET: static://tj-message:11018
+      TJ_GRPC_PAY_TARGET: static://tj-pay:11019
+    ports:
+      - "10016:10016"
+    depends_on:
+      tj-mysql:
+        condition: service_healthy
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+      tj-rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10016' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    networks:
+      - tj-spring
+    restart: on-failure
+
+  # ---------- exam ----------
+  tj-exam:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-exam/target/tj-exam-0.0.1-SNAPSHOT.jar
+    image: tj/tj-exam:dev
+    container_name: TJ-exam
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      NACOS_SERVER: tj-nacos:8848
+      TJ_MYSQL_HOST: tj-mysql
+      TJ_MYSQL_PORT: "3306"
+      TJ_MYSQL_USERNAME: root
+      TJ_MYSQL_PASSWORD: root
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: "6379"
+      TJ_RABBITMQ_HOST: tj-rabbitmq
+      TJ_RABBITMQ_PORT: "5672"
+      TJ_RABBITMQ_USERNAME: admin
+      TJ_RABBITMQ_PASSWORD: admin123
+      TJ_POWERJOB_HOST: tj-powerjob
+      TJ_POWERJOB_PORT: "7700"
+      TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
+      # gRPC 通道：默认是 127.0.0.1，容器里必须指向容器名，否则服务间 gRPC 全不通
+      TJ_GRPC_AUTH_TARGET: static://tj-auth:11011
+      TJ_GRPC_USER_TARGET: static://tj-user:11012
+      TJ_GRPC_COURSE_TARGET: static://tj-course:11013
+      TJ_GRPC_LEARNING_TARGET: static://tj-learning:11016
+      TJ_GRPC_EXAM_TARGET: static://tj-exam:11015
+      TJ_GRPC_PROMOTION_TARGET: static://tj-promotion:11023
+      TJ_GRPC_REMARK_TARGET: static://tj-remark:11022
+      TJ_GRPC_SEARCH_TARGET: static://tj-search:11021
+      TJ_GRPC_TRADE_TARGET: static://tj-trade:11020
+      TJ_GRPC_MESSAGE_TARGET: static://tj-message:11018
+      TJ_GRPC_PAY_TARGET: static://tj-pay:11019
+    ports:
+      - "10015:10015"
+    depends_on:
+      tj-mysql:
+        condition: service_healthy
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+      tj-rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10015' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    networks:
+      - tj-spring
+    restart: on-failure
+
+  # ---------- media ----------
+  tj-media:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-media/target/tj-media-0.0.1-SNAPSHOT.jar
+    image: tj/tj-media:dev
+    container_name: TJ-media
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      NACOS_SERVER: tj-nacos:8848
+      TJ_MYSQL_HOST: tj-mysql
+      TJ_MYSQL_PORT: "3306"
+      TJ_MYSQL_USERNAME: root
+      TJ_MYSQL_PASSWORD: root
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: "6379"
+      TJ_RABBITMQ_HOST: tj-rabbitmq
+      TJ_RABBITMQ_PORT: "5672"
+      TJ_RABBITMQ_USERNAME: admin
+      TJ_RABBITMQ_PASSWORD: admin123
+      TJ_POWERJOB_HOST: tj-powerjob
+      TJ_POWERJOB_PORT: "7700"
+      TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
+      # gRPC 通道：默认是 127.0.0.1，容器里必须指向容器名，否则服务间 gRPC 全不通
+      TJ_GRPC_AUTH_TARGET: static://tj-auth:11011
+      TJ_GRPC_USER_TARGET: static://tj-user:11012
+      TJ_GRPC_COURSE_TARGET: static://tj-course:11013
+      TJ_GRPC_LEARNING_TARGET: static://tj-learning:11016
+      TJ_GRPC_EXAM_TARGET: static://tj-exam:11015
+      TJ_GRPC_PROMOTION_TARGET: static://tj-promotion:11023
+      TJ_GRPC_REMARK_TARGET: static://tj-remark:11022
+      TJ_GRPC_SEARCH_TARGET: static://tj-search:11021
+      TJ_GRPC_TRADE_TARGET: static://tj-trade:11020
+      TJ_GRPC_MESSAGE_TARGET: static://tj-message:11018
+      TJ_GRPC_PAY_TARGET: static://tj-pay:11019
+    ports:
+      - "10017:10017"
+    depends_on:
+      tj-mysql:
+        condition: service_healthy
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+      tj-rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10017' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    networks:
+      - tj-spring
+    restart: on-failure
+
+  # ---------- message ----------
+  tj-message:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-message/message-service/target/message-service-0.0.1-SNAPSHOT.jar
+    image: tj/tj-message:dev
+    container_name: TJ-message
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      NACOS_SERVER: tj-nacos:8848
+      TJ_MYSQL_HOST: tj-mysql
+      TJ_MYSQL_PORT: "3306"
+      TJ_MYSQL_USERNAME: root
+      TJ_MYSQL_PASSWORD: root
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: "6379"
+      TJ_RABBITMQ_HOST: tj-rabbitmq
+      TJ_RABBITMQ_PORT: "5672"
+      TJ_RABBITMQ_USERNAME: admin
+      TJ_RABBITMQ_PASSWORD: admin123
+      TJ_POWERJOB_HOST: tj-powerjob
+      TJ_POWERJOB_PORT: "7700"
+      TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
+      # gRPC 通道：默认是 127.0.0.1，容器里必须指向容器名，否则服务间 gRPC 全不通
+      TJ_GRPC_AUTH_TARGET: static://tj-auth:11011
+      TJ_GRPC_USER_TARGET: static://tj-user:11012
+      TJ_GRPC_COURSE_TARGET: static://tj-course:11013
+      TJ_GRPC_LEARNING_TARGET: static://tj-learning:11016
+      TJ_GRPC_EXAM_TARGET: static://tj-exam:11015
+      TJ_GRPC_PROMOTION_TARGET: static://tj-promotion:11023
+      TJ_GRPC_REMARK_TARGET: static://tj-remark:11022
+      TJ_GRPC_SEARCH_TARGET: static://tj-search:11021
+      TJ_GRPC_TRADE_TARGET: static://tj-trade:11020
+      TJ_GRPC_MESSAGE_TARGET: static://tj-message:11018
+      TJ_GRPC_PAY_TARGET: static://tj-pay:11019
+    ports:
+      - "10018:10018"
+    depends_on:
+      tj-mysql:
+        condition: service_healthy
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+      tj-rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10018' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    networks:
+      - tj-spring
+    restart: on-failure
+
+  # ---------- pay ----------
+  tj-pay:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-pay/pay-service/target/pay-service-0.0.1-SNAPSHOT.jar
+    image: tj/tj-pay:dev
+    container_name: TJ-pay
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      NACOS_SERVER: tj-nacos:8848
+      TJ_MYSQL_HOST: tj-mysql
+      TJ_MYSQL_PORT: "3306"
+      TJ_MYSQL_USERNAME: root
+      TJ_MYSQL_PASSWORD: root
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: "6379"
+      TJ_RABBITMQ_HOST: tj-rabbitmq
+      TJ_RABBITMQ_PORT: "5672"
+      TJ_RABBITMQ_USERNAME: admin
+      TJ_RABBITMQ_PASSWORD: admin123
+      TJ_POWERJOB_HOST: tj-powerjob
+      TJ_POWERJOB_PORT: "7700"
+      TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
+      # gRPC 通道：默认是 127.0.0.1，容器里必须指向容器名，否则服务间 gRPC 全不通
+      TJ_GRPC_AUTH_TARGET: static://tj-auth:11011
+      TJ_GRPC_USER_TARGET: static://tj-user:11012
+      TJ_GRPC_COURSE_TARGET: static://tj-course:11013
+      TJ_GRPC_LEARNING_TARGET: static://tj-learning:11016
+      TJ_GRPC_EXAM_TARGET: static://tj-exam:11015
+      TJ_GRPC_PROMOTION_TARGET: static://tj-promotion:11023
+      TJ_GRPC_REMARK_TARGET: static://tj-remark:11022
+      TJ_GRPC_SEARCH_TARGET: static://tj-search:11021
+      TJ_GRPC_TRADE_TARGET: static://tj-trade:11020
+      TJ_GRPC_MESSAGE_TARGET: static://tj-message:11018
+      TJ_GRPC_PAY_TARGET: static://tj-pay:11019
+    ports:
+      - "10019:10019"
+    depends_on:
+      tj-mysql:
+        condition: service_healthy
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+      tj-rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10019' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    networks:
+      - tj-spring
+    restart: on-failure
+
+  # ---------- trade ----------
+  tj-trade:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-trade/target/tj-trade-0.0.1-SNAPSHOT.jar
+    image: tj/tj-trade:dev
+    container_name: TJ-trade
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      NACOS_SERVER: tj-nacos:8848
+      TJ_MYSQL_HOST: tj-mysql
+      TJ_MYSQL_PORT: "3306"
+      TJ_MYSQL_USERNAME: root
+      TJ_MYSQL_PASSWORD: root
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: "6379"
+      TJ_RABBITMQ_HOST: tj-rabbitmq
+      TJ_RABBITMQ_PORT: "5672"
+      TJ_RABBITMQ_USERNAME: admin
+      TJ_RABBITMQ_PASSWORD: admin123
+      TJ_POWERJOB_HOST: tj-powerjob
+      TJ_POWERJOB_PORT: "7700"
+      TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
+      # gRPC 通道：默认是 127.0.0.1，容器里必须指向容器名，否则服务间 gRPC 全不通
+      TJ_GRPC_AUTH_TARGET: static://tj-auth:11011
+      TJ_GRPC_USER_TARGET: static://tj-user:11012
+      TJ_GRPC_COURSE_TARGET: static://tj-course:11013
+      TJ_GRPC_LEARNING_TARGET: static://tj-learning:11016
+      TJ_GRPC_EXAM_TARGET: static://tj-exam:11015
+      TJ_GRPC_PROMOTION_TARGET: static://tj-promotion:11023
+      TJ_GRPC_REMARK_TARGET: static://tj-remark:11022
+      TJ_GRPC_SEARCH_TARGET: static://tj-search:11021
+      TJ_GRPC_TRADE_TARGET: static://tj-trade:11020
+      TJ_GRPC_MESSAGE_TARGET: static://tj-message:11018
+      TJ_GRPC_PAY_TARGET: static://tj-pay:11019
+    ports:
+      - "10020:10020"
+    depends_on:
+      tj-mysql:
+        condition: service_healthy
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+      tj-rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10020' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    networks:
+      - tj-spring
+    restart: on-failure
+
+  # ---------- search ----------
+  tj-search:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-search/target/tj-search-0.0.1-SNAPSHOT.jar
+    image: tj/tj-search:dev
+    container_name: TJ-search
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      NACOS_SERVER: tj-nacos:8848
+      TJ_MYSQL_HOST: tj-mysql
+      TJ_MYSQL_PORT: "3306"
+      TJ_MYSQL_USERNAME: root
+      TJ_MYSQL_PASSWORD: root
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: "6379"
+      TJ_RABBITMQ_HOST: tj-rabbitmq
+      TJ_RABBITMQ_PORT: "5672"
+      TJ_RABBITMQ_USERNAME: admin
+      TJ_RABBITMQ_PASSWORD: admin123
+      TJ_POWERJOB_HOST: tj-powerjob
+      TJ_POWERJOB_PORT: "7700"
+      TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
+      # gRPC 通道：默认是 127.0.0.1，容器里必须指向容器名，否则服务间 gRPC 全不通
+      TJ_GRPC_AUTH_TARGET: static://tj-auth:11011
+      TJ_GRPC_USER_TARGET: static://tj-user:11012
+      TJ_GRPC_COURSE_TARGET: static://tj-course:11013
+      TJ_GRPC_LEARNING_TARGET: static://tj-learning:11016
+      TJ_GRPC_EXAM_TARGET: static://tj-exam:11015
+      TJ_GRPC_PROMOTION_TARGET: static://tj-promotion:11023
+      TJ_GRPC_REMARK_TARGET: static://tj-remark:11022
+      TJ_GRPC_SEARCH_TARGET: static://tj-search:11021
+      TJ_GRPC_TRADE_TARGET: static://tj-trade:11020
+      TJ_GRPC_MESSAGE_TARGET: static://tj-message:11018
+      TJ_GRPC_PAY_TARGET: static://tj-pay:11019
+    ports:
+      - "10021:10021"
+    depends_on:
+      tj-mysql:
+        condition: service_healthy
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+      tj-rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10021' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    networks:
+      - tj-spring
+    restart: on-failure
+
+  # ---------- remark ----------
+  tj-remark:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-remark/target/tj-remark-0.0.1-SNAPSHOT.jar
+    image: tj/tj-remark:dev
+    container_name: TJ-remark
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      NACOS_SERVER: tj-nacos:8848
+      TJ_MYSQL_HOST: tj-mysql
+      TJ_MYSQL_PORT: "3306"
+      TJ_MYSQL_USERNAME: root
+      TJ_MYSQL_PASSWORD: root
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: "6379"
+      TJ_RABBITMQ_HOST: tj-rabbitmq
+      TJ_RABBITMQ_PORT: "5672"
+      TJ_RABBITMQ_USERNAME: admin
+      TJ_RABBITMQ_PASSWORD: admin123
+      TJ_POWERJOB_HOST: tj-powerjob
+      TJ_POWERJOB_PORT: "7700"
+      TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
+      # gRPC 通道：默认是 127.0.0.1，容器里必须指向容器名，否则服务间 gRPC 全不通
+      TJ_GRPC_AUTH_TARGET: static://tj-auth:11011
+      TJ_GRPC_USER_TARGET: static://tj-user:11012
+      TJ_GRPC_COURSE_TARGET: static://tj-course:11013
+      TJ_GRPC_LEARNING_TARGET: static://tj-learning:11016
+      TJ_GRPC_EXAM_TARGET: static://tj-exam:11015
+      TJ_GRPC_PROMOTION_TARGET: static://tj-promotion:11023
+      TJ_GRPC_REMARK_TARGET: static://tj-remark:11022
+      TJ_GRPC_SEARCH_TARGET: static://tj-search:11021
+      TJ_GRPC_TRADE_TARGET: static://tj-trade:11020
+      TJ_GRPC_MESSAGE_TARGET: static://tj-message:11018
+      TJ_GRPC_PAY_TARGET: static://tj-pay:11019
+    ports:
+      - "10022:10022"
+    depends_on:
+      tj-mysql:
+        condition: service_healthy
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+      tj-rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10022' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    networks:
+      - tj-spring
+    restart: on-failure
+
+  # ---------- promotion ----------
+  tj-promotion:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-promotion/target/tj-promotion-0.0.1-SNAPSHOT.jar
+    image: tj/tj-promotion:dev
+    container_name: TJ-promotion
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      NACOS_SERVER: tj-nacos:8848
+      TJ_MYSQL_HOST: tj-mysql
+      TJ_MYSQL_PORT: "3306"
+      TJ_MYSQL_USERNAME: root
+      TJ_MYSQL_PASSWORD: root
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: "6379"
+      TJ_RABBITMQ_HOST: tj-rabbitmq
+      TJ_RABBITMQ_PORT: "5672"
+      TJ_RABBITMQ_USERNAME: admin
+      TJ_RABBITMQ_PASSWORD: admin123
+      TJ_POWERJOB_HOST: tj-powerjob
+      TJ_POWERJOB_PORT: "7700"
+      TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
+      # gRPC 通道：默认是 127.0.0.1，容器里必须指向容器名，否则服务间 gRPC 全不通
+      TJ_GRPC_AUTH_TARGET: static://tj-auth:11011
+      TJ_GRPC_USER_TARGET: static://tj-user:11012
+      TJ_GRPC_COURSE_TARGET: static://tj-course:11013
+      TJ_GRPC_LEARNING_TARGET: static://tj-learning:11016
+      TJ_GRPC_EXAM_TARGET: static://tj-exam:11015
+      TJ_GRPC_PROMOTION_TARGET: static://tj-promotion:11023
+      TJ_GRPC_REMARK_TARGET: static://tj-remark:11022
+      TJ_GRPC_SEARCH_TARGET: static://tj-search:11021
+      TJ_GRPC_TRADE_TARGET: static://tj-trade:11020
+      TJ_GRPC_MESSAGE_TARGET: static://tj-message:11018
+      TJ_GRPC_PAY_TARGET: static://tj-pay:11019
+    ports:
+      - "10023:10023"
+    depends_on:
+      tj-mysql:
+        condition: service_healthy
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+      tj-rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10023' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    networks:
+      - tj-spring
+    restart: on-failure
+
+  # ---------- data ----------
+  tj-data:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-data/target/tj-data-0.0.1-SNAPSHOT.jar
+    image: tj/tj-data:dev
+    container_name: TJ-data
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx512m"
+      NACOS_SERVER: tj-nacos:8848
+      TJ_MYSQL_HOST: tj-mysql
+      TJ_MYSQL_PORT: "3306"
+      TJ_MYSQL_USERNAME: root
+      TJ_MYSQL_PASSWORD: root
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: "6379"
+      TJ_RABBITMQ_HOST: tj-rabbitmq
+      TJ_RABBITMQ_PORT: "5672"
+      TJ_RABBITMQ_USERNAME: admin
+      TJ_RABBITMQ_PASSWORD: admin123
+      TJ_POWERJOB_HOST: tj-powerjob
+      TJ_POWERJOB_PORT: "7700"
+      TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
+      # gRPC 通道：默认是 127.0.0.1，容器里必须指向容器名，否则服务间 gRPC 全不通
+      TJ_GRPC_AUTH_TARGET: static://tj-auth:11011
+      TJ_GRPC_USER_TARGET: static://tj-user:11012
+      TJ_GRPC_COURSE_TARGET: static://tj-course:11013
+      TJ_GRPC_LEARNING_TARGET: static://tj-learning:11016
+      TJ_GRPC_EXAM_TARGET: static://tj-exam:11015
+      TJ_GRPC_PROMOTION_TARGET: static://tj-promotion:11023
+      TJ_GRPC_REMARK_TARGET: static://tj-remark:11022
+      TJ_GRPC_SEARCH_TARGET: static://tj-search:11021
+      TJ_GRPC_TRADE_TARGET: static://tj-trade:11020
+      TJ_GRPC_MESSAGE_TARGET: static://tj-message:11018
+      TJ_GRPC_PAY_TARGET: static://tj-pay:11019
+    ports:
+      - "10014:10014"
+    depends_on:
+      tj-mysql:
+        condition: service_healthy
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+      tj-rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10014' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    networks:
+      - tj-spring
+    restart: on-failure
 volumes:
   TJ-mysql-data:
   powerjob-mysql-data:

@@ -38,6 +38,9 @@ spring:
         # （异步短信走 MQ，见 shared-rabbitmq.yaml 的 sms-out-0）
         message-service:
           target: ${TJ_GRPC_MESSAGE_TARGET:static://127.0.0.1:11018}
+        # 支付服务：pay-api 的 PayGrpcClient 走这个通道（trade 下单/退款会调它）
+        pay-service:
+          target: ${TJ_GRPC_PAY_TARGET:static://127.0.0.1:11019}
 
 server:
   shutdown: graceful

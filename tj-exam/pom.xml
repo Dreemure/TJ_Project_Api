@@ -146,5 +146,12 @@
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-pool2</artifactId>
         </dependency>
-    </dependencies>
+            <!-- 安全 starter 由可部署服务自行声明：SDK(tj-microservice-sdk) 里那份是 <optional>true</optional>，
+             不会传递下来。缺它时 SDK 的 UserContextAutoConfiguration(@ConditionalOnClass(SecurityFilterChain))
+             整个不生效 —— 网关透传的用户信息就不会写进 UserContext/SecurityContext，
+             表现为审计字段(creater/updater)写空、"我的xx"类查询拿不到当前用户、@PreAuthorize 失效。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>    </dependencies>
 </project>

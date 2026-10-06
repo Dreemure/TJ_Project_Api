@@ -69,4 +69,25 @@ public class VirtualThreadConfig {
         log.info("未发现 applicationTaskExecutor，已由 tj-common 兜底提供（虚拟线程 + 线程上下文传递）");
         return executor;
     }
+
+    /**
+     * 兼容老项目"按名字注入 {@code taskExecutor}"的写法。
+     *
+     * <p>背景（实测踩过）：本类注册的 {@code virtualThreadExecutor} 是 {@code Executor} 类型，
+     * 而 Boot 的 {@code applicationTaskExecutor} 带 {@code @ConditionalOnMissingBean(Executor.class)}，
+     * 于是 Boot 不再提供它 —— 连带它同时声明的 {@code taskExecutor} 别名也一并消失。
+     * 老项目代码里存在 {@code @Resource(name = "taskExecutor")} 的注入点
+     * （例如课程服务的 {@code CategoryServiceImpl}），结果服务启动即失败：
+     * <pre>required a bean named 'taskExecutor' that could not be found</pre>
+     *
+     * <p>所以这里显式补一个名为 {@code taskExecutor} 的 Bean（同样带线程上下文传递），
+     * 让按名字注入 {@code taskExecutor} 的老写法继续可用；且带
+     * {@code @ConditionalOnMissingBean}，若将来 Boot 又提供了同名 Bean 也不会冲突。
+     */
+    @Bean(name = DEFAULT_TASK_EXECUTOR)
+    @ConditionalOnMissingBean(name = DEFAULT_TASK_EXECUTOR)
+    public Executor tjTaskExecutor() {
+        log.info("已注册 taskExecutor 别名（指向 virtualThreadExecutor，兼容老项目按名字注入）");
+        return virtualThreadExecutor();
+    }
 }

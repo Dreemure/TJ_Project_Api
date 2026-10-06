@@ -63,13 +63,17 @@ public class CodeServiceImpl implements ICodeService {
 
     @Override
     public void verifyCode(String phone, String code) {
-        String cacheCode = stringRedisTemplate.opsForValue().get(USER_VERIFY_CODE_KEY + phone);
+        String key = USER_VERIFY_CODE_KEY + phone;
+        String cacheCode = stringRedisTemplate.opsForValue().get(key);
         if (!StringUtils.equals(cacheCode, code)) {
             // 验证码错误
             throw new BadRequestException(INVALID_VERIFY_CODE);
         }
-        // 说明：这里与老项目保持一致，校验通过后不删除验证码，验证码在 TTL 到期前可重复使用。
-        // 若后续要收紧（一次性验证码），在本行后加 stringRedisTemplate.delete(key) 即可，
-        // 但会让"前端重复提交"第二次失败，需要前端配合，故本次移植不做该变更。
+        // 校验通过立即删除，改成"一次性验证码"：
+        //   1. 防止同一验证码在 TTL 内被重复使用（验证码被重放是短信验证最常见的风险点）；
+        //   2. 也防止注册/改密接口被重复提交时拿同一个码反复通过。
+        // 代价：同一个码只能成功用一次 —— 前端需保证"一次流程只用一次码"，
+        // 若先单独调校验、提交时又调一次校验，第二次会失败。
+        stringRedisTemplate.delete(key);
     }
 }

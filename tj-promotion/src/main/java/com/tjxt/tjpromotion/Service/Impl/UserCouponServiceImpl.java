@@ -1,0 +1,315 @@
+package com.tjxt.tjpromotion.Service.Impl;
+
+import com.baomidou.mybatisplus.core.metadata.OrderItem;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
+import com.tjxt.tjcommon.Constants.MqConstants;
+import com.tjxt.tjcommon.Exceptions.BizIllegalException;
+import com.tjxt.tjcommon.Exceptions.DbException;
+import com.tjxt.tjcommon.Exceptions.UnauthorizedException;
+import com.tjxt.tjcommon.Model.Dto.PageDTO;
+import com.tjxt.tjcommon.Utils.BeanUtils;
+import com.tjxt.tjcommon.Utils.CollUtils;
+import com.tjxt.tjcommon.Utils.NumberUtils;
+import com.tjxt.tjcommon.Utils.UserContext;
+import com.tjxt.tjpromotion.Constants.PromotionConstants;
+import com.tjxt.tjpromotion.Constants.PromotionErrorInfo;
+import com.tjxt.tjpromotion.Entity.Coupon;
+import com.tjxt.tjpromotion.Entity.ExchangeCode;
+import com.tjxt.tjpromotion.Entity.UserCoupon;
+import com.tjxt.tjpromotion.Enums.ExchangeCodeStatus;
+import com.tjxt.tjpromotion.Enums.UserCouponStatus;
+import com.tjxt.tjpromotion.Mapper.CouponMapper;
+import com.tjxt.tjpromotion.Mapper.UserCouponMapper;
+import com.tjxt.tjpromotion.Model.Dto.DiscountRuleDTO;
+import com.tjxt.tjpromotion.Model.Dto.UserCouponDTO;
+import com.tjxt.tjpromotion.Model.Query.UserCouponQuery;
+import com.tjxt.tjpromotion.Model.Vo.CouponVO;
+import com.tjxt.tjpromotion.Service.IExchangeCodeService;
+import com.tjxt.tjpromotion.Service.IUserCouponService;
+import com.tjxt.tjpromotion.Utils.CodeUtil;
+import com.tjxt.tjpromotion.Utils.DiscountRuleCodec;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * <p>
+ * 用户领取优惠券的记录，是真正使用的优惠券信息 服务实现类
+ * </p>
+ *
+ * <p><b>领券链路（老项目同款）</b>：{@code receiveCoupon/exchangeCoupon} 先跑 Lua 脚本，
+ * 把"活动时间、库存、每人限领"三件事放在 Redis 里原子校验，通过后<b>只发一条 MQ 消息</b>，
+ * 真正的落库（扣库存 + 写 user_coupon + 回写兑换码状态）在消费端 {@link #checkAndCreateUserCoupon}。
+ * 这样发券的写库压力被削峰，且 Lua 已经拦掉了超发。</p>
+ *
+ * <p><b>MQ 绑定</b>：发送用的是 {@code MqConstants.Binding.COUPON_RECEIVE_OUT}
+ * （destination {@code promotion.topic}、routingKey {@code coupon.receive}，见
+ * {@code docker/nacos/promotion-service.yaml}），不硬编码绑定名。</p>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCoupon> implements IUserCouponService {
+
+    private final CouponMapper couponMapper;
+
+    private final IExchangeCodeService codeService;
+
+    private final StringRedisTemplate redisTemplate;
+
+    /** MQ 发送助手（tj-common 的 MqConfig 注册，容器里只有这一个 StreamMqHelper，按类型注入即可） */
+    private final StreamMqHelper mqHelper;
+
+    private static final RedisScript<Long> RECEIVE_COUPON_SCRIPT;
+    private static final RedisScript<String> EXCHANGE_COUPON_SCRIPT;
+
+    static {
+        RECEIVE_COUPON_SCRIPT = RedisScript.of(new ClassPathResource("lua/receive_coupon.lua"), Long.class);
+        EXCHANGE_COUPON_SCRIPT = RedisScript.of(new ClassPathResource("lua/exchange_coupon.lua"), String.class);
+    }
+
+    @Override
+    public void receiveCoupon(Long couponId) {
+        // 1.执行LUA脚本，判断结果
+        // 1.1.准备参数：key1=券缓存（库存/时间），key2=用户领券次数
+        String key1 = PromotionConstants.COUPON_CACHE_KEY_PREFIX + couponId;
+        String key2 = PromotionConstants.USER_COUPON_CACHE_KEY_PREFIX + couponId;
+        Long userId = UserContext.getUser();
+        if (userId == null) {
+            throw new UnauthorizedException(PromotionErrorInfo.Msg.USER_NOT_LOGIN);
+        }
+        // 1.2.执行脚本
+        Long r = redisTemplate.execute(RECEIVE_COUPON_SCRIPT, List.of(key1, key2), userId.toString());
+        int result = NumberUtils.null2Zero(r).intValue();
+        if (result != 0) {
+            // 结果大于0，说明出现异常
+            throw new BizIllegalException(errorMsg(PromotionConstants.RECEIVE_COUPON_ERROR_MSG, result));
+        }
+        // 2.发送MQ消息，由消费端落库（老 RabbitMqHelper.send(交换机, routingKey, 消息) 的等价写法）
+        UserCouponDTO uc = new UserCouponDTO();
+        uc.setUserId(userId);
+        uc.setCouponId(couponId);
+        mqHelper.send(MqConstants.Binding.COUPON_RECEIVE_OUT, uc);
+    }
+
+    @Transactional
+    @Override
+    public void checkAndCreateUserCoupon(UserCouponDTO uc) {
+        // 1.查询优惠券
+        Coupon coupon = couponMapper.selectById(uc.getCouponId());
+        if (coupon == null) {
+            throw new BizIllegalException(PromotionErrorInfo.Msg.COUPON_NOT_EXISTS);
+        }
+        // 2.更新优惠券的已经发放的数量 + 1（带 issue_num < total_num 条件，防超发）
+        int r = couponMapper.incrIssueNum(coupon.getId());
+        if (r == 0) {
+            throw new BizIllegalException(PromotionErrorInfo.Msg.COUPON_STOCK_NOT_ENOUGH);
+        }
+        // 3.新增一个用户券
+        saveUserCoupon(coupon, uc.getUserId());
+
+        // 4.更新兑换码状态（兑换码领取才有 serialNum）
+        if (uc.getSerialNum() != null) {
+            codeService.lambdaUpdate()
+                    .set(ExchangeCode::getUserId, uc.getUserId())
+                    .set(ExchangeCode::getStatus, ExchangeCodeStatus.USED)
+                    .eq(ExchangeCode::getId, uc.getSerialNum())
+                    .update();
+        }
+    }
+
+    @Override
+    public void exchangeCoupon(String code) {
+        // 1.校验并解析兑换码（顺带取出序列号，Base32 + 校验码双重验证）
+        long serialNum = CodeUtil.parseCode(code);
+        // 2.执行LUA脚本：位图判重 + ZSet 反查券id + 券缓存校验时间与限领
+        Long userId = UserContext.getUser();
+        if (userId == null) {
+            throw new UnauthorizedException(PromotionErrorInfo.Msg.USER_NOT_LOGIN);
+        }
+        String result = redisTemplate.execute(
+                EXCHANGE_COUPON_SCRIPT,
+                List.of(PromotionConstants.COUPON_CODE_MAP_KEY, PromotionConstants.COUPON_RANGE_KEY),
+                String.valueOf(serialNum), String.valueOf(serialNum + 5000), userId.toString());
+        long r = NumberUtils.parseLong(result);
+        if (r < 10) {
+            // 异常结果应该是在1~5之间
+            throw new BizIllegalException(errorMsg(PromotionConstants.EXCHANGE_COUPON_ERROR_MSG, (int) r));
+        }
+        // 3.发送MQ消息通知落库
+        UserCouponDTO uc = new UserCouponDTO();
+        uc.setUserId(userId);
+        uc.setCouponId(r);
+        uc.setSerialNum((int) serialNum);
+        mqHelper.send(MqConstants.Binding.COUPON_RECEIVE_OUT, uc);
+    }
+
+    @Override
+    public PageDTO<CouponVO> queryMyCouponPage(UserCouponQuery query) {
+        // 1.获取当前用户
+        Long userId = UserContext.getUser();
+        // 2.分页查询用户券（按有效期结束时间倒序）
+        Page<UserCoupon> page = lambdaQuery()
+                .eq(UserCoupon::getUserId, userId)
+                .eq(UserCoupon::getStatus, query.getStatus())
+                // MyBatis-Plus 3.5.17 的 OrderItem 没有 (column, asc) 构造函数，用静态工厂
+                .page(query.toMpPage(OrderItem.asc("term_end_time")));
+        List<UserCoupon> records = page.getRecords();
+        if (CollUtils.isEmpty(records)) {
+            return PageDTO.empty(page);
+        }
+
+        // 3.获取优惠券详细信息（用户券 → 券模板）
+        Set<Long> couponIds = records.stream().map(UserCoupon::getCouponId).collect(Collectors.toSet());
+        List<Coupon> coupons = couponMapper.selectBatchIds(couponIds);
+        // 4.封装VO
+        return PageDTO.of(page, BeanUtils.copyList(coupons, CouponVO.class));
+    }
+
+    @Override
+    @Transactional
+    public void writeOffCoupon(List<Long> userCouponIds) {
+        // 0.空集合直接返回：MyBatis-Plus 的 listByIds 遇到空集合会拼出非法的 `IN ()`
+        if (CollUtils.isEmpty(userCouponIds)) {
+            return;
+        }
+        // 1.查询用户券
+        List<UserCoupon> userCoupons = listByIds(userCouponIds);
+        if (CollUtils.isEmpty(userCoupons)) {
+            return;
+        }
+        // 2.过滤出真正能核销的券：未使用 且 在有效期内
+        //    （老项目在过滤后仍用"全量券"回增 used_num，会把没核销的券也算进去，这里统一口径）
+        LocalDateTime now = LocalDateTime.now();
+        List<UserCoupon> valid = userCoupons.stream()
+                .filter(c -> c != null && UserCouponStatus.UNUSED == c.getStatus())
+                .filter(c -> c.getTermBeginTime() != null && c.getTermEndTime() != null)
+                .filter(c -> !now.isBefore(c.getTermBeginTime()) && !now.isAfter(c.getTermEndTime()))
+                .collect(Collectors.toList());
+        if (CollUtils.isEmpty(valid)) {
+            return;
+        }
+        // 3.核销：状态置为已使用，并记录核销时间（used_time 列老项目一直没写，这里补上）
+        List<UserCoupon> updates = valid.stream()
+                .map(c -> new UserCoupon().setId(c.getId()).setStatus(UserCouponStatus.USED).setUsedTime(now))
+                .collect(Collectors.toList());
+        boolean success = updateBatchById(updates);
+        if (!success) {
+            return;
+        }
+        // 4.更新券模板的已使用数量
+        incrUsedNum(valid, 1);
+    }
+
+    @Override
+    @Transactional
+    public void refundCoupon(List<Long> userCouponIds) {
+        // 0.空集合直接返回（同 writeOffCoupon）
+        if (CollUtils.isEmpty(userCouponIds)) {
+            return;
+        }
+        // 1.查询用户券
+        List<UserCoupon> userCoupons = listByIds(userCouponIds);
+        if (CollUtils.isEmpty(userCoupons)) {
+            return;
+        }
+        // 2.只退还"已使用"的券：未过期→未使用，已过期→已过期
+        LocalDateTime now = LocalDateTime.now();
+        List<UserCoupon> valid = userCoupons.stream()
+                .filter(c -> c != null && UserCouponStatus.USED == c.getStatus())
+                .collect(Collectors.toList());
+        if (CollUtils.isEmpty(valid)) {
+            return;
+        }
+        // 3.判断有效期，决定退回后的状态
+        List<UserCoupon> updates = valid.stream()
+                .map(c -> new UserCoupon()
+                        .setId(c.getId())
+                        .setStatus(c.getTermEndTime() != null && now.isAfter(c.getTermEndTime())
+                                ? UserCouponStatus.EXPIRED : UserCouponStatus.UNUSED))
+                .collect(Collectors.toList());
+        boolean success = updateBatchById(updates);
+        if (!success) {
+            return;
+        }
+        // 4.回减券模板的已使用数量
+        incrUsedNum(valid, -1);
+    }
+
+    @Override
+    public List<String> queryDiscountRules(List<Long> userCouponIds) {
+        // 1.查询优惠券信息（老项目这里取的是"已使用"的券：订单详情要展示"这一单用了哪些优惠"）
+        if (CollUtils.isEmpty(userCouponIds)) {
+            return CollUtils.emptyList();
+        }
+        List<Coupon> coupons = baseMapper.queryCouponByUserCouponIds(userCouponIds, UserCouponStatus.USED);
+        if (CollUtils.isEmpty(coupons)) {
+            return CollUtils.emptyList();
+        }
+        // 2.转换规则（渲染逻辑统一收口在 DiscountRuleCodec，避免规则文案出现第二个版本）
+        return DiscountRuleCodec.renderAll(coupons.stream()
+                .map(DiscountRuleDTO::from)
+                .collect(Collectors.toList()));
+    }
+
+    /* ==================== 内部方法 ==================== */
+
+    private void saveUserCoupon(Coupon coupon, Long userId) {
+        // 1.基本信息
+        UserCoupon uc = new UserCoupon();
+        uc.setUserId(userId);
+        uc.setCouponId(coupon.getId());
+        // 2.有效期信息：指定了 termDays 就按"领取时刻 + N 天"，否则用券模板上的固定起止时间
+        LocalDateTime termBeginTime = coupon.getTermBeginTime();
+        LocalDateTime termEndTime = coupon.getTermEndTime();
+        if (termBeginTime == null) {
+            termBeginTime = LocalDateTime.now();
+            termEndTime = termBeginTime.plusDays(NumberUtils.null2Zero(coupon.getTermDays()));
+        }
+        uc.setTermBeginTime(termBeginTime);
+        uc.setTermEndTime(termEndTime);
+        // 3.保存
+        save(uc);
+    }
+
+    /** 批量增减券模板的已使用数量；失败说明券模板被并发删改，直接抛错回滚事务 */
+    private void incrUsedNum(List<UserCoupon> userCoupons, int amount) {
+        List<Long> couponIds = userCoupons.stream()
+                .map(UserCoupon::getCouponId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (CollUtils.isEmpty(couponIds)) {
+            return;
+        }
+        int c = couponMapper.incrUsedNum(couponIds, amount);
+        if (c < 1) {
+            throw new DbException(PromotionErrorInfo.Msg.UPDATE_USED_NUM_FAILED);
+        }
+    }
+
+    /**
+     * Lua 脚本返回的错误码转文案。
+     * <p>老项目直接 {@code array[r - 1]}：脚本返回了预期外的值时（例如脚本被改过）会抛
+     * {@code ArrayIndexOutOfBoundsException}，这里做一次边界兜底。</p>
+     */
+    private String errorMsg(String[] messages, int code) {
+        if (code <= 0 || code > messages.length) {
+            log.error("Lua 脚本返回了预期外的结果码：{}", code);
+            return "优惠券操作失败";
+        }
+        return messages[code - 1];
+    }
+}

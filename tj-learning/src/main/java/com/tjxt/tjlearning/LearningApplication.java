@@ -1,19 +1,31 @@
 package com.tjxt.tjlearning;
 
+import org.mybatis.spring.annotation.MapperScan;
 import lombok.extern.slf4j.Slf4j;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.core.env.Environment;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
+import org.mybatis.spring.annotation.MapperScan;
 import java.net.InetAddress;
+import org.mybatis.spring.annotation.MapperScan;
 import java.net.UnknownHostException;
+import org.mybatis.spring.annotation.MapperScan;
 import java.util.ArrayList;
+import org.mybatis.spring.annotation.MapperScan;
 import java.util.List;
 
 
+@MapperScan("com.tjxt.tjlearning.Mapper")
 @SpringBootApplication
 @Slf4j
 @EnableScheduling

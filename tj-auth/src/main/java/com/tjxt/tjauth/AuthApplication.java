@@ -15,6 +15,7 @@ import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.List;
 
+@MapperScan("com.tjxt.tjauth.Mapper")
 @SpringBootApplication
 @EnableScheduling
 @Slf4j

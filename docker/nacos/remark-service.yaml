@@ -2,6 +2,10 @@ server:
   port: 10022
 
 spring:
+  main:
+    # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
+    # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
+    allow-circular-references: true
   datasource:                              # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_remark?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
@@ -19,11 +23,23 @@ spring:
         likeRecord-out-0: { destination: like.record.topic }
       rabbit:
         bindings:
-          # ⚠️ 这里的 key 与唯一在跑的消费端对不上：
-          # 消费端 LikeTimesChangeListener 绑定的是 QA.times.changed（见 learning-service.yaml），
-          # 这里发的是 NOTE.times.changed —— 也就是说这条 key 既无生产者也无消费者接收。
-          # 启用本模块前必须先对齐（要么改这里，要么给 NOTE 点赞数新增消费端与落库字段），详见 docs/mq.md。
-          likeRecord-out-0: { producer: { routing-key-expression: "'NOTE.times.changed'" } }
+          # 【已对齐】原配置发的是 NOTE.times.changed，而全项目唯一监听本交换机的消费端
+          # （tj-learning 的 LikeTimesChangeListener#listenReplyLikedTimesChange，见 learning-service.yaml）
+          # 绑定的是 QA.times.changed —— 即产出的消息永远进不了任何队列，被 broker 静默丢弃。
+          # 现按「以消费方已实现的为准」改为 QA.times.changed。
+          # 注意：SCSt 的一个绑定名只能对应一个 routingKey，所以生产者侧也无法同时发 NOTE；
+          # 恢复 NOTE 链路的前置条件见 docs/mq.md 的 5.4 与 tj-remark 的 LikedTimesCheckJob 类注释。
+          likeRecord-out-0: { producer: { routing-key-expression: "'QA.times.changed'" } }
+
+# 点赞数同步任务（LikedTimesCheckJob）：PowerJob 的调度频率在控制台配置（老项目 @Scheduled 是 20 秒一次），
+# 这里只开 worker。少了 app-name，tj-common 的 PowerJobConfig 不会装配，处理器注册不上（任务永远不触发）。
+powerjob:
+  worker:
+    enabled: true
+    app-name: remark-service
+    server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+    allow-lazy-connect-server: true   # Server 未就绪也能启动（与其它服务一致）
+
 tj:
   swagger:
     package-path: com.tjxt.tjremark           # 本服务 Controller 所在包（文档按包分组扫描）

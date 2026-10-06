@@ -29,11 +29,13 @@ service PromotionService {
 message FindDiscountSolutionRequest {
   repeated int64 userCouponIds = 1;   // 用户优惠券id列表
   repeated string rules = 2;          // 优惠券规则
+  repeated OrderCourseDTO courses = 3; // 订单中的课程列表（按课程算优惠必须要有）
 }
 
 message QueryDiscountDetailByOrderRequest {
   repeated int64 userCouponIds = 1;   // 用户优惠券id列表
   repeated string rules = 2;          // 优惠券规则
+  repeated OrderCourseDTO courses = 3; // 订单中的课程列表（按课程算优惠必须要有）
 }
 
 message WriteOffCouponRequest {

@@ -51,7 +51,7 @@ message ExchangeUserIdWithPhoneResponse {
 }
 
 message QueryUserTypeResponse {
-  int32 type = 1;                    // 用户类型：0-普通学员，1-老师，2-其他员工
+  int32 type = 1;                    // 用户类型：1-其他员工，2-普通学员，3-老师（与 com.tjxt.tjcommon.Enums.UserType 一致）
 }
 
 message UserListResponse {

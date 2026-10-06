@@ -1,9 +1,13 @@
-﻿param(
+param(
     [string]$Server = "http://127.0.0.1:8848",
     [string]$Username = "nacos",
     [string]$Password = "nacos",
     [string]$Namespace = "public",
-    [string]$Group = "DEFAULT_GROUP"
+    [string]$Group = "DEFAULT_GROUP",
+    # 等待 Nacos 就绪的最长秒数。容器里由 compose 拉起时 Nacos 与 init 几乎同时启动，
+    # 上一版脚本没有等待逻辑，直接 POST /nacos/v1/auth/login 撞上 "Connection refused"，
+    # 而且 compose 的 entrypoint 没开 set -e，失败被吞掉、容器以 0 退出。
+    [int]$WaitSeconds = 240
 )
 
 $ErrorActionPreference = "Stop"
@@ -15,12 +19,53 @@ $ErrorActionPreference = "Stop"
 #   Spring Cloud Alibaba 2025.1.0.0 自带 nacos-client 3.1.1，服务端必须为 Nacos 3.1.1。
 # ---------------------------------------------------------------------------
 
-$loginBody = @{ username = $Username; password = $Password }
-$login = Invoke-RestMethod -Method Post -Uri "$Server/nacos/v1/auth/login" -ContentType "application/x-www-form-urlencoded" -Body $loginBody
-$accessToken = $login.accessToken
-if ([string]::IsNullOrWhiteSpace($accessToken)) {
-    throw "Nacos login did not return an access token."
+# ---------------------------------------------------------------------------
+# 就绪探测。
+#   Nacos 3.x 已下线 /nacos/v1/console/health/readiness（返回 410 Gone），
+#   可用的探针是 /nacos/v1/ns/operator/metrics -> {"status":"UP"}。
+#   注意：该接口返回 UP 之后，鉴权模块仍可能尚未初始化完成，所以登录也要重试。
+# ---------------------------------------------------------------------------
+function Wait-NacosReady([string]$Base, [int]$TimeoutSeconds) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $last = "no attempt"
+    while ((Get-Date) -lt $deadline) {
+        try {
+            $metrics = Invoke-RestMethod -Method Get -Uri "$Base/nacos/v1/ns/operator/metrics" -TimeoutSec 5
+            if ($metrics.status -eq "UP") {
+                Write-Host "Nacos is ready at $Base (operator/metrics: status=UP)."
+                return
+            }
+            $last = "status=$($metrics.status)"
+        } catch {
+            $last = $_.Exception.Message
+        }
+        Start-Sleep -Seconds 3
+    }
+    throw "Nacos at $Base was not ready within ${TimeoutSeconds}s (last error: $last)."
 }
+
+function Get-NacosAccessToken([string]$Base, [string]$User, [string]$Pass, [int]$TimeoutSeconds) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $last = "no attempt"
+    while ((Get-Date) -lt $deadline) {
+        try {
+            $login = Invoke-RestMethod -Method Post -Uri "$Base/nacos/v1/auth/login" `
+                -ContentType "application/x-www-form-urlencoded" `
+                -Body @{ username = $User; password = $Pass } -TimeoutSec 10
+            if (-not [string]::IsNullOrWhiteSpace($login.accessToken)) {
+                return $login.accessToken
+            }
+            $last = "login response contained no accessToken"
+        } catch {
+            $last = $_.Exception.Message
+        }
+        Start-Sleep -Seconds 3
+    }
+    throw "Nacos login at $Base failed within ${TimeoutSeconds}s (last error: $last)."
+}
+
+Wait-NacosReady -Base $Server -TimeoutSeconds $WaitSeconds
+$accessToken = Get-NacosAccessToken -Base $Server -User $Username -Pass $Password -TimeoutSeconds $WaitSeconds
 
 $tokenParam = [uri]::EscapeDataString($accessToken)
 $groupParam = [uri]::EscapeDataString($Group)
@@ -60,7 +105,7 @@ foreach ($file in $configFiles) {
     }
 
     try {
-        $result = Invoke-RestMethod -Method Post -Uri $configUrl -ContentType "application/x-www-form-urlencoded; charset=utf-8" -Body $publishBody
+        $result = Invoke-RestMethod -Method Post -Uri $configUrl -ContentType "application/x-www-form-urlencoded; charset=utf-8" -Body $publishBody -TimeoutSec 30
         if ($result.code -ne 0) {
             $failed += $dataId
             Write-Warning "Failed  $dataId -> $($result.message)"

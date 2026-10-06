@@ -2201,7 +2201,7 @@ CREATE TABLE IF NOT EXISTS `refund_order` (
   `pay_channel_code` varchar(30) CHARACTER SET utf8mb3 COLLATE utf8_general_ci NOT NULL DEFAULT '0' COMMENT '支付渠道编码',
   `result_code` varchar(64) CHARACTER SET utf8mb3 COLLATE utf8_general_ci DEFAULT '' COMMENT '第三方交易编码',
   `result_msg` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8_general_ci DEFAULT '' COMMENT '第三方交易信息',
-  `status` tinyint NOT NULL DEFAULT '0' COMMENT '退款状态，0：未提交，1：退款中，2：退款失败，3：退款成功',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '退款状态，0：未提交，1：未知/处理中，2：退款成功，3：退款失败（以 com.tjxt.payservice.Third.Model.RefundStatus 枚举为准；原注释把 2/3 写反了）',
   `refund_channel` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8_general_ci DEFAULT NULL COMMENT '退款渠道',
   `notify_failed_times` int NOT NULL DEFAULT '0' COMMENT '业务端退款通知失败次数',
   `notify_status` tinyint NOT NULL DEFAULT '0' COMMENT '退款接口通知状态，0：待通知，1：通知成功，2：通知中，3：通知失败',

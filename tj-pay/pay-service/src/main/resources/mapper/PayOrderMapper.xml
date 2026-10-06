@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tjxt.payservice.Mapper.PayOrderMapper">
+
+    <!--
+      列名与 db/schema.sql 的 tj_pay.pay_order 一一对应（第 2141-2167 行）。
+      说明：本文件不含自定义 SQL（老项目的同名文件也是空的）。
+    -->
+    <resultMap id="BaseResultMap" type="com.tjxt.payservice.Entity.PayOrder">
+        <id column="id" property="id" />
+        <result column="biz_order_no" property="bizOrderNo" />
+        <result column="pay_order_no" property="payOrderNo" />
+        <result column="biz_user_id" property="bizUserId" />
+        <result column="pay_channel_code" property="payChannelCode" />
+        <result column="amount" property="amount" />
+        <result column="pay_type" property="payType" />
+        <result column="status" property="status" />
+        <result column="expand_json" property="expandJson" />
+        <result column="notify_url" property="notifyUrl" />
+        <result column="notify_times" property="notifyTimes" />
+        <result column="notify_status" property="notifyStatus" />
+        <result column="result_code" property="resultCode" />
+        <result column="result_msg" property="resultMsg" />
+        <result column="pay_success_time" property="paySuccessTime" />
+        <result column="pay_over_time" property="payOverTime" />
+        <result column="qr_code_url" property="qrCodeUrl" />
+        <result column="create_time" property="createTime" />
+        <result column="update_time" property="updateTime" />
+        <result column="creater" property="creater" />
+        <result column="updater" property="updater" />
+        <result column="deleted" property="deleted" />
+    </resultMap>
+</mapper>

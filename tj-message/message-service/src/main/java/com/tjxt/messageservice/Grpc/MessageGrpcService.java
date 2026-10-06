@@ -1,7 +1,7 @@
 package com.tjxt.messageservice.Grpc;
 
 import com.google.protobuf.Empty;
-import com.tjxt.messageApi.proto.MessageServiceGrpc;
+import com.tjxt.messageapi.proto.MessageServiceGrpc;
 import com.tjxt.messagedomain.Model.Dto.SmsInfoDTO;
 import com.tjxt.messageservice.Service.ISmsService;
 import io.grpc.Status;
@@ -25,7 +25,7 @@ import java.util.Map;
  * <p><b>与客户端的分工</b>：{@code SyncSmsClient} 负责业务 DTO → proto 的转换，
  * 本类负责反向的 proto → 业务 DTO，**不做降级**（失败就返回 gRPC 错误码，由调用方决定怎么兜底）。</p>
  *
- * <p><b>包名与其它服务不同</b>：本契约的 {@code java_package} 是 {@code com.tjxt.messageApi.proto}，
+ * <p><b>包名与其它服务不同</b>：本契约的 {@code java_package} 是 {@code com.tjxt.messageapi.proto}，
  * 而不是其它服务共用的 {@code com.tjxt.tjmicroservice.proto}，所以这里 import 的 proto 类
  * 全部来自 {@code message-api} 模块自己的生成源码，不要照抄 {@code LearningGrpcService} 的 import。</p>
  *
@@ -41,7 +41,7 @@ public class MessageGrpcService extends MessageServiceGrpc.MessageServiceImplBas
 
     /** 同步发送短信（业务异常/发送失败由 {@code SmsServiceImpl} 抛出，这里统一转成 gRPC 错误码） */
     @Override
-    public void sendMessage(com.tjxt.messageApi.proto.SmsInfoDTO request,
+    public void sendMessage(com.tjxt.messageapi.proto.SmsInfoDTO request,
                             StreamObserver<Empty> responseObserver) {
         // 先取出模板代号：它比手机号更适合放进日志，既能定位问题又不会把用户隐私写进日志
         String templateCode = request.getTemplateCode();
@@ -64,7 +64,7 @@ public class MessageGrpcService extends MessageServiceGrpc.MessageServiceImplBas
      *
      * <p>proto 生成的集合是不可变视图，这里复制成标准可变集合，避免下游无意中依赖 protobuf 的实现类型。</p>
      */
-    private SmsInfoDTO toDto(com.tjxt.messageApi.proto.SmsInfoDTO proto) {
+    private SmsInfoDTO toDto(com.tjxt.messageapi.proto.SmsInfoDTO proto) {
         SmsInfoDTO dto = new SmsInfoDTO();
         if (proto == null) {
             // gRPC 框架不会传 null，保留防御性分支，避免将来被单测/内部调用复用时踩空

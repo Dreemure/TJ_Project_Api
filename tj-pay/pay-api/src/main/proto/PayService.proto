@@ -1,0 +1,134 @@
+syntax = "proto3";
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+
+// java_package 必须全小写，且与磁盘目录完全一致（com/tjxt/payapi/proto）。
+// 踩过的坑：占位文件 index.proto 曾写成 com.tjxt.payApi.proto，生成代码落在
+// .../payApi/proto 目录而引用方写 .../payapi/proto，javac 直接报“程序包不存在”。
+option java_package = "com.tjxt.payapi.proto";
+option java_multiple_files = true;
+option java_outer_classname = "PayServiceProto";
+
+// ============================================================================
+// 支付服务契约。
+//
+// 本文件的 5 个 RPC 与老项目 Feign 接口
+// com.tianji.pay.sdk.client.PayClient 的 5 个方法一一对应。
+// RPC 名刻意保持与老 Feign 方法名完全一致（首字母小写），这样
+// PayGrpcClient 的方法名、调用点、排障时的日志关键字都不需要重新记忆，
+// 迁移前后的对照成本最低。
+//
+// 为什么用 proto 而不是继续用 Feign：支付是同步强依赖，需要跨语言契约 +
+// 明确的超时/状态语义；gRPC 的 StatusException 能把“网络失败”和“业务失败”
+// 分开，Feign 只能靠异常类型猜。
+// ============================================================================
+service PayService {
+
+  // 查询支付渠道列表（管理端/收银台展示可用渠道）。
+  // 对应老 Feign：List<PayChannelDTO> listAllPayChannels()  —— GET /pay-channels/list
+  // 无入参，用 google.protobuf.Empty 占位（与 message-api 的 sendMessage 用法一致）。
+  rpc listAllPayChannels (google.protobuf.Empty) returns (ListAllPayChannelsResponse);
+
+  // 扫码支付申请支付单，返回支付 url 地址，用于生产二维码。
+  // 对应老 Feign：String applyPayOrder(@RequestBody PayApplyDTO) —— POST /pay-orders
+  // 老接口的返回值就是 String（支付链接），所以这里用 ApplyPayOrderResponse 包一层，
+  // 保留后续扩展字段（例如 payOrderNo）而不破坏契约。
+  rpc applyPayOrder (PayApplyDTO) returns (ApplyPayOrderResponse);
+
+  // 根据业务端订单id查询支付结果。
+  // 对应老 Feign：PayResultDTO queryPayResult(@PathVariable Long bizOrderId)
+  //              —— GET /pay-orders/{bizOrderId}/status
+  rpc queryPayResult (QueryPayResultRequest) returns (PayResultDTO);
+
+  // 申请退款。
+  // 对应老 Feign：RefundResultDTO applyRefund(@RequestBody RefundApplyDTO) —— POST /refund-orders
+  rpc applyRefund (RefundApplyDTO) returns (RefundResultDTO);
+
+  // 查询退款结果。
+  // 对应老 Feign：RefundResultDTO queryRefundResult(@PathVariable Long bizRefundOrderId)
+  //              —— GET /refund-orders/{bizRefundOrderId}/status
+  rpc queryRefundResult (QueryRefundResultRequest) returns (RefundResultDTO);
+}
+
+// ============================================================================
+// 请求 / 响应包装
+// ============================================================================
+
+// listAllPayChannels 的响应：老 Feign 直接返回 List，proto 不支持裸 repeated 作为返回值。
+message ListAllPayChannelsResponse {
+  repeated PayChannelDTO channels = 1; // 支付渠道列表
+}
+
+// applyPayOrder 的响应：老 Feign 返回 String，这里字段名语义化为 payUrl。
+message ApplyPayOrderResponse {
+  string payUrl = 1; // 支付链接，需要前端生成二维码；为空表示申请失败
+}
+
+// queryPayResult 的请求：对应老 Feign 的 @PathVariable("bizOrderId")。
+message QueryPayResultRequest {
+  int64 bizOrderId = 1; // 业务订单id（业务侧下单主键）
+}
+
+// queryRefundResult 的请求：对应老 Feign 的 @PathVariable("bizRefundOrderId")。
+message QueryRefundResultRequest {
+  int64 bizRefundOrderId = 1; // 要退款的业务订单id（拆单后的子订单id）
+}
+
+// ============================================================================
+// 业务载荷（与 pay-domain 的 DTO 字段一一对应，字段名与老 DTO 属性名相同，
+// 便于人工比对；proto3 的 int32/int64 分别对应 Java 的 Integer/Long）
+// ============================================================================
+
+// 支付渠道信息。对应老 DTO com.tianji.pay.sdk.dto.PayChannelDTO
+message PayChannelDTO {
+  int64 id = 1;                // 支付渠道id
+  string name = 2;             // 支付渠道名称
+  string channelCode = 3;      // 支付渠道编码，唯一标示
+  int32 channelPriority = 4;   // 渠道优先级，数字越小优先级越高
+  string channelIcon = 5;      // 渠道图标
+  int32 status = 6;            // 支付渠道状态，1：使用中，2：停用
+}
+
+// 支付申请参数。对应老 DTO com.tianji.pay.sdk.dto.PayApplyDTO
+// 作为 applyPayOrder 的入参，字段与老 Feign 请求体完全一致。
+message PayApplyDTO {
+  int64 bizOrderNo = 1;        // 业务订单号
+  int64 bizUserId = 2;         // 下单用户id
+  int32 amount = 3;            // 支付金额，以分为单位
+  string payChannelCode = 4;   // 支付渠道编码，例如：aliPay
+  int32 payType = 5;           // 支付方式: 1-h5；2-小程序；3-公众号；4-扫码
+  string orderInfo = 6;        // 订单中的商品信息
+}
+
+// 支付结果。对应老 DTO com.tianji.pay.sdk.dto.PayResultDTO
+// 状态常量：1=支付中，2=支付失败，3=支付成功；0 为 proto3 默认值，
+// 约定为“服务端未返回有效支付单”，客户端据此降级为 null。
+message PayResultDTO {
+  int32 status = 1;                            // 支付结果，1：支付中，2：支付失败，3：支付成功
+  string msg = 2;                              // 支付失败原因（成功时为 "ok"）
+  int64 bizOrderId = 3;                        // 业务订单号
+  int64 payOrderNo = 4;                        // 支付流水交易单号
+  string payChannel = 5;                       // 支付渠道
+  google.protobuf.Timestamp successTime = 6;   // 支付成功时间（用 Timestamp 而非字符串，避免时区歧义）
+}
+
+// 退款请求参数。对应老 DTO com.tianji.pay.sdk.dto.RefundApplyDTO
+message RefundApplyDTO {
+  int64 bizOrderNo = 1;        // 支付时传入的业务订单id
+  int64 bizRefundOrderNo = 2;  // 本次要退款的业务订单id，因为有拆单，这里是子订单id
+  int32 refundAmount = 3;      // 子订单的退款金额,单位为分
+}
+
+// 退款结果。对应老 DTO com.tianji.pay.sdk.dto.RefundResultDTO
+// 状态常量：1=退款中，2=退款失败，3=退款成功；0 约定为“无有效退款单”。
+message RefundResultDTO {
+  int32 status = 1;            // 退款状态，1：退款中，2：退款失败，3：退款成功
+  string msg = 2;              // 失败原因（成功时为 "ok"）
+  int64 bizPayOrderId = 3;     // 业务端支付订单号
+  int64 bizRefundOrderId = 4;  // 业务端退款订单号
+  int64 payOrderNo = 5;        // 支付流水交易单号
+  int64 refundOrderNo = 6;     // 退款交易单号
+  string payChannel = 7;       // 支付渠道
+  string refundChannel = 8;    // 退款渠道
+}

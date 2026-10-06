@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ============================================================================
+     canal-adapter 日志配置
+     挂载位置：/opt/canal/canal-adapter/conf/logback.xml
+
+     与镜像自带 conf/logback.xml 的差异只有一处：把整个
+     com.alibaba.otter.canal.client.adapter 包（含 es7）开到 DEBUG。
+     镜像默认只对 es/hbase/rdb/logger 四个包开 DEBUG，本文件用父包统一覆盖，
+     免得以后再加适配器时又忘了开日志。
+
+     为什么要显式挂这份文件（而不是靠镜像默认）：
+     本次排障时，"配置有没有被真正加载进缓存" 在默认日志里完全看不出来 ——
+     ESSyncConfigLoader 无论加载到 0 个还是 N 个映射，都只打两行同样的 INFO。
+     打开 DEBUG 后 ES 适配器会打出
+        DML: {...}
+        Affected indexes: {...}
+     只要事件进了 ES 适配器就一定看得到，不会再出现"看起来一切正常但 ES 是空的"。
+     ============================================================================ -->
+<configuration scan="true" scanPeriod="5 seconds">
+	<jmxConfigurator />
+	<appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+		<encoder>
+			<pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{56} - %msg%n
+			</pattern>
+		</encoder>
+	</appender>
+
+	<appender name="CANAL-ROOT" class="ch.qos.logback.classic.sift.SiftingAppender">
+		<discriminator>
+			<Key>adapter</Key>
+			<DefaultValue>adapter</DefaultValue>
+		</discriminator>
+		<sift>
+			<appender name="FILE-adapter" class="ch.qos.logback.core.rolling.RollingFileAppender">
+				<File>../logs/adapter/adapter.log</File>
+				<rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+					<fileNamePattern>../logs/adapter/%d{yyyy-MM-dd}/adapter-%d{yyyy-MM-dd}-%i.log.gz</fileNamePattern>
+					<timeBasedFileNamingAndTriggeringPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedFNATP">
+						<maxFileSize>512MB</maxFileSize>
+					</timeBasedFileNamingAndTriggeringPolicy>
+					<maxHistory>60</maxHistory>
+				</rollingPolicy>
+				<encoder>
+					<pattern>
+						%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{56} - %msg%n
+					</pattern>
+				</encoder>
+			</appender>
+		</sift>
+	</appender>
+
+	<appender name="RocketmqClientAppender" class="ch.qos.logback.core.rolling.RollingFileAppender">
+		<file>../logs/adapter/rocketmq_client.log</file>
+		<rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+			<fileNamePattern>../logs/adapter/%d{yyyy-MM-dd}/rocketmq_client-%d{yyyy-MM-dd}-%i.log.gz</fileNamePattern>
+			<timeBasedFileNamingAndTriggeringPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedFNATP">
+				<maxFileSize>512MB</maxFileSize>
+			</timeBasedFileNamingAndTriggeringPolicy>
+			<maxHistory>60</maxHistory>
+		</rollingPolicy>
+		<encoder charset="UTF-8">
+			<pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{56} - %msg%n</pattern>
+		</encoder>
+	</appender>
+
+	<!-- 所有 outerAdapter（含 es7）DEBUG：能看到每条 Dml 和它命中的索引 -->
+	<logger name="com.alibaba.otter.canal.client.adapter" additivity="false">
+		<level value="DEBUG" />
+		<appender-ref ref="STDOUT" />
+		<appender-ref ref="CANAL-ROOT" />
+	</logger>
+
+	<logger name="RocketmqClient" additivity="false">
+		<level value="INFO" />
+		<appender-ref ref="RocketmqClientAppender" />
+	</logger>
+	<root level="INFO">
+		<appender-ref ref="STDOUT" />
+		<appender-ref ref="CANAL-ROOT" />
+	</root>
+</configuration>

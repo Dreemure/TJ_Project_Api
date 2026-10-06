@@ -1,5 +1,5 @@
 server:
-  port: 10010 # 使用时直接请求网关即可，后缀路径以下方路由为例，比如: http://127.0.0.1:10010/media/api/....
+  port: 10010
   shutdown: graceful
 
 spring:
@@ -11,6 +11,42 @@ spring:
     gateway:
       server:
         webflux:
+            # ====================================================================================
+            # 【本机怎么访问？】前缀 / StripPrefix / lb://服务名 三者的关系（最常被问的问题）
+            #
+            # 结论： URL = http://127.0.0.1:10010/<路由前缀>/<子服务里真实的路径>
+            #   子服务 Controller 里写的是 /v2/xxx（本项目业务接口全部 /v2 开头），
+            #   那么【通过网关】访问就是  http://127.0.0.1:10010/media/v2/medias
+            #       其中 /media 是网关加的前缀，转发前被 default-filters 的 StripPrefix=1 剥掉，
+            #       所以 media-service 收到的真实路径是 /v2/medias（= 服务里写的路径，原样匹配）
+            #
+            # 四个概念别混：
+            #   1) id: media                     —— 路由唯一标识，随便起，不参与匹配
+            #                                       （下面 id: order 指向 trade-service 就是例子）
+            #   2) predicates: Path=/media/**     —— 匹配条件：客户端 URL 以 /media/ 开头才走这条
+            #   3) uri: lb://media-service        —— 目标服务。lb:// 后面必须是该服务在 Nacos 里的
+            #                                       【注册名】= 它的 spring.application.name
+            #   4) default-filters: StripPrefix=1 —— 转发前去路径第一段（即 /media），
+            #                                       所以子服务里不写这个前缀
+            #
+            # 所以"以什么界定服务" = 【注册名 spring.application.name】；
+            # 既不是路由 id，也不是路径前缀 —— 路由 id 只是标签、路径前缀是网关对外契约，
+            # 两者都可以与服务名不一致（order → trade-service 就是活例子）。
+            #
+            # 本机实测对照（网关 10010，StripPrefix=1；路径按各服务 Controller 的真实 @RequestMapping 整理）：
+            #   登录    POST http://127.0.0.1:10010/auth/v2/accounts/login    -> auth-service       收 /v2/accounts/login
+            #   用户    GET  http://127.0.0.1:10010/user/v2/students          -> user-service       收 /v2/students
+            #   课程    GET  http://127.0.0.1:10010/course/v2/courses         -> course-service     收 /v2/courses
+            #   媒体    GET  http://127.0.0.1:10010/media/v2/medias           -> media-service      收 /v2/medias
+            #   订单    POST http://127.0.0.1:10010/order/v2/orders          -> trade-service      收 /v2/orders
+            #   支付    POST http://127.0.0.1:10010/pay/v2/pay-orders        -> pay-service        收 /v2/pay-orders
+            #   优惠券  GET  http://127.0.0.1:10010/promotion/v2/coupons     -> promotion-service  收 /v2/coupons
+            #   点赞    POST http://127.0.0.1:10010/remark/v2/likes          -> remark-service     收 /v2/likes
+            #   注意：路径里的 /v2 是【子服务自己的】前缀，不是网关加的；网关只加 /auth /user /course ...
+            #
+            # 直连子服务（绕过网关）也能通，但【没有 user-info 头 = 等价于未登录】：
+            #   http://127.0.0.1:10013/v2/courses   ← 直达 course-service，只适合调试公开接口
+            # ====================================================================================
           routes:
             - id: media                        # 路由的唯一标识，随便起，不重复即可
               uri: lb://media-service          # 目标地址。lb://服务名 表示通过负载均衡转发到注册中心里的对应服务
@@ -96,6 +132,22 @@ tj:
       - /auth/v2/accounts/admin/refresh
       - /auth/v2/accounts/logout
       - /auth/v2/key
+      # ---------------- 登录前的用户侧公开接口 ----------------
+      # 手机号注册、验证码登录、找回密码都在"还没有 token"时调用，必须放行；
+      # 注意 user-service 的路由前缀是 /user（StripPrefix=1），所以是 /user/v2/**。
+      - /user/v2/users/verify-code      # 发送短信验证码（5 分钟内复用旧码，天然限流）
+      - /user/v2/users/checkCellphone   # 注册页校验手机号是否已存在
+      - /user/v2/students/register      # 手机号 + 验证码注册
+      - /user/v2/students/password      # 手机号 + 验证码重置密码
+      # ---------------- 支付渠道回调（支付宝/微信服务器直接请求，必然没有 token） ----------------
+      # 注意 pay-service 的路由前缀是 /pay（StripPrefix=1）；NotifyController 同时挂了
+      # /notify/** 与 /v2/notify/**，两者都要放行 —— 否则渠道回调被 401 挡掉，
+      # 支付/退款状态永远回写不了（表现为"用户付了钱但订单一直待支付"）。
+      - /pay/notify/**
+      - /pay/v2/notify/**
+      # 注：/user/v2/users/detail/{isStaff}（同一套登录校验的 HTTP 版）**故意不放行** ——
+      #     新架构下登录统一走 auth-service 的 /auth/v2/accounts/login（内部经 gRPC 调 user-service），
+      #     该 HTTP 入口只是老 Feign 契约的遗留，不开公网可减少一处暴露面。
       # ---------------- 文档与健康检查 ----------------
       - /doc.html
       - /webjars/**

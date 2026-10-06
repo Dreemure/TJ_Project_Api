@@ -1,6 +1,6 @@
 package com.tjxt.messageapi.Config;
 
-import com.tjxt.messageApi.proto.MessageServiceGrpc;
+import com.tjxt.messageapi.proto.MessageServiceGrpc;
 import com.tjxt.messageapi.Client.AsyncSmsClient;
 import com.tjxt.messageapi.Client.SyncSmsClient;
 import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;

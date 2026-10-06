@@ -63,7 +63,9 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
     @Autowired
     private ICourseDraftService courseDraftService;
 
-    @Resource(name = "taskExecutor") // 按名称注入
+    @Resource(name = "virtualThreadExecutor") // inject the executor actually provided by tj-common VirtualThreadConfig (carries MDC/UserContext across virtual threads).
+    // NOTE: do NOT use name="taskExecutor" -- tj-common only registers that alias when applicationTaskExecutor is absent,
+    //       but Spring Boot always provides applicationTaskExecutor, so the alias never exists.
     private Executor taskExecutor;
 
     @Override

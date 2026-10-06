@@ -1,22 +1,35 @@
 package com.tjxt.tjcourse;
 
+import org.mybatis.spring.annotation.MapperScan;
 import lombok.extern.slf4j.Slf4j;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.context.annotation.EnableAspectJAutoProxy;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.core.env.Environment;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
+import org.mybatis.spring.annotation.MapperScan;
 import java.net.InetAddress;
+import org.mybatis.spring.annotation.MapperScan;
 import java.net.UnknownHostException;
+import org.mybatis.spring.annotation.MapperScan;
 import java.util.ArrayList;
+import org.mybatis.spring.annotation.MapperScan;
 import java.util.List;
 
 @Slf4j
 @EnableScheduling
 @EnableAspectJAutoProxy
+@MapperScan("com.tjxt.tjcourse.Mapper")
 @SpringBootApplication
 @EnableDiscoveryClient
 public class CourseApplication {

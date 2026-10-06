@@ -10,6 +10,7 @@ import com.tjxt.tjuser.Entity.UserDetail;
 import com.tjxt.tjuser.Enums.UserStatus;
 import com.tjxt.tjuser.Model.Dto.UserFormDTO;
 import com.tjxt.tjuser.Model.Vo.UserDetailVO;
+import com.tjxt.tjuser.Service.ICodeService;
 import com.tjxt.tjuser.Service.IUserDetailService;
 import com.tjxt.tjuser.Service.IUserService;
 import com.tjxt.tjmicroservice.Model.Dto.User.LoginFormDTO;
@@ -47,6 +48,9 @@ public class UserController {
     private final IUserService userService;
 
     private final IUserDetailService detailService;
+
+    /** 验证码服务：发送/校验短信验证码（注册、验证码登录、找回密码都要用） */
+    private final ICodeService codeService;
 
     /**
      * 新增用户，一般是员工或教师。
@@ -232,5 +236,23 @@ public class UserController {
                 .eq(User::getCellPhone, cellPhone)
                 // .in(User::getType, UserType.STAFF, UserType.TEACHER)
                 .count() <= 0;
+    }
+
+    /**
+     * 发送短信验证码（注册、验证码登录、找回密码共用）。
+     *
+     * <p>老项目没有暴露这个入口（{@code ICodeService#sendVerifyCode} 全仓库无调用方），
+     * 导致"验证码登录 / 手机号注册"两条路都拿不到验证码，属于功能缺口，这里补上。</p>
+     *
+     * <p><b>为什么不需要额外做防刷</b>：{@code sendVerifyCode} 在 TTL（5 分钟）内已有验证码时
+     * 会复用旧码、不再重复发短信，天然按"手机号 + 5 分钟"限流。若要更严（例如按 IP 限流、
+     * 图形验证码），应在网关或本接口前置一层，而不是改 {@code ICodeService}。</p>
+     */
+    @Operation(summary = "发送短信验证码")
+    @PostMapping("/verify-code")
+    public void sendVerifyCode(
+            @Parameter(description = "手机号", example = "13800010004", required = true)
+            @RequestParam("phone") String phone) {
+        codeService.sendVerifyCode(phone);
     }
 }

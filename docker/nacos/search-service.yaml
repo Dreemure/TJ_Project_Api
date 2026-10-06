@@ -2,6 +2,10 @@ server:
   port: 10021
 
 spring:
+  main:
+    # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
+    # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
+    allow-circular-references: true
   grpc:
     # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
     server:
@@ -14,6 +18,45 @@ spring:
     password: ${TJ_MYSQL_PASSWORD:root}
   elasticsearch:
     uris: ${TJ_ELASTICSEARCH_URIS:http://127.0.0.1:9200}
+
+  cloud:
+    stream:
+      # 参与绑定的函数（纯 Spring Cloud Stream 函数式）。函数名必须与各消费端的 @Bean 方法名一致，
+      # 因为输入绑定名 = <函数名>-in-0：
+      #   CourseEventListener : listenCourseUp / listenCourseDown / listenCourseExpire
+      #   OrderEventListener  : listenOrderPay / listenOrderRefund
+      # 改方法名要同时改三处（function.definition、下面的 bindings、再下面的 rabbit.bindings），
+      # 漏改任何一处都会导致「绑定没声明 → 消息静默丢弃」或「队列收全量 → 业务重复执行」。
+      function:
+        definition: "listenCourseUp;listenCourseDown;listenCourseExpire;listenOrderPay;listenOrderRefund"
+      bindings:
+        # ==================== 消费者（本服务只消费、不生产） ====================
+        # 这一层只写「绑定名 → 交换机 + 队列组」。group 决定队列名 = destination.group；
+        # 5 个消费者各关心一个 routingKey，必须用 5 个不同 group：
+        # 共用 group 就是共用一条队列，消息会在处理器之间轮询、落到错误的处理器上。
+        #
+        # 课程事件（生产端：tj-course 的 CourseDraftServiceImpl#up/down、CourseServiceImpl#expire）
+        listenCourseUp-in-0: { destination: course.topic, group: search.course.up }
+        listenCourseDown-in-0: { destination: course.topic, group: search.course.down }
+        listenCourseExpire-in-0: { destination: course.topic, group: search.course.expire }
+        # 订单事件（生产端：tj-trade，当前还没有发送方；消费端先就绪，见 docs/mq.md 4.3）
+        listenOrderPay-in-0: { destination: order.topic, group: search.order.pay }
+        listenOrderRefund-in-0: { destination: order.topic, group: search.order.refund }
+      rabbit:
+        bindings:
+          # ==================== 消费者 routingKey 收敛 ====================
+          # 默认是 "#"（队列绑到交换机上收全部消息）。不收敛的话，course.topic 上的上下架/完结消息
+          # 会被每条队列各收一份，索引会被反复写/删；order.topic 同理。
+          listenCourseUp-in-0: { consumer: { binding-routing-key: "course.up" } }
+          listenCourseDown-in-0: { consumer: { binding-routing-key: "course.down" } }
+          listenCourseExpire-in-0: { consumer: { binding-routing-key: "course.expire" } }
+          listenOrderPay-in-0: { consumer: { binding-routing-key: "order.pay" } }
+          listenOrderRefund-in-0: { consumer: { binding-routing-key: "order.refund" } }
+
 tj:
   swagger:
     package-path: com.tjxt.tjsearch           # 本服务 Controller 所在包（文档按包分组扫描）
+  # interests:
+  #   top-number: 6      # 首页推荐位返回条数（精品好课/新课/公开课）。
+  #                      # 未配置时代码里的兜底值是 6；老项目此处没有任何配置，
+  #                      # int 默认 0 会让 ES 的 size=0 查询永远返回空列表。

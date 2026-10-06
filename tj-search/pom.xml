@@ -97,6 +97,26 @@
             <artifactId>elasticsearch-java</artifactId>
             <version>${elasticsearch.version}</version>
         </dependency>
+        <!--
+            ES 官方 Java API 客户端 8.x 的 JSON 映射器（co.elastic.clients.json.jackson.JacksonJsonpMapper）
+            是基于 Jackson 2 实现的：它直接引用 com.fasterxml.jackson.databind.ObjectMapper /
+            SerializationFeature，而 elasticsearch-java 自身的 pom 并不传递 Jackson 依赖
+            （8.11.4 只带 elasticsearch-rest-client / jakarta.json-api / parsson）。
+            缺了下面两个依赖，编译期没事、运行期会在构造客户端时抛
+            NoClassDefFoundError: com/fasterxml/jackson/databind/ObjectMapper。
+            - jackson-databind     ：JacksonJsonpMapper 的必需实现
+            - jackson-datatype-jsr310：索引文档 Course.publishTime 是 LocalDateTime，
+                                      注册 JavaTimeModule 后写成 ISO-8601 字符串（见 ElasticsearchConfig）
+            版本由 Spring Boot 的 jackson-2-bom 统一管理（4.1.1 → 2.21.5），因此不写 version。
+        -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.alibaba.cloud</groupId>
             <artifactId>spring-cloud-starter-alibaba-nacos-discovery</artifactId>

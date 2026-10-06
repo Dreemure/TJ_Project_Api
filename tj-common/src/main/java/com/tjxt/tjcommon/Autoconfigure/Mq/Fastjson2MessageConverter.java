@@ -1,6 +1,7 @@
 package com.tjxt.tjcommon.Autoconfigure.Mq;
 
 import com.alibaba.fastjson2.JSON;
+import org.jspecify.annotations.NonNull;
 import org.springframework.core.ResolvableType;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageHeaders;
@@ -41,16 +42,13 @@ public class Fastjson2MessageConverter extends AbstractMessageConverter {
      * 所有类型都交给 fastjson2：MQ 载荷都是 POJO / 集合 / 标量，不需要按类型挑转换器。
      */
     @Override
-    protected boolean supports(Class<?> clazz) {
+    protected boolean supports(@NonNull Class<?> clazz) {
         return true;
     }
 
     @Override
-    protected Object convertFromInternal(Message<?> message, Class<?> targetClass, Object conversionHint) {
+    protected Object convertFromInternal(Message<?> message, @NonNull Class<?> targetClass, Object conversionHint) {
         Object payload = message.getPayload();
-        if (payload == null) {
-            return null;
-        }
         if (targetClass.isInstance(payload)) {
             // 已经是目标类型（例如测试 binder 直接投递对象），无需反序列化
             return payload;
@@ -60,7 +58,7 @@ public class Fastjson2MessageConverter extends AbstractMessageConverter {
     }
 
     @Override
-    protected Object convertToInternal(Object payload, MessageHeaders headers, Object conversionHint) {
+    protected Object convertToInternal(@NonNull Object payload, MessageHeaders headers, Object conversionHint) {
         return JSON.toJSONBytes(payload);
     }
 
@@ -68,7 +66,8 @@ public class Fastjson2MessageConverter extends AbstractMessageConverter {
      * 解析目标类型：优先用框架给的泛型提示，拿不到再退回裸类型。
      */
     private Type resolveType(Class<?> targetClass, Object conversionHint) {
-        if (conversionHint instanceof ResolvableType resolvableType && resolvableType.getType() != null) {
+        if (conversionHint instanceof ResolvableType resolvableType) {
+            resolvableType.getType();
             return resolvableType.getType();
         }
         return targetClass;

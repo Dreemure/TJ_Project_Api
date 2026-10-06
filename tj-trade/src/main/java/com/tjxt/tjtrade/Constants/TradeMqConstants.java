@@ -1,0 +1,32 @@
+package com.tjxt.tjtrade.Constants;
+
+/**
+ * 交易服务 MQ 常量。
+ *
+ * <p><b>为什么单独放这里，而不写进 tj-common 的 {@code MqConstants.Binding}</b>：
+ * 本次移植不改动其它模块（含 tj-common）。trading 侧新增的三个<b>消费者</b>绑定
+ * 只被本服务使用，因此就近声明；等 tj-common 统一收录时再上移。</p>
+ *
+ * <p><b>硬规则（见 docs/mq.md 第 2 节）</b>：输入绑定名必须等于
+ * {@code <@Bean 函数名>-in-0}，函数名、本接口常量、{@code spring.cloud.function.definition}
+ * 与 {@code spring.cloud.stream.bindings} 四处必须同步修改，否则消息静默丢失。</p>
+ */
+public interface TradeMqConstants {
+
+    /** 输入绑定名（消费者） */
+    interface Binding {
+        /** 支付成功：{@code pay.topic} / {@code pay.success} → {@code listenPaySuccess} */
+        String PAY_SUCCESS_IN = "listenPaySuccess-in-0";
+        /** 退款结果：{@code pay.topic} / {@code refund.status.change} → {@code listenRefundResult} */
+        String REFUND_RESULT_IN = "listenRefundResult-in-0";
+        /** 订单支付结果延迟查询：{@code trade.delay.topic} / {@code delay.order.query} → {@code listenOrderDelayQuery} */
+        String ORDER_DELAY_IN = "listenOrderDelayQuery-in-0";
+    }
+
+    /** 消费者组（= SCSt 的 group，队列名 = destination.group），三个消费者必须各不相同 */
+    interface Group {
+        String TRADE_PAY_SUCCESS = "trade.pay.success";
+        String TRADE_REFUND_RESULT = "trade.refund.result";
+        String TRADE_DELAY_ORDER_QUERY = "trade.delay.order.query";
+    }
+}

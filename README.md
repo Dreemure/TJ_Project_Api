@@ -123,13 +123,101 @@
 |---|---|---|
 | 登录/刷新/登出 | `auth-service` | access token（默认 30m）放响应体；refresh token（默认 7d）放 HttpOnly Cookie；refresh 的 JTI 存 Redis，登出即失效 |
 | 验签 | `gateway-service` | 从 auth 的 `/jwks` 拉公钥（10 分钟刷新），RS256 校验；`refresh token` 不能当 access 用（带 `tokenType` 声明） |
-| 白名单 | 网关 `tj.auth.exclude-path` | 写**网关侧路径**（路由带前缀 + `StripPrefix=1`）：`/auth/accounts/login` 而不是 `/accounts/login`；支持 `POST:/path` 写法 |
+| 白名单 | 网关 `tj.auth.exclude-path` | 写**网关侧路径**（路由带前缀 + `StripPrefix=1`）：`/auth/v2/accounts/login` 而不是 `/accounts/login`；支持 `POST:/path` 写法 |
 | 路径级鉴权 | 网关 `PrivilegeAuthorizationManager` | 读 Redis `auth:privileges`（field=`METHOD:/uri`，value 含允许的 roleId 集合）+ `version` 版本号；未配置权限的路径"登录即可访问" |
 | 用户信息透传 | 网关 `UserInfoRelayFilter` | 注入 `user-info = Base64(JSON(LoginUserDTO))`，并**剥离客户端伪造的同名头** |
 | 下游鉴权 | `tj-microservice-sdk` | `UserContextFilter` 解 `user-info` → SecurityContext（`ROLE_STAFF/STUDENT/TEACHER`、`ROLE_<roleName>`）+ `UserContext`（gRPC 透传），可用 `@PreAuthorize` |
 | 服务自身鉴权 | `auth-service` | `SecurityConfig`（无状态+白名单）+ `AuthCheckAspect`（动态"路径→角色"，数据在 auth 库） |
 
+### 4.1 一次请求的完整校验链路（网关 → auth → 子服务）
+
+```
+浏览器/客户端
+   │  ① POST /auth/accounts/login（走网关 10010；白名单内，不验签）
+   ▼
+[网关 tj-gateway:10010]  ← 唯一的入口，必须走它
+   │  ② 白名单匹配 tj.auth.exclude-path（网关侧路径，带前缀）
+   │  ③ JWT 验签：RS256，公钥从 auth 的 /jwks 拉（缓存 10 分钟）；
+   │     拒绝把 refresh token 当 access token 用（校验 tokenType 声明）
+   │  ④ 路径级鉴权 PrivilegeAuthorizationManager：读 Redis auth:privileges
+   │     （field = METHOD:/uri，value = 允许的 roleId 集合）+ version 版本号；
+   │     未配置权限的路径 = "登录即可访问"
+   │  ⑤ UserInfoRelayFilter：注入 user-info = Base64(JSON(LoginUserDTO))，
+   │     并且【先剥离客户端伪造的同名头】再注入
+   ▼
+[业务子服务 tj-xxx:1001x]  ← 容器内网，正常不对外暴露
+   │  ⑥ SDK 的 UserContextFilter 解析 user-info 头 →
+   │     · 填 UserContext（两套：tjcommon 的 Long userId + tjmicroservice 的 LoginUserDTO）
+   │     · 填 SecurityContext，角色形如 ROLE_STAFF / ROLE_STUDENT / ROLE_TEACHER / ROLE_<roleName>
+   ▼
+业务代码：UserContext.getUser() 取当前用户；需要授权时用 @PreAuthorize
+```
+
+**关键点**：`user-info` 是**网关注入的可信头**。所以
+1. **直连服务端口等价于未登录**（没有该头 → 下游视为匿名）；
+2. 子服务**不能只依赖这个头**做安全边界 —— 它必须不可从公网直达（本仓库 compose 里子服务虽映射了端口便于调试，生产应只暴露网关）。
+
+### 4.2 为什么**每个**子服务都要自己声明 `spring-boot-starter-security`（不是重复引依赖）
+
+这是本项目最容易踩的一个坑，答案在 SDK 的两处设计上：
+
+1. **SDK 里的 security 依赖是 `<optional>true</optional>`**（见 `tj-microservice-sdk/pom.xml`）——
+   Maven 的 `optional` 依赖**不会传递给下游** ✗。所以某个服务只要自己不声明它，
+   运行时 classpath 上**根本没有 Spring Security 的类**。
+2. **SDK 的 `UserContextAutoConfiguration` 带 `@ConditionalOnClass({SecurityFilterChain.class, Filter.class})`**：
+   classpath 上没有 Security 时，**这个自动配置整体不加载** —— 于是 `UserContextFilter` **不会注册**，
+   `user-info` 头**永远不会被解析**，结果是：
+   - `UserContext.getUser()` 恒为 null ✗
+   - `@PreAuthorize` / 角色判断形同虚设 ✗
+   - 而且**不报错**（静默失效，最难排查）
+
+所以「每个可部署服务都自己引 security」是这套设计的**硬性要求**，不是冗余。
+
+另外 SDK 给出的默认 `SecurityFilterChain` 是**默认拒绝**风格：
+白名单（`tj.auth.exclude-path`）+ `OPTIONS` 放行 + `.anyRequest().authenticated()`。
+因此每个服务都要显式声明**它自己的**白名单，例如：
+- `pay-service`：`/notify/**`、`/v2/notify/**`（第三方回调，无 token）
+- `user-service`：`/v2/users/verify-code`、`/v2/users/checkCellphone`、`/v2/students/register`、`/v2/students/password`（登录前接口）
+
+> 网关侧白名单和子服务侧白名单是**两套**，各写各的：网关管"不验签就放行"，子服务管"不要求已认证"。
+> 只配一边会出现"网关放行了、子服务 401"或反之的怪现象。
+
 完整流程、配置项、排查手册见 **[`docs/authentication.md`](docs/authentication.md)**。
+
+### 4.3 `user-info` 与 JWT 的关系（这个头**不是**前端给的）
+
+一句话：**前端只持有并发送 JWT；`user-info` 是网关把 JWT 的 claim 还原成用户对象之后，写给下游服务的内部头。**
+
+```
+① 前端   POST /auth/v2/accounts/login  {账号, 密码}
+② tj-auth 的 JwtIssuer  ← 【数据的真正源头】把用户身份写进 token 的 claim：
+        CLAIM_USER_ID / CLAIM_ROLE_ID / CLAIM_ROLE_NAME / CLAIM_TYPE / CLAIM_TOKEN_TYPE(access|refresh)
+        RS256 私钥签名；access token 放响应体，refresh token 放 HttpOnly Cookie
+③ 前端此后每次请求只发一个头：Authorization: Bearer <access token>
+④ 网关 JwtAuthenticationFilter：resolveToken(exchange.getRequest()) ← 从 Authorization 取
+⑤ 网关 JwtTokenVerifier.verify(token)：用 auth 的 JWKS 公钥验签 → toResult(DecodedJWT)
+        · 校验 CLAIM_TOKEN_TYPE，拒绝"拿 refresh 当 access 用"
+        · new LoginUserDTO() ← 用户对象是【从 claim 还原】的，网关不查库
+        · 放进 ReactiveSecurityContext（ReactiveSecurityContextHolder.withAuthentication）
+⑥ 网关 UserInfoRelayFilter  ← 【写入 user-info 的唯一地方】
+        .headers(h -> h.remove(USER_HEADER))                     // 先剥掉客户端伪造的同名头
+        .header(USER_HEADER, Base64(JSON(LoginUserDTO)))         // 再注入可信值
+⑦ 下游 SDK 的 UserContextFilter：Base64 解码 + JSON 反序列化 → UserContext + SecurityContext
+```
+
+要点（都容易踩坑）：
+
+- **客户端永远不需要、也不应该发 `user-info`**：即便发了，⑥ 的第一步 `remove(USER_HEADER)` 也会把它删掉（防伪造）。
+  这也解释了"**直连子服务端口等价于未登录**"—— 没有这个头，下游只能当匿名处理。
+- **`user-info` 的内容不是凭空出现**：它逐字段来自 ② 签进 token 的 claim。
+  因此**改用户身份必须重新登录/刷新 token**；token 里的 `roleName` 是**签发那一刻的快照**。
+- **两处格式不同，别混为一谈**：
+  - HTTP 头 `user-info` = **Base64(JSON(LoginUserDTO))**（HTTP 头只能放 ASCII，所以要 Base64）
+  - gRPC 透传 = **明文 JSON**（由 `UserRelayClientInterceptor` 处理）
+- **网关不查库就能还原用户**（全部取自 token claim）；网关另外会读 Redis 的 `auth:privileges`，
+  但那是给 `PrivilegeAuthorizationManager` 做**路径级鉴权**用的，**不参与**拼 `user-info`。
+- 常量名统一在 `com.tjxt.tjcommon.Constants.AuthConstants`（`AUTHORIZATION_HEADER` / `USER_HEADER` / `CLAIM_*`）；
+  `tj-auth` 侧同名常量类对该头的注释原话是：**"用户信息请求头，网关解析 token 后注入（Base64(JSON)）"**。
 
 ---
 
@@ -223,7 +311,7 @@
 
 网关路由带前缀 + `StripPrefix=1`（`/auth/**` → auth 的 `/accounts/**`）。加免认证接口时：
 
-- 网关 `tj.auth.exclude-path` 写**网关路径**：`/auth/accounts/login`；
+- 网关 `tj.auth.exclude-path` 写**网关路径**：`/auth/v2/accounts/login`；
 - auth 自己的白名单（`auth-service.yaml`）写**后端路径**：`/accounts/login`。
 - 网关还有代码兜底白名单（`AuthProperties.DEFAULT_EXCLUDE_PATH`，与配置取并集），Nacos 漏配也不会把登录接口拦掉。
 

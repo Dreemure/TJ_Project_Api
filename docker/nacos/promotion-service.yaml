@@ -2,6 +2,10 @@ server:
   port: 10023
 
 spring:
+  main:
+    # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
+    # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
+    allow-circular-references: true
   datasource:                              # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_promotion?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
@@ -14,12 +18,20 @@ spring:
 
   cloud:
     stream:
+      # 消费端函数名（领券/兑换后落库 user_coupon，对应老项目的 PromotionMqHandler）。
+      # 刻意不叫 couponReceive：那个名字已经是生产者绑定 couponReceive-out-0，撞名会被 SCST 当成"同一函数的出/入"
+      function:
+        definition: listenCouponReceive
       bindings:
         # 这一层只写「绑定名 → 交换机」；routingKey 是 Rabbit binder 专有属性，写在下面。
         couponReceive-out-0: { destination: promotion.topic }
+        # 消费端用独立 group（队列名 = destination.group），避免与其它服务共用队列抢消息
+        listenCouponReceive-in-0: { destination: promotion.topic, group: promotion-service-group }
       rabbit:
         bindings:
           couponReceive-out-0: { producer: { routing-key-expression: "'coupon.receive'" } }
+          # 消费端必须收敛 routingKey，否则会把 promotion.topic 上的全量消息都收进来
+          listenCouponReceive-in-0: { consumer: { binding-routing-key: "coupon.receive" } }
 
 powerjob:
   worker:

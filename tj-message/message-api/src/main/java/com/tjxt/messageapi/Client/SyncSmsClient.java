@@ -1,6 +1,6 @@
 package com.tjxt.messageapi.Client;
 
-import com.tjxt.messageApi.proto.MessageServiceGrpc;
+import com.tjxt.messageapi.proto.MessageServiceGrpc;
 import com.tjxt.messagedomain.Model.Dto.SmsInfoDTO;
 import com.tjxt.tjcommon.Exceptions.CommonException;
 import io.grpc.StatusException;
@@ -32,8 +32,8 @@ public class SyncSmsClient {
         }
     }
 
-    private com.tjxt.messageApi.proto.SmsInfoDTO toProto(SmsInfoDTO s) {
-        return com.tjxt.messageApi.proto.SmsInfoDTO.newBuilder()
+    private com.tjxt.messageapi.proto.SmsInfoDTO toProto(SmsInfoDTO s) {
+        return com.tjxt.messageapi.proto.SmsInfoDTO.newBuilder()
                 .setTemplateCode(s.getTemplateCode())
                 .addAllPhones(s.getPhones())
                 .putAllTemplateParams(s.getTemplateParams())

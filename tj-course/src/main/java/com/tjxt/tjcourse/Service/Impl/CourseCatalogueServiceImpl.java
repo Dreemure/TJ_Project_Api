@@ -1,27 +1,48 @@
 package com.tjxt.tjcourse.Service.Impl;
 
+import org.springframework.stereotype.Service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import org.springframework.stereotype.Service;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.springframework.stereotype.Service;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import org.springframework.stereotype.Service;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import com.tjxt.tjcommon.Utils.*;
+import org.springframework.stereotype.Service;
 import com.tjxt.tjcourse.Constants.CourseConstants;
+import org.springframework.stereotype.Service;
 import com.tjxt.tjcourse.Constants.CourseErrorInfo;
+import org.springframework.stereotype.Service;
 import com.tjxt.tjcourse.Entity.CourseCatalogue;
+import org.springframework.stereotype.Service;
 import com.tjxt.tjcourse.Mapper.CourseCatalogueMapper;
+import org.springframework.stereotype.Service;
 import com.tjxt.tjcourse.Model.Vo.CataSimpleInfoVO;
+import org.springframework.stereotype.Service;
 import com.tjxt.tjcourse.Model.Vo.CataVO;
+import org.springframework.stereotype.Service;
 import com.tjxt.tjcourse.Properties.CourseProperties;
+import org.springframework.stereotype.Service;
 import com.tjxt.tjcourse.Service.ICourseCatalogueService;
+import org.springframework.stereotype.Service;
 import com.tjxt.tjmicroservice.Client.ExamGrpcClient;
+import org.springframework.stereotype.Service;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CatalogueDTO;
+import org.springframework.stereotype.Service;
 import com.tjxt.tjmicroservice.Model.Dto.Course.MediaQuoteDTO;
+import org.springframework.stereotype.Service;
 import com.tjxt.tjmicroservice.Model.Dto.Course.SectionInfoDTO;
+import org.springframework.stereotype.Service;
 import com.tjxt.tjmicroservice.Model.Dto.Exam.QuestionBizDTO;
+import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.*;
+import org.springframework.stereotype.Service;
 import java.util.stream.Collectors;
+
+@Service
 
 public class CourseCatalogueServiceImpl extends ServiceImpl<CourseCatalogueMapper, CourseCatalogue> implements ICourseCatalogueService {
 

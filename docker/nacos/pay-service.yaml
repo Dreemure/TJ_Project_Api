@@ -2,6 +2,10 @@ server:
   port: 10019
 
 spring:
+  main:
+    # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
+    # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
+    allow-circular-references: true
   grpc:
     # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
     server:
@@ -24,10 +28,40 @@ spring:
           refundChange-out-0: { producer: { routing-key-expression: "'refund.status.change'" } }
 
 tj:
+  auth:
+    # 支付渠道回调必须放行：第三方服务器直接请求，必然没有 token。
+    # ⚠️ 不配的后果不是"报错"，而是静默不通 —— 回调被 401 拦掉，渠道侧只看到失败并持续重推，
+    #    表现为"用户付了钱但订单一直待支付"。这里写后端路径（不带网关的 /pay 前缀）。
+    exclude-path:
+      - /notify/**
+      - /v2/notify/**
   pay:
+    # 支付回调的对外域名（第三方必须能访问到），拼接规则：notifyHost + /notify/ + 渠道编码
+    # ⚠️ 端口必须是 pay-service 自己的（10019），不能写成别的服务：写错会把渠道回调打到
+    #    错的进程上，表现为"用户付了钱但订单一直待支付"。
+    # 这里默认直连 pay-service（与老项目一致，回调不经过网关）；
+    # 若要经网关，必须写成 http://<网关>:10010/pay（网关路由是 Path=/pay/** + StripPrefix=1，
+    # 少写 /pay 段会 404），并且要修 tj-gateway 的 RequestIdRelayFilter 里的回调路径前缀常量，
+    # 否则回调应答会被裹成 R<T> JSON，渠道判定失败并无限重推。
+    notify-host: ${PAY_NOTIFY_HOST:http://localhost:10019}
+    # ---------------- 支付宝（公钥模式） ----------------
     alipay-app-id: ${ALIPAY_APP_ID:}
+    alipay-merchant-private-key: ${ALIPAY_MERCHANT_PRIVATE_KEY:}
+    alipay-public-key: ${ALIPAY_PUBLIC_KEY:}
+    alipay-sign-type: ${ALIPAY_SIGN_TYPE:RSA2}
+    alipay-protocol: ${ALIPAY_PROTOCOL:https}
+    alipay-gateway-host: ${ALIPAY_GATEWAY_HOST:openapi.alipay.com}
+    # ---------------- 微信支付（V2） ----------------
     wechat-app-id: ${WECHAT_PAY_APP_ID:}
     wechat-mch-id: ${WECHAT_PAY_MCH_ID:}
+    # APIv2 密钥（V2 用 MD5/HMAC-SHA256 签名）；注意不是 APIv3 密钥
+    wechat-api-key: ${WECHAT_PAY_API_V2_KEY:}
+    wechat-trade-type: ${WECHAT_PAY_TRADE_TYPE:NATIVE}
+    # 商户 API 证书 apiclient_cert.p12；微信 V2 退款必须带，缺了会直接报"需要证书"
+    wechat-cert-path: ${WECHAT_PAY_CERT_PATH:}
+    wechat-cert-password: ${WECHAT_PAY_CERT_PASSWORD:}
+    # V2 统一下单必填的终端 IP
+    wechat-spbill-create-ip: ${WECHAT_PAY_SPBILL_IP:127.0.0.1}
 
   swagger:
     package-path: com.tjxt.payservice           # 本服务 Controller 所在包（文档按包分组扫描）
