@@ -39,7 +39,7 @@ seata:
   enabled: true
   tx-service-group: default_tx_group
   registry:
-    type: file                         # bypass registry: connect TC by grouplist (see below)
+    type: file # bypass registry: connect TC by grouplist (see below)
     nacos:
       server-addr: ${spring.cloud.nacos.server-addr}
       namespace: public
@@ -48,7 +48,7 @@ seata:
       password: ${spring.cloud.nacos.password}
   service:
     grouplist:
-      default: tj-seata-server:8091        # 容器内服务名，直连 TC
+      default: tj-seata-server:8091 # 容器内服务名，直连 TC
     default:
       grouplist: tj-seata-server:8091
     vgroup-mapping:
@@ -60,7 +60,7 @@ powerjob:
     app-name: course-service
     server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
 
-    allow-lazy-connect-server: true   # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
+    allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
 
 #tj:
 #  auth: # 如有专属白名单则配置
@@ -69,4 +69,4 @@ powerjob:
 #      - /categories/**
 tj:
   swagger:
-    package-path: com.tjxt.tjcourse           # 本服务 Controller 所在包（文档按包分组扫描）
+    package-path: com.tjxt.tjcourse # 本服务 Controller 所在包（文档按包分组扫描）

@@ -8,12 +8,12 @@
 
 ## 1. 云能力分工
 
-| 能力 | 用的云产品 | SDK | 用途 |
-|---|---|---|---|
-| 普通文件（图片等） | OSS | `com.aliyun:alibabacloud-oss-v2` | 上传 / 下载 / 删除 |
-| 视频媒资 | VOD | `com.aliyun:alibabacloud-vod20170321`（异步客户端） | 申请上传凭证、查媒资、查播放地址、删除 |
-| 视频实际上传 | OSS | `com.aliyun:alibabacloud-oss-v2` | 拿 VOD 返回的临时凭证直传点播存储桶 |
-| 转码完成通知 | MNS | `com.aliyun.mns:aliyun-sdk-mns` | 消费点播事件通知，回写媒资状态/封面/播放地址 |
+| 能力               | 用的云产品 | SDK                                                 | 用途                                         |
+| ------------------ | ---------- | --------------------------------------------------- | -------------------------------------------- |
+| 普通文件（图片等） | OSS        | `com.aliyun:alibabacloud-oss-v2`                    | 上传 / 下载 / 删除                           |
+| 视频媒资           | VOD        | `com.aliyun:alibabacloud-vod20170321`（异步客户端） | 申请上传凭证、查媒资、查播放地址、删除       |
+| 视频实际上传       | OSS        | `com.aliyun:alibabacloud-oss-v2`                    | 拿 VOD 返回的临时凭证直传点播存储桶          |
+| 转码完成通知       | MNS        | `com.aliyun.mns:aliyun-sdk-mns`                     | 消费点播事件通知，回写媒资状态/封面/播放地址 |
 
 **点播 / OSS 全链路只用 V2 版 SDK**，不含 `aliyun-sdk-oss`(V1) / `aliyun-java-sdk-vod`(V1) / 任何腾讯云依赖。
 唯一的 V1 依赖是 MNS（`com.aliyun.mns:aliyun-sdk-mns`）——MNS 官方没有 V2 版 Java SDK。
@@ -36,7 +36,7 @@ GET /medias/signature/preview?mediaId={媒资id}   管理端预览
 
 ```json
 {
-  "fileId":   "9f4a1c2b3d4e5f60718293a4b5c6d7e8",
+  "fileId": "9f4a1c2b3d4e5f60718293a4b5c6d7e8",
   "signature": "auth_key=1730000000-123456-0-0e9048c8c7de46b6015618f42de7f1a2",
   "mediaUrl": "http://example.aliyundoc.com/test/bee21427ca33-19bd8528d1d5.mp4?auth_key=1730000000-123456-0-0e9048c8c7de46b6015618f42de7f1a2"
 }
@@ -53,24 +53,24 @@ const { mediaUrl } = res.data
 videoEl.src = mediaUrl
 
 // 方案 B：Aliplayer（Web 标准版 License 免费，需在控制台申请绑定）
-player = new Aliplayer({ source: mediaUrl, /* ... */ })
+player = new Aliplayer({ source: mediaUrl /* ... */ })
 ```
 
-| 字段 | 说明 | 前端是否需要 |
-|---|---|---|
-| `mediaUrl` | **完整可播放地址**（已带鉴权参数） | ✅ 用它 |
-| `signature` | 单独的鉴权串，形如 `auth_key=xxx` | 仅在"自行拼接地址"时需要 |
-| `fileId` | 视频在点播的唯一标识（32 位十六进制） | 一般不需要 |
+| 字段        | 说明                                  | 前端是否需要             |
+| ----------- | ------------------------------------- | ------------------------ |
+| `mediaUrl`  | **完整可播放地址**（已带鉴权参数）    | ✅ 用它                  |
+| `signature` | 单独的鉴权串，形如 `auth_key=xxx`     | 仅在"自行拼接地址"时需要 |
+| `fileId`    | 视频在点播的唯一标识（32 位十六进制） | 一般不需要               |
 
 ### 2.4 与迁移前的差异（**注意：不是原样返回**）
 
-| | 迁移前（腾讯云） | 现在（阿里云） |
-|---|---|---|
-| 返回字段 | `fileId` + `signature` | `fileId` + `signature` + **`mediaUrl`** |
-| `fileId` 格式 | 数字串，如 `387702302659783576` | 32 位十六进制，如 `9f4a1c2b...` |
-| `signature` 含义 | 腾讯云 JWT `psign` | 阿里云 URL 鉴权 `auth_key=时间戳-随机数-uid-md5` |
-| 播放地址 | 前端从 `fileId` 自行构造 / 播放器内部构造 | 后端直接下发完整 `mediaUrl` |
-| 播放器 | 腾讯云 `TCPlayer`（`appID` + `fileID` + `psign`） | 任意能播 HTTP 地址的播放器（原生 `<video>` / Aliplayer） |
+|                  | 迁移前（腾讯云）                                  | 现在（阿里云）                                           |
+| ---------------- | ------------------------------------------------- | -------------------------------------------------------- |
+| 返回字段         | `fileId` + `signature`                            | `fileId` + `signature` + **`mediaUrl`**                  |
+| `fileId` 格式    | 数字串，如 `387702302659783576`                   | 32 位十六进制，如 `9f4a1c2b...`                          |
+| `signature` 含义 | 腾讯云 JWT `psign`                                | 阿里云 URL 鉴权 `auth_key=时间戳-随机数-uid-md5`         |
+| 播放地址         | 前端从 `fileId` 自行构造 / 播放器内部构造         | 后端直接下发完整 `mediaUrl`                              |
+| 播放器           | 腾讯云 `TCPlayer`（`appID` + `fileID` + `psign`） | 任意能播 HTTP 地址的播放器（原生 `<video>` / Aliplayer） |
 
 > **`psign` 与 `auth_key` 互不兼容**，`fileId` 格式也不同 —— 前端的腾讯云播放器调用
 > （`new TCPlayer({appID, fileID, psign})`）必须改造，无法沿用。
@@ -120,15 +120,15 @@ md5hash = MD5(URI-timestamp-rand-uid-PrivateKey-previewTime)
 
 ## 4. 关键实现位置
 
-| 类 | 职责 |
-|---|---|
-| `Storage/Ali/AliMediaStorage.java` | `IMediaStorage` 的阿里云实现：上传凭证、签名、查询、删除 |
-| `Storage/Ali/AliFileStorage.java` | `IFileStorage` 的 OSS V2 实现：普通文件上传/下载/删除 |
-| `Utils/PlayUrlUtils.java` | 播放地址纯函数：拼完整地址、剥过期鉴权参数、取鉴权路径 |
-| `Config/AliConfig.java` | OSS V2 / VOD V2 客户端与存储实现装配 |
-| `Config/AliProperties.java` | `tj.ali.*` 配置绑定（含 `tj.ali.mns.*`） |
-| `Task/VodEventNotifyTask.java` | 消费 MNS 里的点播事件通知，转码完成后回写媒资信息 |
-| `Service/Impl/MediaServiceImpl.java` | 组装 `VideoPlayVO`（签名 + 完整地址） |
+| 类                                   | 职责                                                     |
+| ------------------------------------ | -------------------------------------------------------- |
+| `Storage/Ali/AliMediaStorage.java`   | `IMediaStorage` 的阿里云实现：上传凭证、签名、查询、删除 |
+| `Storage/Ali/AliFileStorage.java`    | `IFileStorage` 的 OSS V2 实现：普通文件上传/下载/删除    |
+| `Utils/PlayUrlUtils.java`            | 播放地址纯函数：拼完整地址、剥过期鉴权参数、取鉴权路径   |
+| `Config/AliConfig.java`              | OSS V2 / VOD V2 客户端与存储实现装配                     |
+| `Config/AliProperties.java`          | `tj.ali.*` 配置绑定（含 `tj.ali.mns.*`）                 |
+| `Task/VodEventNotifyTask.java`       | 消费 MNS 里的点播事件通知，转码完成后回写媒资信息        |
+| `Service/Impl/MediaServiceImpl.java` | 组装 `VideoPlayVO`（签名 + 完整地址）                    |
 
 ### 4.1 两条设计约定
 
@@ -146,7 +146,7 @@ tj:
   platform:
     file: ALI
     media: ALI
-  media:                                              # 事件通知消费任务的调度参数（可选）
+  media: # 事件通知消费任务的调度参数（可选）
     event:
       interval: 1s
       initial-delay: 30s
@@ -158,17 +158,17 @@ tj:
       endpoint: ${ALIYUN_OSS_ENDPOINT:oss-cn-beijing.aliyuncs.com}
       bucket: ${ALIYUN_OSS_BUCKET_NAME:}
     vod:
-      region-id: ${ALIYUN_VOD_REGION:cn-shanghai}     # 决定服务接入点
-      url-key: ${ALIYUN_VOD_URL_KEY:}                 # URL 鉴权主 Key，必填才能出签名
-      workflow-id: ${ALIYUN_VOD_WORKFLOW_ID:}         # 可选
-      template-group-id: ${ALIYUN_VOD_TEMPLATE_GROUP_ID:}  # 可选
-    mns:                                              # 可选：不配则事件通知消费自动停用
+      region-id: ${ALIYUN_VOD_REGION:cn-shanghai} # 决定服务接入点
+      url-key: ${ALIYUN_VOD_URL_KEY:} # URL 鉴权主 Key，必填才能出签名
+      workflow-id: ${ALIYUN_VOD_WORKFLOW_ID:} # 可选
+      template-group-id: ${ALIYUN_VOD_TEMPLATE_GROUP_ID:} # 可选
+    mns: # 可选：不配则事件通知消费自动停用
       endpoint: ${ALIYUN_MNS_ENDPOINT:}
       queue: ${ALIYUN_MNS_QUEUE:}
-      event-types: TranscodeComplete                  # 要处理的事件类型，逗号分隔
-      batch-size: 15                                  # MNS 上限 16
-      wait-seconds: 20                                # 长轮询秒数，1~30
-      max-retry: 3                                    # 超过后丢弃，避免脏消息无限重投
+      event-types: TranscodeComplete # 要处理的事件类型，逗号分隔
+      batch-size: 15 # MNS 上限 16
+      wait-seconds: 20 # 长轮询秒数，1~30
+      max-retry: 3 # 超过后丢弃，避免脏消息无限重投
       enabled: true
 ```
 
@@ -182,24 +182,24 @@ tj:
 
 ## 6. 已知行为与边界
 
-| 场景 | 行为 |
-|---|---|
-| 视频还在转码 | `mediaUrl` / `media_url` 为 `null`，`status` 记 `UPLOADED`；接口不报错 |
-| 转码完成 | `status` 记 `PROCESSED`，`mediaUrl` 有值 |
-| 转码未完成时请求播放签名 | 抛"视频尚未转码完成，暂时无法获取播放地址" |
-| `GetPlayInfo` 返回多路流 | 优先 mp4，同格式取码率最高 |
-| 点播返回的地址已带 `auth_key` | 会用服务端新算的替换，**结果里只有一个 `auth_key`** |
+| 场景                          | 行为                                                                   |
+| ----------------------------- | ---------------------------------------------------------------------- |
+| 视频还在转码                  | `mediaUrl` / `media_url` 为 `null`，`status` 记 `UPLOADED`；接口不报错 |
+| 转码完成                      | `status` 记 `PROCESSED`，`mediaUrl` 有值                               |
+| 转码未完成时请求播放签名      | 抛"视频尚未转码完成，暂时无法获取播放地址"                             |
+| `GetPlayInfo` 返回多路流      | 优先 mp4，同格式取码率最高                                             |
+| 点播返回的地址已带 `auth_key` | 会用服务端新算的替换，**结果里只有一个 `auth_key`**                    |
 
 **转码完成的通知机制**：由 `Task/VodEventNotifyTask` 消费 MNS 队列里的点播事件通知实现。
 迁移前腾讯云版本靠 `PullEvents` 主动拉取任务流事件；阿里云没有该接口，改为「点播控制台配置事件通知 → MNS 队列 → 本任务长轮询消费」。
 
-| 情况 | 行为 |
-|---|---|
-| 只配了 `tj.ali.mns.*`，但控制台没开事件通知 | 任务持续长轮询，队列一直为空，媒资状态不会有变化 |
-| 事件类型不在 `tj.ali.mns.event-types` 里 | 记 debug 日志后**确认（删除）消息**，不触发回查 |
-| 事件到了但媒资记录还不存在 | `updateMediaProcedureResult` 会直接新增记录 |
-| 回查点播失败 / 写库失败 | **不删消息**，等 MNS 重新投递；重投次数超过 `max-retry` 才丢弃并打 error |
-| 转码失败（事件 `Status=fail`） | 回查后状态仍是 `UPLOADED`，不会变 `PROCESSED`，错误码看任务日志 |
+| 情况                                        | 行为                                                                     |
+| ------------------------------------------- | ------------------------------------------------------------------------ |
+| 只配了 `tj.ali.mns.*`，但控制台没开事件通知 | 任务持续长轮询，队列一直为空，媒资状态不会有变化                         |
+| 事件类型不在 `tj.ali.mns.event-types` 里    | 记 debug 日志后**确认（删除）消息**，不触发回查                          |
+| 事件到了但媒资记录还不存在                  | `updateMediaProcedureResult` 会直接新增记录                              |
+| 回查点播失败 / 写库失败                     | **不删消息**，等 MNS 重新投递；重投次数超过 `max-retry` 才丢弃并打 error |
+| 转码失败（事件 `Status=fail`）              | 回查后状态仍是 `UPLOADED`，不会变 `PROCESSED`，错误码看任务日志          |
 
 ### 6.1 控制台需要做的配置
 
@@ -220,23 +220,23 @@ tj:
 
 ## 7. 排查手册
 
-| 现象 | 排查方向 |
-|---|---|
-| 上传 403 | 是否用了 `SignerV1`；临时凭证是否过期（VOD 凭证有效期约 3000 秒） |
-| 播放 403 | `url-key` 与点播控制台的 URL 鉴权主 Key 是否一致；域名是否开启了 URL 鉴权；`URI` 是否用了真实转码路径 |
-| 播放地址为 null | 视频是否已转码完成（点播控制台看状态） |
-| 签名生成报错 | `tj.ali.vod.url-key` 是否配置 |
-| 启动失败 | `tj.platform.file` / `tj.platform.media` 是否配成 `ALI` |
-| 转码完成后状态不变 | 控制台是否开了事件通知；`tj.ali.mns.endpoint/queue` 是否配；事件类型是否与 `event-types` 匹配 |
-| 启动日志有"未配置 tj.ali.mns"告警 | 属正常降级，媒资状态将不会自动刷新 |
+| 现象                              | 排查方向                                                                                              |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 上传 403                          | 是否用了 `SignerV1`；临时凭证是否过期（VOD 凭证有效期约 3000 秒）                                     |
+| 播放 403                          | `url-key` 与点播控制台的 URL 鉴权主 Key 是否一致；域名是否开启了 URL 鉴权；`URI` 是否用了真实转码路径 |
+| 播放地址为 null                   | 视频是否已转码完成（点播控制台看状态）                                                                |
+| 签名生成报错                      | `tj.ali.vod.url-key` 是否配置                                                                         |
+| 启动失败                          | `tj.platform.file` / `tj.platform.media` 是否配成 `ALI`                                               |
+| 转码完成后状态不变                | 控制台是否开了事件通知；`tj.ali.mns.endpoint/queue` 是否配；事件类型是否与 `event-types` 匹配         |
+| 启动日志有"未配置 tj.ali.mns"告警 | 属正常降级，媒资状态将不会自动刷新                                                                    |
 
 ---
 
 ## 8. 相关工具
 
-| 工具 | 用途 |
-|---|---|
-| `tools/check_schema.py` | 实体注解 ↔ `db/schema.sql` 一致性（离线） |
-| `tools/verify_db.py` | 实体注解 ↔ 真实 MySQL `information_schema` 对撞（最强校验） |
-| `tools/audit.py` | 综合体检：schema 语法、实体、Swagger 残留、孤立实体 |
-| `tools/check_javadoc.py` | Javadoc 规范（文档块必须 `/**`） |
+| 工具                     | 用途                                                        |
+| ------------------------ | ----------------------------------------------------------- |
+| `tools/check_schema.py`  | 实体注解 ↔ `db/schema.sql` 一致性（离线）                   |
+| `tools/verify_db.py`     | 实体注解 ↔ 真实 MySQL `information_schema` 对撞（最强校验） |
+| `tools/audit.py`         | 综合体检：schema 语法、实体、Swagger 残留、孤立实体         |
+| `tools/check_javadoc.py` | Javadoc 规范（文档块必须 `/**`）                            |

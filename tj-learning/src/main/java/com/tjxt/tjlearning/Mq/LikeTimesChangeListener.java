@@ -17,6 +17,11 @@ import java.util.function.Consumer;
  *
  * <p>输入绑定名 {@code listenReplyLikedTimesChange-in-0}，
  * destination / group / binding-routing-key 见 {@code docker/nacos/learning-service.yaml}。</p>
+ *
+ * <p><b>★ 它写的列已经不是接口的出参来源（本次变更）</b>：{@code interaction_reply.liked_times}
+ * 仍由本消费端异步回写，但 {@code ReplyVO#likedTimes} 已改为实时调用 remark 的
+ * {@code GetLikedTimes}。保留这条链路是为了不打断既有数据流（且 DB 列本身就是历史数据的一部分），
+ * 只是它不再影响前端看到的数字。</p>
  */
 @Slf4j
 @Configuration

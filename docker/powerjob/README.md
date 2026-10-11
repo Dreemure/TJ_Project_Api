@@ -10,10 +10,10 @@
 
 ## 1. 控制台入口
 
-| 项 | 值 |
-|---|---|
-| 地址 | `http://127.0.0.1:7700` |
-| 账号 | `ADMIN` / `powerjob_admin`（本仓库 `docker/docker-compose.yaml` 启动的 server） |
+| 项   | 值                                                                                                    |
+| ---- | ----------------------------------------------------------------------------------------------------- |
+| 地址 | `http://127.0.0.1:7700`                                                                               |
+| 账号 | `ADMIN` / `powerjob_admin`（本仓库 `docker/docker-compose.yaml` 启动的 server）                       |
 | 容器 | `TJ-powerjob`（镜像 `powerjob/powerjob-server:latest`），DB 为 `powerjob-mysql` 里的 `powerjob-daily` |
 
 ---
@@ -39,17 +39,17 @@ WARN  t.p.w.b.d.PowerJobServerDiscoveryService - [PowerDiscovery] assertAppName 
 
 对应关系（应用名 = 各服务 Nacos 配置里的 `powerjob.worker.app-name`）：
 
-| 应用名 | 由哪个服务启动时注册 |
-|---|---|
-| `course-service` | tj-course |
-| `learning-service` | tj-learning |
-| `message-service` | tj-message |
-| `pay-service` | tj-pay（需先配商户凭据，见 `PayConfig` 注释） |
-| `promotion-service` | tj-promotion |
-| `remark-service` | tj-remark |
-| `trade-service` | tj-trade |
-| `exam-service` | tj-exam |
-| `data-service` | tj-data |
+| 应用名              | 由哪个服务启动时注册                          |
+| ------------------- | --------------------------------------------- |
+| `course-service`    | tj-course                                     |
+| `learning-service`  | tj-learning                                   |
+| `message-service`   | tj-message                                    |
+| `pay-service`       | tj-pay（需先配商户凭据，见 `PayConfig` 注释） |
+| `promotion-service` | tj-promotion                                  |
+| `remark-service`    | tj-remark                                     |
+| `trade-service`     | tj-trade                                      |
+| `exam-service`      | tj-exam                                       |
+| `data-service`      | tj-data                                       |
 
 ---
 
@@ -59,31 +59,31 @@ WARN  t.p.w.b.d.PowerJobServerDiscoveryService - [PowerDiscovery] assertAppName 
 
 新建任务时的关键字段填写：
 
-| 字段 | 填什么 | 说明 |
-|---|---|---|
-| 任务名称 | 见下表 | 任意，建议与下表一致便于排查 |
-| 处理器类型 | **内置 Java 处理器** | 对应 `processorType = BUILT_IN` |
-| 处理器信息 | 见下表「处理器 Bean 名」 | **必须与代码里 `@Component("...")` 的名字逐字一致**；没有显式命名的，用类名首字母小写 |
-| 执行类型 | **单机执行** | `MapProcessor` 自己派发子任务，不需要广播/分片 |
-| 时间表达式类型 | **CRON** | |
-| 时间表达式 | 见下表 | |
-| 任务参数 | 见下表 | 可为空 |
-| 实例重试次数 / 任务重试次数 | 0 | 与本项目语义一致 |
+| 字段                        | 填什么                   | 说明                                                                                  |
+| --------------------------- | ------------------------ | ------------------------------------------------------------------------------------- |
+| 任务名称                    | 见下表                   | 任意，建议与下表一致便于排查                                                          |
+| 处理器类型                  | **内置 Java 处理器**     | 对应 `processorType = BUILT_IN`                                                       |
+| 处理器信息                  | 见下表「处理器 Bean 名」 | **必须与代码里 `@Component("...")` 的名字逐字一致**；没有显式命名的，用类名首字母小写 |
+| 执行类型                    | **单机执行**             | `MapProcessor` 自己派发子任务，不需要广播/分片                                        |
+| 时间表达式类型              | **CRON**                 |                                                                                       |
+| 时间表达式                  | 见下表                   |                                                                                       |
+| 任务参数                    | 见下表                   | 可为空                                                                                |
+| 实例重试次数 / 任务重试次数 | 0                        | 与本项目语义一致                                                                      |
 
 ### 任务清单（10 个）
 
-| 应用 | 任务名建议 | 处理器 Bean 名（`processorInfo`） | cron | 任务参数 |
-|---|---|---|---|---|
-| `course-service` | courseFinishedJob | `courseFinishedProcessor` | `0 0 1 * * ?` | — |
-| `learning-service` | createPointsBoardTable | `createTableJob` | `0 0 1 * * ?` | — |
-| `learning-service` | savePointsBoard2DB | `savePointsBoard2DB` | `0 0/5 * * * ?` | — |
-| `learning-service` | clearPointsBoardFromRedis | `clearPointsBoardFromRedis` | `0 0 1 * * ?` | — |
-| `message-service` | noticeJob | `noticeJobProcessor` | `0 0/1 * * * ?` | — |
-| `pay-service` | payOrderCheckJob | `payOrderCheckHandler` | `0 0/1 * * * ?` | `10`（每页条数） |
-| `pay-service` | refundOrderCheckJob | `refundOrderCheckHandler` | `0 0/2 * * * ?` | `10` |
-| `promotion-service` | couponIssueJob | `couponIssueProcessor` | `0 0/1 * * * ?` | — |
-| `trade-service` | refundRequestJob | `refundJobHandler` | `0 0/1 * * * ?` | `1`（起始页） |
-| `remark-service` | likedTimesCheckJob | `likedTimesCheckJob` | `0/20 * * * * ?` | — |
+| 应用                | 任务名建议                | 处理器 Bean 名（`processorInfo`） | cron             | 任务参数         |
+| ------------------- | ------------------------- | --------------------------------- | ---------------- | ---------------- |
+| `course-service`    | courseFinishedJob         | `courseFinishedProcessor`         | `0 0 1 * * ?`    | —                |
+| `learning-service`  | createPointsBoardTable    | `createTableJob`                  | `0 0 1 * * ?`    | —                |
+| `learning-service`  | savePointsBoard2DB        | `savePointsBoard2DB`              | `0 0/5 * * * ?`  | —                |
+| `learning-service`  | clearPointsBoardFromRedis | `clearPointsBoardFromRedis`       | `0 0 1 * * ?`    | —                |
+| `message-service`   | noticeJob                 | `noticeJobProcessor`              | `0 0/1 * * * ?`  | —                |
+| `pay-service`       | payOrderCheckJob          | `payOrderCheckHandler`            | `0 0/1 * * * ?`  | `10`（每页条数） |
+| `pay-service`       | refundOrderCheckJob       | `refundOrderCheckHandler`         | `0 0/2 * * * ?`  | `10`             |
+| `promotion-service` | couponIssueJob            | `couponIssueProcessor`            | `0 0/1 * * * ?`  | —                |
+| `trade-service`     | refundRequestJob          | `refundJobHandler`                | `0 0/1 * * * ?`  | `1`（起始页）    |
+| `remark-service`    | likedTimesCheckJob        | `likedTimesCheckJob`              | `0/20 * * * * ?` | —                |
 
 **cron 的依据**（老项目 `tianji/` 里的 xxl-job 配置，逐条对应）：
 
@@ -109,13 +109,13 @@ WARN  t.p.w.b.d.PowerJobServerDiscoveryService - [PowerDiscovery] assertAppName 
 
 ## 5. 排错速查
 
-| 现象 | 原因 | 处置 |
-|---|---|---|
-| 日志持续刷 `app(xxx) is not registered!` | 应用还没在控制台存在 | 属正常；按第 2 节等 service 注册或手工新建应用 |
-| 任务建好了但从不触发 | cron 为空 / 任务被禁用 / 应用没有在线机器 | 检查任务的「下次触发时间」与应用的「在线机器」 |
-| 任务报 `找不到处理器` | `processorInfo` 与代码里的 Bean 名不一致 | 用 `@Component("...")` 的名字；无显式命名时用类名首字母小写 |
-| 服务启动失败报 `No enum constant ...Protocol.http` | 配置里 `powerjob.worker.protocol` 写了小写 | 只能是 `HTTP` / `HTTPS`（本项目 `PowerJobProperties` 默认已改为 `HTTP`，且做了 `toUpperCase()` 容错 ✓） |
-| 服务启动失败报 `No enum constant ...StoreStrategy.disk` | `powerjob.worker.store-strategy` 写了小写 | 只能是 `DISK` / `FILE`（同上，默认已改 `DISK` + 容错 ✓） |
+| 现象                                                    | 原因                                       | 处置                                                                                                    |
+| ------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| 日志持续刷 `app(xxx) is not registered!`                | 应用还没在控制台存在                       | 属正常；按第 2 节等 service 注册或手工新建应用                                                          |
+| 任务建好了但从不触发                                    | cron 为空 / 任务被禁用 / 应用没有在线机器  | 检查任务的「下次触发时间」与应用的「在线机器」                                                          |
+| 任务报 `找不到处理器`                                   | `processorInfo` 与代码里的 Bean 名不一致   | 用 `@Component("...")` 的名字；无显式命名时用类名首字母小写                                             |
+| 服务启动失败报 `No enum constant ...Protocol.http`      | 配置里 `powerjob.worker.protocol` 写了小写 | 只能是 `HTTP` / `HTTPS`（本项目 `PowerJobProperties` 默认已改为 `HTTP`，且做了 `toUpperCase()` 容错 ✓） |
+| 服务启动失败报 `No enum constant ...StoreStrategy.disk` | `powerjob.worker.store-strategy` 写了小写  | 只能是 `DISK` / `FILE`（同上，默认已改 `DISK` + 容错 ✓）                                                |
 
 ---
 

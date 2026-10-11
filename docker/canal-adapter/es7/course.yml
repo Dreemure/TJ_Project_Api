@@ -47,8 +47,8 @@ groupId: g1
 # course.yml 从未进入 dbTableEsSyncConfig 缓存 —— 这就是整条链路"事件到了但写不进 ES"的真正根因。
 outerAdapterKey: esKey
 esMapping:
-  _index: course                       # 消费方常量 INDEX_NAME = "course"
-  _id: id                              # course.id(bigint) → _id；tj-search 用 courseId.toString() 读写
+  _index: course # 消费方常量 INDEX_NAME = "course"
+  _id: id # course.id(bigint) → _id；tj-search 用 courseId.toString() 读写
   upsert: true
   # 【必须有】主表要起别名，且 select 列表的每个列都要用这个别名限定：FROM course c + c.<列>。
   # 三种写法实测对比（docker/_diag/Probe4，用 canal-adapter 自己的 SqlParser）：
@@ -67,23 +67,23 @@ esMapping:
   #
   # 另外：这样做不会改变缓存 key —— ESAdapter 用的是 TableItem.getTableName()（仍是 "course"），
   # 不是别名；AS 后面的字段名（id/name/type/...）也完全没变，所以 INSERT/DELETE 行为不受影响。
-  sql: "SELECT
-          c.id                    AS id,            /* Course.id            long  */
-          c.name                  AS name,          /* Course.name          text(ik) */
-          c.course_type           AS type,          /* Course.type          integer */
-          c.cover_url             AS coverUrl,      /* Course.coverUrl      keyword */
-          c.first_cate_id         AS categoryIdLv1, /* Course.categoryIdLv1 long */
-          c.second_cate_id        AS categoryIdLv2, /* Course.categoryIdLv2 long */
-          c.third_cate_id         AS categoryIdLv3, /* Course.categoryIdLv3 long */
-          c.free                  AS free,          /* Course.free          boolean */
-          c.price                 AS price,         /* CourseVO.price       long   */
-          c.status                AS status,        /* CourseRepository.STATUS integer */
-          c.score                 AS score,         /* Course.score         integer */
-          c.section_num           AS sections,      /* Course.sections      integer */
-          c.publish_time          AS publishTime,   /* Course.publishTime   date（sort 用） */
-          c.update_time           AS updateTime,    /* CourseRepository.UPDATE_TIME date（range 用） */
-          c.create_time           AS createTime,
-          c.deleted             AS deleted         /* 软删除标记：进 ES，供消费方过滤/下架 */     /* 备用（date） */
-        FROM course c
-        /* 不再用 WHERE deleted = 0：软删除时行会重新写入 ES 并带上 deleted=1（否则标记永远进不了 ES） */"
+  sql: 'SELECT
+    c.id                    AS id,            /* Course.id            long  */
+    c.name                  AS name,          /* Course.name          text(ik) */
+    c.course_type           AS type,          /* Course.type          integer */
+    c.cover_url             AS coverUrl,      /* Course.coverUrl      keyword */
+    c.first_cate_id         AS categoryIdLv1, /* Course.categoryIdLv1 long */
+    c.second_cate_id        AS categoryIdLv2, /* Course.categoryIdLv2 long */
+    c.third_cate_id         AS categoryIdLv3, /* Course.categoryIdLv3 long */
+    c.free                  AS free,          /* Course.free          boolean */
+    c.price                 AS price,         /* CourseVO.price       long   */
+    c.status                AS status,        /* CourseRepository.STATUS integer */
+    c.score                 AS score,         /* Course.score         integer */
+    c.section_num           AS sections,      /* Course.sections      integer */
+    c.publish_time          AS publishTime,   /* Course.publishTime   date（sort 用） */
+    c.update_time           AS updateTime,    /* CourseRepository.UPDATE_TIME date（range 用） */
+    c.create_time           AS createTime,
+    c.deleted             AS deleted         /* 软删除标记：进 ES，供消费方过滤/下架 */     /* 备用（date） */
+    FROM course c
+    /* 不再用 WHERE deleted = 0：软删除时行会重新写入 ES 并带上 deleted=1（否则标记永远进不了 ES） */'
   commitBatch: 3000

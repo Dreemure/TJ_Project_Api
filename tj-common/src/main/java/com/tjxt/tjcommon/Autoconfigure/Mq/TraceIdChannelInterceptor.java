@@ -11,7 +11,7 @@ import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
 
 /**
  * 链路追踪ID拦截器（发送端）。
- * 职责：为出站消息注入 requestId（来源：MDC，取不到则生成）。
+ * 职责：为出站消息注入 requestId（来源：MDC，取不到则生成）。requestId为每个信息的ID，本质上是UUID
  * 说明：
  *   - 不作为 @Component（库内包不在业务服务的扫描范围），由 MqConfig 以 @Bean + @GlobalChannelInterceptor 注册
  *   - 消息头里已有 requestId 时直接返回（例如消费后再转发），保证不覆盖上一步的链路ID

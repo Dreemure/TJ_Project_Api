@@ -21,6 +21,7 @@ import com.tjxt.tjlearning.Service.IInteractionQuestionService;
 import com.tjxt.tjlearning.Service.IInteractionReplyService;
 import com.tjxt.tjmicroservice.Client.RemarkGrpcClient;
 import com.tjxt.tjmicroservice.Client.UserGrpcClient;
+import com.tjxt.tjmicroservice.Constants.LikeBizType;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -137,8 +138,18 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
             List<UserDTO> users = userClient.queryUserByIds(userIds);
             userMap = users.stream().collect(Collectors.toMap(UserDTO::getId, u -> u));
         }
-        // 3.4.查询用户点赞状态
-        Set<Long> bizLiked = remarkClient.isBizLiked(answerIds);
+        // 3.4.查询用户点赞状态与点赞数
+        //    ★ 必须带 bizType=QA：回答/评论的赞在 remark 侧是**按类型隔离**存放的
+        //    （likes:set:biz:type:{bizType}:{bizId}），且 bizType 是**必传**参数 ——
+        //    缺了服务端会返回空结果（刻意不提供"不分类查"的语义，那会把不同类型的同号 id 混在一起判断）。
+        //    用 SDK 的 LikeBizType 常量而不是裸字符串：该值必须与前端 POST /remark/v2/likes
+        //    传的 bizType 逐字一致（唯一真相源，见 LikeBizType 的类注释）。
+        Set<Long> bizLiked = remarkClient.isBizLiked(answerIds, LikeBizType.QA);
+        // 3.5.点赞数：同样带 QA，与上面那次调用共用 answerIds（同一次批量流程里取回，
+        //    绝不放进下面的循环逐条查）。两个 RPC 无法合并成一个：一个是"我点过哪些"，
+        //    一个是与用户无关的"总数"，契约上就是两件事。
+        //    查不到的 id 不在 Map 里 —— 由 likedTimesOrZero 统一按 0 兜底。
+        Map<Long, Integer> likedTimesMap = remarkClient.getLikedTimes(answerIds, LikeBizType.QA);
         // 4.处理VO
         List<ReplyVO> list = new ArrayList<>(records.size());
         for (InteractionReply r : records) {
@@ -163,6 +174,15 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
             }
             // 4.4.点赞状态
             v.setLiked(bizLiked.contains(r.getId()));
+            // 4.5.点赞数：★ 数据来源已从"库里的 interaction_reply.liked_times"改为
+            //    remark 的 GetLikedTimes（Redis 实时值）。
+            //    remark 侧读的是点赞集合 likes:set:biz:type:QA:{bizId} 的基数（SCARD），
+            //    精确且与定时通知链路无关。原因：库里的值只由 MQ 异步回写，
+            //    有秒级延迟且依赖 remark 侧定时任务被真正调度 —— 用户点完赞刷新页面很可能还是旧数字。
+            //    这里显式 set（而不是靠 BeanUtils 的属性拷贝）是为了把兜底写死在出参处：
+            //    前端 askDetails.vue 是直接 {{ item.likedTimes }} 渲染的，null 会渲染成空括号。
+            //    详见 ReplyVO#likedTimes 与 likedTimesOrZero 的注释。
+            v.setLikedTimes(likedTimesOrZero(likedTimesMap.get(r.getId())));
         }
         return new PageDTO<>(page.getTotal(), page.getPages(), list);
     }
@@ -215,8 +235,10 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
             List<UserDTO> users = userClient.queryUserByIds(userIds);
             userMap = users.stream().collect(Collectors.toMap(UserDTO::getId, u -> u));
         }
-        // 2.4.查询用户点赞状态
-        Set<Long> bizLiked = remarkClient.isBizLiked(CollUtils.singletonList(id));
+        // 2.4.查询用户点赞状态（同样是 QA：回答与评论共用同一个业务类型，理由见分页方法的同名注释）
+        Set<Long> bizLiked = remarkClient.isBizLiked(CollUtils.singletonList(id), LikeBizType.QA);
+        // 2.5.查询点赞数（同 QA；与上面共用同一次批量流程的入参，且一样是实时值而不是库里的旧数字）
+        Map<Long, Integer> likedTimesMap = remarkClient.getLikedTimes(CollUtils.singletonList(id), LikeBizType.QA);
         // 4.处理VO
         // 4.1.拷贝基础属性
         ReplyVO v = BeanUtils.toBean(r, ReplyVO.class);
@@ -234,7 +256,33 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
         }
         // 4.4.点赞状态
         v.setLiked(bizLiked.contains(id));
+        // 4.5.点赞数（同列表接口：来自 GetLikedTimes 的实时值，查不到/降级 → 0，避免前端渲染出"点赞()"）
+        v.setLikedTimes(likedTimesOrZero(likedTimesMap.get(id)));
         return v;
+    }
+
+    /**
+     * 点赞数兜底：{@code null → 0}。
+     *
+     * <p><b>★ 它兜的"来源"变了（本次改造），但语义没变</b>：
+     * 以前入参是 {@code interaction_reply.liked_times}（可空列，由 MQ 异步回写，
+     * 于是"没人赞过""刚发布还没收到通知""remark 侧定时任务没配"三种情况都是 NULL）；
+     * 现在入参是 {@code RemarkGrpcClient#getLikedTimes} 的取值（{@code Map} 里取不到该 id
+     * 就是 null）。两者都会给出 null，因此这个兜底照旧必须留：
+     * - RPC 失败时客户端返回空 Map → 取到的都是 null；
+     * - 该回答从未被赞过 → remark 侧的点赞集合不存在、{@code SCARD} 为 0，
+     *   服务端按"基数为 0 不放进结果"的口径返回，于是这里是 null。</p>
+     *
+     * <p><b>为什么坚持在出参处兜成 0 而不是返回 null</b>：前端 {@code askDetails.vue}
+     * 用的是 {@code {{ item.likedTimes }}}（没有 {@code ?? 0}），NULL 会渲染成空括号 ——
+     * 这是本次要修的表象。把兜底放在后端出参处只需一处，前端每个渲染点都写 {@code ?? 0}
+     * 是兜不住的。数字在降级时可能偏低，但界面不破。</p>
+     *
+     * @param likedTimes remark 返回的点赞数，可为 null（查不到 / RPC 降级）
+     * @return 非空的点赞数（null 视为 0）
+     */
+    private static Integer likedTimesOrZero(Integer likedTimes) {
+        return likedTimes == null ? 0 : likedTimes;
     }
 }
 

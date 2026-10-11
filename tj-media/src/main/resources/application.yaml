@@ -5,7 +5,12 @@ spring:
     virtual:
       enabled: true
   config:
-    import: [ "optional:nacos:shared-spring.yaml", "optional:nacos:shared-logs.yaml", "optional:nacos:${spring.application.name}.yaml" ]
+    import:
+      [
+        'optional:nacos:shared-spring.yaml',
+        'optional:nacos:shared-logs.yaml',
+        'optional:nacos:${spring.application.name}.yaml',
+      ]
   cloud:
     nacos:
       server-addr: ${NACOS_SERVER:127.0.0.1:8848}

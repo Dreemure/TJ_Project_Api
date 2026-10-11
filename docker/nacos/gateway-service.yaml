@@ -11,86 +11,86 @@ spring:
     gateway:
       server:
         webflux:
-            # ====================================================================================
-            # 【本机怎么访问？】前缀 / StripPrefix / lb://服务名 三者的关系（最常被问的问题）
-            #
-            # 结论： URL = http://127.0.0.1:10010/<路由前缀>/<子服务里真实的路径>
-            #   子服务 Controller 里写的是 /v2/xxx（本项目业务接口全部 /v2 开头），
-            #   那么【通过网关】访问就是  http://127.0.0.1:10010/media/v2/medias
-            #       其中 /media 是网关加的前缀，转发前被 default-filters 的 StripPrefix=1 剥掉，
-            #       所以 media-service 收到的真实路径是 /v2/medias（= 服务里写的路径，原样匹配）
-            #
-            # 四个概念别混：
-            #   1) id: media                     —— 路由唯一标识，随便起，不参与匹配
-            #                                       （下面 id: order 指向 trade-service 就是例子）
-            #   2) predicates: Path=/media/**     —— 匹配条件：客户端 URL 以 /media/ 开头才走这条
-            #   3) uri: lb://media-service        —— 目标服务。lb:// 后面必须是该服务在 Nacos 里的
-            #                                       【注册名】= 它的 spring.application.name
-            #   4) default-filters: StripPrefix=1 —— 转发前去路径第一段（即 /media），
-            #                                       所以子服务里不写这个前缀
-            #
-            # 所以"以什么界定服务" = 【注册名 spring.application.name】；
-            # 既不是路由 id，也不是路径前缀 —— 路由 id 只是标签、路径前缀是网关对外契约，
-            # 两者都可以与服务名不一致（order → trade-service 就是活例子）。
-            #
-            # 本机实测对照（网关 10010，StripPrefix=1；路径按各服务 Controller 的真实 @RequestMapping 整理）：
-            #   登录    POST http://127.0.0.1:10010/auth/v2/accounts/login    -> auth-service       收 /v2/accounts/login
-            #   用户    GET  http://127.0.0.1:10010/user/v2/students          -> user-service       收 /v2/students
-            #   课程    GET  http://127.0.0.1:10010/course/v2/courses         -> course-service     收 /v2/courses
-            #   媒体    GET  http://127.0.0.1:10010/media/v2/medias           -> media-service      收 /v2/medias
-            #   订单    POST http://127.0.0.1:10010/order/v2/orders          -> trade-service      收 /v2/orders
-            #   支付    POST http://127.0.0.1:10010/pay/v2/pay-orders        -> pay-service        收 /v2/pay-orders
-            #   优惠券  GET  http://127.0.0.1:10010/promotion/v2/coupons     -> promotion-service  收 /v2/coupons
-            #   点赞    POST http://127.0.0.1:10010/remark/v2/likes          -> remark-service     收 /v2/likes
-            #   注意：路径里的 /v2 是【子服务自己的】前缀，不是网关加的；网关只加 /auth /user /course ...
-            #
-            # 直连子服务（绕过网关）也能通，但【没有 user-info 头 = 等价于未登录】：
-            #   http://127.0.0.1:10013/v2/courses   ← 直达 course-service，只适合调试公开接口
-            # ====================================================================================
+          # ====================================================================================
+          # 【本机怎么访问？】前缀 / StripPrefix / lb://服务名 三者的关系（最常被问的问题）
+          #
+          # 结论： URL = http://127.0.0.1:10010/<路由前缀>/<子服务里真实的路径>
+          #   子服务 Controller 里写的是 /v2/xxx（本项目业务接口全部 /v2 开头），
+          #   那么【通过网关】访问就是  http://127.0.0.1:10010/media/v2/medias
+          #       其中 /media 是网关加的前缀，转发前被 default-filters 的 StripPrefix=1 剥掉，
+          #       所以 media-service 收到的真实路径是 /v2/medias（= 服务里写的路径，原样匹配）
+          #
+          # 四个概念别混：
+          #   1) id: media                     —— 路由唯一标识，随便起，不参与匹配
+          #                                       （下面 id: order 指向 trade-service 就是例子）
+          #   2) predicates: Path=/media/**     —— 匹配条件：客户端 URL 以 /media/ 开头才走这条
+          #   3) uri: lb://media-service        —— 目标服务。lb:// 后面必须是该服务在 Nacos 里的
+          #                                       【注册名】= 它的 spring.application.name
+          #   4) default-filters: StripPrefix=1 —— 转发前去路径第一段（即 /media），
+          #                                       所以子服务里不写这个前缀
+          #
+          # 所以"以什么界定服务" = 【注册名 spring.application.name】；
+          # 既不是路由 id，也不是路径前缀 —— 路由 id 只是标签、路径前缀是网关对外契约，
+          # 两者都可以与服务名不一致（order → trade-service 就是活例子）。
+          #
+          # 本机实测对照（网关 10010，StripPrefix=1；路径按各服务 Controller 的真实 @RequestMapping 整理）：
+          #   登录    POST http://127.0.0.1:10010/auth/v2/accounts/login    -> auth-service       收 /v2/accounts/login
+          #   用户    GET  http://127.0.0.1:10010/user/v2/students          -> user-service       收 /v2/students
+          #   课程    GET  http://127.0.0.1:10010/course/v2/courses         -> course-service     收 /v2/courses
+          #   媒体    GET  http://127.0.0.1:10010/media/v2/medias           -> media-service      收 /v2/medias
+          #   订单    POST http://127.0.0.1:10010/order/v2/orders          -> trade-service      收 /v2/orders
+          #   支付    POST http://127.0.0.1:10010/pay/v2/pay-orders        -> pay-service        收 /v2/pay-orders
+          #   优惠券  GET  http://127.0.0.1:10010/promotion/v2/coupons     -> promotion-service  收 /v2/coupons
+          #   点赞    POST http://127.0.0.1:10010/remark/v2/likes          -> remark-service     收 /v2/likes
+          #   注意：路径里的 /v2 是【子服务自己的】前缀，不是网关加的；网关只加 /auth /user /course ...
+          #
+          # 直连子服务（绕过网关）也能通，但【没有 user-info 头 = 等价于未登录】：
+          #   http://127.0.0.1:10013/v2/courses   ← 直达 course-service，只适合调试公开接口
+          # ====================================================================================
           routes:
-            - id: media                        # 路由的唯一标识，随便起，不重复即可
-              uri: lb://media-service          # 目标地址。lb://服务名 表示通过负载均衡转发到注册中心里的对应服务
-              predicates: [ Path=/media/** ]   # 匹配条件。Path=/xxx/** 表示路径以 /xxx/ 开头才匹配
+            - id: media # 路由的唯一标识，随便起，不重复即可
+              uri: lb://media-service # 目标地址。lb://服务名 表示通过负载均衡转发到注册中心里的对应服务
+              predicates: [Path=/media/**] # 匹配条件。Path=/xxx/** 表示路径以 /xxx/ 开头才匹配
             - id: auth
               uri: lb://auth-service
-              predicates: [ Path=/auth/** ]
-              filters: [ PreserveHostHeader ]
+              predicates: [Path=/auth/**]
+              filters: [PreserveHostHeader]
             - id: data
               uri: lb://data-service
-              predicates: [ Path=/data/** ]
+              predicates: [Path=/data/**]
             - id: message
               uri: lb://message-service
-              predicates: [ Path=/message/** ]
+              predicates: [Path=/message/**]
             - id: user
               uri: lb://user-service
-              predicates: [ Path=/user/** ]
+              predicates: [Path=/user/**]
             - id: course
               uri: lb://course-service
-              predicates: [ Path=/course/** ]
+              predicates: [Path=/course/**]
             - id: order
               uri: lb://trade-service
-              predicates: [ Path=/order/** ]
+              predicates: [Path=/order/**]
             - id: search
               uri: lb://search-service
-              predicates: [ Path=/search/** ]
+              predicates: [Path=/search/**]
             - id: learning
               uri: lb://learning-service
-              predicates: [ Path=/learning/** ]
+              predicates: [Path=/learning/**]
             - id: pay
               uri: lb://pay-service
-              predicates: [ Path=/pay/** ]
+              predicates: [Path=/pay/**]
             - id: trade
               uri: lb://trade-service
-              predicates: [ Path=/trade/** ]
+              predicates: [Path=/trade/**]
             - id: exam
               uri: lb://exam-service
-              predicates: [ Path=/exam/** ]
+              predicates: [Path=/exam/**]
             - id: remark
               uri: lb://remark-service
-              predicates: [ Path=/remark/** ]
+              predicates: [Path=/remark/**]
             - id: promotion
               uri: lb://promotion-service
-              predicates: [ Path=/promotion/** ]
+              predicates: [Path=/promotion/**]
 
           default-filters:
             - StripPrefix=1
@@ -99,21 +99,21 @@ spring:
             add-to-simple-url-handler-mapping: true
             cors-configurations:
               '[/**]':
-                allowed-origin-patterns: [ "*" ]
-                allowed-methods: [ GET, POST, DELETE, PUT, OPTIONS ]
-                allowed-headers: "*"
+                allowed-origin-patterns: ['*']
+                allowed-methods: [GET, POST, DELETE, PUT, OPTIONS]
+                allowed-headers: '*'
                 allow-credentials: true
                 max-age: 360000
 
 knife4j:
   gateway:
-    enabled: true                          # 开启网关聚合模式
-    strategy: discover                     # 聚合策略：服务发现模式
+    enabled: true # 开启网关聚合模式
+    strategy: discover # 聚合策略：服务发现模式
     discover:
-      enabled: true                        # 启用服务发现（从 Nacos 拉取服务）
-      version: openapi3                    # 使用 OpenAPI 3 规范
-      excluded-services:                   # 排除不需要聚合的服务
-        - gateway-service                  # 网关自身无业务接口，排除
+      enabled: true # 启用服务发现（从 Nacos 拉取服务）
+      version: openapi3 # 使用 OpenAPI 3 规范
+      excluded-services: # 排除不需要聚合的服务
+        - gateway-service # 网关自身无业务接口，排除
 
 # ==================== 网关鉴权（响应式 Spring Security + JWT 验签） ====================
 # 详细说明（认证/鉴权流程、白名单与路由前缀、权限表匹配规则、排查手册）见 docs/authentication.md
@@ -135,10 +135,10 @@ tj:
       # ---------------- 登录前的用户侧公开接口 ----------------
       # 手机号注册、验证码登录、找回密码都在"还没有 token"时调用，必须放行；
       # 注意 user-service 的路由前缀是 /user（StripPrefix=1），所以是 /user/v2/**。
-      - /user/v2/users/verify-code      # 发送短信验证码（5 分钟内复用旧码，天然限流）
-      - /user/v2/users/checkCellphone   # 注册页校验手机号是否已存在
-      - /user/v2/students/register      # 手机号 + 验证码注册
-      - /user/v2/students/password      # 手机号 + 验证码重置密码
+      - /user/v2/users/verify-code # 发送短信验证码（5 分钟内复用旧码，天然限流）
+      - /user/v2/users/checkCellphone # 注册页校验手机号是否已存在
+      - /user/v2/students/register # 手机号 + 验证码注册
+      - /user/v2/students/password # 手机号 + 验证码重置密码
       # ---------------- 支付渠道回调（支付宝/微信服务器直接请求，必然没有 token） ----------------
       # 注意 pay-service 的路由前缀是 /pay（StripPrefix=1）；NotifyController 同时挂了
       # /notify/** 与 /v2/notify/**，两者都要放行 —— 否则渠道回调被 401 挡掉，

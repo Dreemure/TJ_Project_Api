@@ -64,10 +64,10 @@ tj:
     wechat-spbill-create-ip: ${WECHAT_PAY_SPBILL_IP:127.0.0.1}
 
   swagger:
-    package-path: com.tjxt.payservice           # 本服务 Controller 所在包（文档按包分组扫描）
+    package-path: com.tjxt.payservice # 本服务 Controller 所在包（文档按包分组扫描）
 powerjob:
   worker:
     enabled: true
     app-name: pay-service
     server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
-    allow-lazy-connect-server: true   # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
+    allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）

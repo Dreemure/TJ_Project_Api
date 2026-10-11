@@ -28,10 +28,10 @@ name: CI
 
 on:
   push:
-    branches: [ main, master, develop ]
-    tags: [ 'v*' ]
+    branches: [main, master, develop]
+    tags: ['v*']
   pull_request:
-    branches: [ main, master, develop ]
+    branches: [main, master, develop]
   workflow_dispatch:
     inputs:
       run_e2e:
@@ -55,7 +55,13 @@ jobs:
   # 主流水线：编译 → 单元测试 → 打包 → 配置/镜像健全性 → 上传报告与产物
   # ===========================================================================
   build:
-    name: Build & Test (JDK ${{ env.JAVA_VERSION }})
+    # ⚠️ job 级的 `name` **不支持 env 上下文**（该位置只允许
+    #   github / needs / strategy / matrix / vars / inputs），
+    #   写成 `${{ env.JAVA_VERSION }}` 会让整个工作流被判为无效文件：
+    #   "Unrecognized named-value: 'env'"。所以这里不写版本号 ——
+    #   版本以顶层 env.JAVA_VERSION 为唯一来源，下方 "Set up JDK" 步骤名与
+    #   `java -version` 输出里都能看到实际使用的版本。
+    name: Build & Test
     runs-on: ubuntu-latest
     timeout-minutes: 40
 
@@ -153,7 +159,10 @@ jobs:
   # ===========================================================================
   e2e:
     name: Integration (manual)
-    if: github.event_name == 'workflow_dispatch' && inputs.run_e2e == 'true'
+    # workflow_dispatch 的 boolean 输入在 `inputs` 上下文里是**布尔值**，
+    # 直接和字符串 'true' 比较永远为 false（等于这个 job 永远不跑），
+    # 所以两种形态都判一次，保证手动触发一定能进。
+    if: github.event_name == 'workflow_dispatch' && (inputs.run_e2e == true || inputs.run_e2e == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 60
 

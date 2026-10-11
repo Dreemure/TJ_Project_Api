@@ -11,5 +11,9 @@ public interface MessageErrorInfo {
     String PLATFORM_IS_EMPTY = "短信平台信息为空";
 
     String NO_SUITABLE_TEMPLATE = "找不到可用的消息模板";
+
+    String INBOX_MESSAGE_NOT_EXISTS = "消息不存在";
+
+    String INBOX_MESSAGE_NOT_BELONG_TO_YOU = "无权操作该消息";
 }
 

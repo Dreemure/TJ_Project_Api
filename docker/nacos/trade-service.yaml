@@ -23,7 +23,7 @@ spring:
       #   PayMessageListener : listenPaySuccess / listenRefundResult / listenOrderDelayQuery
       # 改方法名必须同步改这里、改 bindings、改 rabbit.bindings 三处，少改一处消息会静默丢失。
       function:
-        definition: "listenPaySuccess;listenRefundResult;listenOrderDelayQuery"
+        definition: 'listenPaySuccess;listenRefundResult;listenOrderDelayQuery'
       bindings:
         # 这一层只写「绑定名 → 交换机」；routingKey / exchangeType / delayedExchange 是
         # Rabbit binder 专有属性，必须写在下面 spring.cloud.stream.rabbit.bindings 里。
@@ -37,7 +37,8 @@ spring:
         # 队列名：pay.topic.trade.pay.success / pay.topic.trade.refund.result / trade.delay.topic.trade.delay.order.query
         listenPaySuccess-in-0: { destination: pay.topic, group: trade.pay.success }
         listenRefundResult-in-0: { destination: pay.topic, group: trade.refund.result }
-        listenOrderDelayQuery-in-0: { destination: trade.delay.topic, group: trade.delay.order.query }
+        listenOrderDelayQuery-in-0:
+          { destination: trade.delay.topic, group: trade.delay.order.query }
       rabbit:
         bindings:
           # ==================== 生产者 routingKey ====================
@@ -52,16 +53,16 @@ spring:
           # ==================== 消费者 bindingRoutingKey ====================
           # 默认是 "#"（把队列绑到交换机上收全部消息）。不收敛的话，pay.topic 上的每条队列
           # 都会收到"支付成功"和"退款变更"两类消息，业务会被重复执行。
-          listenPaySuccess-in-0: { consumer: { binding-routing-key: "pay.success" } }
-          listenRefundResult-in-0: { consumer: { binding-routing-key: "refund.status.change" } }
-          listenOrderDelayQuery-in-0: { consumer: { binding-routing-key: "delay.order.query" } }
+          listenPaySuccess-in-0: { consumer: { binding-routing-key: 'pay.success' } }
+          listenRefundResult-in-0: { consumer: { binding-routing-key: 'refund.status.change' } }
+          listenOrderDelayQuery-in-0: { consumer: { binding-routing-key: 'delay.order.query' } }
 
 powerjob:
   worker:
     enabled: true
     app-name: trade-service
     server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
-    allow-lazy-connect-server: true   # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
+    allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
 tj:
   swagger:
-    package-path: com.tjxt.tjtrade           # 本服务 Controller 所在包（文档按包分组扫描）
+    package-path: com.tjxt.tjtrade # 本服务 Controller 所在包（文档按包分组扫描）

@@ -6,7 +6,7 @@ spring:
     # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
     # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
     allow-circular-references: true
-  datasource:                              # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
+  datasource: # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_promotion?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: ${TJ_MYSQL_USERNAME:root}
@@ -31,14 +31,14 @@ spring:
         bindings:
           couponReceive-out-0: { producer: { routing-key-expression: "'coupon.receive'" } }
           # 消费端必须收敛 routingKey，否则会把 promotion.topic 上的全量消息都收进来
-          listenCouponReceive-in-0: { consumer: { binding-routing-key: "coupon.receive" } }
+          listenCouponReceive-in-0: { consumer: { binding-routing-key: 'coupon.receive' } }
 
 powerjob:
   worker:
     enabled: true
     app-name: promotion-service
     server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
-    allow-lazy-connect-server: true   # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
+    allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
 tj:
   swagger:
-    package-path: com.tjxt.tjpromotion           # 本服务 Controller 所在包（文档按包分组扫描）
+    package-path: com.tjxt.tjpromotion # 本服务 Controller 所在包（文档按包分组扫描）

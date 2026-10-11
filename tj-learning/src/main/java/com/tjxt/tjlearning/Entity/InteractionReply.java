@@ -75,7 +75,13 @@ public class InteractionReply implements Serializable {
     private Integer replyTimes;
 
     /**
-     * 点赞数量
+     * 点赞数量。
+     *
+     * <p><b>★ 出参已经不用它了（本次变更）</b>：它仍由 MQ 异步回写
+     * （remark 的 {@code LikedTimesCheckJob} → {@code LikeTimesChangeListener}），
+     * 属于"有秒级延迟的冗余字段"；{@code ReplyVO#likedTimes} 现在改为实时调用
+     * remark 的 {@code GetLikedTimes} 取值，本列只作为历史数据/兜底保留，不再作为接口数据来源。
+     * 保留该字段（而不是删除/改列）是为了不动 {@code db/schema.sql} 与消费端。</p>
      */
     @TableField
     private Integer likedTimes;

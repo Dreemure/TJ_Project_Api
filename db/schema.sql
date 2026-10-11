@@ -1,3 +1,16 @@
+-- =============================================================================
+-- ⚠️⚠️ 危险：这是**整库导出**，不是增量迁移脚本 ⚠️⚠️
+-- =============================================================================
+-- 本文件包含 10 个 `DROP DATABASE`、63 个 `DROP TABLE`、44 个 `DELETE FROM`，
+-- 用途是「从空库重建一份与当前一致的结构」。
+-- **在有数据的库上执行它会清库。**
+--
+-- · 全新环境（要建全套库表）：可以执行本文件。
+-- · 已有数据的环境（只要本轮的新增结构）：请执行
+--     db/migration/2026-10-11-likes-collect-exam.sql
+--   那份是幂等的增量脚本，只加 3 张新表 + user_inbox 的 2 列，不动存量数据。
+-- =============================================================================
+
 -- 导出 tj_auth 的数据库结构
 DROP DATABASE IF EXISTS `tj_auth`;
 CREATE DATABASE IF NOT EXISTS `tj_auth` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
@@ -1722,6 +1735,50 @@ INSERT INTO `question_detail` (`id`, `options`, `answer`, `analysis`) VALUES
 	(1587999779978223618, '["詹姆斯.邦德", "詹姆斯.迪斯林", "詹姆斯.高斯林", "詹姆斯.卢卡斯"]', '3', '众所周知，毋庸置疑'),
 	(1589901500625817602, NULL, '2', '错的很离谱');
 
+-- 导出  表 tj_exam.exam_record 结构
+-- 考试/练习记录：一次作答 = 一条记录。前端「我的考试」列表与考试详情都读这张表。
+DROP TABLE IF EXISTS `exam_record`;
+CREATE TABLE IF NOT EXISTS `exam_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '考试记录id',
+  `user_id` bigint NOT NULL COMMENT '学员id',
+  `course_id` bigint DEFAULT NULL COMMENT '课程id',
+  `course_name` varchar(128) DEFAULT NULL COMMENT '课程名称（冗余，避免列表页回查课程）',
+  `section_id` bigint DEFAULT NULL COMMENT '小节id，练习按小节组织',
+  `section_name` varchar(128) DEFAULT NULL COMMENT '小节名称（冗余）',
+  `exam_name` varchar(128) DEFAULT NULL COMMENT '考试/测试名称',
+  `exam_type` tinyint NOT NULL DEFAULT '1' COMMENT '类型：1练习，2考试',
+  `score` int NOT NULL DEFAULT '0' COMMENT '得分',
+  `total_score` int NOT NULL DEFAULT '0' COMMENT '总分',
+  `passed` tinyint NOT NULL DEFAULT '0' COMMENT '是否通过：0否，1是',
+  `duration` int NOT NULL DEFAULT '0' COMMENT '作答时长（秒）',
+  `commit_time` datetime DEFAULT NULL COMMENT '交卷时间',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_commit` (`user_id`,`commit_time`) USING BTREE,
+  KEY `idx_section` (`section_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试/练习记录表';
+
+-- 导出  表 tj_exam.exam_record_detail 结构
+-- 作答明细：一条记录对应多道题的作答，用于「考试详情」回显每题的对错与得分。
+DROP TABLE IF EXISTS `exam_record_detail`;
+CREATE TABLE IF NOT EXISTS `exam_record_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键id',
+  `record_id` bigint NOT NULL COMMENT '考试记录id',
+  `question_id` bigint NOT NULL COMMENT '题目id',
+  `question_name` varchar(512) DEFAULT NULL COMMENT '题干（冗余，详情页直接展示）',
+  `question_type` tinyint DEFAULT NULL COMMENT '题目类型，1单选 2多选 3不定向 4判断 5主观',
+  `options` json DEFAULT NULL COMMENT '选项快照，json数组',
+  `answer` varchar(512) DEFAULT NULL COMMENT '用户答案，多选逗号分隔',
+  `correct_answer` varchar(512) DEFAULT NULL COMMENT '正确答案，多选逗号分隔',
+  `analysis` varchar(1024) DEFAULT NULL COMMENT '答案解析快照',
+  `score` int NOT NULL DEFAULT '0' COMMENT '本题得分',
+  `is_correct` tinyint NOT NULL DEFAULT '0' COMMENT '是否正确：0否，1是',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_record` (`record_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试作答明细表';
+
 -- 导出  表 tj_exam.undo_log 结构
 DROP TABLE IF EXISTS `undo_log`;
 CREATE TABLE IF NOT EXISTS `undo_log` (
@@ -2096,6 +2153,8 @@ CREATE TABLE IF NOT EXISTS `user_inbox` (
   `type` tinyint DEFAULT '4' COMMENT '通知类型：0-系统通知，1-笔记通知，2-问答通知，3-其它通知，4-私信',
   `title` varchar(64) CHARACTER SET utf8mb3 COLLATE utf8_general_ci DEFAULT '' COMMENT '通知标题',
   `content` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8_general_ci NOT NULL COMMENT '通知或私信内容',
+  `biz_id` bigint DEFAULT NULL COMMENT '跳转目标的业务id，例如问答id/笔记id；系统通知为空',
+  `biz_type` varchar(32) DEFAULT NULL COMMENT '跳转目标的业务类型，如 QA/NOTE/COURSE；系统通知为空',
   `is_read` tinyint NOT NULL DEFAULT '0' COMMENT '公告是否已读',
   `publisher` bigint NOT NULL DEFAULT '0' COMMENT '通知的发送者id，0则代表是系统',
   `push_time` datetime NOT NULL COMMENT '创建时间',
@@ -2832,6 +2891,23 @@ CREATE TABLE IF NOT EXISTS `liked_record` (
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='点赞记录表';
+
+-- 导出  表 tj_remark.collect_record 结构
+-- 收藏记录：与 liked_record 同属「用户对某个业务对象的标记关系」，
+-- 所以沿用同样的 biz_id + biz_type 结构（bizType=COURSE 收藏课程）。
+DROP TABLE IF EXISTS `collect_record`;
+CREATE TABLE IF NOT EXISTS `collect_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键id',
+  `user_id` bigint NOT NULL COMMENT '用户id',
+  `biz_id` bigint NOT NULL COMMENT '收藏的业务id',
+  `biz_type` varchar(32) NOT NULL DEFAULT 'COURSE' COMMENT '收藏的业务类型，如 COURSE',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_user_biz` (`user_id`,`biz_id`,`biz_type`) USING BTREE,
+  KEY `idx_user_create` (`user_id`,`create_time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='收藏记录表';
+
 
 -- 导出 tj_data 的数据库结构（旧项目 tj-data 服务为纯 Redis 实现，无 @TableName 实体，故只建空库、不建表）
 CREATE DATABASE IF NOT EXISTS `tj_data` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;

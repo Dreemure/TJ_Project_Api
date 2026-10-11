@@ -32,7 +32,7 @@ import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
 public class MqConfig {
 
     /**
-     * 消费端拦截器：从消息头中提取 TraceId 并放入 MDC，用于日志链路追踪。
+     * 消费端拦截器：从消息头中提取 TraceId(requestId) 并放入 MDC，用于日志链路追踪。
      *
      * MDC（Mapped Diagnostic Context）是日志框架提供的线程本地容器，底层为 ThreadLocal<Map<String, String>>，
      * 它本身不是链路追踪，而是实现日志链路追踪的手段：把 traceId 放进当前线程的 MDC 后，

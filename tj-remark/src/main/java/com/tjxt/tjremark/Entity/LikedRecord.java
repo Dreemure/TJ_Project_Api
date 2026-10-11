@@ -57,7 +57,8 @@ public class LikedRecord implements Serializable {
     private Long bizId;
 
     /**
-     * 点赞的业务类型（老项目取值 "QA" / "NOTE"，见 schema 的 varchar(32)）
+     * 点赞的业务类型（取值见 SDK 的 {@code com.tjxt.tjmicroservice.Constants.LikeBizType}：
+     * 目前是 {@code QA} / {@code NOTE}；见 schema 的 varchar(32)）
      */
     @TableField
     private String bizType;

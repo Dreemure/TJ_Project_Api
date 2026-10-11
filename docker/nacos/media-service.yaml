@@ -19,7 +19,7 @@ spring:
 
 tj:
   swagger:
-    package-path: com.tjxt.tjmedia           # 本服务 Controller 所在包（文档按包分组扫描）
+    package-path: com.tjxt.tjmedia # 本服务 Controller 所在包（文档按包分组扫描）
   # 普通文件走 OSS V2；视频媒资走 VOD V2 + OSS V2 上传
   platform:
     file: ALI

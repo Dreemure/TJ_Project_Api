@@ -2,6 +2,7 @@ package com.tjxt.tjremark.Controller;
 
 import com.tjxt.tjremark.Model.Dto.LikeRecordFormDTO;
 import com.tjxt.tjremark.Service.ILikedRecordService;
+import com.tjxt.tjmicroservice.Constants.LikeBizType;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -62,14 +63,34 @@ public class LikedRecordController {
      * <p><b>身份从上下文取</b>：当前登录用户由网关透传的 {@code user-info} 头解析后写入
      * {@code UserContext}，本接口不接收 userId 参数（接收了就等于允许查询别人的点赞状态）。</p>
      *
-     * @param bizIds 待判断的业务id列表
+     * <p><b>★ {@code bizType} 决定查哪一个点赞集合</b>：点赞集合按业务类型隔离
+     * （{@code likes:set:biz:type:{bizType}:{bizId}}）。不按类型过滤就会把「问题」的赞和
+     * 「笔记」的赞混在一起 —— 只要某个笔记 id 恰好等于某个问题 id，就会误亮点赞状态。
+     * 因此 {@code bizType} <b>必传</b>；为空/不传时服务层返回<b>空集合</b>并打一条 warn 日志，
+     * 刻意不提供"不过滤"的语义（那正是原始 bug）。返回空只是图标不亮，比返回错数据安全，
+     * 也不抛异常（调用方只用来回显图标，抛错会把整个列表查询带崩）。
+     * gRPC 侧（{@code RemarkService.IsBizLiked}）是同一口径，两条链路不会跑出两种行为。</p>
+     *
+     * @param bizIds  待判断的业务id列表
+     * @param bizType 业务类型（取值见 SDK 的 {@code LikeBizType}：{@code QA} / {@code NOTE}），
+     *                <b>必传</b>；为空/不传时返回空集合（不按类型过滤会串数据）
      * @return 当前用户已点赞的业务id集合
      */
     @Operation(summary = "查询指定业务id的点赞状态")
     @GetMapping("/list")
     public Set<Long> isBizLiked(
             @Parameter(description = "业务id列表", required = true)
-            @RequestParam("bizIds") List<Long> bizIds) {
-        return likedRecordService.isBizLiked(bizIds);
+            @RequestParam("bizIds") List<Long> bizIds,
+            @Parameter(description = "业务类型（QA-问答 / NOTE-笔记）；必传，为空/不传时返回空集合"
+                    + "（不按类型过滤会把不同类型的同 id 记录混在一起判断）", example = LikeBizType.QA)
+            @RequestParam(value = "bizType", required = false) String bizType) {
+        // 空串归一成 null：前端"全部"页签常把参数拼成 bizType=，对 String 参数 Spring 绑定出的是 ""。
+        // 归一后交给服务层统一判定：服务层对 null 返回空集合并打 warn（见 ILikedRecordService#isBizLiked）。
+        // 若把 "" 原样下传，DB 版会生成 eq(biz_type, '')（一条也匹配不到），
+        // Redis 版会拼出 likes:set:biz:type::123 这种写入路径永远不会写的怪 key ——
+        // 两种表现都是用户看到"点赞态莫名全丢"，所以入口必须先归一。
+        // 与 UserInboxQuery 里对空串的处理是同一个理由（数字/布尔转换器返回 null，String 得自己兜）。
+        String type = (bizType == null || bizType.isBlank()) ? null : bizType.trim();
+        return likedRecordService.isBizLiked(bizIds, type);
     }
 }

@@ -20,7 +20,7 @@ spring:
     stream:
       # 参与绑定的函数（纯 Stream 函数式），函数名 = SmsMessageProcessor 里的 @Bean 方法名
       function:
-        definition: "listenSmsMessage"
+        definition: 'listenSmsMessage'
       bindings:
         # 这一层只写「绑定名 → 交换机」；routingKey / exchangeType 属于 Rabbit binder 专有属性，
         # 必须写在下面 spring.cloud.stream.rabbit.bindings 里。
@@ -40,7 +40,7 @@ spring:
             consumer:
               # 与共享配置里 sms-out-0 的生产者声明保持一致（都是 direct）
               exchange-type: direct
-              binding-routing-key: "sms.message"
+              binding-routing-key: 'sms.message'
 
 tj:
   sms:
@@ -49,10 +49,10 @@ tj:
     sign-name: ${ALIYUN_SMS_SIGN_NAME:}
 
   swagger:
-    package-path: com.tjxt.messageservice           # 本服务 Controller 所在包（文档按包分组扫描）
+    package-path: com.tjxt.messageservice # 本服务 Controller 所在包（文档按包分组扫描）
 powerjob:
   worker:
     enabled: true
     app-name: message-service
     server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
-    allow-lazy-connect-server: true   # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
+    allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）

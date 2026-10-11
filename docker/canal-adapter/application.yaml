@@ -15,17 +15,17 @@ canal.conf:
     canal.tcp.password:
   srcDataSources:
     defaultDS:
-      url: jdbc:mysql://tj-mysql:3306/tj_course?useUnicode=true&serverTimezone=Asia/Shanghai   #监听的数据库
+      url: jdbc:mysql://tj-mysql:3306/tj_course?useUnicode=true&serverTimezone=Asia/Shanghai #监听的数据库
       username: root
       password: root
   canalAdapters:
-  - instance: example  # 对应 canal.destinations 配置
-    groups:
-    - groupId: g1
-      outerAdapters:
-      - name: es7
-        key: esKey
-        hosts: tj-elasticsearch:9200
-        properties:
-          mode: rest
-          cluster.name: elasticsearch
+    - instance: example # 对应 canal.destinations 配置
+      groups:
+        - groupId: g1
+          outerAdapters:
+            - name: es7
+              key: esKey
+              hosts: tj-elasticsearch:9200
+              properties:
+                mode: rest
+                cluster.name: elasticsearch

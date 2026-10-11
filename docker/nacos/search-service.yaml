@@ -28,7 +28,7 @@ spring:
       # 改方法名要同时改三处（function.definition、下面的 bindings、再下面的 rabbit.bindings），
       # 漏改任何一处都会导致「绑定没声明 → 消息静默丢弃」或「队列收全量 → 业务重复执行」。
       function:
-        definition: "listenCourseUp;listenCourseDown;listenCourseExpire;listenOrderPay;listenOrderRefund"
+        definition: 'listenCourseUp;listenCourseDown;listenCourseExpire;listenOrderPay;listenOrderRefund'
       bindings:
         # ==================== 消费者（本服务只消费、不生产） ====================
         # 这一层只写「绑定名 → 交换机 + 队列组」。group 决定队列名 = destination.group；
@@ -47,15 +47,15 @@ spring:
           # ==================== 消费者 routingKey 收敛 ====================
           # 默认是 "#"（队列绑到交换机上收全部消息）。不收敛的话，course.topic 上的上下架/完结消息
           # 会被每条队列各收一份，索引会被反复写/删；order.topic 同理。
-          listenCourseUp-in-0: { consumer: { binding-routing-key: "course.up" } }
-          listenCourseDown-in-0: { consumer: { binding-routing-key: "course.down" } }
-          listenCourseExpire-in-0: { consumer: { binding-routing-key: "course.expire" } }
-          listenOrderPay-in-0: { consumer: { binding-routing-key: "order.pay" } }
-          listenOrderRefund-in-0: { consumer: { binding-routing-key: "order.refund" } }
+          listenCourseUp-in-0: { consumer: { binding-routing-key: 'course.up' } }
+          listenCourseDown-in-0: { consumer: { binding-routing-key: 'course.down' } }
+          listenCourseExpire-in-0: { consumer: { binding-routing-key: 'course.expire' } }
+          listenOrderPay-in-0: { consumer: { binding-routing-key: 'order.pay' } }
+          listenOrderRefund-in-0: { consumer: { binding-routing-key: 'order.refund' } }
 
 tj:
   swagger:
-    package-path: com.tjxt.tjsearch           # 本服务 Controller 所在包（文档按包分组扫描）
+    package-path: com.tjxt.tjsearch # 本服务 Controller 所在包（文档按包分组扫描）
   # interests:
   #   top-number: 6      # 首页推荐位返回条数（精品好课/新课/公开课）。
   #                      # 未配置时代码里的兜底值是 6；老项目此处没有任何配置，

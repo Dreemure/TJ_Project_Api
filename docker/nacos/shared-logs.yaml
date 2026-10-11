@@ -5,7 +5,7 @@ logging:
     org.springframework.cloud: info
     com.baomidou.mybatisplus: info
   pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{requestId}] %-5level %logger{36} - %msg%n"
+    console: '%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{requestId}] %-5level %logger{36} - %msg%n'
   file:
     name: logs/${spring.application.name}.log
     max-size: 100MB

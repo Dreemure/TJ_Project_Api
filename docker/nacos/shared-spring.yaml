@@ -54,8 +54,8 @@ server:
 #     不会在网关生效（网关文档由 knife4j.gateway 聚合，见 gateway-service.yaml）
 tj:
   swagger:
-    enable: true                # 开启文档装配
-    enable-response-wrap: true  # 接口返回值统一按 R<T> 展示
+    enable: true # 开启文档装配
+    enable-response-wrap: true # 接口返回值统一按 R<T> 展示
     title: TJ_Project_Api 接口文档
     description: 天机学堂（TJ_Project_Api）微服务接口文档
     version: 0.0.1

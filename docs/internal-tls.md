@@ -12,12 +12,12 @@
 HTTPS 的保护范围**只到 TLS 终止点为止**。本项目外部 HTTPS 终止在 Nginx Proxy Manager，
 终止点之后的链路目前都是明文：
 
-| 内网跳 | 现状 | 风险 | 处理 |
-|---|---|---|---|
-| 网关 → auth 的 `/jwks`（取验签公钥） | 曾是明文 `http://host:port/jwks` | 中间人替换"验签公钥"→ 可伪造任意 token（比不验签更危险） | **已修**：网关默认改用本地公钥；明文拉取默认拒绝 |
-| 网关 → 各业务服务的 HTTP 路由（`lb://`） | 明文 | 内网可窃听/改包；Token 也会被内网看到 | 本清单第 2/3 步 |
-| 服务 ↔ 服务的 gRPC（`HTTP 端口 + 1000`） | 明文，且身份头 `user-info` 是**明文 JSON 且服务端零校验** | 谁能连上 gRPC 端口就能冒充任意用户 | 本清单第 3 步（mTLS 是这条的前提） |
-| 外部 → 网关 | HTTPS（NPM 终止） | — | 保持；建议补 HSTS + http→https 跳转 |
+| 内网跳                                   | 现状                                                      | 风险                                                     | 处理                                             |
+| ---------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------ |
+| 网关 → auth 的 `/jwks`（取验签公钥）     | 曾是明文 `http://host:port/jwks`                          | 中间人替换"验签公钥"→ 可伪造任意 token（比不验签更危险） | **已修**：网关默认改用本地公钥；明文拉取默认拒绝 |
+| 网关 → 各业务服务的 HTTP 路由（`lb://`） | 明文                                                      | 内网可窃听/改包；Token 也会被内网看到                    | 本清单第 2/3 步                                  |
+| 服务 ↔ 服务的 gRPC（`HTTP 端口 + 1000`） | 明文，且身份头 `user-info` 是**明文 JSON 且服务端零校验** | 谁能连上 gRPC 端口就能冒充任意用户                       | 本清单第 3 步（mTLS 是这条的前提）               |
+| 外部 → 网关                              | HTTPS（NPM 终止）                                         | —                                                        | 保持；建议补 HSTS + http→https 跳转              |
 
 结论：**"只靠 HTTPS"要成立，前提是 HTTPS 铺满每一跳**；否则内网任意一个被突破的容器/进程
 都能改包、甚至直接伪造身份。这里不做请求签名（本项目暂不需要），改用传输层方案。
@@ -65,33 +65,33 @@ spring:
   ssl:
     bundle:
       pem:
-        internal:                                   # bundle 名字，下面各协议引用它
+        internal: # bundle 名字，下面各协议引用它
           keystore:
             certificate: file:/app/keys/${spring.application.name}.crt
             private-key: file:/app/keys/${spring.application.name}.key
             # private-key-password: ${TLS_KEY_PASSWORD}   # 私钥加密时填
           truststore:
-            certificate: file:/app/keys/internal-ca.crt  # 内部 CA，用于校验对端/自身链
+            certificate: file:/app/keys/internal-ca.crt # 内部 CA，用于校验对端/自身链
 ```
 
 ### 3.3 让 HTTP 与 gRPC 都用上这个 bundle
 
 ```yaml
-server:                       # 服务自身 HTTP 端口（网关路由 /auth/** 等会走这里）
+server: # 服务自身 HTTP 端口（网关路由 /auth/** 等会走这里）
   ssl:
     enabled: true
     bundle: internal
 
 spring:
   grpc:
-    server:                   # gRPC 服务端（默认端口 = HTTP 端口 + 1000）
+    server: # gRPC 服务端（默认端口 = HTTP 端口 + 1000）
       ssl:
         enabled: true
         bundle: internal
-        client-auth: none      # 第一步先单向 TLS；第三步改 optional/require
+        client-auth: none # 第一步先单向 TLS；第三步改 optional/require
     client:
       channel:
-        user-service:          # 通道名 = spring.grpc.client.channel.<服务名>.target 里用的那个名字
+        user-service: # 通道名 = spring.grpc.client.channel.<服务名>.target 里用的那个名字
           ssl:
             enabled: true
             bundle: internal
@@ -111,8 +111,8 @@ spring:
         webflux:
           routes:
             - id: auth
-              uri: lbs://auth-service      # ← 待验证：https 版的负载均衡前缀
-              predicates: [ Path=/auth/** ]
+              uri: lbs://auth-service # ← 待验证：https 版的负载均衡前缀
+              predicates: [Path=/auth/**]
 ```
 
 > 落地顺序建议：先给 **gRPC** 开 TLS（这条链路的身份伪造风险最高），再给 HTTP 路由开；
@@ -129,10 +129,10 @@ spring:
   grpc:
     server:
       ssl:
-        client-auth: require      # none → optional（观察期）→ require（强制）
+        client-auth: require # none → optional（观察期）→ require（强制）
 server:
   ssl:
-    client-auth: need             # servlet 端同理
+    client-auth: need # servlet 端同理
 ```
 
 要点：
@@ -148,12 +148,12 @@ server:
 
 ## 5. 本清单已核对的配置键（本机 Spring Boot / spring-grpc 4.1.1 jar 反编译核对）
 
-| 用途 | 配置键 |
-|---|---|
-| 证书/密钥装载（PEM） | `spring.ssl.bundle.pem.<bundle>.keystore.certificate`、`.keystore.private-key`、`.keystore.private-key-password`、`.truststore.certificate` |
-| servlet 服务端 TLS | `server.ssl.enabled`、`server.ssl.bundle`、`server.ssl.client-auth`（另有 `server.ssl.certificate` / `trust-certificate` 等直接指定文件的写法） |
-| gRPC 服务端 TLS | `spring.grpc.server.ssl.enabled`、`.bundle`、`.client-auth`（`NONE/OPTIONAL/REQUIRE`）、`.secure` |
-| gRPC 客户端 TLS | `spring.grpc.client.channel.<通道名>.ssl.enabled`、`.bundle` |
+| 用途                 | 配置键                                                                                                                                          |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 证书/密钥装载（PEM） | `spring.ssl.bundle.pem.<bundle>.keystore.certificate`、`.keystore.private-key`、`.keystore.private-key-password`、`.truststore.certificate`     |
+| servlet 服务端 TLS   | `server.ssl.enabled`、`server.ssl.bundle`、`server.ssl.client-auth`（另有 `server.ssl.certificate` / `trust-certificate` 等直接指定文件的写法） |
+| gRPC 服务端 TLS      | `spring.grpc.server.ssl.enabled`、`.bundle`、`.client-auth`（`NONE/OPTIONAL/REQUIRE`）、`.secure`                                               |
+| gRPC 客户端 TLS      | `spring.grpc.client.channel.<通道名>.ssl.enabled`、`.bundle`                                                                                    |
 
 待你本地确认的一项：网关 `lb://` → https 的写法（`lbs://`）是否在当前 Spring Cloud 版本下生效。
 

@@ -22,43 +22,43 @@
 > gRPC 端口约定 = **HTTP 端口 + 1000**（避免同机多服务抢默认 9090）。
 > 服务名与 Nacos 配置文件名、gRPC 通道名三者一致（如 `user-service`）。
 
-| 服务名 | HTTP 端口 | gRPC 端口 | 数据库 | 包名（Swagger 扫描包） |
-|---|---|---|---|---|
-| `gateway-service` | **10010** | 不启动 gRPC 服务端 | — | — |
-| `auth-service` | **10011** | **11011** | `tj_auth` | `com.tjxt.tjauth` |
-| `user-service` | **10012** | **11012** | `tj_user` | `com.tjxt.tjuser` |
-| `course-service` | **10013** | **11013** | `tj_course` | `com.tjxt.tjcourse` |
-| `data-service` | **10014** | **11014** | `tj_data` | `com.tjxt.tjdata` |
-| `exam-service` | **10015** | **11015** | `tj_exam` | `com.tjxt.tjxeam` |
-| `learning-service` | **10016** | **11016** | `tj_learning` | `com.tjxt.tjlearning` |
-| `media-service` | **10017** | **11017** | `tj_media` | `com.tjxt.tjmedia` |
-| `message-service` | **10018** | **11018** | `tj_message` | `com.tjxt.messageservice` |
-| `pay-service` | **10019** | **11019** | `tj_pay` | `com.tjxt.payservice` |
-| `trade-service` | **10020** | **11020** | `tj_trade` | `com.tjxt.tjtrade` |
-| `search-service` | **10021** | **11021** | `tj_search` | `com.tjxt.tjsearch` |
-| `remark-service` | **10022** | **11022** | `tj_remark` | `com.tjxt.tjremark` |
-| `promotion-service` | **10023** | **11023** | `tj_promotion` | `com.tjxt.tjpromotion` |
+| 服务名              | HTTP 端口 | gRPC 端口          | 数据库         | 包名（Swagger 扫描包）    |
+| ------------------- | --------- | ------------------ | -------------- | ------------------------- |
+| `gateway-service`   | **10010** | 不启动 gRPC 服务端 | —              | —                         |
+| `auth-service`      | **10011** | **11011**          | `tj_auth`      | `com.tjxt.tjauth`         |
+| `user-service`      | **10012** | **11012**          | `tj_user`      | `com.tjxt.tjuser`         |
+| `course-service`    | **10013** | **11013**          | `tj_course`    | `com.tjxt.tjcourse`       |
+| `data-service`      | **10014** | **11014**          | `tj_data`      | `com.tjxt.tjdata`         |
+| `exam-service`      | **10015** | **11015**          | `tj_exam`      | `com.tjxt.tjxeam`         |
+| `learning-service`  | **10016** | **11016**          | `tj_learning`  | `com.tjxt.tjlearning`     |
+| `media-service`     | **10017** | **11017**          | `tj_media`     | `com.tjxt.tjmedia`        |
+| `message-service`   | **10018** | **11018**          | `tj_message`   | `com.tjxt.messageservice` |
+| `pay-service`       | **10019** | **11019**          | `tj_pay`       | `com.tjxt.payservice`     |
+| `trade-service`     | **10020** | **11020**          | `tj_trade`     | `com.tjxt.tjtrade`        |
+| `search-service`    | **10021** | **11021**          | `tj_search`    | `com.tjxt.tjsearch`       |
+| `remark-service`    | **10022** | **11022**          | `tj_remark`    | `com.tjxt.tjremark`       |
+| `promotion-service` | **10023** | **11023**          | `tj_promotion` | `com.tjxt.tjpromotion`    |
 
 以上端口都由 Nacos 的 `*-service.yaml` 下发（`server.port` 与 `spring.grpc.server.port`），也可用环境变量覆盖：
 `TJ_GRPC_USER_PORT`、`TJ_GRPC_COURSE_PORT` … 等（见 `docker/nacos/*-service.yaml`）。
 
 ### 1.2 基础设施（docker-compose）
 
-| 组件 | 地址 | 说明 |
-|---|---|---|
-| MySQL 8 | `localhost:3306` | root/root，业务库 + Nacos + Seata + Canal |
-| MySQL（PowerJob 专用） | `localhost:3307` | powerjob-daily 库 |
-| Redis 7 | `localhost:6379` | 缓存、分布式锁、**权限表**（`auth:privileges`） |
-| RabbitMQ | `localhost:5672`（管理台 `15672`） | admin/admin123 |
-| Elasticsearch | `localhost:9200` | 搜索服务 + SkyWalking/Graylog 存储 |
-| Nacos 3.1.1 | `localhost:8848`（控制台 `localhost:8849`，gRPC `9848`/`9849`） | nacos/nacos |
-| Seata Server | `localhost:8091`（控制台 `7091`） | 分布式事务 |
-| PowerJob Server | `localhost:7700` | 调度中心 |
-| Sentinel Dashboard | `localhost:8858` | sentinel/sentinel |
-| Canal Server / Adapter | `localhost:11111` | MySQL → ES 同步 |
-| SkyWalking OAP / UI | `11800`、`12800` / `localhost:8088` | 链路追踪 |
-| Graylog | `localhost:9000` | 全局日志 |
-| Nginx Proxy Manager | `8080`、`443`、`81` | 反向代理 |
+| 组件                   | 地址                                                            | 说明                                            |
+| ---------------------- | --------------------------------------------------------------- | ----------------------------------------------- |
+| MySQL 8                | `localhost:3306`                                                | root/root，业务库 + Nacos + Seata + Canal       |
+| MySQL（PowerJob 专用） | `localhost:3307`                                                | powerjob-daily 库                               |
+| Redis 7                | `localhost:6379`                                                | 缓存、分布式锁、**权限表**（`auth:privileges`） |
+| RabbitMQ               | `localhost:5672`（管理台 `15672`）                              | admin/admin123                                  |
+| Elasticsearch          | `localhost:9200`                                                | 搜索服务 + SkyWalking/Graylog 存储              |
+| Nacos 3.1.1            | `localhost:8848`（控制台 `localhost:8849`，gRPC `9848`/`9849`） | nacos/nacos                                     |
+| Seata Server           | `localhost:8091`（控制台 `7091`）                               | 分布式事务                                      |
+| PowerJob Server        | `localhost:7700`                                                | 调度中心                                        |
+| Sentinel Dashboard     | `localhost:8858`                                                | sentinel/sentinel                               |
+| Canal Server / Adapter | `localhost:11111`                                               | MySQL → ES 同步                                 |
+| SkyWalking OAP / UI    | `11800`、`12800` / `localhost:8088`                             | 链路追踪                                        |
+| Graylog                | `localhost:9000`                                                | 全局日志                                        |
+| Nginx Proxy Manager    | `8080`、`443`、`81`                                             | 反向代理                                        |
 
 > **所有服务的端口（10010-10023 HTTP、11011-11023 gRPC）都需要空闲**；如果本机上有别的程序占用，服务会启动失败。
 
@@ -66,24 +66,24 @@
 
 ## 二、模块介绍
 
-| 模块 | 说明                                                                                                                                                                                                              |
-|---|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `tj-common` | 通用工程：统一响应 `R<T>`、全局异常、Fastjson2、MyBatis-Plus 插件与审计字段填充、Redisson/`@Lock`、MQ 助手、Knife4j、虚拟线程、认证协议常量（`AuthConstants`/`RoleUtils`）                                        |
-| `tj-microservice-sdk` | 共享契约：9 个 `.proto` + 9 个 `*GrpcClient`（Stub 统一用 `*BlockingV2Stub`）、`UserContext`/`UserContextFilter`、gRPC 双端用户透传、`RoleCache`/`CategoryCache`、各服务 DTO                                                                       |
-| `tj-gateway` | 网关：JWT 验签（JWKS）、白名单、**路径级鉴权**（权限表）、`user-info` 透传、401/403 统一 JSON、文档聚合。是所有外部请求的统一门卫：在请求进入微服务前验 Token、按路径做一次粗粒度角色拦截、清洗并注入可信用户信息 |
-| `tj-auth` | 认证服务：登录/刷新/登出（RS256 签发）、`/jwks` 公钥、角色-权限-菜单维护、权限表写 Redis。是身份与权限数据的权威中心：验证账号密码、签发/刷新/注销 Token、保管 RSA 私钥、提供公钥、维护“接口 → 可访问角色”的权限数据                                                                                                                        |
-| `tj-user` | 用户服务（账号、用户信息）                                                                                                                                                                                        |
-| `tj-course` | 课程服务（分类、课程、目录、章节）                                                                                                                                                                                |
-| `tj-learning` | 学习服务（课表、学习记录）                                                                                                                                                                                        |
-| `tj-exam` | 考试服务（题目、考试记录）                                                                                                                                                                                        |
-| `tj-search` | 搜索服务（ES 检索）                                                                                                                                                                                               |
-| `tj-trade` | 交易服务（下单、订单）                                                                                                                                                                                            |
-| `tj-pay` | 支付服务（IJPay：支付宝/微信）                                                                                                                                                                                    |
-| `tj-promotion` | 促销服务（优惠券）                                                                                                                                                                                                |
-| `tj-media` | 媒资服务（视频/文件，全部使用阿里云 V2 版 SDK：OSS V2 存文件、VOD V2 管视频）。对接方式见 [`docs/media.md`](docs/media.md)                                                                                                                                                          |
-| `tj-message` | 消息中心（短信、站内信）                                                                                                                                                                                          |
-| `tj-remark` | 评价/点赞服务                                                                                                                                                                                                     |
-| `tj-data` | 数据服务（统计）                                                                                                                                                                                                  |
+| 模块                  | 说明                                                                                                                                                                                                                 |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tj-common`           | 通用工程：统一响应 `R<T>`、全局异常、Fastjson2、MyBatis-Plus 插件与审计字段填充、Redisson/`@Lock`、MQ 助手、Knife4j、虚拟线程、认证协议常量（`AuthConstants`/`RoleUtils`）                                           |
+| `tj-microservice-sdk` | 共享契约：9 个 `.proto` + 9 个 `*GrpcClient`（Stub 统一用 `*BlockingV2Stub`）、`UserContext`/`UserContextFilter`、gRPC 双端用户透传、`RoleCache`/`CategoryCache`、各服务 DTO                                         |
+| `tj-gateway`          | 网关：JWT 验签（JWKS）、白名单、**路径级鉴权**（权限表）、`user-info` 透传、401/403 统一 JSON、文档聚合。是所有外部请求的统一门卫：在请求进入微服务前验 Token、按路径做一次粗粒度角色拦截、清洗并注入可信用户信息    |
+| `tj-auth`             | 认证服务：登录/刷新/登出（RS256 签发）、`/jwks` 公钥、角色-权限-菜单维护、权限表写 Redis。是身份与权限数据的权威中心：验证账号密码、签发/刷新/注销 Token、保管 RSA 私钥、提供公钥、维护“接口 → 可访问角色”的权限数据 |
+| `tj-user`             | 用户服务（账号、用户信息）                                                                                                                                                                                           |
+| `tj-course`           | 课程服务（分类、课程、目录、章节）                                                                                                                                                                                   |
+| `tj-learning`         | 学习服务（课表、学习记录）                                                                                                                                                                                           |
+| `tj-exam`             | 考试服务（题目、考试记录）                                                                                                                                                                                           |
+| `tj-search`           | 搜索服务（ES 检索）                                                                                                                                                                                                  |
+| `tj-trade`            | 交易服务（下单、订单）                                                                                                                                                                                               |
+| `tj-pay`              | 支付服务（IJPay：支付宝/微信）                                                                                                                                                                                       |
+| `tj-promotion`        | 促销服务（优惠券）                                                                                                                                                                                                   |
+| `tj-media`            | 媒资服务（视频/文件，全部使用阿里云 V2 版 SDK：OSS V2 存文件、VOD V2 管视频）。对接方式见 [`docs/media.md`](docs/media.md)                                                                                           |
+| `tj-message`          | 消息中心（短信、站内信）                                                                                                                                                                                             |
+| `tj-remark`           | 评价/点赞服务                                                                                                                                                                                                        |
+| `tj-data`             | 数据服务（统计）                                                                                                                                                                                                     |
 
 ---
 
@@ -119,15 +119,15 @@
 
 ## 四、认证与鉴权速查
 
-| 环节 | 位置 | 关键点 |
-|---|---|---|
-| 登录/刷新/登出 | `auth-service` | access token（默认 30m）放响应体；refresh token（默认 7d）放 HttpOnly Cookie；refresh 的 JTI 存 Redis，登出即失效 |
-| 验签 | `gateway-service` | 从 auth 的 `/jwks` 拉公钥（10 分钟刷新），RS256 校验；`refresh token` 不能当 access 用（带 `tokenType` 声明） |
-| 白名单 | 网关 `tj.auth.exclude-path` | 写**网关侧路径**（路由带前缀 + `StripPrefix=1`）：`/auth/v2/accounts/login` 而不是 `/accounts/login`；支持 `POST:/path` 写法 |
-| 路径级鉴权 | 网关 `PrivilegeAuthorizationManager` | 读 Redis `auth:privileges`（field=`METHOD:/uri`，value 含允许的 roleId 集合）+ `version` 版本号；未配置权限的路径"登录即可访问" |
-| 用户信息透传 | 网关 `UserInfoRelayFilter` | 注入 `user-info = Base64(JSON(LoginUserDTO))`，并**剥离客户端伪造的同名头** |
-| 下游鉴权 | `tj-microservice-sdk` | `UserContextFilter` 解 `user-info` → SecurityContext（`ROLE_STAFF/STUDENT/TEACHER`、`ROLE_<roleName>`）+ `UserContext`（gRPC 透传），可用 `@PreAuthorize` |
-| 服务自身鉴权 | `auth-service` | `SecurityConfig`（无状态+白名单）+ `AuthCheckAspect`（动态"路径→角色"，数据在 auth 库） |
+| 环节           | 位置                                 | 关键点                                                                                                                                                    |
+| -------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 登录/刷新/登出 | `auth-service`                       | access token（默认 30m）放响应体；refresh token（默认 7d）放 HttpOnly Cookie；refresh 的 JTI 存 Redis，登出即失效                                         |
+| 验签           | `gateway-service`                    | 从 auth 的 `/jwks` 拉公钥（10 分钟刷新），RS256 校验；`refresh token` 不能当 access 用（带 `tokenType` 声明）                                             |
+| 白名单         | 网关 `tj.auth.exclude-path`          | 写**网关侧路径**（路由带前缀 + `StripPrefix=1`）：`/auth/v2/accounts/login` 而不是 `/accounts/login`；支持 `POST:/path` 写法                              |
+| 路径级鉴权     | 网关 `PrivilegeAuthorizationManager` | 读 Redis `auth:privileges`（field=`METHOD:/uri`，value 含允许的 roleId 集合）+ `version` 版本号；未配置权限的路径"登录即可访问"                           |
+| 用户信息透传   | 网关 `UserInfoRelayFilter`           | 注入 `user-info = Base64(JSON(LoginUserDTO))`，并**剥离客户端伪造的同名头**                                                                               |
+| 下游鉴权       | `tj-microservice-sdk`                | `UserContextFilter` 解 `user-info` → SecurityContext（`ROLE_STAFF/STUDENT/TEACHER`、`ROLE_<roleName>`）+ `UserContext`（gRPC 透传），可用 `@PreAuthorize` |
+| 服务自身鉴权   | `auth-service`                       | `SecurityConfig`（无状态+白名单）+ `AuthCheckAspect`（动态"路径→角色"，数据在 auth 库）                                                                   |
 
 ### 4.1 一次请求的完整校验链路（网关 → auth → 子服务）
 
@@ -154,6 +154,7 @@
 ```
 
 **关键点**：`user-info` 是**网关注入的可信头**。所以
+
 1. **直连服务端口等价于未登录**（没有该头 → 下游视为匿名）；
 2. 子服务**不能只依赖这个头**做安全边界 —— 它必须不可从公网直达（本仓库 compose 里子服务虽映射了端口便于调试，生产应只暴露网关）。
 
@@ -176,6 +177,7 @@
 另外 SDK 给出的默认 `SecurityFilterChain` 是**默认拒绝**风格：
 白名单（`tj.auth.exclude-path`）+ `OPTIONS` 放行 + `.anyRequest().authenticated()`。
 因此每个服务都要显式声明**它自己的**白名单，例如：
+
 - `pay-service`：`/notify/**`、`/v2/notify/**`（第三方回调，无 token）
 - `user-service`：`/v2/users/verify-code`、`/v2/users/checkCellphone`、`/v2/students/register`、`/v2/students/password`（登录前接口）
 
@@ -267,15 +269,15 @@
 
 ## 六、Nacos 配置说明（`docker/nacos/`）
 
-| 配置文件 | 作用 |
-|---|---|
-| `shared-spring.yaml` | 所有服务共享：优雅停机、**接口文档开关（`tj.swagger.*`）**、**gRPC 客户端通道地址** |
-| `shared-redis.yaml` | Redis 连接 + lettuce 连接池（需要 `commons-pool2` 依赖才生效） |
-| `shared-rabbitmq.yaml` | RabbitMQ 连接 + Spring Cloud Stream（binder=rabbit、延迟交换机、消费失败自动 DLQ） |
-| `shared-logs.yaml` | 日志级别（`com.tjxt: debug`）、控制台/文件格式（含 `requestId`） |
-| `<服务名>.yaml` | 各服务专属：端口、数据源、Seata、PowerJob、MQ 绑定、Swagger 扫描包、白名单等 |
+| 配置文件               | 作用                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------- |
+| `shared-spring.yaml`   | 所有服务共享：优雅停机、**接口文档开关（`tj.swagger.*`）**、**gRPC 客户端通道地址**               |
+| `shared-redis.yaml`    | Redis 连接 + lettuce 连接池（需要 `commons-pool2` 依赖才生效）                                    |
+| `shared-rabbitmq.yaml` | RabbitMQ 连接 + Spring Cloud Stream（binder=rabbit、延迟交换机、消费失败自动 DLQ）                |
+| `shared-logs.yaml`     | 日志级别（`com.tjxt: debug`）、控制台/文件格式（含 `requestId`）                                  |
+| `<服务名>.yaml`        | 各服务专属：端口、数据源、Seata、PowerJob、MQ 绑定、Swagger 扫描包、白名单等                      |
 | `gateway-service.yaml` | 网关路由（`/auth/**`、`/user/**` … 带 `StripPrefix=1`）、CORS、`tj.auth.*` 鉴权配置、knife4j 聚合 |
-| `auth-service.yaml` | 认证服务：数据源、密钥路径、issuer、token 有效期、白名单 |
+| `auth-service.yaml`    | 认证服务：数据源、密钥路径、issuer、token 有效期、白名单                                          |
 
 **优先级**：`<服务名>.yaml`（Nacos） > `shared-*.yaml`（Nacos） > 各模块 `src/main/resources/application.yaml`（本地默认值）。
 所以本地默认值只是为了"没连 Nacos 也能起"，线上以 Nacos 为准。
@@ -339,7 +341,7 @@
     mybatis:
       dynamic-table:
         enabled: true
-        default-suffix: _2024     # TableNameContext 没设年份时用它（不再随机）
+        default-suffix: _2024 # TableNameContext 没设年份时用它（不再随机）
   ```
 - 想自定义：直接声明自己的 `DynamicTableNameInnerInterceptor`/`MybatisPlusInterceptor` Bean（有 `@ConditionalOnMissingBean`）。
 
@@ -368,13 +370,13 @@
 （`tj_auth/tj_course/tj_exam/tj_media/tj_message/tj_pay/tj_search/tj_trade/tj_user`，45 张表 + 种子数据），
 而项目里有 13 个服务需要数据库。已补齐（现共 13 个库 / 59 张表）：
 
-| 库 | 来源 | 说明 |
-|---|---|---|
-| 上述 9 个库 | 课程原始导出 | 表结构 + **种子数据**（用户、角色、权限、菜单、课程等）都保留 |
-| `tj_learning`（9 张表） | 依据**老项目实体**（`tianji/tj-learning/.../domain/po/*` 的 `@TableName`）重建 | `learning_lesson`、`learning_record`、`note`、`note_user`、`points_board`、`points_board_season`、`points_record`、`interaction_question`、`interaction_reply` |
-| `tj_promotion`（4 张表） | 同上（老 `tianji/tj-promotion`） | `coupon`、`coupon_scope`、`exchange_code`、`user_coupon` |
-| `tj_remark`（1 张表） | 同上（老 `tianji/tj-remark`） | `liked_record` |
-| `tj_data` | 老数据服务是 Redis 实现（无 `@TableName` 实体） | 只建空库，保证服务能启动 |
+| 库                       | 来源                                                                           | 说明                                                                                                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 上述 9 个库              | 课程原始导出                                                                   | 表结构 + **种子数据**（用户、角色、权限、菜单、课程等）都保留                                                                                                  |
+| `tj_learning`（9 张表）  | 依据**老项目实体**（`tianji/tj-learning/.../domain/po/*` 的 `@TableName`）重建 | `learning_lesson`、`learning_record`、`note`、`note_user`、`points_board`、`points_board_season`、`points_record`、`interaction_question`、`interaction_reply` |
+| `tj_promotion`（4 张表） | 同上（老 `tianji/tj-promotion`）                                               | `coupon`、`coupon_scope`、`exchange_code`、`user_coupon`                                                                                                       |
+| `tj_remark`（1 张表）    | 同上（老 `tianji/tj-remark`）                                                  | `liked_record`                                                                                                                                                 |
+| `tj_data`                | 老数据服务是 Redis 实现（无 `@TableName` 实体）                                | 只建空库，保证服务能启动                                                                                                                                       |
 
 > ⚠️ 后 4 个库**只有结构、没有种子数据**，且表结构是按老项目实体（字段名/类型/注释）反推的：
 > 字段长度、索引、唯一约束可能与课程官方 DDL 有差异。若你拿到官方 DDL，直接用官方版本替换这一段即可
@@ -428,12 +430,12 @@ mvn -pl tj-common,tj-microservice-sdk,tj-gateway,tj-auth test
 
 ## 九、文档索引
 
-| 文档 | 内容 |
-|---|---|
-| [`docs/authentication.md`](docs/authentication.md) | 认证鉴权说明：职责分工、端到端流程、Token 声明、配置项、白名单与路由前缀、权限表匹配规则、排查手册 |
-| [`docs/media.md`](docs/media.md) | 媒资模块说明：OSS V2 + VOD V2 云能力分工、**播放地址契约（前端对接必读）**、上传流程、配置项、排查手册 |
-| [`docs/mq.md`](docs/mq.md) | 消息队列说明：纯 Spring Cloud Stream 接线模型、**八条硬规则（踩坑记录）**、全量绑定现状矩阵（哪条通、哪条断、为什么）、切换到纯 Stream 的 broker 清理步骤、新增 MQ 事件的 checklist |
-| [`docs/internal-tls.md`](docs/internal-tls.md) | 内部传输安全：现状风险清单、端口收敛、内部 TLS、mTLS 落地步骤 |
+| 文档                                               | 内容                                                                                                                                                                                |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`docs/authentication.md`](docs/authentication.md) | 认证鉴权说明：职责分工、端到端流程、Token 声明、配置项、白名单与路由前缀、权限表匹配规则、排查手册                                                                                  |
+| [`docs/media.md`](docs/media.md)                   | 媒资模块说明：OSS V2 + VOD V2 云能力分工、**播放地址契约（前端对接必读）**、上传流程、配置项、排查手册                                                                              |
+| [`docs/mq.md`](docs/mq.md)                         | 消息队列说明：纯 Spring Cloud Stream 接线模型、**八条硬规则（踩坑记录）**、全量绑定现状矩阵（哪条通、哪条断、为什么）、切换到纯 Stream 的 broker 清理步骤、新增 MQ 事件的 checklist |
+| [`docs/internal-tls.md`](docs/internal-tls.md)     | 内部传输安全：现状风险清单、端口收敛、内部 TLS、mTLS 落地步骤                                                                                                                       |
 
 ---
 
@@ -475,11 +477,11 @@ services:
   tj-auth:
     image: tjxt/tj-auth:0.0.1
     environment:
-      NACOS_SERVER: tj-nacos:8848            # 容器网络里的 Nacos；宿主机跑时不传，默认 127.0.0.1:8848
+      NACOS_SERVER: tj-nacos:8848 # 容器网络里的 Nacos；宿主机跑时不传，默认 127.0.0.1:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_REDIS_HOST: tj-redis
-      TJ_GRPC_AUTH_PORT: 11011               # 自己监听的 gRPC 端口
-    ports: ["10011:10011", "11011:11011"]    # 只有宿主机/外部要访问时才需要映射
+      TJ_GRPC_AUTH_PORT: 11011 # 自己监听的 gRPC 端口
+    ports: ['10011:10011', '11011:11011'] # 只有宿主机/外部要访问时才需要映射
 
   tj-user:
     image: tjxt/tj-user:0.0.1
@@ -495,7 +497,7 @@ services:
       TJ_GRPC_LEARNING_TARGET: static://tj-learning:11016
       TJ_GRPC_EXAM_TARGET: static://tj-exam:11015
       # …需要哪个下游就加哪个（共 8 个通道，见第五节）
-    ports: ["10012:10012", "11012:11012"]
+    ports: ['10012:10012', '11012:11012']
 ```
 
 要点：
@@ -517,7 +519,7 @@ services:
 7. **所有服务相同的变量只写一处**：用 compose 的 YAML 锚点或 `.env` / `env_file`：
 
    ```yaml
-   x-common-env: &common-env          # 只定义一次
+   x-common-env: &common-env # 只定义一次
      NACOS_SERVER: tj-nacos:8848
      TJ_MYSQL_HOST: tj-mysql
      TJ_REDIS_HOST: tj-redis
@@ -526,7 +528,7 @@ services:
    services:
      tj-user:
        environment:
-         <<: *common-env              # 展开公共变量
+         <<: *common-env # 展开公共变量
          TJ_GRPC_USER_PORT: 11012
          TJ_GRPC_AUTH_TARGET: static://tj-auth:11011
    ```
@@ -558,6 +560,7 @@ services:
 课程草稿表与 `message_template`）。
 
 > 两点说明：
+>
 > 1. **DBML 没有"库"的概念**，所以多个库里的同名表（如 `tj_course`/`tj_exam`/`tj_trade` 都有的 `undo_log`）只画一次，
 >    文件中用 `// tj_xxx：...` 注释标出归属，便于对照。
 > 2. 仓库里**没有** `ER.json`（历史 README 写错了），请使用上面的 `.dbml` 文件。

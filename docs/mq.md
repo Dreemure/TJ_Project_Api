@@ -9,10 +9,10 @@
 
 ## 1. 接线模型
 
-| 角色 | 实现 | 位置 |
-|---|---|---|
-| 生产者 | `StreamMqHelper`（自动装配的 Bean，字段一般叫 `mqHelper`） | `tj-common/.../Autoconfigure/Mq/StreamMqHelper.java`，Bean 见 `MqConfig` |
-| 消费者 | SCSt 函数式：`@Bean Consumer<T>` | 如 `LearningPointsConsumer`、`LessonChangeListener`、`SmsMessageProcessor` |
+| 角色   | 实现                                                       | 位置                                                                       |
+| ------ | ---------------------------------------------------------- | -------------------------------------------------------------------------- |
+| 生产者 | `StreamMqHelper`（自动装配的 Bean，字段一般叫 `mqHelper`） | `tj-common/.../Autoconfigure/Mq/StreamMqHelper.java`，Bean 见 `MqConfig`   |
+| 消费者 | SCSt 函数式：`@Bean Consumer<T>`                           | 如 `LearningPointsConsumer`、`LessonChangeListener`、`SmsMessageProcessor` |
 
 生产者调用只出现**绑定名**，`(交换机, routingKey)` 全在 Nacos 配置里：
 
@@ -44,17 +44,17 @@ spring:
 1. **绑定名必须在 yaml 里声明过。**
    `StreamBridge.send("没声明过的名字", ...)` 不会报错，它会**临时新建一个同名交换机**把消息发进去 ——
    没有队列绑定它，消息**静默丢失**。
-   *（实例：`AsyncSmsClient` 曾写死 `"asyncSms-out-0"`，正确值是 `MqConstants.Binding.SMS_OUT`）*
+   _（实例：`AsyncSmsClient` 曾写死 `"asyncSms-out-0"`，正确值是 `MqConstants.Binding.SMS_OUT`）_
    **推论：如果某条消息是由 client 库（如 `message-api` 的 `AsyncSmsClient`）代发，那么每个"依赖该库的服务"
    都要能找到这条绑定** —— 这类绑定统一声明在共享配置 `shared-rabbitmq.yaml` 里，而不是各服务各写一份。
-   *（实例：`tj-user` 依赖 `message-api`，若 `sms-out-0` 只写在 message-service.yaml 里，
-   tj-user 发短信时同样会静默丢失）*
+   _（实例：`tj-user` 依赖 `message-api`，若 `sms-out-0` 只写在 message-service.yaml 里，
+   tj-user 发短信时同样会静默丢失）_
 
 2. **Rabbit binder 的专有属性必须写在 `spring.cloud.stream.rabbit.bindings.<绑定名>.<producer|consumer>.*` 下。**
    写在 `spring.cloud.stream.bindings.<绑定名>.producer.*` 这一层是**无效配置**（会被静默忽略），
    后果是 routingKey 退化成默认值（= destination 名），消费者按 key 绑定就永远收不到消息。
    核心命名空间只放 `destination` / `group` 这类通用属性。
-   *（实例：全项目的 `routing-key-expression` 原先都写在核心命名空间，等于没生效）*
+   _（实例：全项目的 `routing-key-expression` 原先都写在核心命名空间，等于没生效）_
 
 3. **输入绑定名 = `<函数名>-in-0`**，函数名就是 `@Bean` 的方法名。
    改方法名 → 必须同步改 `spring.cloud.function.definition`、`bindings`、`rabbit.bindings` 三处。
@@ -65,13 +65,13 @@ spring:
 
 5. **消费端必须用 `binding-routing-key` 收敛 key**（默认是 `#`，收全部）。
    不收敛的话，同一交换机上的每条队列都会收到**全部**消息 → 业务重复执行。
-   *（实例：learning.topic 的 5 个积分消费者，不收敛会导致积分重复发放）*
+   _（实例：learning.topic 的 5 个积分消费者，不收敛会导致积分重复发放）_
 
 6. **生产端与消费端声明的交换机类型必须一致。**
    SCSt 的 `exchangeType` 默认是 **topic**（生产/消费两侧都是）。
    如果某条绑定单独把一侧设成 `direct`，另一侧也必须设，否则后声明的一方会拿到
    `PRECONDITION_FAILED (inequivalent arg 'type')`。
-   *（实例：`sms.direct` 两侧都显式声明 `exchange-type: direct`，因为交换机名就叫 direct）*
+   _（实例：`sms.direct` 两侧都显式声明 `exchange-type: direct`，因为交换机名就叫 direct）_
 
 7. **消息体统一由 fastjson2 编解码。**
    SCSt 默认用 Jackson，本项目通过 `Fastjson2MessageConverter`（注册见 `MqConfig`）覆盖它 ——
@@ -90,27 +90,27 @@ spring:
 
 状态说明：✅ 已通 ｜ 🟡 两端代码就绪、等对端模块 ｜ 🔶 只发不收（设计如此）｜ ⛔ 断 ｜ 💀 死配置
 
-| 绑定名 | destination | routingKey | 生产者 | 消费者 | 状态 |
-|---|---|---|---|---|---|
-| `courseNew-out-0` | `course.topic` | `course.new` | **无** | 无 | 💀 死配置 |
-| `courseUp-out-0` | `course.topic` | `course.up` | `CourseDraftServiceImpl` | `listenCourseUp-in-0`（tj-search，见 4.5） | ✅ |
-| `courseDown-out-0` | `course.topic` | `course.down` | `CourseDraftServiceImpl` | `listenCourseDown-in-0`（tj-search，见 4.5） | ✅ |
-| `courseExpire-out-0` | `course.topic` | `course.expire` | `CourseServiceImpl` | `listenCourseExpire-in-0`（tj-search，见 4.5） | ✅ |
-| `courseDelete-out-0` | `course.topic` | `course.delete` | `CourseServiceImpl` | 无（tj-search 只订阅 up/down/expire，未订阅 delete，见 5.3） | 🔶 |
-| `writeReply-out-0` | `learning.topic` | `reply.new` | `InteractionReplyServiceImpl` | `listenWriteReplyMessage-in-0` | ✅ |
-| `signIn-out-0` | `learning.topic` | `sign.in` | `SignRecordServiceImpl` | `listenSignInMessage-in-0` | ✅ |
-| `learnSection-out-0` | `learning.topic` | `section.learned` | `LearningRecordServiceImpl` | `listenLearnSectionMessage-in-0` | ✅ |
-| `writeNote-out-0` | `learning.topic` | `note.new` | `NoteServiceImpl` | `listenWriteNodeMessage-in-0` | ✅ |
-| `noteGathered-out-0` | `learning.topic` | `note.gathered` | `NoteServiceImpl` | `listenNodeGatheredMessage-in-0` | ✅ |
-| `sms-out-0` | `sms.direct` | `sms.message` | `AsyncSmsClient` | `listenSmsMessage-in-0` | ✅ |
-| `orderPay-out-0` | `order.topic` | `order.pay` | **无**（tj-trade 空壳） | `listenLessonPay-in-0`（tj-learning）、`listenOrderPay-in-0`（tj-search） | 🟡 |
-| `orderRefund-out-0` | `order.topic` | `order.refund` | **无**（tj-trade 空壳） | `listenLessonRefund-in-0`（tj-learning）、`listenOrderRefund-in-0`（tj-search） | 🟡 |
-| `likeRecord-out-0` | `like.record.topic` | `QA.times.changed` | `LikedRecordServiceRedisImpl`（由 PowerJob `LikedTimesCheckJob` 驱动） | `listenReplyLikedTimesChange-in-0` | ✅ |
-| `orderDelay-out-0` | `trade.delay.topic` | `delay.order.query` | **无** | **无** | ⛔ |
-| `paySuccess-out-0` | `pay.topic` | `pay.success` | **无**（tj-pay 空壳） | **无** | ⛔ |
-| `refundChange-out-0` | `pay.topic` | `refund.status.change` | **无**（tj-pay 空壳） | **无** | ⛔ |
-| `couponReceive-out-0` | `promotion.topic` | `coupon.receive` | **无**（tj-promotion 空壳） | **无** | ⛔ |
-| `error-out-0` | `error.topic` | `error.#` | **无** | **无**（`error-in-0` 未声明） | ⛔ 零实现 |
+| 绑定名                | destination         | routingKey             | 生产者                                                                 | 消费者                                                                          | 状态      |
+| --------------------- | ------------------- | ---------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- | --------- |
+| `courseNew-out-0`     | `course.topic`      | `course.new`           | **无**                                                                 | 无                                                                              | 💀 死配置 |
+| `courseUp-out-0`      | `course.topic`      | `course.up`            | `CourseDraftServiceImpl`                                               | `listenCourseUp-in-0`（tj-search，见 4.5）                                      | ✅        |
+| `courseDown-out-0`    | `course.topic`      | `course.down`          | `CourseDraftServiceImpl`                                               | `listenCourseDown-in-0`（tj-search，见 4.5）                                    | ✅        |
+| `courseExpire-out-0`  | `course.topic`      | `course.expire`        | `CourseServiceImpl`                                                    | `listenCourseExpire-in-0`（tj-search，见 4.5）                                  | ✅        |
+| `courseDelete-out-0`  | `course.topic`      | `course.delete`        | `CourseServiceImpl`                                                    | 无（tj-search 只订阅 up/down/expire，未订阅 delete，见 5.3）                    | 🔶        |
+| `writeReply-out-0`    | `learning.topic`    | `reply.new`            | `InteractionReplyServiceImpl`                                          | `listenWriteReplyMessage-in-0`                                                  | ✅        |
+| `signIn-out-0`        | `learning.topic`    | `sign.in`              | `SignRecordServiceImpl`                                                | `listenSignInMessage-in-0`                                                      | ✅        |
+| `learnSection-out-0`  | `learning.topic`    | `section.learned`      | `LearningRecordServiceImpl`                                            | `listenLearnSectionMessage-in-0`                                                | ✅        |
+| `writeNote-out-0`     | `learning.topic`    | `note.new`             | `NoteServiceImpl`                                                      | `listenWriteNodeMessage-in-0`                                                   | ✅        |
+| `noteGathered-out-0`  | `learning.topic`    | `note.gathered`        | `NoteServiceImpl`                                                      | `listenNodeGatheredMessage-in-0`                                                | ✅        |
+| `sms-out-0`           | `sms.direct`        | `sms.message`          | `AsyncSmsClient`                                                       | `listenSmsMessage-in-0`                                                         | ✅        |
+| `orderPay-out-0`      | `order.topic`       | `order.pay`            | **无**（tj-trade 空壳）                                                | `listenLessonPay-in-0`（tj-learning）、`listenOrderPay-in-0`（tj-search）       | 🟡        |
+| `orderRefund-out-0`   | `order.topic`       | `order.refund`         | **无**（tj-trade 空壳）                                                | `listenLessonRefund-in-0`（tj-learning）、`listenOrderRefund-in-0`（tj-search） | 🟡        |
+| `likeRecord-out-0`    | `like.record.topic` | `QA.times.changed`     | `LikedRecordServiceRedisImpl`（由 PowerJob `LikedTimesCheckJob` 驱动） | `listenReplyLikedTimesChange-in-0`                                              | ✅        |
+| `orderDelay-out-0`    | `trade.delay.topic` | `delay.order.query`    | **无**                                                                 | **无**                                                                          | ⛔        |
+| `paySuccess-out-0`    | `pay.topic`         | `pay.success`          | **无**（tj-pay 空壳）                                                  | **无**                                                                          | ⛔        |
+| `refundChange-out-0`  | `pay.topic`         | `refund.status.change` | **无**（tj-pay 空壳）                                                  | **无**                                                                          | ⛔        |
+| `couponReceive-out-0` | `promotion.topic`   | `coupon.receive`       | **无**（tj-promotion 空壳）                                            | **无**                                                                          | ⛔        |
+| `error-out-0`         | `error.topic`       | `error.#`              | **无**                                                                 | **无**（`error-in-0` 未声明）                                                   | ⛔ 零实现 |
 
 绑定名常量统一定义在 `tj-common/.../Constants/MqConstants.java`。
 
@@ -136,13 +136,13 @@ spring:
 
 `tj-learning` 既发也收：业务动作写库后发一条事件，消费端异步加积分，避免把积分结算塞进主流程。
 
-| routingKey | 生产者 | 积分类型 / 分值 | 每日上限 |
-|---|---|---|---|
-| `reply.new` | `InteractionReplyServiceImpl#saveReply` | QA / 5 | 20 |
-| `sign.in` | `SignRecordServiceImpl` | SIGN / 消息自带 | 不限 |
-| `section.learned` | `LearningRecordServiceImpl#addLearningRecord` | LEARNING / 10 | 50 |
-| `note.new` | `NoteServiceImpl#saveNote` | NOTE / 3 | 20 |
-| `note.gathered` | `NoteServiceImpl#gatherNote` | NOTE / 2 | 20 |
+| routingKey        | 生产者                                        | 积分类型 / 分值 | 每日上限 |
+| ----------------- | --------------------------------------------- | --------------- | -------- |
+| `reply.new`       | `InteractionReplyServiceImpl#saveReply`       | QA / 5          | 20       |
+| `sign.in`         | `SignRecordServiceImpl`                       | SIGN / 消息自带 | 不限     |
+| `section.learned` | `LearningRecordServiceImpl#addLearningRecord` | LEARNING / 10   | 50       |
+| `note.new`        | `NoteServiceImpl#saveNote`                    | NOTE / 3        | 20       |
+| `note.gathered`   | `NoteServiceImpl#gatherNote`                  | NOTE / 2        | 20       |
 
 上限来自 `PointsRecordType`，即使消息重投也不会无限刷分。
 5 个消费者各用独立 group，并用 `binding-routing-key` 收敛到各自的 key（规则 4、5）。
@@ -156,12 +156,12 @@ spring:
 
 同一个交换机上现在有 **4 个**消费者，分属两个服务、各自独立 group（规则 4）：
 
-| 消费者绑定名 | 所在服务 | group | routingKey | 语义 |
-|---|---|---|---|---|
-| `listenLessonPay-in-0` | tj-learning | `learning.lesson.pay` | `order.pay` | 把课程加进学员课表 |
-| `listenLessonRefund-in-0` | tj-learning | `learning.lesson.refund` | `order.refund` | 从学员课表移除课程 |
-| `listenOrderPay-in-0` | tj-search | `search.order.pay` | `order.pay` | 课程销量 +1（ES painless 自增） |
-| `listenOrderRefund-in-0` | tj-search | `search.order.refund` | `order.refund` | 课程销量 -1（ES） |
+| 消费者绑定名              | 所在服务    | group                    | routingKey     | 语义                            |
+| ------------------------- | ----------- | ------------------------ | -------------- | ------------------------------- |
+| `listenLessonPay-in-0`    | tj-learning | `learning.lesson.pay`    | `order.pay`    | 把课程加进学员课表              |
+| `listenLessonRefund-in-0` | tj-learning | `learning.lesson.refund` | `order.refund` | 从学员课表移除课程              |
+| `listenOrderPay-in-0`     | tj-search   | `search.order.pay`       | `order.pay`    | 课程销量 +1（ES painless 自增） |
+| `listenOrderRefund-in-0`  | tj-search   | `search.order.refund`    | `order.refund` | 课程销量 -1（ES）               |
 
 4 个消费者都已改成 SCSt 函数并配好绑定，只等 `tj-trade` 把订单域实现出来（生产者目前为空）。
 注意**不是只有 learning 在消费**：`order.pay`/`order.refund` 各有 learning 与 search 两个消费者，
@@ -183,11 +183,11 @@ spring:
 SCSt 函数式消费者（`tj-search/.../Mq/CourseEventListener.java`），函数名与绑定名遵循规则 3，
 绑定声明在 `docker/nacos/search-service.yaml`：
 
-| 绑定名（= `<函数名>-in-0`） | destination | group（队列名 = `destination.group`） | routingKey | 语义 |
-|---|---|---|---|---|
-| `listenCourseUp-in-0` | `course.topic` | `search.course.up` | `course.up` | gRPC 取 `CourseSearchDTO` 写入 ES 索引 |
-| `listenCourseDown-in-0` | `course.topic` | `search.course.down` | `course.down` | 从 ES 索引删除该课程 |
-| `listenCourseExpire-in-0` | `course.topic` | `search.course.expire` | `course.expire` | 同下架（复用 `handleCourseDelete`） |
+| 绑定名（= `<函数名>-in-0`） | destination    | group（队列名 = `destination.group`） | routingKey      | 语义                                   |
+| --------------------------- | -------------- | ------------------------------------- | --------------- | -------------------------------------- |
+| `listenCourseUp-in-0`       | `course.topic` | `search.course.up`                    | `course.up`     | gRPC 取 `CourseSearchDTO` 写入 ES 索引 |
+| `listenCourseDown-in-0`     | `course.topic` | `search.course.down`                  | `course.down`   | 从 ES 索引删除该课程                   |
+| `listenCourseExpire-in-0`   | `course.topic` | `search.course.expire`                | `course.expire` | 同下架（复用 `handleCourseDelete`）    |
 
 3 个消费者各用独立 group（规则 4），且都用 `binding-routing-key` 收敛到自己的 key（规则 5）——
 `course.topic` 上有 up/down/expire 三种消息，不收敛会让每条队列都收到全部三种。
@@ -202,13 +202,13 @@ SCSt 函数式消费者（`tj-search/.../Mq/CourseEventListener.java`），函�
 
 ### 5.1 根因一：业务模块空壳（不是"漏写一行 send"）
 
-| 模块 | 现状 | 受影响的绑定 |
-|---|---|---|
-| `tj-trade` | 只有 `TradeApplication` | `orderPay` / `orderRefund` / `orderDelay` |
-| `tj-pay`（api/domain/service） | 只有 3 个 `*Application` | `paySuccess` / `refundChange` |
-| `tj-promotion` | 只有 `PromotionApplication` | `couponReceive` |
-| `tj-remark` | 已实现（实体/Mapper/Service/Controller/gRPC/PowerJob） | `likeRecord` ✅ |
-| `tj-search` | 5 个消费者：`listenCourseUp`/`listenCourseDown`/`listenCourseExpire`（`course.topic`，key `course.up`/`course.down`/`course.expire`）、`listenOrderPay`/`listenOrderRefund`（`order.topic`，key `order.pay`/`order.refund`）；各自独立 group（`search.*`），绑定声明在 `search-service.yaml` | 课程上下架/过期与订单支付/退款后同步 ES 索引 |
+| 模块                           | 现状                                                                                                                                                                                                                                                                                         | 受影响的绑定                                 |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `tj-trade`                     | 只有 `TradeApplication`                                                                                                                                                                                                                                                                      | `orderPay` / `orderRefund` / `orderDelay`    |
+| `tj-pay`（api/domain/service） | 只有 3 个 `*Application`                                                                                                                                                                                                                                                                     | `paySuccess` / `refundChange`                |
+| `tj-promotion`                 | 只有 `PromotionApplication`                                                                                                                                                                                                                                                                  | `couponReceive`                              |
+| `tj-remark`                    | 已实现（实体/Mapper/Service/Controller/gRPC/PowerJob）                                                                                                                                                                                                                                       | `likeRecord` ✅                              |
+| `tj-search`                    | 5 个消费者：`listenCourseUp`/`listenCourseDown`/`listenCourseExpire`（`course.topic`，key `course.up`/`course.down`/`course.expire`）、`listenOrderPay`/`listenOrderRefund`（`order.topic`，key `order.pay`/`order.refund`）；各自独立 group（`search.*`），绑定声明在 `search-service.yaml` | 课程上下架/过期与订单支付/退款后同步 ES 索引 |
 
 > ⚠️ 上表 `tj-trade` / `tj-pay` / `tj-promotion` 三行同样是**改造完成时**的快照，本轮三者已实现、
 > 生产者已经落地（精确发送点见 §3 矩阵下方的"时效性"说明）；`tj-remark` / `tj-search` 两行已按现状更新。
@@ -267,30 +267,47 @@ SCSt 函数式消费者（`tj-search/.../Mq/CourseEventListener.java`），函�
   都已存在，改一行配置即可打通；② `Note` 实体**没有** `likedTimes` 字段，tj-learning 也没有对应的
   消费者/绑定，要补就得先定"笔记点赞数存哪张表"，属于业务决策，不该阻塞本服务上线。
 - **生产者代码侧的连带约束**：SCSt 里一个绑定名唯一确定一组 (destination, routingKey)，
-  代码不能按消息切换 key。因此 `LikedTimesCheckJob` 只遍历 `List.of("QA")`（老项目是 `["QA","NOTE"]`）——
-  若把 NOTE 的数据走 QA 的 key 发出去，会用笔记 id 覆盖某条回答的 `liked_times`，是数据污染。
-- **恢复 NOTE 链路需要三件事**（未做，留给业务决策）：
-  1. `tj_learning.note` 或笔记所属表增加点赞数字段；
-  2. tj-learning 新增 `@Bean Consumer` + `learning-service.yaml` 的绑定/group/binding-routing-key；
-  3. tj-remark 侧新增一个 producer 绑定（如 `likeRecordNote-out-0` → `NOTE.times.changed`），
-     并在 `MqConstants.Binding` 增加对应常量。
-- **已知副作用**：`likes:times:type:NOTE` 这个 Redis ZSet 不再被排空（一个业务对象一条记录，
-  增长极慢）；NOTE 消费端补齐后，把 `"NOTE"` 加回 `LikedTimesCheckJob.BIZ_TYPES` 即可恢复。
+  代码不能按消息切换 key。因此 `LikedTimesCheckJob` 现在遍历 `LikeBizType.ALL`（= `["QA","NOTE"]`，
+  见 SDK 的 `com.tjxt.tjmicroservice.Constants.LikeBizType`），**但两类都从同一个 `QA.times.changed`
+  发出** —— 也就是 NOTE 的增量**借用了 QA 的 key**。消费端按 `interaction_reply.id` 匹配，
+  笔记 id 匹配不到 → **0 行更新**（无害，但这段消息是空转的）。
+
+- **★ 2026-10 更新：NOTE 的点赞数问题已经解决，且不需要给 `note` 加列**
+
+  原先"恢复 NOTE 链路需要三件事"（给 note 加 `liked_times` 列 / 加消费端 / 加 producer 绑定）
+  **已经作废**。因为 remark 侧新增了 gRPC `RemarkService.GetLikedTimes`：
+
+  - 它的数据源是**点赞集合的基数**：`SCARD likes:set:biz:type:{bizType}:{bizId}` ——
+    永久、精确、与"待通知增量队列"（`likes:times:type:*`，被 `ZPOPMIN` 取走即删）**完全无关**。
+  - `tj-learning` 的 `NoteVO.likedTimes` 与 `ReplyVO.likedTimes` 都改为**直接查它**（`bizType=NOTE` / `QA`），
+    因此：**不需要**给 `tj_learning.note` 加 `liked_times` 列，**不需要**给 NOTE 加消费端与 producer 绑定，
+    MQ 回写那条链路对"前端显示点赞数"已经不再是必需。
+  - `interaction_reply.liked_times` 列与 `listenReplyLikedTimesChange` 消费端**保留**（DB 里仍有这份冗余），
+    但它不再是出参来源。
+
+  **仍然存在的唯一缺口**：`LikedTimesCheckJob` 每轮仍会把 NOTE 的增量借 `QA.times.changed` 发出去，
+  消费端匹配不到 → 空转。要彻底干净，需给 tj-remark 加一个独立的 producer 绑定
+  （如 `likeRecordNote-out-0` → `NOTE.times.changed`）并在 `MqConstants.Binding` 加常量；
+  或者干脆让 job 只遍历 `QA`（NOTE 已不依赖 MQ）。**这属于清理，不影响功能**。
+
+- **注意**：`likes:times:type:*` 是"待通知队列"而不是"点赞数存储"（`ZPOPMIN` 取走即删），
+  若定时任务长期不调度，该 ZSet 会持续增长（一个业务对象一条记录，增长很慢）。
+  **查点赞数一律走 `GetLikedTimes`（SCARD），不要读这个 ZSet。**
 
 ---
 
 ## 6. 待办（按优先级）
 
-| 优先级 | 事项 | 说明 |
-|---|---|---|
-| P0 | 实现 `tj-trade` 订单域 | 消费端已就绪（tj-learning 的 `listenLessonPay/Refund` + tj-search 的 `listenOrderPay/Refund`，见 4.3）；本轮 tj-trade 的生产端也已落地（`OrderServiceImpl` / `RefundApplyServiceImpl` 已 `send`），待端到端联调核对 |
-| P1 | 异常收集落地 | 见 5.2，三端全空，需先定表结构 |
-| — | ~~对齐 `like.record.topic` 的 key~~ | ✅ 本次已修：生产端 key 对齐到消费方的 `QA.times.changed`（改的是 `remark-service.yaml`）；NOTE 侧仍需业务决策（见 5.4） |
-| P2 | 修 `tj-course` 的课程删除 | 见 5.3：`delete` 没删 course 表；修完再给 `course.delete` 加消费端 |
-| P2 | 清理死配置 | `courseNew-out-0` 无人发送（`COURSE_NEW_OUT` 只在 `MqConstants` 里声明过）；6 个 `ERROR_*` 常量同样零引用（与 5.2 的"零实现"是同一件事）。~~`ORDER_*_OUT` / `PAY_*` / `COUPON_*`~~ 本轮已被各模块使用，见 §3 矩阵下方的"时效性"说明 |
-| P2 | `tj-course` 缓存失效 | 全项目没有一个 `@CacheEvict`，上架/下架/完结/删除都不清缓存 |
-| — | ~~课表过期仍可播放~~ | ✅ 本次已修：`isLessonValid` 校验 `status` + `expireTime`，并懒更新为 `EXPIRED` |
-| — | ~~AMQP 混用~~ | ✅ 本次已改纯 SCSt：4 个 `@RabbitListener` 全部改写成 `@Bean Consumer<T>` |
+| 优先级 | 事项                                | 说明                                                                                                                                                                                                                                |
+| ------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P0     | 实现 `tj-trade` 订单域              | 消费端已就绪（tj-learning 的 `listenLessonPay/Refund` + tj-search 的 `listenOrderPay/Refund`，见 4.3）；本轮 tj-trade 的生产端也已落地（`OrderServiceImpl` / `RefundApplyServiceImpl` 已 `send`），待端到端联调核对                 |
+| P1     | 异常收集落地                        | 见 5.2，三端全空，需先定表结构                                                                                                                                                                                                      |
+| —      | ~~对齐 `like.record.topic` 的 key~~ | ✅ 本次已修：生产端 key 对齐到消费方的 `QA.times.changed`（改的是 `remark-service.yaml`）；NOTE 侧仍需业务决策（见 5.4）                                                                                                            |
+| P2     | 修 `tj-course` 的课程删除           | 见 5.3：`delete` 没删 course 表；修完再给 `course.delete` 加消费端                                                                                                                                                                  |
+| P2     | 清理死配置                          | `courseNew-out-0` 无人发送（`COURSE_NEW_OUT` 只在 `MqConstants` 里声明过）；6 个 `ERROR_*` 常量同样零引用（与 5.2 的"零实现"是同一件事）。~~`ORDER_*_OUT` / `PAY_*` / `COUPON_*`~~ 本轮已被各模块使用，见 §3 矩阵下方的"时效性"说明 |
+| P2     | `tj-course` 缓存失效                | 全项目没有一个 `@CacheEvict`，上架/下架/完结/删除都不清缓存                                                                                                                                                                         |
+| —      | ~~课表过期仍可播放~~                | ✅ 本次已修：`isLessonValid` 校验 `status` + `expireTime`，并懒更新为 `EXPIRED`                                                                                                                                                     |
+| —      | ~~AMQP 混用~~                       | ✅ 本次已改纯 SCSt：4 个 `@RabbitListener` 全部改写成 `@Bean Consumer<T>`                                                                                                                                                           |
 
 ---
 
@@ -303,12 +320,12 @@ SCSt 函数式消费者（`tj-search/.../Mq/CourseEventListener.java`），函�
 
 被清理对象（**只删这 4 条**，其余一律不动）：
 
-| 旧队列（`@RabbitListener` 声明） | 现在由谁消费 |
-|---|---|
-| `sms.message.queue` | `sms.direct.sms.message` |
-| `learning.lesson.pay.queue` | `order.topic.learning.lesson.pay` |
-| `learning.lesson.refund.queue` | `order.topic.learning.lesson.refund` |
-| `qa.liked.times.queue` | `like.record.topic.qa.liked.times` |
+| 旧队列（`@RabbitListener` 声明） | 现在由谁消费                         |
+| -------------------------------- | ------------------------------------ |
+| `sms.message.queue`              | `sms.direct.sms.message`             |
+| `learning.lesson.pay.queue`      | `order.topic.learning.lesson.pay`    |
+| `learning.lesson.refund.queue`   | `order.topic.learning.lesson.refund` |
+| `qa.liked.times.queue`           | `like.record.topic.qa.liked.times`   |
 
 > 注意：新队列因为 `shared-rabbitmq.yaml` 开了 `auto-bind-dlq`，声明时带了
 > `x-dead-letter-exchange` 参数，与旧队列的参数不同 —— 所以**不能靠"复用同名队列"来平滑过渡**，
@@ -331,6 +348,7 @@ docker exec TJ-rabbitmq rabbitmqctl list_queues -p / name durable messages consu
 ```
 
 **白名单 / 黑名单**（列出来的每一条都要过一遍）：
+
 - ✅ 只允许删上表那 4 个名字；
 - ❌ **任何以 `.dlq` 结尾的队列都不要删** —— 那是 binder 的失败消息兜底，删了会丢排障现场；
 - ❌ 新架构在用的队列（形如 `<destination>.<group>`：`course.topic.search.course.up`、
@@ -383,10 +401,10 @@ docker exec TJ-rabbitmq rabbitmqctl list_queues -p / name    # 这 4 个名字�
      cloud:
        stream:
          bindings:
-           xxx-out-0: { destination: <交换机> }          # 核心命名空间
+           xxx-out-0: { destination: <交换机> } # 核心命名空间
          rabbit:
            bindings:
-             xxx-out-0:                                  # binder 专有属性写这里，否则无效
+             xxx-out-0: # binder 专有属性写这里，否则无效
                producer:
                  routing-key-expression: "'<routingKey>'"
                  # 需要延迟投递时加 delayed-exchange: true，并确认 broker 装了延迟插件
@@ -400,12 +418,12 @@ docker exec TJ-rabbitmq rabbitmqctl list_queues -p / name    # 这 4 个名字�
      cloud:
        stream:
          function:
-           definition: "<func>"                        # 多个函数用 ; 分隔
+           definition: '<func>' # 多个函数用 ; 分隔
          bindings:
            <func>-in-0: { destination: <交换机>, group: <本消费者专属> }
          rabbit:
            bindings:
-             <func>-in-0: { consumer: { binding-routing-key: "<routingKey>" } }
+             <func>-in-0: { consumer: { binding-routing-key: '<routingKey>' } }
    ```
 6. 自测：RabbitMQ 控制台确认**队列已建、且 binding routing key 正确**；在 `Exchanges` 里确认
    交换机类型与预期一致；发一条再确认消费日志。
@@ -415,12 +433,12 @@ docker exec TJ-rabbitmq rabbitmqctl list_queues -p / name    # 这 4 个名字�
 
 ## 9. 排查手册
 
-| 现象 | 排查方向 |
-|---|---|
-| 消息"发出去了但没人收到" | 绑定名是否在 yaml 声明过（规则 1）；routingKey 是否写在了 rabbit 命名空间（规则 2）；消费端 `binding-routing-key` 与生产端 key 是否一致 |
-| 业务被执行了多次 | 消费端 group 是否与其他消费者重复（规则 4）；`binding-routing-key` 是否漏配导致收全量（规则 5） |
-| 启动/发送报 `PRECONDITION_FAILED` | 交换机类型不一致（规则 6）；或队列属性（durable/DLX 参数）与既有队列不一致 |
-| 反序列化异常 / 收到的对象字段全是 null | 消息体转换器（规则 7）；泛型载荷的目标类型推断 |
-| 消费失败的消息去哪了 | `<destination>.<group>.dlq`（binder 自动 DLQ）；与 `error.topic` 无关（规则 8） |
-| 改了消费方法名后不生效 | 绑定名跟着方法名变了：`function.definition` + `bindings` + `rabbit.bindings` 三处都要改（规则 3） |
-| 磁盘被 MQ 占满 | 是否有"没人消费但仍在绑定中"的历史队列（第 7 节） |
+| 现象                                   | 排查方向                                                                                                                                |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 消息"发出去了但没人收到"               | 绑定名是否在 yaml 声明过（规则 1）；routingKey 是否写在了 rabbit 命名空间（规则 2）；消费端 `binding-routing-key` 与生产端 key 是否一致 |
+| 业务被执行了多次                       | 消费端 group 是否与其他消费者重复（规则 4）；`binding-routing-key` 是否漏配导致收全量（规则 5）                                         |
+| 启动/发送报 `PRECONDITION_FAILED`      | 交换机类型不一致（规则 6）；或队列属性（durable/DLX 参数）与既有队列不一致                                                              |
+| 反序列化异常 / 收到的对象字段全是 null | 消息体转换器（规则 7）；泛型载荷的目标类型推断                                                                                          |
+| 消费失败的消息去哪了                   | `<destination>.<group>.dlq`（binder 自动 DLQ）；与 `error.topic` 无关（规则 8）                                                         |
+| 改了消费方法名后不生效                 | 绑定名跟着方法名变了：`function.definition` + `bindings` + `rabbit.bindings` 三处都要改（规则 3）                                       |
+| 磁盘被 MQ 占满                         | 是否有"没人消费但仍在绑定中"的历史队列（第 7 节）                                                                                       |

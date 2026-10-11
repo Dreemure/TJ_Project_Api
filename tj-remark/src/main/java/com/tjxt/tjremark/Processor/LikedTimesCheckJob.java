@@ -1,6 +1,7 @@
 package com.tjxt.tjremark.Processor;
 
 import com.tjxt.tjremark.Service.ILikedRecordService;
+import com.tjxt.tjmicroservice.Constants.LikeBizType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -8,8 +9,6 @@ import tech.powerjob.worker.core.processor.ProcessResult;
 import tech.powerjob.worker.core.processor.TaskContext;
 import tech.powerjob.worker.core.processor.sdk.BasicProcessor;
 import tech.powerjob.worker.log.OmsLogger;
-
-import java.util.List;
 
 /**
  * 点赞数同步定时任务（PowerJob 版）。
@@ -26,23 +25,43 @@ import java.util.List;
  * 处理器填 {@code likedTimesCheckJob}（即本 Bean 的名字），
  * 调度周期填 20 秒（cron：{@code 0/20 * * * * ?}）以对齐老项目行为。</p>
  *
- * <p><b>★ 只处理 "QA" 的原因（MQ routingKey 对齐的结论，详见类注释下方与 docs/mq.md）</b>：
- * 老项目这个任务遍历 {@code ["QA", "NOTE"]} 两个业务类型，并且用
- * {@code StringUtils.format("{}.times.changed", bizType)} 在代码里拼 routingKey，
- * 所以能分别发到 {@code QA.times.changed} 与 {@code NOTE.times.changed}。
- * 新项目是纯 Spring Cloud Stream：<b>一个绑定名唯一确定一组 (destination, routingKey)</b>，
- * 且 {@code likeRecord-out-0} 的 key 配在 {@code docker/nacos/remark-service.yaml} 里，
- * 代码无法按消息切换 key。全项目唯一在跑的消费端
- * （tj-learning 的 {@code LikeTimesChangeListener#listenReplyLikedTimesChange}）
- * 绑定的正是 {@code QA.times.changed}，把点赞数写回 {@code InteractionReply.likedTimes}，
- * 因此这里只能把 QA 的数据发到那个 key 上。</p>
+ * <p><b>★ 现在只处理"有消费端"的业务类型，即 {@code LikeBizType.NOTIFIABLE}（当前只有 QA）</b>：
+ * 每轮把 {@code likes:times:type:QA} 这个 ZSet 里"变化过的"点赞数取走一批，
+ * 交给 {@code readLikedTimesAndSendMessage} 发 MQ。
+ * 再次强调这个 ZSet 是**待通知的增量队列**、不是点赞数存储：
+ * 本任务属于"通知链路"，与 {@code GetLikedTimes} 的查询结果无关（见下一段）。</p>
  *
- * <p><b>如果把 NOTE 也塞进来会发生什么</b>：NOTE 的 bizId 是笔记 id，会被写进
- * {@code interaction_reply.liked_times}，即"用笔记的点赞数覆盖某条回答的点赞数" —— 这是数据污染，
- * 比"不发"严重得多。而按 NOTE 的 key 发又没有队列接收（静默丢弃），
- * 且 {@code Note} 实体目前没有 {@code likedTimes} 字段可落库。所以这里明确只处理 QA。
- * 恢复 NOTE 链路需要三件事（见报告）：tj-learning 的 Note 表加字段、加消费端与绑定、
- * 给 remark 侧新增一个绑定名并在 {@code MqConstants.Binding} 里加常量。</p>
+ * <p><b>★ 为什么不再遍历 NOTE（本轮的修复）</b>：一个 SCSt 绑定名只能对应一个 routingKey，
+ * {@code likeRecord-out-0} 的 key 固定是 {@code QA.times.changed}，而全项目唯一消费端
+ * （tj-learning 的 {@code LikeTimesChangeListener#listenReplyLikedTimesChange}）
+ * 把消息里的 bizId 当作 {@code interaction_reply.id} 去 update。NOTE 的增量一旦被取走，
+ * 就只能借 QA 的 key 发出去，note id 匹配不到任何回答记录 —— <b>0 行更新</b>，
+ * 白跑一趟 MQ。所以 NOTE 的增量根本不该进这个队列：
+ * 写入侧（{@code LikedRecordServiceRedisImpl#addLikeRecord}）已按 {@code NOTIFIABLE} 收敛，
+ * 本轮起本任务也只遍历 {@code NOTIFIABLE}，两端范围一致。</p>
+ *
+ * <p><b>★ NOTE 的点赞数已经能查了，但靠的不是这条 MQ 链路</b>：
+ * {@code RemarkService} 的 {@code GetLikedTimes} RPC 让 tj-learning 的笔记列表
+ * 直接读 Redis 的点赞集合 {@code likes:set:biz:type:NOTE:{bizId}} 的基数（{@code SCARD}）
+ * 拿实时点赞数（见 {@code NoteVO#likedTimes}），
+ * 因此<b>不需要</b>再给 {@code note} 表加 {@code liked_times} 列、也不需要为 NOTE 单独加绑定与消费端。
+ * NOTE 不进队列的后果只有一个：{@code likes:times:type:NOTE} 这个 key 不再被创建，
+ * 这正是期望行为（它此前只增不减）。</p>
+ *
+ * <p><b>★ 查询链路与通知队列互不影响（本次修复后）</b>：
+ * 修复前 {@code GetLikedTimes} 读的就是这里的 {@code likes:times:type:{bizType}} ZSet，
+ * 于是 {@code ZPOPMIN} "取走即删"会把已通知过的对象从查询结果里抹掉，点赞数陆续变成 0 ——
+ * 本任务一旦在控制台被真正调度起来就会踩到。
+ * 现在查询改走点赞集合的 {@code SCARD}（永久且权威，由 SADD/SREM 维护），
+ * 与本任务消费的 ZSet 是<b>两套互不相干的数据结构</b>：
+ * 本任务每轮取走多少、取走哪些，都不再影响点赞数查询，反之亦然。
+ * 保留 {@code ZPOPMIN} 只是为了省掉"每轮全量扫库 + 重复通知"，其代价不再外溢到读路径
+ * （细节见 {@code RedisConstants} 的 {@code LIKES_TIMES_KEY_PREFIX} 注释）。</p>
+ *
+ * <p><b>调度频率</b>：PowerJob 的调度频率属于**控制台配置**（cron 表达式），代码里没有频率概念。
+ * 需要在 PowerJob 控制台给 {@code remark-service} 应用建一个任务：处理器填
+ * {@code likedTimesCheckJob}（即本 Bean 的名字），周期填 20 秒（cron：{@code 0/20 * * * * ?}）
+ * 以对齐老项目。详见 docs/mq.md。</p>
  */
 @Slf4j
 @Component("likedTimesCheckJob")
@@ -50,16 +69,12 @@ import java.util.List;
 public class LikedTimesCheckJob implements BasicProcessor {
 
     /**
-     * 需要处理的业务类型。老项目是 {@code List.of("QA", "NOTE")}，
-     * 新项目只保留"有消费端、有落库字段"的 QA（理由见类注释）。
+     * 单次最多处理的业务对象数（与老项目一致，避免一轮任务数据量过大）
      *
-     * <p>副作用（已知并接受）：{@code likes:times:type:NOTE} 这个 ZSet 不再被排空。
-     * 它只在有人给 NOTE 类业务点赞时才新增条目（一个业务对象一条），
-     * 增长速度极慢；等 NOTE 的消费端补齐后，本列表加回 "NOTE" 即可恢复排空。</p>
+     * <p>需要处理的业务类型清单已下沉到 SDK 的 {@code LikeBizType.NOTIFIABLE}（唯一真相源，
+     * 见那里的注释：为什么只有 QA、NOTE 为什么不在里面），
+     * 本类不再保留自己的一份 {@code List.of("QA", "NOTE")} —— 那份副本正是会漂移的隐患。</p>
      */
-    private static final List<String> BIZ_TYPES = List.of("QA");
-
-    /** 单次最多处理的业务对象数（与老项目一致，避免一轮任务数据量过大） */
     private static final int MAX_BIZ_SIZE = 30;
 
     private final ILikedRecordService recordService;
@@ -68,10 +83,10 @@ public class LikedTimesCheckJob implements BasicProcessor {
     public ProcessResult process(TaskContext context) {
         OmsLogger logger = context.getOmsLogger();
         try {
-            for (String bizType : BIZ_TYPES) {
+            for (String bizType : LikeBizType.NOTIFIABLE) {
                 recordService.readLikedTimesAndSendMessage(bizType, MAX_BIZ_SIZE);
             }
-            logger.info("点赞数同步任务执行完成，bizTypes={}", BIZ_TYPES);
+            logger.info("点赞数同步任务执行完成，bizTypes={}", LikeBizType.NOTIFIABLE);
             return new ProcessResult(true, "点赞数同步任务执行成功");
         } catch (Exception e) {
             // 两个日志都要打：logger 写进 PowerJob 控制台（运维看得到），log 写进服务日志（开发看得到）

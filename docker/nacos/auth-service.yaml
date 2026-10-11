@@ -101,18 +101,18 @@ tj:
       - /favicon.ico
       - /actuator/**
 
-#部署时
-#  tj:
-#    auth:
-#      jwt:
-#        private-key-path: ${TJ_JWT_PRIVATE_KEY:file:/app/keys/private_key.pem}
-#        public-key-path: ${TJ_JWT_PUBLIC_KEY:file:/app/keys/public_key.pem}
-#
-#  docker compose内： (关联secret)
-# services:
-#  tj-auth:
-#volumes:
-#  - ./keys/private_key.pem:/app/keys/private_key.pem:ro
-#  - ./keys/public_key.pem:/app/keys/public_key.pem:ro
+  #部署时
+  #  tj:
+  #    auth:
+  #      jwt:
+  #        private-key-path: ${TJ_JWT_PRIVATE_KEY:file:/app/keys/private_key.pem}
+  #        public-key-path: ${TJ_JWT_PUBLIC_KEY:file:/app/keys/public_key.pem}
+  #
+  #  docker compose内： (关联secret)
+  # services:
+  #  tj-auth:
+  #volumes:
+  #  - ./keys/private_key.pem:/app/keys/private_key.pem:ro
+  #  - ./keys/public_key.pem:/app/keys/public_key.pem:ro
   swagger:
-    package-path: com.tjxt.tjauth           # 本服务 Controller 所在包（文档按包分组扫描）
+    package-path: com.tjxt.tjauth # 本服务 Controller 所在包（文档按包分组扫描）

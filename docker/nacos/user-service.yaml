@@ -23,9 +23,9 @@ tj:
     #    而这几个接口在"用户还没有 token"时被调用。网关侧虽然放行了，但网关不会给
     #    这类请求带用户信息头，请求到本服务后仍会被判为未认证 → 401（注册/验证码登录直接不可用）。
     exclude-path:
-      - /v2/users/verify-code        # 发送短信验证码
-      - /v2/users/checkCellphone     # 校验手机号是否存在
-      - /v2/students/register        # 手机号 + 验证码注册
-      - /v2/students/password        # 手机号 + 验证码重置密码
+      - /v2/users/verify-code # 发送短信验证码
+      - /v2/users/checkCellphone # 校验手机号是否存在
+      - /v2/students/register # 手机号 + 验证码注册
+      - /v2/students/password # 手机号 + 验证码重置密码
   swagger:
-    package-path: com.tjxt.tjuser           # 本服务 Controller 所在包（文档按包分组扫描）
+    package-path: com.tjxt.tjuser # 本服务 Controller 所在包（文档按包分组扫描）

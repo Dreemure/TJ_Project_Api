@@ -23,8 +23,10 @@ import com.tjxt.tjlearning.Model.Vo.NoteVO;
 import com.tjxt.tjlearning.Service.INoteService;
 import com.tjxt.tjmicroservice.Cache.CategoryCache;
 import com.tjxt.tjmicroservice.Client.CourseGrpcClient;
+import com.tjxt.tjmicroservice.Client.RemarkGrpcClient;
 import com.tjxt.tjmicroservice.Client.SearchGrpcClient;
 import com.tjxt.tjmicroservice.Client.UserGrpcClient;
+import com.tjxt.tjmicroservice.Constants.LikeBizType;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CataSimpleInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseFullInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseSimpleInfoDTO;
@@ -49,6 +51,8 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
     private final CourseGrpcClient courseClient;
     private final SearchGrpcClient searchClient;
     private final UserGrpcClient userClient;
+    /** 点赞状态查询走 remark 的 gRPC（与 InteractionReplyServiceImpl 用法一致） */
+    private final RemarkGrpcClient remarkClient;
     private final StreamMqHelper mqHelper;
     private final CategoryCache categoryCache;
 
@@ -308,6 +312,13 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
         removeById(id);
     }
 
+    /**
+     * 把分页查出的笔记实体补齐为 VO（作者信息 + 点赞状态 + 点赞数）。
+     *
+     * <p><b>只有本方法（即 {@code GET /v2/notes/page}）会去查点赞信息</b>，
+     * 管理端分页（{@code queryNotePageForAdmin}）与管理端详情刻意不查：
+     * 那是后台审核场景，不需要"当前审核员有没有点过赞"，多一次跨服务调用没有意义。</p>
+     */
     private PageDTO<NoteVO> parseNotePages(Page<Note> page) {
         // 1.非空判断
         List<Note> records = page.getRecords();
@@ -320,8 +331,29 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
         Map<Long, UserDTO> sMap = CollUtils.isEmpty(stuInfos) ?
                 new HashMap<>() :
                 stuInfos.stream().collect(Collectors.toMap(UserDTO::getId, s -> s));
+        // 3.查询当前登录用户对这些笔记的点赞状态 与 这些笔记的点赞数
+        //   走 remark 的 gRPC（RemarkService.IsBizLiked / GetLikedTimes）：笔记的点赞记录由 remark
+        //   统一维护，本服务不重复实现点赞接口。用户身份不用传 —— SDK 的 UserRelayClientInterceptor
+        //   会把 UserContext 里的 userId 通过 gRPC Metadata 透传到 remark，remark 侧读的就是同一个用户。
+        //   ★ 必须带上 bizType=NOTE：remark 侧的点赞集合是按类型隔离的
+        //   （likes:set:biz:type:{bizType}:{bizId}，点赞态与点赞数 SCARD 都查它），
+        //   不传类型服务端只能降级读旧的不分类 key，而写入只写新 key ——
+        //   那正是"新点的赞在笔记列表里不亮"这个回归的成因。
+        //   bizType 用 SDK 的 LikeBizType 常量而不是裸字符串：它要与前端
+        //   src/api/classDetails.ts 的 LIKE_BIZ_TYPE 逐字一致（唯一真相源，见 LikeBizType 的类注释）。
+        //   客户端内部已做降级：remark 不可用时返回空 Set / 空 Map，页面照常展示
+        //   （只是所有 liked 都是 false、likedTimes 都是 0）。
+        Set<Long> noteIds = records.stream().map(Note::getId).collect(Collectors.toSet());
+        // 3.1.点赞状态（"我点过哪些"）
+        Set<Long> likedNoteIds = remarkClient.isBizLiked(noteIds, LikeBizType.NOTE);
+        // 3.2.点赞数（"总共多少人赞过"）
+        //     ★ 与上面那次调用紧挨着、共用同一个 noteIds：两次 RPC 无法合并成一个
+        //     （一个是按用户的点赞状态、一个是与用户无关的总数，契约上就是两个 RPC），
+        //     但必须保证"一次批量查询里把两者都取回来"，绝不能放进下面的循环里逐条查
+        //     （那是一屏几十次 RPC）。查不到的 id 不在 Map 里 → 下面按 0 兜底。
+        Map<Long, Integer> likedTimesMap = remarkClient.getLikedTimes(noteIds, LikeBizType.NOTE);
 
-        // 3.处理VO
+        // 4.处理VO
         List<NoteVO> list = new ArrayList<>(records.size());
         for (Note r : records) {
             NoteVO v = BeanUtils.toBean(r, NoteVO.class);
@@ -332,6 +364,15 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
                 v.setAuthorIcon(author.getIcon());
             }
             v.setIsGathered(BooleanUtils.isTrue(r.getIsGathered()));
+            // 4.1.点赞状态（未登录或 remark 降级时 likedNoteIds 为空集，结果就是"都没点赞"）
+            v.setLiked(likedNoteIds.contains(r.getId()));
+            // 4.2.点赞数：来自 remark 的 GetLikedTimes（Redis 实时值）。
+            //     取不到的键按 0 填 —— 前端 Note.vue 虽然写了 `?? 0`，但出参统一非 null
+            //     是更稳妥的约定（不让前端为每个渲染点各自兜底），
+            //     "从未被赞过"与"remark 不可用"在这里都是 0，与 ReplyVO#likedTimes 的口径一致。
+            //     注意：note 表本身**没有** liked_times 列，这个值不落库、每次查询现取，
+            //     因此不存在"MQ 回写滞后"的问题（与回答列表改造前的做法不同）。
+            v.setLikedTimes(likedTimesMap.getOrDefault(r.getId(), 0));
             list.add(v);
         }
         return new PageDTO<>(page.getTotal(), page.getPages(), list);
