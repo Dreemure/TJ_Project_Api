@@ -1,5 +1,6 @@
 package com.tjxt.tjtrade.Entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -17,7 +18,7 @@ import java.time.LocalDateTime;
  * 退款申请
  * </p>
  *
- * <p>表结构依据 {@code db/schema.sql} 的 {@code tj_trade.refund_apply}（第 2402 行）。
+ * <p>表结构依据 {@code db/schema.sql} 的 {@code tj_trade.refund_apply}。
  * 与老项目 PO 的一处差异：schema 里还有一列 {@code pay_order_no}（流水支付单号），
  * 老 PO 漏了，这里按 schema 补上（老代码查询详情时是从 order 表取流水号的，补上不影响既有逻辑）。</p>
  *
@@ -115,11 +116,27 @@ public class RefundApply implements Serializable {
     @TableField
     private LocalDateTime updateTime;
 
-    /** 创建人（自动填充） */
-    @TableField
+    /**
+     * 创建人（自动填充）
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT}：MP 3.5.x 只在字段上有
+     * {@code @TableField(fill = ...)} 时才会调用 {@code MyBatisAutoFillHandler}；
+     * 而本表的 {@code creater} 是 {@code bigint NOT NULL} 且无默认值，
+     * 漏了注解插入会直接报 {@code 1364 Field 'creater' doesn't have a default value}。</p>
+     *
+     * <p>注意：{@code RefundApplyServiceImpl#applyRefund} 里显式
+     * {@code setCreater(userId)} 只解决了 {@code creater} 一列，
+     * 没有本注解时 {@code updater}/{@code createTime} 依旧没人填，照样 1364。</p>
+     */
+    @TableField(fill = FieldFill.INSERT)
     private Long creater;
 
-    /** 更新人（自动填充） */
-    @TableField
+    /**
+     * 更新人（自动填充）
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT_UPDATE}：没有注解填充器不会执行
+     * （原因同上），而 {@code updater} 同样是 {@code bigint NOT NULL} 无默认值。</p>
+     */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long updater;
 }

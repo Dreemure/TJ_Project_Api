@@ -75,14 +75,26 @@ public class Category implements Serializable { // Serializable是一个空接�
 
     /**
      * 创建者
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT}：本表（{@code db/schema.sql} 的
+     * {@code tj_course.category}，第 318 行）的 {@code creater} 是
+     * {@code bigint NOT NULL DEFAULT '0'}（第 327 行），漏注解不会报 1364，
+     * 而是<b>静默落成 0</b>——记不住这个分类是谁建的。注解是填充器的开关：
+     * MP 3.5.x 只在字段带 {@code @TableField(fill = ...)} 时才调用
+     * {@code MyBatisAutoFillHandler}（门是 {@code TableInfo.isWithInsertFill()}，
+     * 由注解纯推导），没有注解时填充器一次都不执行。</p>
      */
-    @TableField
+    @TableField(fill = FieldFill.INSERT)
     private Long creater;
 
     /**
      * 更新者
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT_UPDATE}：没有它插入/更新都不会填
+     * （原因同上），本列 {@code bigint NOT NULL DEFAULT '0'}（schema 第 328 行），
+     * 于是谁改的也记不住。</p>
      */
-    @TableField
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long updater;
 
     @TableLogic // 逻辑删除标记。删除变更新，查询自动过滤已删除数据

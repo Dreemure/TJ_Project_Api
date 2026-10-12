@@ -1,5 +1,6 @@
 package com.tjxt.payservice.Entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -17,7 +18,7 @@ import java.time.LocalDateTime;
  * 支付渠道（表 {@code tj_pay.pay_channel}）
  * </p>
  *
- * <p>字段与类型依据 {@code db/schema.sql} 第 2117-2131 行的 DDL：
+ * <p>字段与类型依据 {@code db/schema.sql} 的 DDL：
  * id / name / channel_code / channel_priority / channel_icon / status /
  * creater / updater / create_time / update_time。该表<b>没有</b> {@code deleted} 列，
  * 所以不声明逻辑删除字段。</p>
@@ -25,9 +26,14 @@ import java.time.LocalDateTime;
  * <p><b>主键策略</b>：DDL 是 {@code bigint NOT NULL AUTO_INCREMENT}，
  * 老项目也用 {@link IdType#AUTO}，这里的口径一致（对照 {@code PayOrder} 的主键说明）。</p>
  *
- * <p><b>审计字段</b>：{@code creater/updater/create_time/update_time} 由 tj-common 的
- * {@code MyBatisAutoFillHandler} 自动填充，因此<b>不加</b> {@code @TableField(fill = ...)}
- * （加了反而会因为框架不识别具体 fill 时机而与自动填充冲突）。</p>
+ * <p><b>审计字段</b>：{@code creater/updater} <b>必须</b>带 {@code @TableField(fill = ...)}——
+ * MyBatis-Plus 3.5.x 只在字段上有 {@code fill} 注解时才调用 tj-common 的
+ * {@code MyBatisAutoFillHandler}（门是 {@code TableInfo.isWithInsertFill()}，由注解推导），
+ * 而本表的 {@code creater/updater} 是 {@code bigint NOT NULL} 且<b>没有</b>默认值，
+ * 漏注解时 {@code PayChannelServiceImpl#addPayChannel} 会报
+ * {@code 1364 Field 'creater' doesn't have a default value}。
+ * {@code create_time/update_time} 有 {@code DEFAULT CURRENT_TIMESTAMP}，不写注解也不会报错，
+ * 但填充器一旦执行同样会把它们一起填上。</p>
  */
 @Data
 @EqualsAndHashCode(callSuper = false)
@@ -78,14 +84,21 @@ public class PayChannel implements Serializable {
 
     /**
      * 创建人（自动填充）
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT}：没有它 MP 不会调用
+     * {@code MyBatisAutoFillHandler}，而本列 {@code bigint NOT NULL} 无默认值，
+     * 新增渠道会报 {@code 1364 Field 'creater' doesn't have a default value}。</p>
      */
-    @TableField
+    @TableField(fill = FieldFill.INSERT)
     private Long creater;
 
     /**
      * 更新人（自动填充）
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT_UPDATE}：没有它插入/更新都不会填
+     * （原因同上），而本列同样是 {@code bigint NOT NULL} 无默认值。</p>
      */
-    @TableField
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long updater;
 
     /**

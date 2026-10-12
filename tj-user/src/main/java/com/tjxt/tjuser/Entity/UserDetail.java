@@ -1,5 +1,6 @@
 package com.tjxt.tjuser.Entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -19,7 +20,7 @@ import java.time.LocalDateTime;
  * 教师/员工/学员详情表（档案信息），与 {@link User} 是 1:1，主键共用同一个用户id
  * </p>
  * <p>
- * 表结构依据 {@code db/schema.sql} 的 {@code tj_user.user_detail}（第 2517 行）。
+ * 表结构依据 {@code db/schema.sql} 的 {@code tj_user.user_detail}。
  * </p>
  */
 @Data
@@ -131,27 +132,44 @@ public class UserDetail implements Serializable {
     private Integer courseAmount;
 
     /**
-     * 创建时间（由 tj-common 的 MyBatisAutoFillHandler 自动填充）
+     * 创建时间
+     *
+     * <p>本表（{@code db/schema.sql} 的 {@code tj_user.user_detail}）
+     * <b>有</b> {@code creater/updater} 审计列（第 2599-2600 行），所以下面两个字段上
+     * 带了 {@code @TableField(fill = ...)}——MP 3.5.x 只在实体存在
+     * {@code @TableField(fill = ...)} 时才调用 {@code MetaObjectHandler}
+     * （门是 {@code TableInfo.isWithInsertFill()}，由注解纯推导）。
+     * 本列的时间是数据库默认值 {@code DEFAULT CURRENT_TIMESTAMP} 给的，
+     * 填充器一旦被上面的注解打开，也会顺手把它一起填上。</p>
      */
     @TableField
     private LocalDateTime createTime;
 
     /**
-     * 更新时间（同上，自动填充）
+     * 更新时间（同上，由 MySQL 的 {@code ON UPDATE CURRENT_TIMESTAMP} 维护）
      */
     @TableField
     private LocalDateTime updateTime;
 
     /**
      * 创建者id
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT}：没有它 MP 不调用
+     * {@code MyBatisAutoFillHandler}，而本列是 {@code bigint DEFAULT NULL}
+     * （schema 第 2599 行）——插入不报错，但审计列拿不到当前用户，
+     * 记不住这份档案是谁创建的。</p>
      */
-    @TableField
+    @TableField(fill = FieldFill.INSERT)
     private Long creater;
 
     /**
      * 更新者id
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT_UPDATE}：没有它插入/更新都不会填
+     * （原因同上），本列 {@code bigint DEFAULT '0'}（schema 第 2600 行），
+     * 于是档案被谁改过也记不住。</p>
      */
-    @TableField
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long updater;
 
     /**

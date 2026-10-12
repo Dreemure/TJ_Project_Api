@@ -30,5 +30,10 @@ public interface UserErrorInfo {
         String PHONE_ALREADY_EXISTS = "手机号已存在";
         /** 账户状态值非法 */
         String INVALID_USER_STATUS = "用户状态不正确";
+
+        /** 换绑手机号时，该号码已被别的账号占用 */
+        String PHONE_ALREADY_BOUND = "该手机号已被其他账号绑定";
+        /** 换绑手机号时填的还是当前号码 */
+        String PHONE_SAME_AS_CURRENT = "新手机号与当前绑定的一致";
     }
 }

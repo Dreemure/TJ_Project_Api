@@ -43,6 +43,7 @@ import com.tjxt.tjxeam.Service.IQuestionDetailService;
 import com.tjxt.tjxeam.Service.IQuestionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -119,7 +120,33 @@ public class ExamRecordServiceImpl extends ServiceImpl<ExamRecordMapper, ExamRec
         ExamRecord record = findUncommittedRecord(userId, sectionId, examType);
         if (record == null) {
             record = createRecord(userId, form, examType);
-            save(record);
+            try {
+                save(record);
+            } catch (DuplicateKeyException e) {
+                // 并发竞态：两个请求同时走到这里，"先查"都查不到、都去 insert，后一条会被
+                // 唯一索引 uk_active_record 挡下（未交卷记录的生成列 active_flag 恒为 0，
+                // 所以同一 user + section + examType 只允许存在一条 commit_time 为空的记录；
+                // 已交卷的行 active_flag 为 NULL，NULL 在唯一索引里互不相等，因此不受限制）。
+                //
+                // 为什么有 DB 约束还要 catch：唯一索引只保证"数据不会脏"，不保证"调用方能拿到那条记录"。
+                // 约束生效的方式就是让其中一个请求报错，而"别人刚建好、我复用他那条"正是本方法的既有语义
+                // （复用而不是报错），所以这里把异常翻译成一次回查，前端不该看到这个内部竞态。
+                //
+                // 为什么回查要用 FOR UPDATE（currentRead=true）：MySQL 默认 RR 隔离级别下，
+                // 事务内的普通 SELECT 走的是本事务开始时的快照（本方法开头的取题查询已经建立了快照），
+                // 而对方那条记录是在我们这条 insert 被阻塞期间才提交的，普通 SELECT 根本看不见它。
+                // FOR UPDATE 是"当前读"，读的是最新已提交版本，才能拿到那条冲突行。
+                // 这一步的锁会持续到本事务提交，但本方法之后只剩返回，锁的持有时间极短。
+                log.info("并发创建未交卷记录命中唯一索引，改为复用已存在的那条：userId={}, sectionId={}, examType={}",
+                        userId, sectionId, examType);
+                record = findUncommittedRecord(userId, sectionId, examType, true);
+                if (record == null) {
+                    // 理论上不可达：唯一索引冲突说明一定存在那条未交卷记录。
+                    // 真出现了说明索引与查询条件不一致（例如约束被人工删除），此时不能静默返回 null，
+                    // 否则调用方拿不到 examId 却以为一切正常，所以把原异常抛出去。
+                    throw e;
+                }
+            }
         }
         return new ExamVO().setExamId(record.getId()).setQuestions(questions);
     }
@@ -264,17 +291,32 @@ public class ExamRecordServiceImpl extends ServiceImpl<ExamRecordMapper, ExamRec
      * 也永远不会被交卷，纯粹是垃圾数据。复用的代价是 duration 变成「首次进入 -&gt; 交卷」的总时长，
      * 对「本次作答花了多久」来说这反而更接近真实（中途离开的时间也算在作答里）。</p>
      *
-     * <p>用 {@code orderByDesc(id) + limit 1} 而不是 {@code one()}：表上没有唯一索引，
-     * 并发进入时理论上可能存在多条未交卷记录，{@code one()} 会直接抛 TooManyResultsException。</p>
+     * <p><b>并发下的正确性</b>：本方法的"先查后插"在并发进入时仍会同时查不到、同时去插，
+     * 这是 {@code getExam} 里 catch {@link DuplicateKeyException} 的原因；
+     * 数据库侧由 {@code exam_record} 的唯一索引 {@code uk_active_record} 兜底
+     * （未交卷记录的生成列 {@code active_flag} 恒为 0，已交卷的为 NULL 不参与判重）。</p>
+     *
+     * <p>用 {@code orderByDesc(id) + limit 1} 而不是 {@code one()}：加了唯一索引之后同一条件下
+     * 最多只会有一条，但索引万一被人工删除，{@code one()} 会直接抛 TooManyResultsException，
+     * 而取最后一条（最新创建的那条）在语义上仍然正确，所以这里保持防御性写法。</p>
      */
     private ExamRecord findUncommittedRecord(Long userId, Long sectionId, int examType) {
+        return findUncommittedRecord(userId, sectionId, examType, false);
+    }
+
+    /**
+     * @param currentRead true 时用 {@code FOR UPDATE} 做「当前读」，用于 {@code getExam} 捕获唯一索引冲突后的回查
+     *                    （RR 隔离级别下普通 SELECT 走事务快照，看不见并发事务刚提交的记录）；
+     *                    false 时是普通的快照读，与改造前的查询完全一致。
+     */
+    private ExamRecord findUncommittedRecord(Long userId, Long sectionId, int examType, boolean currentRead) {
         return lambdaQuery()
                 .eq(ExamRecord::getUserId, userId)
                 .eq(ExamRecord::getSectionId, sectionId)
                 .eq(ExamRecord::getExamType, examType)
                 .isNull(ExamRecord::getCommitTime)
                 .orderByDesc(ExamRecord::getId)
-                .last("limit 1")
+                .last(currentRead ? "limit 1 for update" : "limit 1")
                 .one();
     }
 

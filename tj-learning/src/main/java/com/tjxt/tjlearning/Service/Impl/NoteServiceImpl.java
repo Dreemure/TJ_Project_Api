@@ -23,7 +23,10 @@ import com.tjxt.tjlearning.Model.Vo.NoteVO;
 import com.tjxt.tjlearning.Service.INoteService;
 import com.tjxt.tjmicroservice.Cache.CategoryCache;
 import com.tjxt.tjmicroservice.Client.CourseGrpcClient;
+import com.tjxt.messageapi.Client.MessageGrpcClient;
 import com.tjxt.tjmicroservice.Client.RemarkGrpcClient;
+import com.tjxt.tjmicroservice.Constants.InboxJumpType;
+import com.tjxt.tjmicroservice.Constants.InboxNoticeType;
 import com.tjxt.tjmicroservice.Client.SearchGrpcClient;
 import com.tjxt.tjmicroservice.Client.UserGrpcClient;
 import com.tjxt.tjmicroservice.Constants.LikeBizType;
@@ -32,6 +35,7 @@ import com.tjxt.tjmicroservice.Model.Dto.Course.CourseFullInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseSimpleInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +48,7 @@ import java.util.stream.Collectors;
  * 服务实现类
  * </p>
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements INoteService {
@@ -54,6 +59,9 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
     /** 点赞状态查询走 remark 的 gRPC（与 InteractionReplyServiceImpl 用法一致） */
     private final RemarkGrpcClient remarkClient;
     private final StreamMqHelper mqHelper;
+
+    /** 投递站内通知（"有人采集了你的笔记"），message-api 自动装配 */
+    private final MessageGrpcClient messageClient;
     private final CategoryCache categoryCache;
 
     @Override
@@ -81,6 +89,13 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
         if (note == null || note.getIsPrivate() || note.getHidden()) {
             throw new BadRequestException("笔记不存在");
         }
+        // 2.1.★ 先把"原笔记"的归属信息取出来：下面会就地把这份 note 改成"采集者的副本"
+        //     （setUserId / setId(null)），改完就再也拿不到原作者与所属课程了 ——
+        //     通知要发给原作者、跳转要落到原笔记所在的小节，都依赖这三个值。
+        Long originAuthorId = note.getUserId();
+        Long originCourseId = note.getCourseId();
+        Long originSectionId = note.getSectionId();
+
         // 3.另存一份
         note.setGatheredNoteId(note.getId());
         note.setIsGathered(true);
@@ -90,6 +105,49 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
         save(note);
         // 4.发送mq消息
         mqHelper.send(MqConstants.Binding.NOTE_GATHERED_OUT, userId);
+        // 5.★ 站内通知（best-effort）：通知原笔记作者"有人采集了你的笔记"
+        notifyGatheredOwner(originAuthorId, userId, originCourseId, originSectionId);
+    }
+
+    /**
+     * 通知原笔记作者"有人采集了你的笔记"（best-effort）。
+     *
+     * <p><b>为什么整段 try/catch 且只打 warn</b>：采集是主流程，通知是附加价值。
+     * 跨服务失败不该让"采集"报错 —— 与 tj-remark 的点赞通知同一套约定。</p>
+     *
+     * <p><b>为什么跳转落到"学习页 + 小节"而不是笔记本身</b>：笔记没有独立的前端路由，
+     * {@code /learning?id=} 读的是<b>课程 id</b>，拿笔记 id 去跳必然落错页；
+     * 而只给课程 id 会落到学习页的默认位置（用户最近看的那一节）。
+     * 所以主 id 给课程、小节 id 走 {@code bizExt}，直接定位到那条笔记所在的位置。</p>
+     *
+     * <p>课程 id 取不到时<b>不给目标</b>（三个字段都为 null）：宁可只标记已读，也不要跳错页。</p>
+     */
+    private void notifyGatheredOwner(Long originAuthorId, Long gathererId, Long courseId, Long sectionId) {
+        try {
+            // 原笔记没有作者、或自己采集自己的笔记 → 不发
+            if (originAuthorId == null || originAuthorId <= 0 || originAuthorId.equals(gathererId)) {
+                return;
+            }
+            Long targetId = null;
+            String targetType = null;
+            String targetExt = null;
+            if (courseId != null && courseId > 0) {
+                targetId = courseId;
+                targetType = InboxJumpType.LEARNING;
+                targetExt = sectionId != null && sectionId > 0 ? String.valueOf(sectionId) : null;
+            }
+            messageClient.createInboxNotice(
+                    originAuthorId,
+                    InboxNoticeType.NOTE,
+                    "收到新的笔记采集",
+                    "有人采集了你的笔记，点击查看",
+                    targetId,
+                    targetType,
+                    targetExt);
+        } catch (Exception e) {
+            log.warn("投递采集站内通知失败（不影响采集本身）：originAuthorId={}, gathererId={}",
+                    originAuthorId, gathererId, e);
+        }
     }
 
     @Override

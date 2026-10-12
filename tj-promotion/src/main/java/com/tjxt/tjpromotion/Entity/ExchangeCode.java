@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
  * 兑换码（表 {@code exchange_code}）
  * </p>
  * <p>
- * 表结构依据 {@code db/schema.sql} 的 {@code tj_promotion.exchange_code}（第 2792 行）：
+ * 表结构依据 {@code db/schema.sql} 的 {@code tj_promotion.exchange_code}：
  * id / code / status / user_id / type / exchange_target_id / create_time / expired_time / update_time。
  * </p>
  * <p>

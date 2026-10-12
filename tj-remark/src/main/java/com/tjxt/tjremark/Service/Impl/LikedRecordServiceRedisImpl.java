@@ -10,7 +10,12 @@ import com.tjxt.tjremark.Entity.LikedRecord;
 import com.tjxt.tjremark.Mapper.LikedRecordMapper;
 import com.tjxt.tjremark.Model.Dto.LikeRecordFormDTO;
 import com.tjxt.tjremark.Service.ILikedRecordService;
+import com.tjxt.messageapi.Client.MessageGrpcClient;
+import com.tjxt.tjmicroservice.Client.LearningGrpcClient;
+import com.tjxt.tjmicroservice.Constants.InboxJumpType;
+import com.tjxt.tjmicroservice.Constants.InboxNoticeType;
 import com.tjxt.tjmicroservice.Constants.LikeBizType;
+import com.tjxt.tjmicroservice.Model.Dto.Learning.BizOwnerDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Remark.LikedTimesDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -90,6 +95,12 @@ public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, 
 
     private final StringRedisTemplate redisTemplate;
 
+    /** 查"内容作者"（笔记 / 回答的 user_id），用于"有人赞了你"的站内通知（SDK 自动装配） */
+    private final LearningGrpcClient learningClient;
+
+    /** 投递站内通知（含跳转目标 bizId/bizType），让前端点消息能跳过去（message-api 自动装配） */
+    private final MessageGrpcClient messageClient;
+
     @Override
     public void addLikeRecord(LikeRecordFormDTO recordDTO) {
         // 1.基于前端的参数，判断是执行点赞还是取消点赞
@@ -99,7 +110,14 @@ public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, 
         if (!success) {
             return;
         }
-        // 3.★ 只有"存在消费端"的业务类型才需要算点赞数并写待通知队列（见 LikeBizType.NOTIFIABLE）。
+        // 3.★ 站内通知（best-effort）：把"有人赞了你的内容"投递给内容作者。
+        //   ⚠️ 必须放在下面那个 early return **之前**：那个 return 的语义是"跳过写待通知队列"，
+        //   而 NOTE 恰好是被跳过的那一类 —— 偏偏"笔记被赞"正是最需要通知的场景。
+        //   放到 return 之后，等于这个功能对笔记永远不生效。
+        if (Boolean.TRUE.equals(recordDTO.getLiked())) {
+            notifyContentOwner(recordDTO);
+        }
+        // 4.★ 只有"存在消费端"的业务类型才需要算点赞数并写待通知队列（见 LikeBizType.NOTIFIABLE）。
         //   不在其中的类型（如 NOTE）**必须在这里就返回**，理由是那个 ZSet 的语义：
         //   likes:times:type:{bizType} 是要被 LikedTimesCheckJob 用 ZPOPMIN 取走（取走即删）的队列，
         //   没人取走的类型写进去就是只增不减、无界增长；而且 NOTE 即使被取走也发不到对应消费端
@@ -113,7 +131,7 @@ public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, 
         if (bizType == null || !LikeBizType.NOTIFIABLE.contains(bizType)) {
             return;
         }
-        // 4.统计点赞总数（Set 的基数就是点赞人数）
+        // 5.统计点赞总数（Set 的基数就是点赞人数）
         //    统计的也必须是"带类型的集合"：计数与第 2 步写入的是同一个 key，否则会把
         //    另一个业务类型的同名 id 的赞也算进来，点赞数直接虚高。
         Long likedTimes = redisTemplate.opsForSet()
@@ -121,7 +139,7 @@ public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, 
         if (likedTimes == null) {
             return;
         }
-        // 5.把点赞总数写进 Redis 的 ZSet（score = 点赞数）。
+        // 6.把点赞总数写进 Redis 的 ZSet（score = 点赞数）。
         //    注意这里是"写**待通知的增量队列**"，不是发消息：发消息由 readLikedTimesAndSendMessage
         //    批量做（ZPOPMIN 取走即删），这样一次点赞不会产生一条 MQ 消息
         //    （热门对象每秒可能几十次点赞）。
@@ -133,6 +151,102 @@ public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, 
                 recordDTO.getBizId().toString(),
                 likedTimes
         );
+    }
+
+    /**
+     * 把"有人赞了你的内容"投递成一条站内通知（best-effort）。
+     *
+     * <p><b>链路</b>：{@code tj-remark} 点赞成功 → gRPC 问 {@code tj-learning} 要内容归属
+     * （{@code LearningService.GetBizOwner}，返回作者id + 所属课程id）→ 再 gRPC 让 {@code tj-message}
+     * 落一条带 {@code bizId}/{@code bizType} 的站内通知（{@code MessageService.CreateInboxNotice}）。
+     * 前端点这条消息时就能直接跳到对应的课程 / 问题（跳转逻辑见 {@code myMessage.vue}）。</p>
+     *
+     * <p><b>★ 跳转目标为什么要翻译（笔记 → 课程）</b>：前端只认两种落点 ——
+     * {@code QA → /ask/askDetails?id=<问题id>}、{@code COURSE → /classDetails?id=<课程id>}。
+     * 笔记<b>没有独立路由</b>（只能在课程学习页里看），而那条路由读的参数是<b>课程 id</b>；
+     * 若把笔记通知的目标写成 {@code (笔记id, "NOTE")}，要么前端不认识 NOTE 而不跳，
+     * 要么将来有人给 NOTE 加上映射后拿笔记 id 当课程 id 跳 —— 落到一个完全不相干的课程页，
+     * 比不跳更糟。所以这里把落点在<b>写入通知时</b>就翻译成笔记所属的课程
+     * （{@code (note.course_id, "COURSE")}），前端不需要知道笔记的存在。</p>
+     *
+     * <p><b>★ courseId 缺失（&le;0）时宁可不给目标</b>：{@code bizId}/{@code bizType} 两个都不传，
+     * 通知退化成纯信息（点进去只标记已读）。历史笔记可能没有 course_id，这时任何"猜一个 id"
+     * 的做法都会跳错页；而"少一次跳转"只是体验损失，能被用户理解。</p>
+     *
+     * <p><b>通知分类与跳转目标是两件事</b>：分类（{@code InboxNoticeType.fromLikeBizType}）
+     * 按<b>内容类型</b>给（NOTE→1 / QA→2），决定这条消息归到前端哪个标签页；
+     * 跳转目标（{@code (bizId, bizType)}）只决定点进去去哪。把分类跟着跳转目标改成 COURSE，
+     * 会让"笔记被赞"凭空跑到别的标签页里去。</p>
+     *
+     * <p><b>★ 为什么整段 try/catch 且只打 warn</b>：点赞是主流程（用户点一下必须成功），
+     * 通知是附加价值。跨服务调用会因为网络抖动、目标服务未起、Nacos 解析失败等各种原因失败，
+     * 任何一个失败都不该让"点赞"这个动作报错 —— 否则就是把一个附加功能变成了点赞的单点故障。
+     * 失败只记 warn，靠日志发现问题，不回滚点赞。</p>
+     *
+     * <p><b>为什么自己赞自己要跳过</b>：给自己发"有人赞了你"是骚扰。
+     * 作者查不到时也必须跳过 —— {@code getBizOwner} 用 {@code userId=0} 表示"查不到"（约定见
+     * {@code GetBizOwnerResponse} 的注释），{@code 0} 不是合法用户 id，不能拿去发通知。</p>
+     */
+    private void notifyContentOwner(LikeRecordFormDTO recordDTO) {
+        try {
+            Long likerId = UserContext.getUser();
+            Long bizId = recordDTO.getBizId();
+            String bizType = recordDTO.getBizType();
+            // 参数不全会让下游只能返回 0 / 空，先拦掉，省一次注定无效的往返
+            if (likerId == null || bizId == null || bizId <= 0 || bizType == null || bizType.isBlank()) {
+                return;
+            }
+            // 客户端契约：查不到/失败都返回 userId=0、courseId=0 的空对象，不会返回 null
+            BizOwnerDTO owner = learningClient.getBizOwner(bizId, bizType);
+            Long ownerId = owner == null ? null : owner.getUserId();
+            // 0 = 查不到作者（约定值）；ownerId == likerId = 自己赞自己
+            if (ownerId == null || ownerId <= 0 || ownerId.equals(likerId)) {
+                return;
+            }
+            boolean isNote = LikeBizType.NOTE.equals(bizType);
+            // 跳转目标：默认"原样"（QA 及将来可能新增的类型，由前端按类型决定落点）
+            Long targetBizId = bizId;
+            String targetBizType = bizType;
+            String targetBizExt = null;
+            if (isNote) {
+                Long courseId = owner.getCourseId();
+                if (courseId != null && courseId > 0) {
+                    // 笔记 → 它所属课程的**学习页**（前端 LEARNING → /learning?id=<课程id>&sectionId=<小节id>）。
+                    // 为什么落到学习页而不是课程详情页：用户收到"有人赞了你的笔记"，最想看的是
+                    // 那条笔记本身所在的播放页，而不是课程的售卖页。
+                    // 为什么不用笔记 id：/learning?id= 读的是课程 id，笔记 id 传过去必然落错页。
+                    targetBizId = courseId;
+                    targetBizType = InboxJumpType.LEARNING;
+                    // 小节 id 通过 bizExt 带上：学习页需要「课程id + 小节id」两个值才能直接定位，
+                    // 只有一个 bizId 装不下第二个值（见 InboxJumpType.LEARNING 的注释）。
+                    // 取不到小节时留空：前端退化成"只给课程"，落到该课程的学习页（仍可跳，只是不精确）。
+                    Long sectionId = owner.getSectionId();
+                    targetBizExt = sectionId != null && sectionId > 0 ? String.valueOf(sectionId) : null;
+                } else {
+                    // courseId 缺失：不给目标（全部为 null），只发一条纯信息通知。
+                    // 为什么不用笔记 id 兜底：它在前端没有对应路由，给了就是"点了跳错页"，
+                    // 比"点了只标记已读"更糟 —— 前者会误导用户，后者只是少一个便利。
+                    targetBizId = null;
+                    targetBizType = null;
+                }
+            }
+            messageClient.createInboxNotice(
+                    ownerId,
+                    // 点赞的"业务类型"（字符串）与通知的"分类"（数字）是两回事，用常量显式映射，
+                    // 不靠数值巧合强转（见 InboxNoticeType 的类注释）。
+                    // ★ 分类只跟内容类型走（NOTE→1 / QA→2），不跟上面的跳转目标走：
+                    //   分类决定消息归到前端哪个标签页，跳转目标决定点进去去哪。
+                    InboxNoticeType.fromLikeBizType(bizType),
+                    isNote ? "收到新的笔记点赞" : "收到新的回答点赞",
+                    isNote ? "有人赞了你的笔记，点击查看" : "有人赞了你的回答，点击查看",
+                    targetBizId,
+                    targetBizType,
+                    targetBizExt);
+        } catch (Exception e) {
+            // 绝不外抛：见方法注释"为什么整段 try/catch"
+            log.warn("投递点赞站内通知失败（不影响点赞本身）：bizType={}, bizId={}",
+                    recordDTO.getBizType(), recordDTO.getBizId(), e);
+        }
     }
 
     @Override

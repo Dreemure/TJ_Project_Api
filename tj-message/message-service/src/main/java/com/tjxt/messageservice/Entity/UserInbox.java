@@ -68,9 +68,12 @@ public class UserInbox implements Serializable {
      * 那是比 null 更坏的数据。</p>
      *
      * <p><b>★ 当前写入现状</b>：私信链路（{@code UserInboxServiceImpl#sentMessageToUser}）
-     * 会写入发送方在 {@code UserInboxFormDTO} 里传的值；模板通知与公共公告两条链路
-     * 已提供带 bizId/bizType 的重载，但当前调用方不传（模板/公告表里没有业务对象），
-     * 所以那两条链路写出来的仍为 null。</p>
+     * 会写入发送方在 {@code UserInboxFormDTO} 里传的值；模板通知链路
+     * （{@code saveNoticeToInbox} 四参重载）写入 {@code notice_task.biz_id / biz_type}；
+     * 「通知所有人」的公告链路（{@code saveNoticeListToInbox}）写入
+     * {@code public_notice.biz_id / biz_type}；事件驱动通知
+     * （{@code createInboxNotice}，如"有人赞了你的内容"）由事件方直接给出目标。
+     * 仍为 null 的只有"建任务时就没填目标"的推送与加列之前的存量数据。</p>
      */
     @TableField
     private Long bizId;
@@ -83,6 +86,34 @@ public class UserInbox implements Serializable {
      */
     @TableField
     private String bizType;
+
+    /**
+     * 跳转目标的**附加参数**（字符串，可空）。
+     *
+     * <p><b>为什么需要第三列</b>：{@code bizId} + {@code bizType} 只能表达"跳到一个对象"，
+     * 但有些落点需要**两个**值。典型场景：笔记被赞的通知要跳到学习页的对应小节，
+     * 而 {@code /learning?id=<课程id>&sectionId=<小节id>} 需要课程 id 与小节 id 同时给出
+     * —— 只有 {@code bizId} 装不下第二个值。</p>
+     *
+     * <p>约定：主 id 放 {@code bizId}，附加参数放这里；怎么解释由 {@code bizType} 决定
+     * （前端按类型取用）。绝大多数落点不需要它，保持 NULL。</p>
+     */
+    @TableField
+    private String bizExt;
+
+    /**
+     * 来源公告id（{@code public_notice.id}）；为空表示这条不是"拉取公告"产生的。
+     *
+     * <p><b>★ 为什么需要它</b>：公告拉取的"水位线"必须只统计**确实是公告拉取产生的行**。
+     * 旧实现用 {@code publisher=0} 找最新一条当水位，而 {@code publisher=0} 会命中所有系统来源消息
+     * （通知任务、以及"有人赞了你的内容"这类事件通知）—— 它们的 push_time 是"现在"，
+     * 于是水位被推到当前时间，更早的公告被**永久跳过**。有这一列之后，
+     * 水位查询改成 {@code notice_id IS NOT NULL}，与其它来源彻底隔离。</p>
+     *
+     * <p>私信 / 通知任务 / 事件通知都不写这一列（保持 NULL）。</p>
+     */
+    @TableField
+    private Long noticeId;
 
     /**
      * 公告是否已读

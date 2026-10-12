@@ -359,6 +359,8 @@ Table media [headercolor: #175e7a] {
 Table notice_task [headercolor: #175e7a] {
 	id bigint [ pk, increment, not null, unique, note: '公告任务id' ]
 	template_id bigint [ not null, note: '任务对应的通知模板id' ]
+	biz_id bigint [ default: NULL, note: '通知点击后的跳转目标业务id（如课程id）；为空表示不跳转' ]
+	biz_type varchar(32) [ default: NULL, note: '跳转目标的业务类型，如 COURSE/QA/NOTE；为空表示不跳转' ]
 	name varchar(128) [ not null, note: '任务名称' ]
 	partiat bit(1) [ not null, default: 0, note: '否是部分人的通告，默认false' ]
 	push_time datetime [ default: NULL, note: '任务预期执行时间' ]
@@ -405,6 +407,8 @@ Table public_notice [headercolor: #175e7a] {
 	title varchar(50) [ not null, note: '公告标题' ]
 	content varchar(255) [ not null, note: '公告通知内容，可以存放公告消息模板' ]
 	type tinyint [ not null, default: 0, note: '通知类型：0-系统通知，1-笔记通知，2-问答通知，3-其它通知' ]
+	biz_id bigint [ default: NULL, note: '通知点击后的跳转目标业务id（如课程id）；为空表示不跳转' ]
+	biz_type varchar(32) [ default: NULL, note: '跳转目标的业务类型，如 COURSE/QA/NOTE；为空表示不跳转' ]
 	push_time datetime [ not null, note: '通知发布时间' ]
 	expire_time datetime [ not null, note: '通知失效时间' ]
 }
@@ -427,6 +431,10 @@ Table user_inbox [headercolor: #175e7a] {
 	type tinyint [ default: 4, note: '通知类型：0-系统通知，1-笔记通知，2-问答通知，3-其它通知，4-私信' ]
 	title varchar(64) [ default: '""', note: '通知标题' ]
 	content varchar(255) [ not null, note: '通知或私信内容' ]
+	biz_id bigint [ default: NULL, note: '跳转目标的业务id，例如问答id/笔记id；系统通知为空' ]
+	biz_type varchar(32) [ default: NULL, note: '跳转目标的业务类型，如 QA/NOTE/COURSE；系统通知为空' ]
+	biz_ext varchar(64) [ default: NULL, note: '跳转目标的附加参数（如 LEARNING 落点需要的小节id）；为空表示不需要' ]
+	notice_id bigint [ default: NULL, note: '来源公告id（public_notice.id）；为空表示不是拉取公告产生的' ]
 	is_read tinyint [ not null, default: 0, note: '公告是否已读' ]
 	publisher bigint [ not null, default: 0, note: '通知的发送者id，0则代表是系统' ]
 	push_time datetime [ not null, note: '创建时间' ]
@@ -862,6 +870,78 @@ Table liked_record [headercolor: #175e7a] {
 }
 
 
+Table exam_record [headercolor: #175e7a] {
+	id bigint [ pk, increment, not null, unique, note: '考试记录id' ]
+	user_id bigint [ not null, note: '学员id' ]
+	course_id bigint [ default: NULL, note: '课程id' ]
+	course_name varchar(128) [ default: NULL, note: '课程名称（冗余，避免列表页回查课程）' ]
+	section_id bigint [ not null, note: '小节id，练习按小节组织（必填：唯一索引判重需要它参与）' ]
+	section_name varchar(128) [ default: NULL, note: '小节名称（冗余）' ]
+	exam_name varchar(128) [ default: NULL, note: '考试/测试名称' ]
+	exam_type tinyint [ not null, default: 1, note: '类型：1练习，2考试' ]
+	score integer [ not null, default: 0, note: '得分' ]
+	total_score integer [ not null, default: 0, note: '总分' ]
+	passed tinyint [ not null, default: 0, note: '是否通过：0否，1是' ]
+	duration integer [ not null, default: 0, note: '作答时长（秒）' ]
+	commit_time datetime [ default: NULL, note: '交卷时间' ]
+	active_flag bigint [ note: '生成列：未交卷恒为0、已交卷为NULL。用于唯一约束「每人每小节每类型最多一条未交卷」' ]
+	create_time datetime [ not null, note: '创建时间' ]
+	update_time datetime [ not null, note: '更新时间' ]
+
+	indexes {
+		(user_id, commit_time) [ name: 'idx_user_commit' ]
+		(section_id) [ name: 'idx_section' ]
+		(user_id, section_id, exam_type, active_flag) [ unique, name: 'uk_active_record' ]
+	}
+}
+
+Table exam_record_detail [headercolor: #175e7a] {
+	id bigint [ pk, increment, not null, unique, note: '主键id' ]
+	record_id bigint [ not null, note: '考试记录id' ]
+	question_id bigint [ not null, note: '题目id' ]
+	question_name varchar(512) [ default: NULL, note: '题干（冗余，详情页直接展示）' ]
+	question_type tinyint [ default: NULL, note: '题目类型，1单选 2多选 3不定向 4判断 5主观' ]
+	options json [ default: NULL, note: '选项快照，json数组（与取题接口的 {key,content} 形状不同）' ]
+	answer varchar(512) [ default: NULL, note: '用户答案，多选逗号分隔' ]
+	correct_answer varchar(512) [ default: NULL, note: '正确答案，多选逗号分隔' ]
+	analysis varchar(1024) [ default: NULL, note: '答案解析快照' ]
+	score integer [ not null, default: 0, note: '本题得分' ]
+	is_correct tinyint [ not null, default: 0, note: '是否正确：0否，1是' ]
+	create_time datetime [ not null, note: '创建时间' ]
+
+	indexes {
+		(record_id) [ name: 'idx_record' ]
+	}
+}
+
+Table collect_record [headercolor: #175e7a] {
+	id bigint [ pk, increment, not null, unique, note: '主键id' ]
+	user_id bigint [ not null, note: '用户id' ]
+	biz_id bigint [ not null, note: '收藏的业务id' ]
+	biz_type varchar(32) [ not null, default: 'COURSE', note: '收藏的业务类型，如 COURSE' ]
+	create_time datetime [ not null, note: '创建时间' ]
+	update_time datetime [ not null, note: '更新时间' ]
+
+	indexes {
+		(user_id, biz_id, biz_type) [ unique, name: 'uk_user_biz' ]
+		(user_id, create_time) [ name: 'idx_user_create' ]
+	}
+}
+Table course_evaluation [headercolor: #175e7a] {
+	id bigint [ pk, increment, not null, unique, note: '评价id' ]
+	course_id bigint [ not null, note: '课程id' ]
+	user_id bigint [ not null, note: '评价人id' ]
+	score tinyint [ not null, note: '评分：1-5 星' ]
+	content varchar(512) [ default: NULL, note: '评价内容' ]
+	anonymous tinyint [ not null, default: 0, note: '是否匿名：0-实名，1-匿名（匿名时接口不返回昵称与头像）' ]
+	create_time datetime [ not null, note: '评价时间' ]
+	update_time datetime [ not null, note: '更新时间' ]
+
+	indexes {
+		(user_id, course_id) [ unique, name: 'uk_user_course' ]
+		(course_id, create_time) [ name: 'idx_course_time' ]
+	}
+}
 Ref "用户详情扩展用户" {
   user_detail.id - user.id
 }

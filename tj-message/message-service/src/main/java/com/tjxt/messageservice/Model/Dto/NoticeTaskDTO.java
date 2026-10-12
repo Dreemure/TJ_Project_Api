@@ -23,6 +23,14 @@ public class NoticeTaskDTO extends BaseDTO {
     @Schema(description = "任务要发送的通知模板id")
     private Long templateId;
 
+    @Schema(description = "通知点击后的跳转目标业务id（如课程id）。**可能为空**：为空表示这条推送不可跳转；"
+            + "前端必须按「有值才跳转」处理，且需与 bizType 同时有值")
+    private Long bizId;
+
+    @Schema(description = "跳转目标的业务类型（COURSE-课程 / QA-问答 / NOTE-笔记 等）。**可能为空**，"
+            + "与 bizId 成对出现、成对判断")
+    private String bizType;
+
     @Schema(description = "任务名称")
     private String name;
 

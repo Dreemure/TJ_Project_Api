@@ -19,7 +19,15 @@ public class NoticeTaskFormDTO {
     
     @Schema(description = "任务要发送的通知模板id")
     private Long templateId;
-    
+
+    @Schema(description = "通知点击后的跳转目标业务id（如课程id）。**可为空**：为空表示这条推送点进去不跳转；"
+            + "填写时需与 bizType 成对给出")
+    private Long bizId;
+
+    @Schema(description = "跳转目标的业务类型（COURSE-课程 / QA-问答 / NOTE-笔记 等）。**可为空**，"
+            + "与 bizId 成对出现：只给 id 不给类型时前端无法决定跳去哪一页")
+    private String bizType;
+
     @Schema(description = "任务名称")
     private String name;
     

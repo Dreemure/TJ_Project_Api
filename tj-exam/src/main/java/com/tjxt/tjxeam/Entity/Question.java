@@ -1,5 +1,6 @@
 package com.tjxt.tjxeam.Entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -106,13 +107,26 @@ public class Question implements Serializable {
 
     /**
      * 创建人
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT}：本表（{@code db/schema.sql} 的
+     * {@code tj_exam.question}，第 1630 行）的 {@code creater} 是
+     * {@code bigint NOT NULL DEFAULT '1'}（第 1644 行），漏注解不会报 1364，
+     * 而是<b>静默落成 1</b>——比落 0 更隐蔽：题库存量数据里"创建人=1"看起来像
+     * 一个真实用户（超管），根本看不出这行审计是默认值冒充的。注解是填充器的开关：
+     * MP 3.5.x 只在字段带 {@code @TableField(fill = ...)} 时才调用
+     * {@code MyBatisAutoFillHandler}（门是 {@code TableInfo.isWithInsertFill()}，
+     * 由注解纯推导），没有注解时填充器一次都不执行。</p>
      */
-    @TableField
+    @TableField(fill = FieldFill.INSERT)
     private Long creater;
 
     /**
      * 更新人
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT_UPDATE}：没有它插入/更新都不会填
+     * （原因同上），本列 {@code bigint NOT NULL DEFAULT '1'}（schema 第 1645 行），
+     * 于是谁改的也记不住、还同样伪装成用户 1。</p>
      */
-    @TableField
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long updater;
 }

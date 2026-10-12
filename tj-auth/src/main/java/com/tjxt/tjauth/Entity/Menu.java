@@ -1,6 +1,8 @@
 package com.tjxt.tjauth.Entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.tjxt.tjauth.Model.Dto.MenuDTO;
@@ -18,7 +20,13 @@ import java.time.LocalDateTime;
  * 职责：映射 menu 表，同时承载菜单权限与访问路径权限。
  * 说明：
  *   - 菜单采用树形结构（parentId 关联父菜单），hasChildren 标识是否有子菜单
- *   - 审计字段（creater/updater/createTime/updateTime）由 MyBatis-Plus 自动填充
+ *   - 审计字段（creater/updater/createTime/updateTime）由 MyBatis-Plus 自动填充：
+ *     本表（{@code db/schema.sql} 的 {@code tj_auth.menu}）的
+ *     {@code creater/updater} 是 {@code bigint NOT NULL DEFAULT '0'}（第 162-163 行），
+ *     所以漏注解不会报 1364，而是<b>静默落成 0</b>——记不住"这条菜单是谁建的、谁改的"。
+ *     注解是填充器的开关：MP 3.5.x 只在字段带 {@code @TableField(fill = ...)} 时
+ *     才调用 {@code MetaObjectHandler}，门是 {@code TableInfo.isWithInsertFill()}，
+ *     由注解纯推导；没有注解时填充器一次都不执行
  *   - deleted 为逻辑删除标识，查询时自动过滤
  */
 @Data
@@ -59,10 +67,25 @@ public class Menu implements Serializable {
     /** 更新时间 */
     private LocalDateTime updateTime;
 
-    /** 创建者id */
+    /**
+     * 创建者id
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT}：没有它 MP 不调用
+     * {@code MyBatisAutoFillHandler}，而本列是
+     * {@code bigint NOT NULL DEFAULT '0'}（schema 第 162 行），
+     * 插入不报错但审计列静默落 0，记不住是谁创建的。</p>
+     */
+    @TableField(fill = FieldFill.INSERT)
     private Long creater;
 
-    /** 更新者id */
+    /**
+     * 更新者id
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT_UPDATE}：没有它插入/更新都不会填
+     * （原因同上），本列 {@code bigint NOT NULL DEFAULT '0'}（schema 第 163 行），
+     * 于是谁改的都记不住。</p>
+     */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long updater;
 
     /** 部门id */

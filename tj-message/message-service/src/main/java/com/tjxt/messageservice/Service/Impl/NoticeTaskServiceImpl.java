@@ -88,10 +88,15 @@ public class NoticeTaskServiceImpl extends ServiceImpl<NoticeTaskMapper, NoticeT
         // 3.判断是全部用户还是部分
         if (CollUtils.isEmpty(users)) {
             // 3.1.全部用户，直接存入公告箱，用户查看消息时才拉取(pull mode)
-            publicNoticeService.saveNoticeOfTemplate(noticeTemplate);
+            //     跳转目标同样取自「任务」：任务上填了目标，就一路带到 public_notice，
+            //     用户拉取公告时再复制进 user_inbox —— 否则「通知所有人」的通知点了没反应，
+            //     而「通知部分人」的却能跳（两条链路的行为不该不一样）。
+            publicNoticeService.saveNoticeOfTemplate(noticeTemplate, task.getBizId(), task.getBizType());
         }else{
             // 3.2.部分用户，需要写入用户信箱
-            inboxService.saveNoticeToInbox(noticeTemplate, users);
+            //     跳转目标取自「任务」：模板表里没有业务对象，同一条模板会被多个任务复用（推不同课程），
+            //     所以只有任务这一层知道该跳到哪。两个字段都为空时等同于不跳转，行为与改造前一致。
+            inboxService.saveNoticeToInbox(noticeTemplate, users, task.getBizId(), task.getBizType());
             // 3.3.判断是否需要发短信通知
             if(noticeTemplate.getIsSmsTemplate()){
                 // 需要发送短信通知

@@ -1,5 +1,6 @@
 package com.tjxt.payservice.Entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -19,7 +20,7 @@ import java.time.LocalDateTime;
  * 支付订单（表 {@code tj_pay.pay_order}）
  * </p>
  *
- * <p>字段与类型依据 {@code db/schema.sql} 第 2140-2167 行的 DDL，列与属性一一对应
+ * <p>字段与类型依据 {@code db/schema.sql} 的 DDL，列与属性一一对应
  * （{@code biz_order_no → bizOrderNo} 等由 MyBatis-Plus 的下划线转驼峰自动完成）。</p>
  *
  * <p><b>为什么主键用 {@link IdType#ASSIGN_ID} 而不是 DDL 的 AUTO_INCREMENT</b>：
@@ -30,8 +31,14 @@ import java.time.LocalDateTime;
  * 从当前自增值开始，与历史 id 形态不一致（排障、对账脚本按 id 段筛选时会出错）。
  * 因此保持 1:1，只在此说明差异。</p>
  *
- * <p><b>审计字段</b>：{@code creater/updater/create_time/update_time} 由 tj-common 的
- * {@code MyBatisAutoFillHandler} 自动填充，不加 {@code FieldFill}。</p>
+ * <p><b>审计字段</b>：{@code creater → @TableField(fill = FieldFill.INSERT)}、
+ * {@code updater → @TableField(fill = FieldFill.INSERT_UPDATE)} 已补齐
+ * （原先是"已知缺口"）。{@code pay_order} 的 {@code creater/updater} 是
+ * {@code bigint NOT NULL DEFAULT '0'}，缺注解不会像 {@code pay_channel} 那样报 1364，
+ * 但代价是审计列<b>静默落成 0</b>而不是当前用户——支付单"谁建的/谁改的"完全丢失，
+ * 所以这里同样必须带注解（MP 3.5.x 只在字段带 fill 注解时才调用 tj-common 的
+ * {@code MyBatisAutoFillHandler}，门是 {@code TableInfo.isWithInsertFill()}，由注解纯推导）。
+ * {@code create_time/update_time} 有 {@code DEFAULT CURRENT_TIMESTAMP}，不写注解也不会报错。</p>
  */
 @Data
 @EqualsAndHashCode(callSuper = false)
@@ -163,15 +170,27 @@ public class PayOrder implements Serializable {
     private LocalDateTime updateTime;
 
     /**
-     * 创建人（自动填充）
+     * 创建人
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT}：本表（{@code db/schema.sql} 的
+     * {@code tj_pay.pay_order}，第 2204 行）的 {@code creater} 是
+     * {@code bigint NOT NULL DEFAULT '0'}（第 2224 行），漏注解不会报 1364，
+     * 而是<b>静默落成 0</b>——支付单记不住是谁建的。注解是填充器的开关：
+     * MP 3.5.x 只在字段带 {@code @TableField(fill = ...)} 时才调用
+     * {@code MyBatisAutoFillHandler}（门是 {@code TableInfo.isWithInsertFill()}，
+     * 由注解纯推导），没有注解时填充器一次都不执行。</p>
      */
-    @TableField
+    @TableField(fill = FieldFill.INSERT)
     private Long creater;
 
     /**
-     * 更新人（自动填充）
+     * 更新人
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT_UPDATE}：没有它插入/更新都不会填
+     * （原因同上），本列 {@code bigint NOT NULL DEFAULT '0'}（schema 第 2225 行），
+     * 于是支付单谁改的也记不住。</p>
      */
-    @TableField
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long updater;
 
     /**

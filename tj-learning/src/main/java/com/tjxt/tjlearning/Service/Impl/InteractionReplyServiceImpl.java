@@ -19,11 +19,15 @@ import com.tjxt.tjlearning.Model.Query.ReplyPageQuery;
 import com.tjxt.tjlearning.Model.Vo.ReplyVO;
 import com.tjxt.tjlearning.Service.IInteractionQuestionService;
 import com.tjxt.tjlearning.Service.IInteractionReplyService;
+import com.tjxt.messageapi.Client.MessageGrpcClient;
 import com.tjxt.tjmicroservice.Client.RemarkGrpcClient;
+import com.tjxt.tjmicroservice.Constants.InboxJumpType;
+import com.tjxt.tjmicroservice.Constants.InboxNoticeType;
 import com.tjxt.tjmicroservice.Client.UserGrpcClient;
 import com.tjxt.tjmicroservice.Constants.LikeBizType;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +43,7 @@ import static com.tjxt.tjcommon.Constants.Constant.DATA_FIELD_NAME_LIKED_TIME;
  * 互动问题的回答或评论 服务实现类
  * </p>
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMapper, InteractionReply> implements IInteractionReplyService {
@@ -47,6 +52,9 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
     private final UserGrpcClient userClient;
     private final RemarkGrpcClient remarkClient;
     private final StreamMqHelper mqHelper;
+
+    /** 投递站内通知（"有人回答了你的问题"），message-api 自动装配 */
+    private final MessageGrpcClient messageClient;
 
     @Override
     @Transactional
@@ -75,13 +83,58 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
                 .eq(InteractionQuestion::getId, replyDTO.getQuestionId())
                 .update();
 
-        // 4.尝试累加积分
+        // 4.★ 站内通知（best-effort）：把"有人回答了你的问题"投递给提问者。
+        //   只在"回答"时发：评论是回给某个回答的（answerId 不为空），不是回给问题，通知对象不对。
+        //   放在积分累加之前 —— 通知是附加动作，失败也不影响积分这条主链路（见方法注释）。
+        if (isAnswer) {
+            notifyQuestionOwner(replyDTO.getQuestionId(), userId);
+        }
+        // 5.尝试累加积分
         if(replyDTO.getIsStudent()) {
             // 学生才需要累加积分
             // 消息体是 userId：消费端 LearningPointsConsumer#listenWriteReplyMessage 把它当作用户id用
             mqHelper.send(
                     MqConstants.Binding.WRITE_REPLY_OUT,
                     userId);
+        }
+    }
+
+    /**
+     * 通知提问者"有人回答了你的问题"（best-effort）。
+     *
+     * <p><b>为什么整段 try/catch 且只打 warn</b>：回答是主流程（用户点一下必须成功），
+     * 通知是附加价值。跨服务调用会因为网络抖动、message 未起、Nacos 解析失败等原因失败，
+     * 任何一个失败都不该让"发回答"报错 —— 那等于把附加功能变成了回答的单点故障。
+     * 与 tj-remark 的点赞通知是同一套约定。</p>
+     *
+     * <p><b>为什么自己回答自己的问题要跳过</b>：给自己发"有人回答了你的问题"是骚扰。</p>
+     */
+    private void notifyQuestionOwner(Long questionId, Long answererId) {
+        try {
+            if (questionId == null || answererId == null) {
+                return;
+            }
+            InteractionQuestion question = questionService.getById(questionId);
+            if (question == null) {
+                return;
+            }
+            Long ownerId = question.getUserId();
+            if (ownerId == null || ownerId <= 0 || ownerId.equals(answererId)) {
+                return;
+            }
+            messageClient.createInboxNotice(
+                    ownerId,
+                    // 分类与跳转目标解耦：分类决定消息归到前端哪个标签页，目标决定点进去去哪
+                    InboxNoticeType.QA,
+                    "收到新的回答",
+                    "有人回答了你的问题，点击查看",
+                    questionId,
+                    InboxJumpType.QA,
+                    // QA 落点只需要问题 id，不需要附加参数
+                    null);
+        } catch (Exception e) {
+            log.warn("投递回答站内通知失败（不影响回答本身）：questionId={}, answererId={}",
+                    questionId, answererId, e);
         }
     }
 

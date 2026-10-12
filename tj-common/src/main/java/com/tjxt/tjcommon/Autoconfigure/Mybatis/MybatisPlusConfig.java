@@ -23,6 +23,9 @@ import org.springframework.util.StringUtils;
  * 职责：
  *   1. 注册 MybatisPlusInterceptor：动态表名（可选）、数据变更记录、分页、乐观锁、非法 SQL 拦截
  *   2. 注册审计字段自动填充（MetaObjectHandler）：create_time/creater/update_time/updater
+ *      ⚠ 这个填充器<b>不是</b>"注册了就一定生效"：MP 3.5.x 只在实体字段带
+ *      @TableField(fill = ...) 时才会调用它（详见 MyBatisAutoFillHandler 的踩坑记录）；
+ *      没有注解的实体，本 Bean 一次都不会被触发。
  * 说明：
  *   - 动态表名默认**关闭**，由 tj.mybatis.dynamic-table.enabled=true 显式开启；开启后用
  *     TableNameContext 中的年份，取不到时用配置的 default-suffix（不再随机，避免写错表）

@@ -17,6 +17,9 @@ service LearningService {
 
   // 根据课程id查询学习记录
   rpc QueryLearningRecordByCourse (QueryLearningRecordByCourseRequest) returns (LearningLessonDTO);
+
+  // 查询某个业务对象（笔记/回答）的作者，用于「有人赞了你的内容」这类事件驱动型通知
+  rpc GetBizOwner (GetBizOwnerRequest) returns (GetBizOwnerResponse);
 }
 
 // ==================== 通用消息 ====================
@@ -48,6 +51,16 @@ message QueryLearningRecordByCourseRequest {
   int64 courseId = 1;        // 课程id
 }
 
+// 查询业务对象（笔记 / 回答）的作者。
+// 新增的 message 一律用新字段号，不动任何既有字段号（protobuf 的兼容性靠字段号，改号等于改契约）。
+message GetBizOwnerRequest {
+  int64 bizId = 1;           // 业务对象id（笔记id 或 回答/问题id）
+  // 必传：NOTE=笔记（查 note.user_id），QA=回答/回复（查 interaction_reply.user_id，
+  // 查不到再退到 interaction_question.user_id）。
+  // 点赞记录按 bizType 分桶，缺了类型就无法判断该查哪张表，服务端会直接返回 userId=0。
+  string bizType = 2;
+}
+
 // ==================== 响应体 ====================
 message CountLearningLessonByCourseResponse {
   int32 count = 1;           // 学习课表数量
@@ -55,4 +68,25 @@ message CountLearningLessonByCourseResponse {
 
 message IsLessonValidResponse {
   int64 lessonId = 1;        // 有效的课表id
+}
+
+// 业务对象的作者。
+// ★ 查不到时返回 0，**不用错误码表达"没有作者"**：调用方（tj-remark 的点赞链路）
+//   对"查不到"的处理就是"跳过通知"，与"调用失败"要做的事完全一样，
+//   但两者语义不同 —— 用 0 表示"正常的、可预期的查不到"，让 gRPC 的错误码只留给真正的故障
+//   （数据库不可用、参数非法等）。这样调用方可以安静地跳过，而不是每次都去打一条 error 日志。
+message GetBizOwnerResponse {
+  int64 userId = 1;          // 作者用户id；查不到返回 0（调用方据此跳过通知）
+  // 该内容所属课程id；0 = 未知 / 不适用（QA 没有课程归属，查不到内容时也是 0）。
+  // ★ 存在的理由：笔记没有独立的前端路由（/learning?id= 读的是**课程 id**），
+  //   所以"笔记被赞"的通知必须由服务端把落点翻译成它所属的课程，调用方才知道该跳去哪；
+  //   调用方拿到 0 时应当**不给跳转目标**（宁可不跳，也不要拿笔记 id 去跳课程而落错页）。
+  // 新增字段用新号、不动既有字段号：protobuf 的兼容性靠字段号。
+  int64 courseId = 2;
+  // 该内容所属的小节id；0 = 未知 / 不适用。
+  // ★ 与 courseId 配合使用：学习页的契约是 `/learning?id=<课程id>&sectionId=<小节id>`，
+  //   两个值都给出来，通知才能**直接定位到那条笔记所在的小节**
+  //   （只给课程 id 会落到学习页的默认位置，即用户最近看的那一节）。
+  //   调用方拿到 0 时退化成"只给课程"：仍可跳，只是不精确。
+  int64 sectionId = 3;
 }

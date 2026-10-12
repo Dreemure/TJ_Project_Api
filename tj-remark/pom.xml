@@ -35,6 +35,15 @@
             <artifactId>tj-microservice-sdk</artifactId>
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
+        <!-- 站内通知投递：点赞成功后 best-effort 通知内容作者（"有人赞了你的笔记/回答"），
+             需要 message 的 gRPC 契约（MessageService.CreateInboxNotice）与客户端 MessageGrpcClient。
+             为什么必须显式写版本号：父 pom 的 dependencyManagement 没有管理 message-api，
+             tj-user 也是同样的写法（照它来，保持一致）。 -->
+        <dependency>
+            <groupId>com.tjxt</groupId>
+            <artifactId>message-api</artifactId>
+            <version>0.0.1-SNAPSHOT</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>

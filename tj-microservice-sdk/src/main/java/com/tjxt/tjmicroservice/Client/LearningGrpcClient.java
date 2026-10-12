@@ -1,9 +1,11 @@
 package com.tjxt.tjmicroservice.Client;
 
 
+import com.tjxt.tjmicroservice.Model.Dto.Learning.BizOwnerDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Leanring.LearningLessonDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Leanring.LearningRecordDTO;
 import com.tjxt.tjmicroservice.proto.CountLearningLessonByCourseRequest;
+import com.tjxt.tjmicroservice.proto.GetBizOwnerRequest;
 import com.tjxt.tjmicroservice.proto.IsLessonValidRequest;
 import com.tjxt.tjmicroservice.proto.LearningServiceGrpc;
 import com.tjxt.tjmicroservice.proto.QueryLearningRecordByCourseRequest;
@@ -86,6 +88,64 @@ public class LearningGrpcClient {
             log.error("查询学习服务异常：queryLearningRecordByCourse, courseId={}", courseId, e);
             return null;
         }
+    }
+
+    /**
+     * 查询某个业务对象（笔记 / 回答）的归属信息 —— 事件驱动型通知的"收件人是谁、点进去去哪"就靠它。
+     *
+     * <p><b>用途</b>：tj-remark 在点赞成功后需要知道"这个笔记/回答是谁写的"，
+     * 才能给作者写一条站内通知；作者信息只存在于 tj-learning（{@code note.user_id} /
+     * {@code interaction_reply.user_id}），remark 侧没有。同一次调用还要带回
+     * {@code courseId}：笔记没有独立的前端路由（{@code /learning?id=} 读的是<b>课程 id</b>），
+     * "笔记被赞"的通知只能落到笔记所属的课程上，而 {@code note.course_id} 也只有 learning 有。</p>
+     *
+     * <p><b>★ 降级语义：任何"查不到"都返回空对象（userId=0, courseId=0），不返回 null</b>：
+     * 服务端契约本来就规定查不到返回 0（见 {@code GetBizOwnerResponse} 的注释），
+     * 这里把<b>调用失败、参数缺失</b>也一并归到 0，是为了让调用方只写一个判断 ——
+     * {@code owner.getUserId() == null || owner.getUserId() <= 0} 即"跳过通知"。若失败返回 null、
+     * 查不到返回 0，每个调用方都要把这两种"没查到人"的写法各判一次，两处漏一处就会给 userId=0
+     * 写一条发给"用户0"的僵尸通知。</p>
+     *
+     * <p><b>courseId=0 不是错误</b>：它表示"内容没有课程归属"（QA 的回答/提问就是如此）
+     * 或"查不到"，调用方据此决定<b>不给跳转目标</b>。</p>
+     *
+     * <p><b>为什么不抛异常</b>：调用方（点赞链路）是 best-effort 的附带动作，
+     * 抛异常会把点赞主流程带崩；通知丢一条只是少一条提醒，比点赞失败轻得多。</p>
+     *
+     * @param bizId   业务对象id（笔记id / 回答id）
+     * @param bizType 业务类型（{@code LikeBizType.NOTE} / {@code LikeBizType.QA}），<b>必传</b>
+     * @return 归属信息（作者id + 所属课程id）；参数缺失、查不到或调用失败时返回
+     *         {@code userId=0, courseId=0} 的空对象，<b>永不为 null</b>
+     */
+    public BizOwnerDTO getBizOwner(Long bizId, String bizType) {
+        // 缺 bizType 直接返回空对象而不发 RPC：服务端要按类型决定查 note 还是 interaction_reply，
+        // 没有类型它也只能返回 0（并打一条 warn），这里先拦一道省掉一次注定为空的往返。
+        if (bizId == null || bizId <= 0 || bizType == null || bizType.isBlank()) {
+            log.warn("查询业务对象作者缺少参数（bizId/bizType 必传），已返回 userId=0/courseId=0 而不发 RPC：bizId={}, bizType={}",
+                    bizId, bizType);
+            return noOwner();
+        }
+        try {
+            var request = GetBizOwnerRequest.newBuilder()
+                    .setBizId(bizId)
+                    // proto3 的 string 不能为 null（builder 会抛 NPE）；走到这里 bizType 已保证非空白
+                    .setBizType(bizType)
+                    .build();
+            var response = stub.getBizOwner(request);
+            // proto 的标量字段不会是 null（缺省即 0），这里直接取；0 的含义见方法注释
+            return new BizOwnerDTO(response.getUserId(), response.getCourseId(), response.getSectionId());
+        } catch (StatusException | StatusRuntimeException e) {
+            log.error("查询学习服务异常：getBizOwner, bizId={}, bizType={}", bizId, bizType, e);
+            return noOwner();
+        }
+    }
+
+    /**
+     * "没查到人 / 没查到课程"的降级值（userId=0, courseId=0，见 {@link #getBizOwner} 的注释）。
+     * 统一在这一处构造，避免将来多一个字段就要改遍所有返回点、漏掉一个就返回 null。
+     */
+    private BizOwnerDTO noOwner() {
+        return new BizOwnerDTO(0L, 0L);
     }
 
 

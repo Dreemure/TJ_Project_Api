@@ -76,16 +76,21 @@ public class CollectRecord implements Serializable {
     /**
      * 创建时间（收藏时间）
      *
-     * <p>不写 {@code @TableField(fill = FieldFill.INSERT)}：tj-common 的
-     * {@code MyBatisAutoFillHandler} 是按**字段名**填充的（{@code metaObject.hasSetter("createTime")}），
-     * 不依赖 {@code FieldFill} 注解；加上注解反而会与数据库默认值
-     * （{@code DEFAULT CURRENT_TIMESTAMP}）重复。与 {@link LikedRecord} 保持一致。</p>
+     * <p>不写 {@code @TableField(fill = FieldFill.INSERT)} 的原因：本表
+     * （{@code tj_remark.collect_record}）<b>没有</b> {@code creater/updater} 审计列，
+     * 时间列又有 {@code DEFAULT CURRENT_TIMESTAMP} 兜底。</p>
+     *
+     * <p><b>注意别把它当成"填充器无需注解"的例子</b>：MyBatis-Plus 3.5.x 只在实体存在
+     * {@code @TableField(fill = ...)} 时才调用 {@code MetaObjectHandler}，
+     * 没有注解时 {@code MyBatisAutoFillHandler} 不会执行，这里的 {@code createTime}
+     * 是数据库默认值给的。与 {@link LikedRecord} 保持一致。</p>
      */
     @TableField
     private LocalDateTime createTime;
 
     /**
-     * 更新时间（同上，由 MyBatisAutoFillHandler 或数据库默认值填充）
+     * 更新时间（同上：本表没有审计列、时间列有数据库默认值，所以不需要 fill 注解；
+     * 没有注解时填充器不会执行，这一列由 MySQL 的 {@code ON UPDATE CURRENT_TIMESTAMP} 维护）
      */
     @TableField
     private LocalDateTime updateTime;

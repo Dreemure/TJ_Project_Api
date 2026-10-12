@@ -24,6 +24,7 @@ import com.tjxt.tjcommon.Utils.UserContext;
 import com.tjxt.tjmicroservice.Client.UserGrpcClient;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +45,7 @@ import java.util.stream.Collectors;
  * <p><b>身份来源</b>：所有「我的消息」操作的用户id都从 {@link UserContext} 取（网关透传后由过滤器写入），
  * 不从请求参数取 —— 参数化的 userId 等于把越权入口开放给前端。</p>
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserInboxServiceImpl extends ServiceImpl<UserInboxMapper, UserInbox> implements IUserInboxService {
@@ -70,8 +72,7 @@ public class UserInboxServiceImpl extends ServiceImpl<UserInboxMapper, UserInbox
     @Override
     public void saveNoticeToInbox(NoticeTemplate notice, List<UserDTO> users) {
         // 保留原签名并委托给带跳转目标的重载，行为与改造前完全一致（不写 biz_id / biz_type）。
-        // 之所以保留：现有唯一调用方 NoticeTaskServiceImpl#handleTask 手上只有模板与用户，
-        // 模板表里没有任何业务对象（见那个重载的注释），无法凭空给出目标。
+        // 现有调用方（通知任务）走的是下面那个四参重载；这个签名留给"确实没有业务对象"的场景。
         saveNoticeToInbox(notice, users, null, null);
     }
 
@@ -90,9 +91,9 @@ public class UserInboxServiceImpl extends ServiceImpl<UserInboxMapper, UserInbox
             box.setType(notice.getType());
             box.setPushTime(pushTime);
             box.setExpireTime(expireTime);
-            // 跳转目标：由调用方显式给出（可空）。通知模板/公告是"模板驱动"的，里面没有业务对象，
-            // 所以当前调用方不传 —— 将来接"某人赞了你的笔记"这类业务事件时，由事件发起方直接传，
-            // 本方法不做任何猜测、不编造 id。
+            // 跳转目标：由调用方显式给出（可空）。定时推送的通知任务会传任务上的目标
+            // （notice_task.biz_id / biz_type，管理端建任务时填的）；没人传就是 null，
+            // 本方法不做任何猜测、不编造 id —— 前端按「有值才跳转」处理。
             box.setBizId(bizId);
             box.setBizType(bizType);
             list.add(box);
@@ -102,17 +103,63 @@ public class UserInboxServiceImpl extends ServiceImpl<UserInboxMapper, UserInbox
     }
 
     @Override
+    public void createInboxNotice(Long userId, Integer type, String title, String content,
+                                  Long bizId, String bizType, String bizExt) {
+        // 1.收件人校验：userId 非法时**直接返回并记 warn，不抛异常**。
+        //   为什么不是抛异常：调用方（tj-remark 的点赞链路）把通知当 best-effort 的附带动作，
+        //   主流程（点赞）已经成功；为了"收件人非法"把异常抛回调用方，只会把一次成功的点赞变成失败。
+        //   为什么必须拦住而不是照写：userId<=0 写进去就是一条谁都看不到的僵尸数据，
+        //   比"少一条通知"更糟，而且它会污染后续按 userId 的统计与查询。
+        if (userId == null || userId <= 0) {
+            log.warn("创建站内通知被跳过：收件人 userId 非法，userId={}, type={}, bizId={}, bizType={}",
+                    userId, type, bizId, bizType);
+            return;
+        }
+        // 2.时间口径与其它写入路径（saveNoticeToInbox / sentMessageToUser）完全一致：
+        //   push_time = 现在，expire_time = 现在 + 消息有效期（Nacos 配置 messageTtlMonths）
+        LocalDateTime pushTime = LocalDateTime.now();
+        LocalDateTime expireTime = pushTime.plusMonths(properties.getMessageTtlMonths());
+        // 3.组装
+        UserInbox inbox = new UserInbox();
+        inbox.setUserId(userId);
+        // type 为空时兜底成"系统通知(0)"：user_inbox.type 的**库默认值是 4（私信）**，
+        // 字段为 null 时 MyBatis-Plus 会省略该列、由数据库填默认值，那样这条系统事件通知
+        // 会被前端当成私信渲染（还要求查发送者昵称/头像），所以这里必须显式给值。
+        inbox.setType(type == null ? NoticeType.SYSTEM.getValue() : type);
+        inbox.setTitle(title);
+        inbox.setContent(content);
+        inbox.setPushTime(pushTime);
+        inbox.setExpireTime(expireTime);
+        // 跳转目标：由事件方显式给出，为空就是 null（不做任何猜测）。前端按"有值才跳转"处理。
+        inbox.setBizId(bizId);
+        inbox.setBizType(bizType);
+        // 附加参数：只有「需要两个值才定位得准」的落点才用得上（如学习页的课程id + 小节id），
+        // 其余保持 null。不做任何猜测。
+        inbox.setBizExt(bizExt);
+        // 发送者：事件驱动通知没有"某个人"在发，统一记为 SYSTEM_PUBLISHER(0)，
+        // 前端据此展示固定文案"系统"（见 toDtoList）。
+        // 说明：user_inbox.publisher 是 bigint NOT NULL DEFAULT 0，即使不显式设置，省略该列后
+        // 数据库也会填 0；这里显式写出来只是让"这条是系统消息"在代码里一眼可见，
+        // 不依赖读者去翻 DDL 才知道默认值。
+        inbox.setPublisher(SYSTEM_PUBLISHER);
+        // is_read 不设置：与其它两条通知写入路径保持一致，由库默认值(0=未读)决定，
+        // 保证新通知一定出现在"未读"里、能被未读数统计到。
+        save(inbox);
+    }
+
+    @Override
     @Transactional
     public PageDTO<UserInboxDTO> queryUserInBoxesPage(UserInboxQuery query) {
         // 1.获取用户信息
         Long userId = UserContext.getUser();
-        // 2.查询用户信箱中的最后一条公告，确认本次加载公告的最早时间点
-        //    说明：原实现调用的是 UserInboxMapper#queryLatestPublicNotice，但全仓库没有对应的
-        //    XML/注解 SQL（方法一被调用就抛 Invalid bound statement），因此改为等价的 Wrapper 查询：
-        //    publisher=0 即"非私信"（私信的 publisher 是发送者id），按推送时间取最新一条。
+        // 2.查询"本用户已拉取过的最后一条公告"，确认本次加载公告的最早时间点
+        //    ★ 水位只认 notice_id IS NOT NULL 的行 —— 也就是**确实由公告拉取产生的**记录。
+        //    为什么不能像旧实现那样用 publisher=0：那会命中所有系统来源的消息
+        //    （通知任务、以及"有人赞了你的内容"这类事件通知，它们的 publisher 也是 0），
+        //    而这些消息的 push_time 是"现在"，水位一被推到现在，更早的公告就再也拉不到了。
         UserInbox latest = lambdaQuery()
                 .eq(UserInbox::getUserId, userId)
-                .eq(UserInbox::getPublisher, SYSTEM_PUBLISHER)
+                .isNotNull(UserInbox::getNoticeId)
                 .orderByDesc(UserInbox::getPushTime)
                 .last("LIMIT 1")
                 .one();
@@ -125,10 +172,14 @@ public class UserInboxServiceImpl extends ServiceImpl<UserInboxMapper, UserInbox
             minTime = latest.getPushTime();
         }
         // 3.按照发布时间倒序，查看公告箱中的消息，最多加载200条
+        //    ★ 用 `>` 而不是 `>=`：水位那条公告本身已经拉取过了，用 `>=` 会让它
+        //    每次进消息中心都被重复插入一条（旧实现的另一个缺陷）。
+        //    push_time 相同的多条公告会在同一次拉取里一起进来（都 > 旧水位），
+        //    下一次拉取时又都被 `>` 挡掉，因此不会漏拉。
         Page<PublicNotice> page = new Page<PublicNotice>(1, NOTICE_PULL_LIMIT)
                 .addOrder(OrderItem.desc("push_time"));
         page = publicNoticeService.lambdaQuery()
-                .ge(PublicNotice::getPushTime, minTime)
+                .gt(PublicNotice::getPushTime, minTime)
                 .page(page);
         // 4.将公告写入用户收件箱
         if (CollUtils.isNotEmpty(page.getRecords())) {
@@ -183,12 +234,16 @@ public class UserInboxServiceImpl extends ServiceImpl<UserInboxMapper, UserInbox
             // 跳转目标（biz_id / biz_type）：直接透传，两张表加列时就允许为空，
             // 不做任何兜底、也不参与筛选（UserInboxQuery 刻意不加这两个条件：
             // 「按业务目标筛消息」目前没有业务场景，加了只会多一个用不到的索引与一条分支）。
-            // ⚠️ 现状如实说明：私信链路（sentMessageToUser）会写入发送方传来的值；
-            // 通知/公告两条链路虽然提供了带 bizId/bizType 的重载，但**当前没有任何调用方传值**
-            // （模板表/公告表里本来就没有业务对象），所以那两条链路写出来的仍然是 null。
+            // 写入方现状：私信链路（sentMessageToUser）照抄发送方传的值；
+            // 定时推送的通知任务（notice_task.biz_id / biz_type）也会透传到这里；
+            // 公告类消息（公共公告与「通知所有人」的任务）走 public_notice 拉取链路，
+            // 那张表现在也有 biz_id / biz_type 了，所以它们同样可能带跳转目标；
+            // 仍恒为 null 的只有"建任务时就没填目标"的推送与加列之前的存量数据。
+            // 事件驱动通知（createInboxNotice，如"有人赞了你的内容"）由事件方直接给目标。
             // 前端必须按"有值才跳转"处理。
             dto.setBizId(record.getBizId());
             dto.setBizType(record.getBizType());
+        dto.setBizExt(record.getBizExt());
             // 表字段 is_read → 契约字段 read；null 按"未读"处理，避免前端拿到 null 判断出错
             dto.setRead(BooleanUtils.isTrue(record.getIsRead()));
             // 表字段 push_time → 契约字段 createTime
@@ -210,20 +265,19 @@ public class UserInboxServiceImpl extends ServiceImpl<UserInboxMapper, UserInbox
         return list;
     }
 
-    private void saveNoticeListToInbox(List<PublicNotice> notices, Long userId) {
-        // 保留原签名（公告拉取链路），委托给带跳转目标的重载：公共公告表里没有业务对象。
-        saveNoticeListToInbox(notices, userId, null, null);
-    }
-
     /**
      * 把公告列表写入某个用户的收件箱（{@code pull mode}：用户进消息中心时才批量落库）。
      *
-     * <p>{@code bizId}/{@code bizType} 是<b>可空的跳转目标</b>：公告是"面向所有人"的模板内容，
-     * 表 {@code public_notice} 里只有标题/内容/时间，没有指向任何业务对象的字段，
-     * 所以当前调用方（{@code queryUserInBoxesPage}）只能传 null。
-     * 提供这两个参数是为了将来"带业务目标的公告"能直接写入，而不是让每条公告都变成不可跳转。</p>
+     * <p><b>跳转目标逐条取自公告自己的</b> {@code public_notice.biz_id / biz_type}
+     * （由通知任务在 {@code NoticeTaskServiceImpl#handleTask} 里透传下来），
+     * <b>不是"整批共用一个目标"</b>：一次最多拉 200 条公告，每条可能是不同任务推的、
+     * 指向不同的课程/问答。若把这批公告的目标统一成某一个值，就会出现
+     * "点开 A 公告却跳到 B 课程"这种错数据 —— 那比"点不进去"更糟。</p>
+     *
+     * <p>为空表示这条公告不可跳转（加列之前的存量数据，以及建任务时没填目标的推送），
+     * 前端按「bizId 与 bizType 同时有值才跳转」处理。</p>
      */
-    private void saveNoticeListToInbox(List<PublicNotice> notices, Long userId, Long bizId, String bizType) {
+    private void saveNoticeListToInbox(List<PublicNotice> notices, Long userId) {
         List<UserInbox> list = new ArrayList<>(notices.size());
         for (PublicNotice notice : notices) {
             UserInbox box = new UserInbox();
@@ -233,8 +287,13 @@ public class UserInboxServiceImpl extends ServiceImpl<UserInboxMapper, UserInbox
             box.setType(notice.getType());
             box.setPushTime(notice.getPushTime());
             box.setExpireTime(notice.getExpireTime());
-            box.setBizId(bizId);
-            box.setBizType(bizType);
+            // 本条公告自己的跳转目标（可空），直接透传，不做任何猜测
+            box.setBizId(notice.getBizId());
+            box.setBizType(notice.getBizType());
+            // ★ 记下来源公告id：公告拉取的"水位线"只认这一列（见 UserInbox#noticeId 与
+            //   queryUserInBoxesPage 的注释）。不写它，水位就会退化成"任何系统消息"，
+            //   让通知任务/事件通知把水位推高、永久跳过更早的公告。
+            box.setNoticeId(notice.getId());
             list.add(box);
         }
         saveBatch(list);

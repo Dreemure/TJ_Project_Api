@@ -1,9 +1,11 @@
 package com.tjxt.messageservice.Grpc;
 
 import com.google.protobuf.Empty;
+import com.tjxt.messageapi.proto.CreateInboxNoticeRequest;
 import com.tjxt.messageapi.proto.MessageServiceGrpc;
 import com.tjxt.messagedomain.Model.Dto.SmsInfoDTO;
 import com.tjxt.messageservice.Service.ISmsService;
+import com.tjxt.messageservice.Service.IUserInboxService;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +32,12 @@ import java.util.Map;
  * 全部来自 {@code message-api} 模块自己的生成源码，不要照抄 {@code LearningGrpcService} 的 import。</p>
  *
  * <p><b>为什么只做转发</b>：短信模板查询、平台优先级排序、失败重试都在 {@code SmsServiceImpl#sendMessage}
- * 里，gRPC 侧再写一遍就会和 REST 侧（{@code SmsController}）跑出两套逻辑，所以这里只做协议转换后调用它。</p>
+ * 里，gRPC 侧再写一遍就会和 REST 侧（{@code SmsController}）跑出两套逻辑，所以这里只做协议转换后调用它。
+ * 同理 {@code createInboxNotice} 只做 proto → Service 的转换，落库口径统一在
+ * {@code UserInboxServiceImpl#createInboxNotice} 一处维护。</p>
+ *
+ * <p><b>本类承载两个方向的 RPC</b>：{@code sendMessage}（消息<b>出去</b>：站内信/短信）
+ * 与 {@code createInboxNotice}（消息<b>进来</b>：别的服务在业务事件发生时写入一条站内通知）。</p>
  */
 @Slf4j
 @Service
@@ -38,6 +45,8 @@ import java.util.Map;
 public class MessageGrpcService extends MessageServiceGrpc.MessageServiceImplBase {
 
     private final ISmsService smsService;
+
+    private final IUserInboxService inboxService;
 
     /** 同步发送短信（业务异常/发送失败由 {@code SmsServiceImpl} 抛出，这里统一转成 gRPC 错误码） */
     @Override
@@ -51,7 +60,48 @@ public class MessageGrpcService extends MessageServiceGrpc.MessageServiceImplBas
             responseObserver.onNext(Empty.getDefaultInstance());
             responseObserver.onCompleted();
         } catch (Exception e) {
-            onError(responseObserver, "sendMessage", templateCode, e);
+            onError(responseObserver, "sendMessage", "templateCode=" + templateCode, e);
+        }
+    }
+
+    /**
+     * 写入一条站内通知（事件驱动型：别的服务在业务事件发生时调用，例如"有人赞了你的笔记"）。
+     *
+     * <p><b>★ 只落 user_inbox，不发送任何外部通道消息</b>：它和 {@code sendMessage}（发短信）
+     * 是两件事。事件方只负责"发生了一件事"，要不要顺便发短信是通知策略，不该由事件方决定，
+     * 所以这里不触发短信。</p>
+     *
+     * <p><b>0 / "" 到 NULL 的翻译为什么放在 gRPC 这一层</b>：proto3 的标量字段没有 null 的概念，
+     * 契约只能用 0 与 "" 表达"没有跳转目标"；而数据库里"没有目标"就是 NULL
+     * （见 {@code user_inbox.biz_id / biz_type} 都可空）。转换放在协议边界上，
+     * 下游的 Service 与前端就只需要理解一种表示法（null = 无目标），不必到处判 0/""。</p>
+     *
+     * <p><b>为什么收件人非法不返回错误码</b>：{@code IUserInboxService#createInboxNotice}
+     * 对 userId 非法只记 warn 后就返回，本方法照常回 Empty（成功）。调用方是 best-effort 的事件链路，
+     * 让它为一个"本来就该丢掉"的通知去处理错误分支没有意义。</p>
+     */
+    @Override
+    public void createInboxNotice(CreateInboxNoticeRequest request,
+                                  StreamObserver<Empty> responseObserver) {
+        Long userId = request.getUserId();
+        String bizType = request.getBizType();
+        String bizExt = request.getBizExt();
+        try {
+            inboxService.createInboxNotice(
+                    userId,
+                    request.getType(),
+                    request.getTitle(),
+                    request.getContent(),
+                    // bizId=0 是契约里的"无跳转目标"，落库写 NULL
+                    request.getBizId() == 0L ? null : request.getBizId(),
+                    // bizType="" 同上；注意 proto3 的 string 不会是 null，所以只需判空白
+                    bizType == null || bizType.isBlank() ? null : bizType,
+                    // bizExt="" 同上：空串按「没有附加参数」处理
+                    bizExt == null || bizExt.isBlank() ? null : bizExt);
+            responseObserver.onNext(Empty.getDefaultInstance());
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            onError(responseObserver, "createInboxNotice", "userId=" + userId, e);
         }
     }
 
@@ -82,10 +132,10 @@ public class MessageGrpcService extends MessageServiceGrpc.MessageServiceImplBas
     /**
      * 统一的失败处理：记录日志并把异常转成 gRPC 的 INTERNAL 状态返回。
      *
-     * @param templateCode 仅用于日志定位
+     * @param paramDesc 仅用于日志定位的参数描述，如 {@code "templateCode=VERIFY_CODE"} / {@code "userId=1"}
      */
-    private void onError(StreamObserver<?> responseObserver, String method, String templateCode, Exception e) {
-        log.error("gRPC 服务端处理失败：{}, templateCode={}", method, templateCode, e);
+    private void onError(StreamObserver<?> responseObserver, String method, String paramDesc, Exception e) {
+        log.error("gRPC 服务端处理失败：{}, {}", method, paramDesc, e);
         responseObserver.onError(Status.INTERNAL
                 .withDescription(method + " 处理失败：" + e.getMessage())
                 .withCause(e)

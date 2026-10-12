@@ -1,5 +1,6 @@
 package com.tjxt.payservice.Entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -19,11 +20,16 @@ import java.time.LocalDateTime;
  * 退款订单（表 {@code tj_pay.refund_order}）
  * </p>
  *
- * <p>字段与类型依据 {@code db/schema.sql} 第 2192-2217 行的 DDL。</p>
+ * <p>字段与类型依据 {@code db/schema.sql} 的 DDL。</p>
  *
  * <p><b>主键策略与审计字段</b>：同 {@code PayOrder} —— {@code id} 保持
  * {@link IdType#ASSIGN_ID}（DDL 的 {@code AUTO_INCREMENT=1588164197026390019} 同样说明
- * 线上是应用侧赋雪花 id），审计字段由 tj-common 自动填充、不加 {@code FieldFill}。</p>
+ * 线上是应用侧赋雪花 id）。审计字段原先的"已知缺口"已补齐：
+ * {@code creater → @TableField(fill = FieldFill.INSERT)}、
+ * {@code updater → @TableField(fill = FieldFill.INSERT_UPDATE)}。
+ * {@code refund_order} 的 {@code creater/updater} 是
+ * {@code bigint NOT NULL DEFAULT '0'}，缺注解不报 1364，但审计列会<b>静默落 0</b>
+ * ——退款单的"谁建的/谁改的"（例如手工对账补单是谁操作的）会查不出来。</p>
  *
  * <p><b>⚠ status 语义存在"DDL 注释 vs 代码枚举"冲突，本类以代码枚举为准</b>：
  * DDL 注释写的是「0：未提交，1：退款中，2：退款失败，3：退款成功」，
@@ -153,15 +159,27 @@ public class RefundOrder implements Serializable {
     private LocalDateTime updateTime;
 
     /**
-     * 单据创建人，一般手动对账产生的单据才有值（自动填充）
+     * 单据创建人，一般手动对账产生的单据才有值
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT}：本表（{@code db/schema.sql} 的
+     * {@code tj_pay.refund_order}，第 2255 行）的 {@code creater} 是
+     * {@code bigint NOT NULL DEFAULT '0'}（第 2273 行），漏注解不会报 1364，
+     * 而是<b>静默落成 0</b>——手工对账补的单据记不住是谁补的。
+     * 注解是填充器的开关：MP 3.5.x 只在字段带 {@code @TableField(fill = ...)} 时
+     * 才调用 {@code MyBatisAutoFillHandler}（门是 {@code TableInfo.isWithInsertFill()}，
+     * 由注解纯推导），没有注解时填充器一次都不执行。</p>
      */
-    @TableField
+    @TableField(fill = FieldFill.INSERT)
     private Long creater;
 
     /**
-     * 单据修改人，一般手动对账产生的单据才有值（自动填充）
+     * 单据修改人，一般手动对账产生的单据才有值
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT_UPDATE}：没有它插入/更新都不会填
+     * （原因同上），本列 {@code bigint NOT NULL DEFAULT '0'}（schema 第 2274 行），
+     * 于是谁改的也记不住。</p>
      */
-    @TableField
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long updater;
 
     /**

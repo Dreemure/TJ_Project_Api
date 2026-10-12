@@ -66,16 +66,24 @@ public class LikedRecord implements Serializable {
     /**
      * 创建时间
      *
-     * <p><b>为什么没有 {@code @TableField(fill = FieldFill.INSERT)}</b>：tj-common 的
-     * {@code MyBatisAutoFillHandler} 是按**字段名**填充的（{@code metaObject.hasSetter("createTime")}），
-     * 不依赖 {@code FieldFill} 注解；加上注解反而会与数据库默认值
-     * （{@code DEFAULT CURRENT_TIMESTAMP}）重复。与 tj-user 的实体保持一致。</p>
+     * <p><b>为什么没有 {@code @TableField(fill = FieldFill.INSERT)}</b>：本表
+     * （{@code tj_remark.liked_record}）<b>没有</b> {@code creater/updater} 审计列，
+     * 时间列又有 {@code DEFAULT CURRENT_TIMESTAMP} 兜底，所以这里不需要注解。</p>
+     *
+     * <p><b>但不要从这里得出"tj-common 的填充器不需要注解"的结论</b>：MyBatis-Plus 3.5.x
+     * 只在实体存在 {@code @TableField(fill = ...)} 时才会调用 {@code MetaObjectHandler}
+     * （门是 {@code TableInfo.isWithInsertFill()/isWithUpdateFill()}，由注解推导）。
+     * 也就是说没有注解时填充器<b>根本不会执行</b>，{@code MyBatisAutoFillHandler} 里那些
+     * 按字段名（{@code hasSetter}）做的判断一次都不会跑到——这里的 {@code createTime}
+     * 是靠数据库默认值，而不是靠填充器写进去的。表里若出现
+     * {@code bigint NOT NULL} 且无默认值的审计列，缺注解就会报 1364。</p>
      */
     @TableField
     private LocalDateTime createTime;
 
     /**
-     * 更新时间（同上，由 MyBatisAutoFillHandler 或数据库默认值填充）
+     * 更新时间（同上：本表没有审计列、时间列有数据库默认值，所以不需要 fill 注解；
+     * 没有注解时填充器不会执行，这一列由 MySQL 的 {@code ON UPDATE CURRENT_TIMESTAMP} 维护）
      */
     @TableField
     private LocalDateTime updateTime;

@@ -16,7 +16,7 @@ import java.io.Serializable;
  * 优惠券作用范围信息（表 {@code coupon_scope}）
  * </p>
  * <p>
- * 表结构依据 {@code db/schema.sql} 的 {@code tj_promotion.coupon_scope}（第 2782 行）：
+ * 表结构依据 {@code db/schema.sql} 的 {@code tj_promotion.coupon_scope}：
  * id / type / coupon_id / biz_id。该表没有审计字段。
  * </p>
  */

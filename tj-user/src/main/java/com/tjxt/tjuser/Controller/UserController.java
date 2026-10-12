@@ -8,6 +8,7 @@ import com.tjxt.tjuser.Constants.UserErrorInfo;
 import com.tjxt.tjuser.Entity.User;
 import com.tjxt.tjuser.Entity.UserDetail;
 import com.tjxt.tjuser.Enums.UserStatus;
+import com.tjxt.tjuser.Model.Dto.UpdatePhoneDTO;
 import com.tjxt.tjuser.Model.Dto.UserFormDTO;
 import com.tjxt.tjuser.Model.Vo.UserDetailVO;
 import com.tjxt.tjuser.Service.ICodeService;
@@ -92,6 +93,24 @@ public class UserController {
     @PutMapping
     public void updateCurrentUser(@Valid @RequestBody UserFormDTO userDTO) {
         userService.updateUserWithPassword(userDTO);
+    }
+
+    /**
+     * 修改当前登录用户的绑定手机号。
+     *
+     * <p>身份从 {@code UserContext} 取（网关透传的 {@code user-info}），
+     * <b>不从路径/请求体里传 id</b> —— 那样等于允许改别人的手机号。</p>
+     *
+     * <p><b>★ 当前不校验短信验证码</b>：短信通道未接通，只校验格式与是否被占用。
+     * 接入短信后应在 {@code UpdatePhoneDTO} 加 {@code code} 字段、并在 Service 里校验，
+     * 详见 {@code UpdatePhoneDTO} 的类注释。</p>
+     *
+     * @param dto 只含新手机号（格式由 {@code @Pattern} 校验）
+     */
+    @Operation(summary = "修改当前登录用户的手机号")
+    @PutMapping("/phone")
+    public void updateCurrentUserPhone(@Valid @RequestBody UpdatePhoneDTO dto) {
+        userService.updateCurrentUserPhone(dto.getCellPhone());
     }
 
     /**

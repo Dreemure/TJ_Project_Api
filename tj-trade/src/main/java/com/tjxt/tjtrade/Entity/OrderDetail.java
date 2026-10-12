@@ -1,5 +1,6 @@
 package com.tjxt.tjtrade.Entity;
 
+import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -17,7 +18,7 @@ import java.time.LocalDateTime;
  * 订单明细
  * </p>
  *
- * <p>表结构依据 {@code db/schema.sql} 的 {@code tj_trade.order_detail}（第 2350 行）。
+ * <p>表结构依据 {@code db/schema.sql} 的 {@code tj_trade.order_detail}。
  * 该表没有 deleted 列。</p>
  */
 @Data
@@ -93,11 +94,23 @@ public class OrderDetail implements Serializable {
     @TableField
     private LocalDateTime updateTime;
 
-    /** 创建人（自动填充） */
-    @TableField
+    /**
+     * 创建人（自动填充）
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT}：MP 3.5.x 只在字段上有
+     * {@code @TableField(fill = ...)} 时才会调用 {@code MyBatisAutoFillHandler}；
+     * 而本表的 {@code creater} 是 {@code bigint NOT NULL} 且无默认值，
+     * 漏了注解插入会直接报 {@code 1364 Field 'creater' doesn't have a default value}。</p>
+     */
+    @TableField(fill = FieldFill.INSERT)
     private Long creater;
 
-    /** 更新人（自动填充） */
-    @TableField
+    /**
+     * 更新人（自动填充）
+     *
+     * <p>必须带 {@code fill = FieldFill.INSERT_UPDATE}：没有注解填充器不会执行
+     * （原因同上），而 {@code updater} 同样是 {@code bigint NOT NULL} 无默认值。</p>
+     */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
     private Long updater;
 }

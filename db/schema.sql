@@ -1,14 +1,13 @@
 -- =============================================================================
 -- ⚠️⚠️ 危险：这是**整库导出**，不是增量迁移脚本 ⚠️⚠️
 -- =============================================================================
--- 本文件包含 10 个 `DROP DATABASE`、63 个 `DROP TABLE`、44 个 `DELETE FROM`，
+-- 本文件包含 10 个 `DROP DATABASE`、64 个 `DROP TABLE`、45 个 `DELETE FROM`，
 -- 用途是「从空库重建一份与当前一致的结构」。
 -- **在有数据的库上执行它会清库。**
 --
--- · 全新环境（要建全套库表）：可以执行本文件。
--- · 已有数据的环境（只要本轮的新增结构）：请执行
---     db/migration/2026-10-11-likes-collect-exam.sql
---   那份是幂等的增量脚本，只加 3 张新表 + user_inbox 的 2 列，不动存量数据。
+-- 本项目**不维护增量迁移脚本**：结构变更直接改本文件，按「建库即最新结构」使用。
+-- 所以只有一种用法 —— 对**空库**执行它，重建出全套库表。
+-- 已有数据的库请自行按需 ALTER（本文件里的 `CREATE TABLE` 就是结构的唯一事实来源）。
 -- =============================================================================
 
 -- 导出 tj_auth 的数据库结构
@@ -1184,6 +1183,22 @@ CREATE TABLE IF NOT EXISTS `course_teacher` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程老师关系表草稿';
 
+-- 导出  表 tj_course.course_evaluation 结构
+DROP TABLE IF EXISTS `course_evaluation`;
+CREATE TABLE IF NOT EXISTS `course_evaluation` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '评价id',
+  `course_id` bigint NOT NULL COMMENT '课程id',
+  `user_id` bigint NOT NULL COMMENT '评价人id',
+  `score` tinyint NOT NULL COMMENT '评分：1-5 星',
+  `content` varchar(512) DEFAULT NULL COMMENT '评价内容',
+  `anonymous` tinyint NOT NULL DEFAULT '0' COMMENT '是否匿名：0-实名，1-匿名（匿名时接口不返回昵称与头像）',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '评价时间',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_user_course` (`user_id`,`course_id`) USING BTREE,
+  KEY `idx_course_time` (`course_id`,`create_time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程评价表';
+
 -- 正在导出表  tj_course.course_teacher 的数据：~25 rows (大约)
 DELETE FROM `course_teacher`;
 INSERT INTO `course_teacher` (`id`, `course_id`, `teacher_id`, `is_show`, `c_index`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
@@ -1743,7 +1758,7 @@ CREATE TABLE IF NOT EXISTS `exam_record` (
   `user_id` bigint NOT NULL COMMENT '学员id',
   `course_id` bigint DEFAULT NULL COMMENT '课程id',
   `course_name` varchar(128) DEFAULT NULL COMMENT '课程名称（冗余，避免列表页回查课程）',
-  `section_id` bigint DEFAULT NULL COMMENT '小节id，练习按小节组织',
+  `section_id` bigint NOT NULL COMMENT '小节id，练习按小节组织（必填：缺它取题接口直接 400，且唯一索引判重需要它参与）',
   `section_name` varchar(128) DEFAULT NULL COMMENT '小节名称（冗余）',
   `exam_name` varchar(128) DEFAULT NULL COMMENT '考试/测试名称',
   `exam_type` tinyint NOT NULL DEFAULT '1' COMMENT '类型：1练习，2考试',
@@ -1752,9 +1767,11 @@ CREATE TABLE IF NOT EXISTS `exam_record` (
   `passed` tinyint NOT NULL DEFAULT '0' COMMENT '是否通过：0否，1是',
   `duration` int NOT NULL DEFAULT '0' COMMENT '作答时长（秒）',
   `commit_time` datetime DEFAULT NULL COMMENT '交卷时间',
+  `active_flag` bigint GENERATED ALWAYS AS (IF(`commit_time` IS NULL, 0, NULL)) STORED COMMENT '未交卷恒为0、已交卷为NULL：用于唯一约束「每人每小节每类型最多一条未交卷」（NULL 在唯一索引里互不相等，故已交卷的任意多条都不冲突）',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_active_record` (`user_id`,`section_id`,`exam_type`,`active_flag`) USING BTREE,
   KEY `idx_user_commit` (`user_id`,`commit_time`) USING BTREE,
   KEY `idx_section` (`section_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试/练习记录表';
@@ -2056,6 +2073,8 @@ DROP TABLE IF EXISTS `notice_task`;
 CREATE TABLE IF NOT EXISTS `notice_task` (
   `id` bigint NOT NULL COMMENT '公告任务id',
   `template_id` bigint NOT NULL COMMENT '任务对应的通知模板id',
+  `biz_id` bigint DEFAULT NULL COMMENT '通知点击后的跳转目标业务id（如课程id）；为空表示不跳转',
+  `biz_type` varchar(32) DEFAULT NULL COMMENT '跳转目标的业务类型，如 COURSE/QA/NOTE；为空表示不跳转',
   `name` varchar(128) CHARACTER SET utf8mb3 COLLATE utf8_general_ci NOT NULL COMMENT '任务名称',
   `partial` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否是部分人的通告，默认false',
   `push_time` datetime DEFAULT NULL COMMENT '任务预期执行时间',
@@ -2115,6 +2134,8 @@ CREATE TABLE IF NOT EXISTS `public_notice` (
   `title` varchar(50) CHARACTER SET utf8mb3 COLLATE utf8_general_ci NOT NULL COMMENT '公告标题',
   `content` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8_general_ci NOT NULL COMMENT '公告通知内容，可以存放公告消息模板',
   `type` tinyint NOT NULL default 0 COMMENT '通知类型：0-系统通知，1-笔记通知，2-问答通知，3-其它通知',
+  `biz_id` bigint DEFAULT NULL COMMENT '通知点击后的跳转目标业务id（如课程id）；为空表示不跳转',
+  `biz_type` varchar(32) DEFAULT NULL COMMENT '跳转目标的业务类型，如 COURSE/QA/NOTE；为空表示不跳转',
   `push_time` datetime NOT NULL COMMENT '通知发布时间',
   `expire_time` datetime NOT NULL COMMENT '通知失效时间',
   PRIMARY KEY (`id`) USING BTREE
@@ -2155,6 +2176,8 @@ CREATE TABLE IF NOT EXISTS `user_inbox` (
   `content` varchar(255) CHARACTER SET utf8mb3 COLLATE utf8_general_ci NOT NULL COMMENT '通知或私信内容',
   `biz_id` bigint DEFAULT NULL COMMENT '跳转目标的业务id，例如问答id/笔记id；系统通知为空',
   `biz_type` varchar(32) DEFAULT NULL COMMENT '跳转目标的业务类型，如 QA/NOTE/COURSE；系统通知为空',
+  `biz_ext` varchar(64) DEFAULT NULL COMMENT '跳转目标的附加参数（如 LEARNING 落点需要的小节id）；为空表示不需要',
+  `notice_id` bigint DEFAULT NULL COMMENT '来源公告id（public_notice.id）；为空表示这条不是"拉取公告"产生的',
   `is_read` tinyint NOT NULL DEFAULT '0' COMMENT '公告是否已读',
   `publisher` bigint NOT NULL DEFAULT '0' COMMENT '通知的发送者id，0则代表是系统',
   `push_time` datetime NOT NULL COMMENT '创建时间',

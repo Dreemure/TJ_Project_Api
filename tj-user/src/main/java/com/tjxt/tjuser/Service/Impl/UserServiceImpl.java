@@ -40,8 +40,10 @@ import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.ILLEGAL_LOGIN_TYPE;
 import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.INVALID_UN;
 import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.INVALID_UN_OR_PW;
 import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.INVALID_USER_TYPE;
+import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.PHONE_ALREADY_BOUND;
 import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.PHONE_ALREADY_EXISTS;
 import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.PHONE_NOT_EXISTS;
+import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.PHONE_SAME_AS_CURRENT;
 import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.USER_FROZEN;
 import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.USER_ID_NOT_EXISTS;
 
@@ -363,6 +365,42 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             // 1.3.修改
             updateById(user);
         }
+    }
+
+    @Override
+    public void updateCurrentUserPhone(String cellPhone) {
+        // 1.取当前登录用户：网关透传的 user-info 由 tj-common 的 UserContextFilter 写入 ThreadLocal。
+        //   不从入参取 id —— 那等于允许改别人的手机号（越权）。
+        Long userId = UserContext.getUser();
+        if (userId == null) {
+            throw new BadRequestException("未登录");
+        }
+        // 2.改成自己当前的号码：直接拒绝而不是"静默成功"。
+        //   为什么：唯一性校验会把自己排除掉（ne(id)），不拦的话这次调用会返回 200 但什么也没发生，
+        //   用户会以为换绑成功了。
+        User current = getById(userId);
+        if (current == null) {
+            throw new BadRequestException(USER_ID_NOT_EXISTS);
+        }
+        if (cellPhone.equals(current.getCellPhone())) {
+            throw new BadRequestException(PHONE_SAME_AS_CURRENT);
+        }
+        // 3.唯一性校验：号码被别人占用就拒绝。
+        //   user 表在 cell_phone 上没有唯一索引（建表时只有主键），所以这里只能先查一次；
+        //   并发下仍有极小概率插进两个相同号码 —— 那是建表时就存在的缺口，不在本次改动范围内。
+        long bound = lambdaQuery()
+                .eq(User::getCellPhone, cellPhone)
+                .ne(User::getId, userId)
+                .count();
+        if (bound > 0) {
+            throw new BadRequestException(PHONE_ALREADY_BOUND);
+        }
+        // 4.落库：复用 updatePhoneById（它同时把 username 改成手机号 ——
+        //   本项目的学生账号 username 就等于手机号，两处必须一起改，否则登录会错位）
+        updatePhoneById(userId, cellPhone);
+        // 5.★ 这里就是将来补短信验证的位置：接入短信通道后，
+        //   在方法开头加一个 code 入参并调 codeService.checkCode(cellPhone, code)，
+        //   校验不通过就抛异常。现在只做格式（DTO 的 @Pattern）与占用校验。
     }
 
     // ==================== gRPC 契约需要的查询 ====================

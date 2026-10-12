@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
  * 用户领取优惠券的记录，是真正使用的优惠券信息（表 {@code user_coupon}）
  * </p>
  * <p>
- * 表结构依据 {@code db/schema.sql} 的 {@code tj_promotion.user_coupon}（第 2807 行）：
+ * 表结构依据 {@code db/schema.sql} 的 {@code tj_promotion.user_coupon}：
  * id / user_id / coupon_id / term_begin_time / term_end_time / used_time / status / create_time / update_time。
  * 主键没有 AUTO_INCREMENT，用 {@link IdType#ASSIGN_ID}。
  * </p>

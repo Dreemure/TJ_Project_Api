@@ -52,6 +52,19 @@ public interface IUserService extends IService<User> {
      */
     void updatePasswordByPhone(String cellPhone, String code, String password);
 
+    /**
+     * 修改<b>当前登录用户</b>的绑定手机号。
+     *
+     * <p>与 {@link #updatePhoneById(Long, String)} 的区别：那个是"给指定 id 换号"（管理端语义），
+     * 本方法自己从 {@code UserContext} 取当前用户，只允许改自己的 —— 避免越权改别人。</p>
+     *
+     * <p><b>★ 当前不校验短信验证码</b>（短信通道未接通），只校验格式与是否被占用，
+     * 属于已知安全缺口，接入短信后在此补校验。详见 {@code UpdatePhoneDTO} 的类注释。</p>
+     *
+     * @param cellPhone 新手机号（格式与唯一性由调用方/实现校验）
+     */
+    void updateCurrentUserPhone(String cellPhone);
+
     // ==================== 当前登录用户 ====================
 
     /**
