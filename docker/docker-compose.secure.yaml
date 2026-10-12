@@ -1,0 +1,73 @@
+# 端口收敛覆盖文件（类生产拓扑）
+#
+# 用法：
+#   docker compose -f docker-compose.yaml -f docker-compose.secure.yaml up -d
+#
+# 目的：把 14 个业务服务的 HTTP 端口从「发布到宿主机」改成「只在 tj-spring 网络内可达」。
+#
+# 为什么这件事优先级最高（比 mTLS 还高）：
+#   业务服务的身份完全来自网关注入的 `user-info` 头（Base64 的 LoginUserDTO），
+#   而下游服务**对这个头零校验**（见 docs/authentication.md）。
+#   于是：谁能连上 1001x 端口，谁就能自己造一个 user-info 冒充任意用户 ——
+#   这是完整的身份伪造，而 mTLS 要解决的问题正是"凭什么信对面"。
+#   但 mTLS 需要先把"能不能连上"这件事管住才谈得上，所以先收敛端口。
+#
+# ⚠️ 为什么是 `ports: !reset []` 而不是 `ports: []`
+#   Compose 合并多文件时，`ports` 这类"多值选项"的规则是**追加**：
+#   写 `ports: []` 不会清空基文件里的映射，而是"什么都不追加" ——
+#   结果是端口**依然开着**，而你以为已经收敛了。这种"看起来生效了其实没有"
+#   是安全配置里最危险的一类错误。
+#   `!reset []` 是 Compose 规范明确提供的"清除该属性"语法（见
+#   https://docs.docker.com/reference/compose-file/merge/#reset-value）。
+#
+#   改完务必用 `docker compose config` 复核（见文件末尾的验证命令）——
+#   别相信我，也别相信自己的记忆，看合并后的实际产物。
+#
+# 注意：Nginx Proxy Manager(8080/443/81)、MySQL(3306) 等**基础设施**端口不在本文件管控范围。
+#      生产环境它们同样不该暴露（至少 MySQL/Redis/RabbitMQ 不该），
+#      但那属于环境隔离问题，不在这里做。
+
+services:
+  # ---- 业务服务：全部不发布端口，只经网关进入 ----
+  # gateway 是唯一允许对外暴露的入口，所以它**不**在这个清单里。
+  tj-auth:
+    ports: !reset []
+  tj-user:
+    ports: !reset []
+  tj-course:
+    ports: !reset []
+  tj-data:
+    ports: !reset []
+  tj-exam:
+    ports: !reset []
+  tj-learning:
+    ports: !reset []
+  tj-media:
+    ports: !reset []
+  tj-message:
+    ports: !reset []
+  tj-pay:
+    ports: !reset []
+  tj-trade:
+    ports: !reset []
+  tj-search:
+    ports: !reset []
+  tj-remark:
+    ports: !reset []
+  tj-promotion:
+    ports: !reset []
+  # tj-gateway **保留**端口映射：它是唯一入口，收敛掉它就没法从宿主机访问了。
+  # （要真正上生产，应把网关也收进内网，前面再放 Nginx/ALB 终止 TLS。）
+
+# ---------------------------------------------------------------------------
+# 验证（改完请务必跑这两条）
+# ---------------------------------------------------------------------------
+# 1) 看合并后的实际结果：业务服务应**没有** published 端口，网关应仍有
+#      docker compose -f docker-compose.yaml -f docker-compose.secure.yaml config |
+#        Select-String -Pattern "published" -Context 6,0
+#
+# 2) 起完之后从宿主机确认连不上（应当失败 / 拒绝）
+#      Test-NetConnection 127.0.0.1 -Port 10011     # 期望 TcpTestSucceeded: False
+#    而走网关仍然通（应当成功）
+#      Invoke-WebRequest http://127.0.0.1:10010/auth/jwks -UseBasicParsing
+# ---------------------------------------------------------------------------
