@@ -482,7 +482,7 @@ services:
     image: tj/tj-gateway:dev
     container_name: TJ-gateway
     environment:
-      JAVA_TOOL_OPTIONS: '-Xmx512m'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
       NACOS_SERVER: tj-nacos:8848
       # 路径级鉴权要读 auth 服务写入的 auth:privileges（shared-redis.yaml）
       TJ_REDIS_HOST: tj-redis
@@ -500,6 +500,15 @@ services:
       timeout: 5s
       retries: 12
       start_period: 90s
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 640m
+        reservations:
+          memory: 320m
     restart: on-failure
     networks:
       - tj-spring
@@ -514,7 +523,7 @@ services:
     image: tj/tj-auth:dev
     container_name: TJ-auth
     environment:
-      JAVA_TOOL_OPTIONS: '-Xmx512m'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -539,6 +548,15 @@ services:
       timeout: 5s
       retries: 12
       start_period: 90s
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 576m
+        reservations:
+          memory: 288m
     restart: on-failure
     networks:
       - tj-spring
@@ -553,7 +571,7 @@ services:
     image: tj/tj-user:dev
     container_name: TJ-user
     environment:
-      JAVA_TOOL_OPTIONS: '-Xmx512m'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -583,6 +601,15 @@ services:
       timeout: 5s
       retries: 12
       start_period: 90s
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+        reservations:
+          memory: 256m
     restart: on-failure
     networks:
       - tj-spring
@@ -599,7 +626,7 @@ services:
     image: tj/tj-course:dev
     container_name: TJ-course
     environment:
-      JAVA_TOOL_OPTIONS: '-Xmx512m'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -645,6 +672,15 @@ services:
       start_period: 90s
     networks:
       - tj-spring
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 640m
+        reservations:
+          memory: 320m
     restart: on-failure
 
   # ---------- learning ----------
@@ -657,7 +693,7 @@ services:
     image: tj/tj-learning:dev
     container_name: TJ-learning
     environment:
-      JAVA_TOOL_OPTIONS: '-Xmx512m'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -703,6 +739,15 @@ services:
       start_period: 90s
     networks:
       - tj-spring
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 640m
+        reservations:
+          memory: 320m
     restart: on-failure
 
   # ---------- exam ----------
@@ -715,7 +760,7 @@ services:
     image: tj/tj-exam:dev
     container_name: TJ-exam
     environment:
-      JAVA_TOOL_OPTIONS: '-Xmx512m'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -761,6 +806,15 @@ services:
       start_period: 90s
     networks:
       - tj-spring
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 576m
+        reservations:
+          memory: 288m
     restart: on-failure
 
   # ---------- media ----------
@@ -773,7 +827,7 @@ services:
     image: tj/tj-media:dev
     container_name: TJ-media
     environment:
-      JAVA_TOOL_OPTIONS: '-Xmx512m'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=55.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -819,6 +873,15 @@ services:
       start_period: 90s
     networks:
       - tj-spring
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+        reservations:
+          memory: 192m
     restart: on-failure
 
   # ---------- message ----------
@@ -831,7 +894,7 @@ services:
     image: tj/tj-message:dev
     container_name: TJ-message
     environment:
-      JAVA_TOOL_OPTIONS: '-Xmx512m'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=55.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -877,6 +940,15 @@ services:
       start_period: 90s
     networks:
       - tj-spring
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+        reservations:
+          memory: 192m
     restart: on-failure
 
   # ---------- pay ----------
@@ -889,7 +961,7 @@ services:
     image: tj/tj-pay:dev
     container_name: TJ-pay
     environment:
-      JAVA_TOOL_OPTIONS: '-Xmx512m'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -935,6 +1007,15 @@ services:
       start_period: 90s
     networks:
       - tj-spring
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 448m
+        reservations:
+          memory: 224m
     restart: on-failure
 
   # ---------- trade ----------
@@ -947,7 +1028,7 @@ services:
     image: tj/tj-trade:dev
     container_name: TJ-trade
     environment:
-      JAVA_TOOL_OPTIONS: '-Xmx512m'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -993,6 +1074,15 @@ services:
       start_period: 90s
     networks:
       - tj-spring
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 640m
+        reservations:
+          memory: 320m
     restart: on-failure
 
   # ---------- search ----------
@@ -1005,7 +1095,7 @@ services:
     image: tj/tj-search:dev
     container_name: TJ-search
     environment:
-      JAVA_TOOL_OPTIONS: '-Xmx512m'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -1051,6 +1141,15 @@ services:
       start_period: 90s
     networks:
       - tj-spring
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 640m
+        reservations:
+          memory: 320m
     restart: on-failure
 
   # ---------- remark ----------
@@ -1063,7 +1162,7 @@ services:
     image: tj/tj-remark:dev
     container_name: TJ-remark
     environment:
-      JAVA_TOOL_OPTIONS: '-Xmx512m'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=55.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -1109,6 +1208,15 @@ services:
       start_period: 90s
     networks:
       - tj-spring
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+        reservations:
+          memory: 192m
     restart: on-failure
 
   # ---------- promotion ----------
@@ -1121,7 +1229,7 @@ services:
     image: tj/tj-promotion:dev
     container_name: TJ-promotion
     environment:
-      JAVA_TOOL_OPTIONS: '-Xmx512m'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -1167,6 +1275,15 @@ services:
       start_period: 90s
     networks:
       - tj-spring
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 448m
+        reservations:
+          memory: 224m
     restart: on-failure
 
   # ---------- data ----------
@@ -1179,7 +1296,7 @@ services:
     image: tj/tj-data:dev
     container_name: TJ-data
     environment:
-      JAVA_TOOL_OPTIONS: '-Xmx512m'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=55.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -1225,6 +1342,15 @@ services:
       start_period: 90s
     networks:
       - tj-spring
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+        reservations:
+          memory: 192m
     restart: on-failure
 volumes:
   TJ-mysql-data:

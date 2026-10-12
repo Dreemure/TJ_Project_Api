@@ -20,10 +20,12 @@ import com.tjxt.tjmicroservice.Cache.CategoryCache;
 import com.tjxt.tjmicroservice.Client.UserGrpcClient;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
 import com.tjxt.tjsearch.Config.InterestsProperties;
+import com.tjxt.tjsearch.Config.TrendingProperties;
 import com.tjxt.tjsearch.Constants.SearchErrorInfo;
 import com.tjxt.tjsearch.Entity.Course;
 import com.tjxt.tjsearch.Model.Query.CoursePageQuery;
 import com.tjxt.tjsearch.Model.Vo.CourseVO;
+import com.tjxt.tjsearch.Model.Vo.TrendingItemVO;
 import com.tjxt.tjsearch.Repository.CourseRepository;
 import com.tjxt.tjsearch.Service.IInterestsService;
 import com.tjxt.tjsearch.Service.ISearchService;
@@ -78,6 +80,8 @@ public class SearchServiceImpl implements ISearchService {
     private final CategoryCache categoryCache;
 
     private final InterestsProperties interestsProperties;
+
+    private final TrendingProperties trendingProperties;
 
     @Override
     public List<CourseVO> queryCourseByCateId(Long cateLv2Id) {
@@ -257,6 +261,113 @@ public class SearchServiceImpl implements ISearchService {
             vos.add(vo);
         }
         return new PageDTO<>(result.getTotal(), result.getPages(), vos);
+    }
+
+    /**
+     * 首页搜索框的"热门搜索"。
+     *
+     * <p><b>数据从哪来</b>：直接查 {@code course} 索引里销量最高的若干门课，把课程名当搜索词。
+     * 不单独维护热搜词表 —— 用课程名的好处是"点了一定搜得到"，
+     * 而运营维护的词表最容易出的问题就是站内根本没有对应的课。</p>
+     *
+     * <p><b>为什么用 {@code Course} 而不是 {@code CourseVO} 做映射类型</b>：
+     * 这里只要 id / name / publishTime / sold 四个字段，用 {@code Course} 最直接。
+     * 更重要的是 —— {@code CourseVO} 是**搜索接口的对外契约**，它的 {@code EXCLUDE_FIELDS}
+     * 会过滤 {@code _source}；用它会让"过滤规则"和"这个接口要的字段"耦在一起，
+     * 将来改搜索的字段过滤就会莫名其妙影响热搜。</p>
+     *
+     * <p><b>为什么 {@code name} 必须是纯文本</b>：搜索接口会把 ES 高亮标签（{@code <em>}）拼进课程名。
+     * 热搜这边**没有请求高亮**，所以 {@code _source} 里的 {@code name} 本来就是原文；
+     * 但为了不依赖"恰好没开高亮"这一点，这里额外做了一次标签剥离 ——
+     * 这个字段最终会渲染在用户的搜索框里，宁可多一步清洗也不要显示成字面量尖括号。</p>
+     */
+    @Override
+    public List<TrendingItemVO> queryTrendingItems() {
+        int size = trendingProperties.getTopNumber();
+        // size <= 0 时直接返回空：ES 的 size(0) 只回总数不回文档，返回它没有意义
+        // （老项目 tj.interests.top-number 默认 0 导致推荐位永远为空的教训）
+        if (size <= 0) {
+            return CollUtils.emptyList();
+        }
+
+        // 1.构建查询：只取未软删除的课程，按销量倒序
+        //    deleted 过滤必须始终带上，否则软删除（deleted=1）的课程会出现在热搜里
+        Query query = QueryBuilders.bool(b -> b.filter(
+                QueryBuilders.term(t -> t.field("deleted").value(0))));
+
+        // 2.执行查询。只要四个字段，_source 显式收窄，避免把整个文档拉回来
+        SearchResponse<Course> response;
+        try {
+            response = esClient.search(s -> s
+                    .index(CourseRepository.INDEX_NAME)
+                    .query(query)
+                    .size(size)
+                    .sort(so -> so.field(f -> f.field(CourseRepository.SOLD).order(SortOrder.Desc)))
+                    .source(sc -> sc.filter(f -> f.includes(
+                            "id",
+                            CourseRepository.DEFAULT_QUERY_NAME,
+                            CourseRepository.PUBLISH_TIME,
+                            CourseRepository.SOLD))), Course.class);
+        } catch (IOException e) {
+            throw new CommonException(SearchErrorInfo.QUERY_COURSE_ERROR, e);
+        }
+
+        // 3.解析 + 打标
+        List<Hit<Course>> hits = response.hits().hits();
+        if (CollUtils.isEmpty(hits)) {
+            return CollUtils.emptyList();
+        }
+        LocalDateTime newAfter = newAfter();
+        List<TrendingItemVO> items = new ArrayList<>(hits.size());
+        int rank = 0;
+        for (Hit<Course> hit : hits) {
+            Course course = hit.source();
+            if (course == null) {
+                continue;
+            }
+            String name = stripHighlightTags(course.getName());
+            // 没有名字的词点了也搜不出东西，直接跳过（而不是留一条空的占位）
+            if (StringUtils.isBlank(name)) {
+                continue;
+            }
+            rank++;
+            TrendingItemVO item = new TrendingItemVO();
+            item.setRank(rank);
+            // 雪花 id 走字符串返回，避免前端 JS 精度问题（与 CourseVO 的约定一致）
+            item.setId(course.getId() == null ? null : course.getId().toString());
+            item.setName(name);
+            item.setHot(isHot(course.getSold()));
+            item.setFresh(newAfter != null && course.getPublishTime() != null
+                    && course.getPublishTime().isAfter(newAfter));
+            items.add(item);
+        }
+        return items;
+    }
+
+    /**
+     * 「新」标的时间下界；{@code newWithinDays <= 0} 表示关闭该标记，返回 {@code null}。
+     */
+    private LocalDateTime newAfter() {
+        int days = trendingProperties.getNewWithinDays();
+        return days > 0 ? LocalDateTime.now().minusDays(days) : null;
+    }
+
+    /** 是否达到「热」标阈值；销量为空视为不热 */
+    private boolean isHot(Integer sold) {
+        return sold != null && sold >= trendingProperties.getHotThreshold();
+    }
+
+    /**
+     * 剥离 ES 高亮标签，只保留纯文本。
+     *
+     * <p>热搜词会被渲染进用户的搜索框并作为请求参数发回后端，
+     * 带上 {@code <em>} 会让搜索词本身失配（搜不到东西）。</p>
+     */
+    private String stripHighlightTags(String raw) {
+        if (StringUtils.isBlank(raw)) {
+            return raw;
+        }
+        return raw.replaceAll("</?em>", "").trim();
     }
 
     @Override

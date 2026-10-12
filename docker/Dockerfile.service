@@ -16,7 +16,30 @@
 #   docker build -f docker/Dockerfile.service --build-arg JAR_FILE=tj-auth/target/tj-auth-0.0.1-SNAPSHOT.jar -t tj/tj-auth:dev .
 #   （注意最后的 . 是仓库根目录，与 compose 的 context: .. 等价）
 # =============================================================================
-FROM eclipse-temurin:25-jre
+# -----------------------------------------------------------------------------
+# ARG JAVA_BASE_IMAGE —— 基础镜像可切换（默认 Temurin，可换成 GraalVM）
+#
+#   为什么要有它：JDK 发行版是可以换的，而"换 JDK"这件事只应该改一处。
+#   本项目支持两种写法：
+#
+#     默认（OpenJDK）：
+#       eclipse-temurin:25-jre
+#
+#     GraalVM（含 Graal JIT 编译器，见 docs/graalvm.md 的 Phase 1）：
+#       ghcr.io/graalvm/jdk-community:25
+#       用法：docker compose build --build-arg JAVA_BASE_IMAGE=ghcr.io/graalvm/jdk-community:25
+#       或在 compose 的 build.args 里加一行。
+#
+#   ⚠️ 注意 ARG 必须**声明在 FROM 之前**才能影响 FROM —— 这是 Docker 的专门规则
+#      （FROM 之前只能出现 ARG，其它指令一律不行）。本文件早期版本的注释里写的是
+#      "ARG 不能影响 FROM"，那是错的，已更正：**全局 ARG 可以影响 FROM**，
+#      但作用域只到 FROM 之前，FROM 之后想再用必须重新声明一次（本项目不需要）。
+#
+#   换成 GraalVM 之后，compose 里的 `-XX:MaxRAMPercentage` 等参数**继续有效** ——
+#   GraalVM 也是 HotSpot，容器感知（cgroup 读内存上限）行为与 Temurin 一致。
+# -----------------------------------------------------------------------------
+ARG JAVA_BASE_IMAGE=eclipse-temurin:25-jre
+FROM ${JAVA_BASE_IMAGE}
 
 # -----------------------------------------------------------------------------
 # ARG JAR_FILE —— 构建期参数（Build Argument），不是环境变量
@@ -37,8 +60,10 @@ FROM eclipse-temurin:25-jre
 #     （14 份重复文件，改一处要改 14 处）。
 #     改成 ARG 传参后：同一份 Dockerfile 构建 14 个镜像，唯一差别就是 --build-arg 的值。
 #
-#   注意：ARG 不能用来影响 FROM（基础镜像的选择）—— 若要那样用，ARG 必须写在 FROM 之前，
-#   本项目不需要这种用法。
+#   注意：ARG 的作用域 —— 若要用 ARG 影响 FROM（基础镜像选择），
+#   ARG 必须写在 FROM **之前**（见文件顶部 JAVA_BASE_IMAGE 的说明）。
+#   FROM 之后 ARG 的默认值会被重置，需要重新声明才能沿用；本文件的 JAR_FILE
+#   只在 FROM 之后使用，所以这样写就够了。
 # -----------------------------------------------------------------------------
 ARG JAR_FILE
 
