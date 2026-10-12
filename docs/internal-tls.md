@@ -99,23 +99,29 @@ spring:
 
 ### 3.4 网关路由到服务改成 https
 
-Spring Cloud Gateway 通过 `lb://` 走的是 http；走 https 需要把路由 uri 换成 https 目标
-（`lbs://服务名` 的写法在本项目 Spring Cloud 2025.1.x 上**请先本地验证一次**，
-或改用 `uri: https://服务名:端口` 直连 + 负载均衡器）：
+> ✅ **本节结论已实测确定**（详见 [`security-rollout.md`](security-rollout.md) §4.1）：
+>
+> **1. `lb://服务名` 的写法不用改。** `lbs://` 不是真实存在的 scheme
+> （扫描 61 个 spring-cloud jar 零命中），照抄会得到"未知协议"的路由。
+>
+> **2. 协议由「服务实例自身的 URI」决定。** 实测：
+>    - 实例 URI 给 `http://...` → 网关连的是 http 那个口；
+>    - 实例 URI 给 `https://...` → 网关连的是 TLS 那个口（握手失败时报
+>      `PKIX path building failed`，这恰好证明它确实换成了 HTTPS）。
+>    所以要把服务注册成 `https://`，而不是改路由的 uri。
+>
+> **3. ⚠️ `-Djavax.net.ssl.trustStore` 对网关无效。** 网关的上游调用走 Reactor Netty，
+>    它不读那个 JVM 系统属性 —— 配了也仍然报 `PKIX path building failed`，
+>    报错位置在 Netty 的 `SslHandler` 里，很容易误判成"证书配错"。
+>    **正确做法**是显式构造信任内部 CA 的 Netty `HttpClient` 并通过 `WebClient.Builder`
+>    交给网关（完整可用的配置类见 `security-rollout.md` §4.1）。
+>
+> **4. 仍需在真实 Nacos 环境确认的一点**：Nacos 的服务实例注册是否携带 scheme。
+>    上面的实验用 `SimpleDiscoveryClient` 通过配置声明 URI，scheme 可控；
+>    Nacos 走心跳注册，未必带 scheme。若不带，`lb://` 会退回 http，
+>    需要用 LoadBalancer 的 hint（`spring.cloud.loadbalancer.clients.<svc>.hint=https`）补上。
 
-```yaml
-spring:
-  cloud:
-    gateway:
-      server:
-        webflux:
-          routes:
-            - id: auth
-              uri: lbs://auth-service # ← 待验证：https 版的负载均衡前缀
-              predicates: [Path=/auth/**]
-```
-
-> 落地顺序建议：先给 **gRPC** 开 TLS（这条链路的身份伪造风险最高），再给 HTTP 路由开；
+> 落地顺序建议：先给 **gRPC** 开 TLS（这条链路的身份伪造风险最高，且不依赖网关），再给 HTTP 路由开；
 > 每步只改一个服务的配置、观察行后再推广，任一步异常都能单点回滚。
 
 ---
