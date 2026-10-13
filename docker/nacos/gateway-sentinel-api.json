@@ -18,20 +18,20 @@
   {
     "apiName": "pay-api",
     "predicateItems": [
-      { "pattern": "/pay/", "matchStrategy": 1 }
+      { "pattern": "/pay/**", "matchStrategy": 1 }
     ]
   },
   {
     "apiName": "trade-api",
     "predicateItems": [
-      { "pattern": "/trade/", "matchStrategy": 1 }
+      { "pattern": "/trade/**", "matchStrategy": 1 }
     ]
   },
   {
     "apiName": "read-api",
     "predicateItems": [
-      { "pattern": "/search/", "matchStrategy": 1 },
-      { "pattern": "/course/", "matchStrategy": 1 }
+      { "pattern": "/search/**", "matchStrategy": 1 },
+      { "pattern": "/course/**", "matchStrategy": 1 }
     ]
   }
 ]

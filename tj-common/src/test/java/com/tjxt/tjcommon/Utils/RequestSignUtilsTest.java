@@ -17,6 +17,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -232,5 +233,70 @@ class RequestSignUtilsTest {
         assertThrows(IllegalArgumentException.class, () -> RequestSignUtils.derToP1363(new byte[4]));
         // 首字节不是 0x30（SEQUENCE）
         assertThrows(IllegalArgumentException.class, () -> RequestSignUtils.derToP1363(new byte[]{0x02, 0x01, 0x00, 0, 0, 0, 0, 0, 0}));
+    }
+    // ============================================================
+    //  原始查询串规范化（canonicalRawQuery）
+    //
+    //  这一组用例锁住的是**协议约定**，不是实现细节：
+    //  客户端签的是"它实际发出去的百分号编码形态"，所以服务端必须拿原始串，
+    //  不能拿 getQueryParams() 那种已解码的值。改回解码版本会让
+    //  "中文搜索词 / join(',') 参数"全量 401，而纯英文单词照常通过 ——
+    //  是最难查的一类不一致，所以必须有测试盯着。
+    // ============================================================
+
+    @Test
+    @DisplayName("原始查询串：与客户端一致——保留百分号编码，不解码")
+    void canonicalRawQueryKeepsEncoding() {
+        // 关键断言：中文/逗号的编码形态被**原样保留**。
+        // 若哪天有人改成"先解码再拼"，这里会立刻变红。
+        assertEquals("keyword=Java%E5%9F%BA%E7%A1%80&pageNo=1",
+                RequestSignUtils.canonicalRawQuery("keyword=Java%E5%9F%BA%E7%A1%80&pageNo=1"));
+        assertEquals("ids=1%2C2%2C3", RequestSignUtils.canonicalRawQuery("ids=1%2C2%2C3"));
+        assertEquals("q=a%20b", RequestSignUtils.canonicalRawQuery("q=a%20b"));
+    }
+
+    @Test
+    @DisplayName("原始查询串：按 & 切开后字典序排序，顺序无关")
+    void canonicalRawQueryIsOrderIndependent() {
+        assertEquals("a=1&b=2&c=3", RequestSignUtils.canonicalRawQuery("c=3&a=1&b=2"));
+        assertEquals("a=1&b=2&c=3", RequestSignUtils.canonicalRawQuery("b=2&c=3&a=1"));
+    }
+
+    @Test
+    @DisplayName("原始查询串：空串 / null / 空段都被规整掉")
+    void canonicalRawQueryHandlesEmpty() {
+        assertEquals("", RequestSignUtils.canonicalRawQuery(null));
+        assertEquals("", RequestSignUtils.canonicalRawQuery(""));
+        // 结尾的 & 与重复的 && 不应该影响签名（否则客户端多打一个 & 就验不过）
+        assertEquals("a=1&b=2", RequestSignUtils.canonicalRawQuery("a=1&b=2&"));
+        assertEquals("a=1&b=2", RequestSignUtils.canonicalRawQuery("a=1&&b=2"));
+    }
+
+    @Test
+    @DisplayName("原始查询串：与「先解码再排」的结果确实不同（证明这个重载是必需的）")
+    void canonicalRawQueryDiffersFromDecodedVersion() {
+        String raw = "keyword=Java%E5%9F%BA%E7%A1%80";
+        Map<String, List<String>> decoded = new LinkedHashMap<>();
+        decoded.put("keyword", List.of("Java基础"));
+
+        assertEquals("keyword=Java%E5%9F%BA%E7%A1%80", RequestSignUtils.canonicalRawQuery(raw));
+        assertEquals("keyword=Java基础", RequestSignUtils.canonicalQuery(decoded));
+        // 两者不相等 —— 这正是"服务端用错重载就全量 401"的原因
+        assertNotEquals(RequestSignUtils.canonicalRawQuery(raw),
+                RequestSignUtils.canonicalQuery(decoded));
+    }
+
+    @Test
+    @DisplayName("规范串重载：原始串版本与 Map 版本产出的字符串不同")
+    void buildCanonicalStringOverloadsDiffer() {
+        String fromRaw = RequestSignUtils.buildCanonicalString(
+                "GET", "/search/v2/courses/portal", "key=%E4%B8%AD%E6%96%87", "1700000000", "n1");
+        Map<String, List<String>> decoded = new LinkedHashMap<>();
+        decoded.put("key", List.of("中文"));
+        String fromMap = RequestSignUtils.buildCanonicalString(
+                "GET", "/search/v2/courses/portal", decoded, "1700000000", "n1");
+
+        assertEquals("GET\n/search/v2/courses/portal\nkey=%E4%B8%AD%E6%96%87\n1700000000\nn1", fromRaw);
+        assertNotEquals(fromRaw, fromMap);
     }
 }

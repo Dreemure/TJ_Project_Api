@@ -136,5 +136,21 @@ tj:
     log-decisions: true
     rules:
       # AuthService 只应由网关调用（网关用它校验 token / 取用户）
+      # ⚠️ 这份调用方名单是**逐处核对过**的，不是按直觉写的。
+      #
+      # 第一版写的是 [gateway-service]，注释还写着"AuthService 只应由网关调用" —— 那是错的，
+      # 而且这个错**永远不会在验证里暴露**（最小验证环境里根本没有 gRPC 流量）：
+      #   · tj-gateway 的 pom **没有任何 gRPC 依赖、也不依赖 tj-microservice-sdk**。
+      #     网关是 WebFlux：校验 token 走 Redis 权限表，取公钥走 HTTP /jwks（JwksPublicKeyProvider），
+      #     它**不可能**产生 AuthService/* 的 gRPC 调用。
+      #   · 真正的调用方是 user-service 与 trade-service —— 它们经
+      #     GrpcClientRegistrationAutoConfiguration 的 @ImportGrpcClients(target="auth-service")
+      #     建通道，再由 RoleCacheConfig 造 RoleCache，被 StaffServiceImpl（角色名反查）、
+      #     RefundApplyServiceImpl、OrderDetailServiceImpl 使用。
+      #
+      # 后果：按原样打开 TJ_MTLS_ENABLED=true，auth-service 会对**所有合法调用方**返回
+      # PERMISSION_DENIED（员工角色名、订单详情里的用户名全查不出来），
+      # 而名单里唯一被允许的那个调用方从不出现。
       AuthService:
-        - gateway-service
+        - user-service
+        - trade-service

@@ -117,7 +117,14 @@ public class RequestSignFilter implements WebFilter, Ordered {
     private Mono<Void> verifyAndContinue(ServerWebExchange exchange, WebFilterChain chain,
                                          String keyId, String timestamp, String nonce, String signature) {
         return signKeyResolver.resolve(keyId)
-                .flatMap(publicKey -> doVerify(exchange, chain, publicKey, timestamp, nonce, signature));
+                .flatMap(publicKey -> doVerify(exchange, chain, publicKey, timestamp, nonce, signature))
+                // ⚠️ 这个 switchIfEmpty **不能删**。
+                // SignKeyResolver 在"keyId 没登记过 / 已被吊销 / 缓存里是负缓存"时会返回
+                // Mono.empty()（它自己的注释写的是"调用方按验签失败处理"）。而 Reactive 链
+                // 空完成时**既不写响应也不继续过滤器链**，Spring 会以 200 + 空 body 收尾 ——
+                // 客户端与监控都看到 2xx，误判为"接口正常返回空"。
+                // 兜底成 401 同时也满足"不区分密钥不存在与签名错误"的设计意图。
+                .switchIfEmpty(reject(exchange, HttpStatus.UNAUTHORIZED, "请求签名校验失败"));
     }
 
 
@@ -127,10 +134,15 @@ public class RequestSignFilter implements WebFilter, Ordered {
         // DPoP 风格：规范串只含 method/path/query/timestamp/nonce，**不含请求体**。
         // 报文完整性由 TLS 层负责（依据 RFC 9449），所以这里完全不碰 body ——
         // 也就不存在"响应式请求体只能读一次"与"大 body 缓存 OOM"的问题。
+        // ⚠️ 查询串必须用**原始（未解码）**的那一份，不能用 getQueryParams()。
+        // getQueryParams() 返回的是 URLDecoder 解过码的值，而客户端签的是它实际
+        // 发出去的百分号编码形态 —— 两者只在"值里有需要编码的字符"时才不同，
+        // 所以症状是"中文搜索词 / join(',') 参数全 401"，而纯英文单词照常通过，
+        // 极易被误判成偶发问题。详见 RequestSignUtils#canonicalRawQuery。
         String canonical = RequestSignUtils.buildCanonicalString(
                 exchange.getRequest().getMethod().name(),
                 exchange.getRequest().getPath().value(),
-                exchange.getRequest().getQueryParams(),
+                exchange.getRequest().getURI().getRawQuery(),
                 timestamp,
                 nonce);
 

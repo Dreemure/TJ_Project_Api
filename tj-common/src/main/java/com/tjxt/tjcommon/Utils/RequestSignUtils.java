@@ -76,12 +76,86 @@ public final class RequestSignUtils {
     }
 
     /**
+     * 拼装规范字符串（**原始查询串**版本）。
+     *
+     * <p>⚠️ HTTP 验签请用这个重载，不要用上面收 {@code Map} 的那个 ——
+     * 客户端签的是"它实际发出去的编码形态"，而 {@code getQueryParams()} 拿到的是解码值。
+     * 完整理由见 {@link #canonicalRawQuery(String)}。</p>
+     *
+     * @param rawQuery 原始查询串（不含前导 {@code ?}；可为 null）
+     */
+    public static String buildCanonicalString(String method,
+                                              String path,
+                                              String rawQuery,
+                                              String timestamp,
+                                              String nonce) {
+        return String.join("\n",
+                method == null ? "" : method.toUpperCase(),
+                path == null ? "" : path,
+                canonicalRawQuery(rawQuery),
+                timestamp == null ? "" : timestamp,
+                nonce == null ? "" : nonce);
+    }
+
+    /**
+     * 查询串规范化（**原始串**版本）。
+     *
+     * <p>⚠️ 验签必须用这个重载，不要用下面那个收 {@code Map} 的 —— 两者结果不同，
+     * 而差异只在"值里有没有需要百分号编码的字符"时才暴露，非常难查。</p>
+     *
+     * <h4>为什么必须是原始串</h4>
+     * <p>客户端的签名与它**实际发出去的字节**用的是同一份序列化（浏览器侧
+     * 干脆把同一个函数同时用作签名与 `paramsSerializer`），所以它签的是
+     * <b>百分号编码后</b>的形态：</p>
+     * <pre>
+     * 发出：?keyword=Java%E5%9F%BA%E7%A1%80&amp;pageNo=1
+     * 客户端签名里的 QUERY：keyword=Java%E5%9F%BA%E7%A1%80&amp;pageNo=1
+     * </pre>
+     * <p>而 Spring 的 {@code ServerHttpRequest.getQueryParams()} 返回的是
+     * <b>已经 URLDecoder 解码过</b>的值（见 {@code AbstractServerHttpRequest#initQueryParams}），
+     * 用它签名会得到 {@code keyword=Java基础&amp;pageNo=1} —— 与客户端<b>必然不一致</b>，
+     * 于是所有带中文 / 逗号 / 空格的查询参数都会 401。</p>
+     *
+     * <p>受影响面比"中文"更广：浏览器侧 {@code encodeURIComponent} 会把逗号编成 {@code %2C}，
+     * 而本项目大量查询参数是 {@code join(',')} 拼出来的（纯 ASCII），同样会验不过。</p>
+     *
+     * <p>所以这里直接取 {@code getURI().getRawQuery()}（原始、未解码），
+     * 只做"按 {@code &} 切开 → 字典序排序 → 拼回"这一件事 ——
+     * 与浏览器侧的 {@code pairs.sort()} 口径一致（两边都是 UTF-16 码元序）。</p>
+     *
+     * @param rawQuery 原始查询串（不含前导 {@code ?}；可为 null）
+     */
+    public static String canonicalRawQuery(String rawQuery) {
+        if (rawQuery == null || rawQuery.isEmpty()) {
+            return "";
+        }
+        List<String> pairs = new ArrayList<>();
+        for (String pair : rawQuery.split("&")) {
+            // 跳过空段：`?a=1&&b=2` 与结尾的 `&` 都不应该影响签名
+            if (!pair.isEmpty()) {
+                pairs.add(pair);
+            }
+        }
+        if (pairs.isEmpty()) {
+            return "";
+        }
+        // 与浏览器侧 `pairs.sort()` 一致：对完整的 "key=value" 做字典序排序。
+        // `String.compareTo` 与 JS 的默认字符串排序同为 UTF-16 码元序。
+        pairs.sort(String::compareTo);
+        return String.join("&", pairs);
+    }
+
+    /**
      * 查询串规范化：按 key 字典序升序，同名 key 按 value 升序，`key=value` 用 `&` 连接。
      *
      * <p>不做这一步的话 {@code ?a=1&b=2} 与 {@code ?b=2&a=1} 会算出不同签名 ——
      * 同一请求在不同客户端/代理下签名不一致，表现为"偶发验签失败"，极难排查。</p>
      *
      * <p>返回值**不含**前导 `?`；无参数时返回空串。</p>
+     *
+     * <p>⚠️ <b>验签路径不要用这个方法</b>（它收的是**已解码**的 Map，与客户端口径不同）。
+     * 它保留下来是给"已经拿到解码后参数"的调用方用的；HTTP 验签请用
+     * {@link #canonicalRawQuery(String)}。详见那个方法的说明。</p>
      */
     public static String canonicalQuery(Map<String, List<String>> queryParams) {
         if (queryParams == null || queryParams.isEmpty()) {
