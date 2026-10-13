@@ -10,6 +10,11 @@
 --    下面使用的是 Nacos 3.1.1 的官方 mysql-schema.sql 结构。
 -- ============================================================================
 
+-- 必须声明连接字符集：见 schema.sql 顶部的详细说明。
+-- 本文件同样由 MySQL entrypoint 的 mysql 客户端执行，没有传 --default-character-set，
+-- 不声明会让库表注释里的中文双重编码。
+SET NAMES utf8mb4;
+
 CREATE DATABASE IF NOT EXISTS seata DEFAULT CHARACTER SET utf8mb4;
 USE seata;
 
@@ -231,3 +236,4 @@ CREATE TABLE IF NOT EXISTS permissions (
 INSERT IGNORE INTO users (username, password, enabled) VALUES
     ('nacos', '$2a$10$EuWPZHzz32dJN7jexM34MOeYirDdFAZm2kuWj7VEOJhhZkDrxfvUu', TRUE);
 INSERT IGNORE INTO roles (username, role) VALUES ('nacos', 'ROLE_ADMIN');
+
