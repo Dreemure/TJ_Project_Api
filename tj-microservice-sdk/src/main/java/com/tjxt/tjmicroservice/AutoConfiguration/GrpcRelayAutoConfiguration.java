@@ -1,11 +1,15 @@
 package com.tjxt.tjmicroservice.AutoConfiguration;
 
+import com.tjxt.tjmicroservice.Config.CallerAuthorizationProperties;
 import com.tjxt.tjmicroservice.Interceptor.RequestIdServerInterceptor;
+import com.tjxt.tjmicroservice.Interceptor.ServiceIdentityServerInterceptor;
 import com.tjxt.tjmicroservice.Interceptor.UserRelayClientInterceptor;
 import com.tjxt.tjmicroservice.Interceptor.UserRelayServerInterceptor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 
 /**
@@ -24,6 +28,7 @@ import org.springframework.context.annotation.Bean;
  * 使用：业务服务无需任何配置，服务间调用会自动携带登录用户信息与链路追踪ID。
  */
 @AutoConfiguration
+@EnableConfigurationProperties(CallerAuthorizationProperties.class)
 public class GrpcRelayAutoConfiguration {
 
     /**
@@ -54,5 +59,24 @@ public class GrpcRelayAutoConfiguration {
     @ConditionalOnClass(name = "org.springframework.grpc.server.GlobalServerInterceptor")
     public RequestIdServerInterceptor requestIdServerInterceptor() {
         return new RequestIdServerInterceptor();
+    }
+
+    /**
+     * 服务端调用方授权拦截器：读调用方证书的 CN，查"谁能调我"的允许列表。
+     *
+     * <p>这是 mTLS 的<b>授权</b>那一半 —— mTLS 只证明"对方是持合法证书的服务"，
+     * 不证明"它有权调我"。少了这个拦截器，被攻破的任意合法服务都能调用其它所有服务。</p>
+     *
+     * <p>用 {@code @ConditionalOnProperty} 守卫：{@code tj.mtls.enabled} 未显式设为 true 时
+     * <b>不注册这个 Bean</b>（零开销）。理由与网关签名开关一致 ——
+     * 启用它要求所有调用方都已带证书，中间任何一个没配好，调用就会被拒。</p>
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnClass(name = "org.springframework.grpc.server.GlobalServerInterceptor")
+    @ConditionalOnProperty(name = "tj.mtls.enabled", havingValue = "true")
+    public ServiceIdentityServerInterceptor serviceIdentityServerInterceptor(
+            CallerAuthorizationProperties callerAuthorizationProperties) {
+        return new ServiceIdentityServerInterceptor(callerAuthorizationProperties);
     }
 }

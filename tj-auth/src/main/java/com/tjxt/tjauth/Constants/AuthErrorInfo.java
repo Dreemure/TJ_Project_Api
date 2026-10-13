@@ -42,11 +42,21 @@ public interface AuthErrorInfo {
         String PRIVILEGE_NOT_FOUND = "权限数据不存在";
         /** 菜单数据不存在 */
         String MENU_NOT_FOUND = "菜单数据不存在";
+
+        // ==================== 请求签名密钥 ====================
+        /** 密钥标识已被其他用户占用 */
+        String SIGN_KEY_CONFLICT = "该密钥标识已被占用，请重新生成密钥";
+        /** 签名密钥不存在或已停用 */
+        String SIGN_KEY_NOT_FOUND = "签名密钥不存在或已停用";
+        /** 公钥格式不合法（不是 P-256 的 SPKI） */
+        String SIGN_KEY_INVALID = "公钥格式不合法，需要 P-256 的 SPKI 编码";
+        /** 不支持的签名算法 */
+        String SIGN_ALGORITHM_UNSUPPORTED = "不支持的签名算法，当前仅支持 ES256";
     }
 
     /**
      * 业务状态码（前端根据此码判断具体错误）。
-     * <p>编码规则：401xx 表示鉴权相关错误。
+     * <p>编码规则：401xx 表示鉴权相关错误，4014x 表示请求签名密钥相关错误。
      */
     interface Code {
 
@@ -63,5 +73,15 @@ public interface AuthErrorInfo {
         int UNAUTHORIZED_CODE = com.tjxt.tjcommon.Constants.ErrorInfo.Code.UNAUTHORIZED;
         /** 无权限（与 common/ErrorInfo 同码） */
         int FORBIDDEN_CODE = com.tjxt.tjcommon.Constants.ErrorInfo.Code.FORBIDDEN;
+
+        // ==================== 请求签名密钥（4014x）====================
+        /** 密钥标识已被占用 */
+        int SIGN_KEY_CONFLICT_CODE = 40140;
+        /** 签名密钥不存在或已停用 */
+        int SIGN_KEY_NOT_FOUND_CODE = 40141;
+        /** 公钥格式不合法 */
+        int SIGN_KEY_INVALID_CODE = 40142;
+        /** 不支持的签名算法 */
+        int SIGN_ALGORITHM_UNSUPPORTED_CODE = 40143;
     }
 }

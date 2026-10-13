@@ -19,6 +19,45 @@ spring:
       - optional:nacos:${spring.application.name}.yaml
 
   cloud:
+
+    # ==================== Sentinel 限流 ====================
+    # 依赖前提（已补齐）：spring-cloud-starter-alibaba-sentinel 提供
+    #   * `spring.cloud.sentinel.*` 的属性绑定
+    #   * sentinel-transport-simple-http（与 dashboard 的心跳通信）
+    # 只有 spring-cloud-alibaba-sentinel-gateway 的话，下面这些配置**不会报错也不会生效**。
+    sentinel:
+      # 启动即建立与 dashboard 的连接。不加 eager 时要等第一次请求才连上，
+      # dashboard 里会长时间看不到这个应用，容易误判成"配置没生效"。
+      eager: true
+      transport:
+        # dashboard 地址。容器内用服务名 tj-sentinel，本机跑用 127.0.0.1
+        dashboard: ${SENTINEL_DASHBOARD:127.0.0.1:8858}
+        # 客户端与 dashboard 通信的端口。同机跑多个实例时需各自不同，否则第二个实例会绑定失败
+        port: ${SENTINEL_TRANSPORT_PORT:8719}
+      # 规则持久化到 Nacos。
+      # ⚠️ 不配 datasource 的话规则只存在内存里 —— **重启即丢**，这是 Sentinel 默认行为的经典坑。
+      # data-id 必须与 docker/nacos/ 下的文件名完全一致（import-nacos.ps1 用文件名当 dataId）。
+      datasource:
+        gw-flow:
+          nacos:
+            server-addr: ${NACOS_SERVER:127.0.0.1:8848}
+            username: ${NACOS_USERNAME:nacos}
+            password: ${NACOS_PASSWORD:nacos}
+            namespace: ${NACOS_NAMESPACE:public}
+            group-id: ${NACOS_GROUP:DEFAULT_GROUP}
+            data-id: gateway-sentinel-flow.json
+            data-type: json
+            rule-type: gw-flow
+        gw-api-group:
+          nacos:
+            server-addr: ${NACOS_SERVER:127.0.0.1:8848}
+            username: ${NACOS_USERNAME:nacos}
+            password: ${NACOS_PASSWORD:nacos}
+            namespace: ${NACOS_NAMESPACE:public}
+            group-id: ${NACOS_GROUP:DEFAULT_GROUP}
+            data-id: gateway-sentinel-api.json
+            data-type: json
+            rule-type: gw-api-group
     nacos:
       server-addr: ${NACOS_SERVER:127.0.0.1:8848}
       username: nacos
@@ -42,9 +81,18 @@ tj:
       - /auth/v2/jwks
       - /auth/v2/accounts/login
       - /auth/v2/accounts/admin/login
+      # 小程序登录：同样必须在网关放行，否则小程序端连"换取 token"这一步都过不去
+      - /auth/v2/accounts/wx/login
       - /auth/v2/accounts/refresh
       - /auth/v2/accounts/admin/refresh
       - /auth/v2/accounts/logout
+      # ⚠️ 历史遗留：`/auth/v2/key/**`（`getkeyPair` / `ecdsa/sign` / `ecdsa/verify` / `sha3/hash`）
+      #    这几个接口**后端从来没有实现过** —— 全仓库搜不到任何 Controller 提供它们，
+      #    对应的前端工具类（Protal/Mp 的 `sha3Helper.ts`、auth 的 `Sha3Helper.java`）
+      #    也从未被调用过，已在本次安全改造中清理。
+      #    这里保留这条放行是为了**将来真做密钥服务时不用再改网关**；
+      #    新增实现时必须重新评估：`getkeyPair` 这类"下发私钥"的接口
+      #    **绝不应该对公网匿名开放**，届时应把本条从白名单移出、改为需鉴权。
       - /auth/v2/key
       # ---------------- 文档与健康检查（开发期） ----------------
       - /doc.html
@@ -75,3 +123,46 @@ tj:
       refresh-interval: 20s
       # 读取 Redis 超时：超时或失败时保留上一次快照（首次为空 → 只认证不鉴权，并打告警）
       timeout: 3s
+
+  # ==================== 请求签名验证（协议见 docs/request-signing.md）====================
+  # ⚠️ 与 auth / privilege **同级**（都在 tj: 下），不要写进 privilege 里面。
+  #
+  # 默认 **false**：四端还在逐步接入签名，一上来就强制会让未接入的客户端直接不可用
+  # （用户明确要求"不能影响既有功能"）。关闭时 RequestSignFilter 这个 Bean 根本不会创建，
+  # 所以是零开销，而不只是"跳过检查"。
+  #
+  # 启用步骤建议：
+  #   1. 先在一个接口上开（把 include-paths 收窄到单条路径），确认四端都能签对；
+  #   2. 确认无误后再扩大 include-paths 到全部业务接口；
+  #   3. 观察 401 出现率 —— 突然升高时先查客户端时钟（时间戳窗口是最常见的误拒原因）。
+  sign:
+    enabled: false
+    # 时间戳允许偏差（秒）。移动端时钟漂移是这条最常见的误拒原因，300 是常见折中
+    timestamp-window-seconds: 300
+    # 公钥本地缓存（秒）。降载用；代价是吊销密钥后最多还有这么久的窗口能验签通过
+    public-key-cache-seconds: 300
+    include-paths:
+      - /search/**
+      - /course/**
+      - /learning/**
+      - /trade/**
+      - /pay/**
+    exclude-paths:
+      - /auth/v2/accounts/login
+      - /auth/v2/accounts/admin/login
+      - /auth/v2/accounts/wx/login
+      - /auth/v2/accounts/refresh
+      - /auth/v2/accounts/admin/refresh
+      - /auth/v2/jwks
+      - /auth/v2/key
+      - /error/**
+      # 支付回调由第三方渠道发起，不可能带我们的签名头
+      - /pay/notify/**
+      - /pay/v2/notify/**
+      - /doc.html
+      - /webjars/**
+      - /v3/api-docs/**
+      - /swagger-ui/**
+      - /swagger-resources/**
+      - /actuator/**
+      - /favicon.ico

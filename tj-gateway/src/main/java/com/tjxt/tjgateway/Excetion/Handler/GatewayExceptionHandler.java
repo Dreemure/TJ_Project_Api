@@ -8,6 +8,7 @@ import com.tjxt.tjcommon.Model.Response.R;
 import com.tjxt.tjcommon.Utils.JsonUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
+import com.alibaba.csp.sentinel.slots.block.BlockException;
 import org.springframework.boot.webflux.error.ErrorWebExceptionHandler;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpStatus;
@@ -84,6 +85,25 @@ public class GatewayExceptionHandler implements ErrorWebExceptionHandler, Ordere
             bizCode = ErrorInfo.Code.FORBIDDEN;
             message = ErrorInfo.Msg.FORBIDDEN;
             log.info("网关授权异常: uri={}", exchange.getRequest().getURI().getPath());
+
+        } else if (ex instanceof BlockException e) {
+            // Sentinel 限流/熔断拦截（FlowException / ParamFlowException / DegradeException 等）
+            //
+            // 为什么必须单独判一支：BlockException 不属于上面任何一类，
+            // 会落到最后的"未知异常 → 500"兜底分支。实测就是这样：
+            // 超过阈值的请求全部返回 500「服务器内部错误」。
+            // 后果不只是状态码难看 —— 500 对客户端意味着"服务坏了、别重试"，
+            // 而限流的正确语义是"稍后重试"。前端据此做退避重试会完全失效，
+            // 监控上也会把限流误报成服务故障。
+            //
+            // 429 Too Many Requests 是这个语义的标准状态码（RFC 6585）。
+            status = HttpStatus.TOO_MANY_REQUESTS;
+            bizCode = ErrorInfo.Code.FAILED;
+            message = "请求过于频繁，请稍后再试";
+            log.warn("网关限流拦截: uri={}, rule={}, 来源={}",
+                    exchange.getRequest().getURI().getPath(),
+                    e.getRule() == null ? "-" : e.getRule().getResource(),
+                    exchange.getRequest().getRemoteAddress());
 
         } else if (ex instanceof ResponseStatusException e) {
             // Spring 原生状态异常（404、403 等）

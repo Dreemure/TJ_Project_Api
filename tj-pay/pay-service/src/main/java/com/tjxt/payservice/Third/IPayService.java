@@ -3,6 +3,7 @@ package com.tjxt.payservice.Third;
 import com.tjxt.payservice.Third.Model.PayStatusResponse;
 import com.tjxt.payservice.Third.Model.PrepayResponse;
 import com.tjxt.payservice.Third.Model.RefundResponse;
+import com.tjxt.tjcommon.Exceptions.CommonException;
 
 /**
  * 统一支付服务接口：屏蔽支付宝/微信的差异，业务层只依赖它。
@@ -26,6 +27,33 @@ public interface IPayService {
      * @return 预支付结果，成功时含支付链接
      */
     PrepayResponse createPrepayOrder(String title, String orderNo, Integer amount);
+
+    /**
+     * 创建小程序预支付订单（JSAPI）。
+     *
+     * <p>与 {@link #createPrepayOrder} 的差别有两处，都是渠道侧的硬要求：
+     * <ol>
+     *   <li>{@code trade_type} 必须是 {@code JSAPI} 而不是 {@code NATIVE}；</li>
+     *   <li>必须带 {@code openid} —— 微信靠它确定"付给哪个用户"，
+     *       缺失时统一下单会直接返回 {@code trade_type=JSAPI 时必传 openid}。</li>
+     * </ol>
+     * 成功时 {@link PrepayResponse} 里带的是二次签名后的五个参数
+     * （{@code prepayId/nonceStr/timeStamp/signType/paySign}），**不是**支付链接。</p>
+     *
+     * <p><b>为什么用 default 方法而不是新增抽象方法</b>：
+     * 这个接口的既有方法签名必须与老项目保持一致（见类注释），而且 {@code AliPayService}
+     * 等其它渠道不需要小程序支付。用 default 让"不支持的渠道"自动获得一个
+     * **说清原因**的异常，既不破坏已有实现类，也不强求它们写一个空实现。</p>
+     *
+     * @param title   订单标题
+     * @param orderNo 支付单号
+     * @param amount  金额，单位：分
+     * @param openId  用户在本小程序下的 openid
+     * @return 预支付结果，成功时含小程序调起支付所需的参数
+     */
+    default PrepayResponse createMiniAppPrepayOrder(String title, String orderNo, Integer amount, String openId) {
+        throw new CommonException("当前支付渠道不支持小程序支付");
+    }
 
     /**
      * 查询支付单状态。

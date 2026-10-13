@@ -137,6 +137,83 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
     }
 
     /**
+     * 申请小程序支付（JSAPI）。
+     *
+     * <h3>为什么单独一个方法而不是复用 {@link #applyPayOrder}</h3>
+     * {@code applyPayOrder} 里有一道硬校验"支付方式必须是 NATIVE"，
+     * 且它的返回值是**支付链接字符串**（供生成二维码）。
+     * 小程序支付的返回值是二次签名后的 5 个参数，类型都不同 ——
+     * 硬塞进同一个方法就要改它的签名，而那个方法被管理端/用户端与 gRPC 入口共用，
+     * **不能动**。所以这里按"只加不改"另开一条路径，两者互不影响。
+     *
+     * <h3>与扫码支付的行为差异</h3>
+     * <ul>
+     *   <li>不复用 {@code qr_code_url} 做幂等短路：小程序支付没有二维码，
+     *       而且 {@code prepay_id} 有效期只有 2 小时，缓存它没有意义，
+     *       每次调用都重新下单换新的 {@code prepay_id}；</li>
+     *   <li>落库只更新状态与失败原因，**不写** {@code qr_code_url}（保持为空）；
+     *       支付结果仍由既有的回调与对账任务处理（{@code queryByPayOrderNo} 那套逻辑不变）。</li>
+     * </ul>
+     */
+    @Override
+    @Lock(name = PayConstants.RedisKeyFormatter.PAY_APPLY, leaseTime = 3, autoUnlock = false)
+    public PrepayResponse applyMiniAppPayOrder(PayApplyDTO payApplyDTO, String openId) {
+        log.debug("准备创建小程序支付单，业务订单号：{}", payApplyDTO.getBizOrderNo());
+
+        // 0.支付方式校验：小程序支付固定为 MINI_APP(=2)，与扫码支付(NATIVE=4) 互斥。
+        //    放在服务层而不是 Controller，理由与 applyPayOrder 相同（gRPC/其它入口也会经过这里）。
+        if (!PayType.MINI_APP.equalsValue(payApplyDTO.getPayType())) {
+            throw new BadRequestException(PayErrorInfo.INVALID_PAY_TYPE);
+        }
+
+        // 1.选择支付渠道
+        IPayService payService = payServiceChannels.get(payApplyDTO.getPayChannelCode());
+        if (payService == null) {
+            log.error("用户选择的支付渠道不存在，业务单号：{}", payApplyDTO.getBizOrderNo());
+            throw new BadRequestException(PayErrorInfo.INVALID_PAY_CHANNEL);
+        }
+
+        // 2.幂等性校验（内部可能新建支付单）。支付成功/已关闭的旧单会在这里直接抛异常
+        PayOrder payOrder = checkIdempotent(payApplyDTO);
+
+        // 3.调渠道下单 + 二次签名，拿到小程序端调起支付所需的参数
+        PrepayResponse prepayResponse = payService.createMiniAppPrepayOrder(
+                payApplyDTO.getOrderInfo(), payOrder.getPayOrderNo().toString(),
+                payOrder.getAmount(), openId);
+
+        // 4.落库（无论成功失败都写结果码，便于排障）
+        updateMiniAppPayResult2DB(prepayResponse, payOrder.getId());
+
+        if (!prepayResponse.isSuccess()) {
+            log.error("小程序预创建支付单失败，详情：{}", prepayResponse.getDetail());
+            throw new BizIllegalException(PayErrorInfo.CREATE_PAY_ORDER_FAILED);
+        }
+
+        log.debug("小程序支付单生成成功，prepayId={}", prepayResponse.getPrepayId());
+        return prepayResponse;
+    }
+
+    /**
+     * 小程序下单结果的落库。
+     *
+     * <p>与 {@link #updatePayResult2DB} 的差异：**不写 `qr_code_url`** ——
+     * 小程序支付没有二维码，写进去会让对账逻辑误以为"链接已生成"而跳过重新下单。
+     * 同样保留"落库失败不影响下单返回"的有意设计（异常只记日志）。</p>
+     */
+    private void updateMiniAppPayResult2DB(PrepayResponse prepayResponse, Long payOrderId) {
+        try {
+            lambdaUpdate()
+                    .set(prepayResponse.isSuccess(), PayOrder::getStatus, PayStatus.WAIT_BUYER_PAY.getValue())
+                    .set(!prepayResponse.isSuccess(), PayOrder::getResultCode, prepayResponse.getCode())
+                    .set(!prepayResponse.isSuccess(), PayOrder::getResultMsg, prepayResponse.getMsg())
+                    .eq(PayOrder::getId, payOrderId)
+                    .update();
+        } catch (Exception e) {
+            log.error("更新小程序支付单结果到数据时发生异常", e);
+        }
+    }
+
+    /**
      * 把渠道下单结果写回支付单。
      * <p>成功：写二维码链接 + 状态置「待支付」；失败：只写结果码/结果信息（状态保持「待提交」）。
      * 老代码在这里 try/catch 吞掉异常：这是"结果落库失败不能影响下单返回"的有意设计，

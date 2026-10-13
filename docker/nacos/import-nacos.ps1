@@ -85,7 +85,13 @@ function New-FormBody([hashtable]$Fields) {
     return ,([System.Text.Encoding]::UTF8.GetBytes(($pairs -join '&')))
 }
 
-$configFiles = Get-ChildItem -Path $PSScriptRoot -Filter "*.yaml" -File |
+# 同时导入 .yaml 与 .json：
+#   .yaml → 各服务的 spring 配置
+#   .json → Sentinel 的网关流控规则（Sentinel 规则约定用 JSON，dashboard 导出的也是 JSON）
+# 数据 id 就是文件名，所以网关侧 datasource 的 data-id 必须与文件名**完全一致** ——
+# 对不上不会报错，只会表现为"规则怎么都不生效"，是这类配置最常见的排查陷阱。
+$configFiles = Get-ChildItem -Path $PSScriptRoot -File |
+    Where-Object { $_.Extension -in ".yaml", ".json" } |
     Where-Object { $_.Name -notlike "application*" } |
     Sort-Object Name
 

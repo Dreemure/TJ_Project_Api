@@ -2,8 +2,10 @@ package com.tjxt.payservice.Controller;
 
 import com.tjxt.paydomain.Model.Dto.PayApplyDTO;
 import com.tjxt.paydomain.Model.Dto.PayResultDTO;
+import com.tjxt.payservice.Model.Dto.MiniAppPayFormDTO;
 import com.tjxt.payservice.Model.Dto.PayApplyFormDTO;
 import com.tjxt.payservice.Service.IPayOrderService;
+import com.tjxt.payservice.Third.Model.PrepayResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -70,6 +72,38 @@ public class PayOrderController {
      * HTTP 表单 → domain DTO。显式逐字段映射，避免用反射拷贝时把表单字段"意外"带进领域对象。
      */
     private PayApplyDTO toPayApplyDTO(PayApplyFormDTO form) {
+        return PayApplyDTO.builder()
+                .bizOrderNo(form.getBizOrderNo())
+                .bizUserId(form.getBizUserId())
+                .amount(form.getAmount())
+                .payChannelCode(form.getPayChannelCode())
+                .payType(form.getPayType())
+                .orderInfo(form.getOrderInfo())
+                .build();
+    }
+
+    /**
+     * 小程序支付：申请支付单并返回调起支付面板所需的参数。
+     *
+     * <p>与上面的扫码支付接口是**两条独立路径**（见 {@code IPayOrderService#applyMiniAppPayOrder}），
+     * 本接口只服务小程序端，不影响管理端/用户端既有的扫码支付流程。</p>
+     *
+     * <p>返回的是二次签名后的参数，前端整组交给 {@code uni.requestPayment}：
+     * {@code { prepayId, nonceStr, timeStamp, signType, paySign }}。</p>
+     *
+     * <p><b>调用前必须先有 openid</b>：它来自微信登录的 {@code code2session}。
+     * 当前后端尚未落库 openid（user 表缺字段），所以真正调通前需先补齐登录链路 ——
+     * 详见 {@code docs/miniapp-login.md}。在此之前调用会返回**说明原因的**业务错误，
+     * 而不是一个模糊的失败。</p>
+     */
+    @PostMapping("/mini-app")
+    @Operation(summary = "小程序支付：申请支付单，返回调起支付所需参数")
+    public PrepayResponse applyMiniAppPayOrder(@Valid @RequestBody MiniAppPayFormDTO form) {
+        return payOrderService.applyMiniAppPayOrder(toPayApplyDTO(form), form.getOpenId());
+    }
+
+    /** 小程序表单 → domain DTO（与 {@link #toPayApplyDTO} 同样的显式映射，只是来源表单不同） */
+    private PayApplyDTO toPayApplyDTO(MiniAppPayFormDTO form) {
         return PayApplyDTO.builder()
                 .bizOrderNo(form.getBizOrderNo())
                 .bizUserId(form.getBizUserId())

@@ -24,7 +24,28 @@
     Output directory. Defaults to this script's directory (docker/tls, gitignored).
 
 .PARAMETER Days
-    Leaf certificate validity in days. Default 825.
+    Leaf certificate validity in days. Default 90.
+
+    Why 90 and not 825:
+      825 was the old public-CA maximum, and this project inherited it. An internal CA is not
+      bound by the CA/B Forum rules, so 825 is not a compliance violation -- but it is a
+      security problem here, because **this PKI has no revocation mechanism** (no CRL, no OCSP).
+      With no way to revoke, the certificate lifetime IS the exposure window: if a service key
+      leaks, it stays usable until expiry. 825 days of usable stolen credentials is not
+      acceptable; 90 days is the common industry choice (and what public CAs now issue).
+
+    Shortening the lifetime is the cheapest meaningful hardening available, because it needs
+    no extra infrastructure -- unlike adding CRL, which needs a distribution mechanism.
+    Renew with -Force (or a scheduled job) before expiry; use -CheckExpiry to monitor.
+
+.PARAMETER CheckExpiry
+    Do not generate anything. Only report the remaining validity of every certificate in
+    OutDir and exit non-zero when any of them is expiring soon (see -WarnDays).
+
+    Intended for a daily scheduled task: non-zero exit means "renew now".
+
+.PARAMETER WarnDays
+    Threshold used by -CheckExpiry. Default 30.
 
 .PARAMETER Force
     Re-issue certificates that already exist. Without it the script is idempotent.
@@ -32,11 +53,16 @@
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File docker/tls/gen-internal-pki.ps1
     powershell -NoProfile -ExecutionPolicy Bypass -File docker/tls/gen-internal-pki.ps1 -Force
+    powershell -NoProfile -ExecutionPolicy Bypass -File docker/tls/gen-internal-pki.ps1 -CheckExpiry
 
 .NOTES
     WARNING: the output (especially internal-ca.key and every *.key) must NEVER be committed.
     docker/tls/ is excluded in .gitignore. In production keep private keys in a secret manager
     (Vault / KMS / cloud Secrets Manager) and deliver them at deploy time only.
+
+    Known gap (see docs/security-audit.md): there is no CRL/OCSP. A leaked leaf key cannot be
+    revoked -- only the short lifetime limits the damage. Closing that gap needs either a CRL
+    distribution point or a real PKI (Vault / cert-manager).
 #>
 [CmdletBinding()]
 param(
@@ -44,7 +70,9 @@ param(
     # Windows PowerShell 5.1 evaluates param defaults BEFORE $PSScriptRoot is set, which
     # throws "Cannot bind argument to parameter 'Path' because it is an empty string".
     [string]$OutDir,
-    [int]$Days = 825,
+    [int]$Days = 90,
+    [switch]$CheckExpiry,
+    [int]$WarnDays = 30,
     [switch]$Force
 )
 
@@ -155,6 +183,104 @@ $caCrt = Join-Path $OutDir 'internal-ca.crt'
 Write-Host "=== OutDir : $OutDir"
 Write-Host "=== Service: $($services.Count)"
 Write-Host ''
+
+# ---------------------------------------------------------------------------
+# 2b. Expiry check mode (-CheckExpiry)
+# ---------------------------------------------------------------------------
+<#
+  Why this mode exists:
+    Without it, the only way to notice an expired certificate is for a service to start
+    failing -- and because all 14 certificates are issued in one batch, they expire at
+    nearly the same moment, so the failure looks like "every service broke at once" rather
+    than "a certificate expired". Certificate expiry is one of the most common
+    self-inflicted outages precisely because nothing warns you in advance.
+
+  Contract (matters for automation):
+    * exit 0  -> everything has more than $WarnDays left
+    * exit 1  -> at least one certificate is expiring soon (or already expired / unreadable)
+    * prints one line per certificate so the output is greppable and log-friendly.
+
+  This deliberately does NOT renew anything: renewal should be an explicit, reviewed action
+  (and with no revocation in place, silently re-issuing certificates would widen the window
+  in which a stolen key stays valid).
+#>
+if ($CheckExpiry) {
+    Write-Host "=== Expiry check (warn threshold: $WarnDays days) ==="
+
+    <#
+      Parsing openssl's date needs care -- two traps found by actually running this:
+        1. Format is `MMM d HH:mm:ss yyyy GMT` with a **two-space-padded day** for single
+           digits ("Oct  9 ..."), which `[datetime]::Parse` rejects.
+        2. `[datetime]::Parse` is **culture-sensitive**, and this machine is zh-CN, which
+           cannot resolve the English month abbreviation "Oct" -- it throws
+           "String was not recognized as a valid DateTime" even on valid input.
+      So: collapse whitespace, drop the trailing GMT, and parse with an explicit format
+      under InvariantCulture. AssumeUniversal+AdjustToUniversal is used because openssl
+      always prints GMT; treating it as local time would shift the answer by 8 hours here.
+    #>
+    function ConvertFrom-OpenSslDate {
+        param([string]$Raw)
+        $body = (($Raw -replace '^notAfter=', '') -replace '\s+', ' ').Trim() -replace '\s*GMT\s*$', ''
+        return [datetime]::ParseExact(
+            $body,
+            'MMM d HH:mm:ss yyyy',
+            [System.Globalization.CultureInfo]::InvariantCulture,
+            [System.Globalization.DateTimeStyles]::AssumeUniversal -bor [System.Globalization.DateTimeStyles]::AdjustToUniversal)
+    }
+
+    $nowUtc = (Get-Date).ToUniversalTime()
+    $problems = 0
+    $checked = 0
+
+    # CA first: if the trust root expires, every leaf becomes unverifiable even if it is valid.
+    foreach ($cert in @($caCrt)) {
+        if (-not (Test-Path $cert)) { continue }
+        $checked++
+        $end = & $script:openssl x509 -in $cert -noout -enddate 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not $end) {
+            Write-Host ("  [x] {0,-24} UNREADABLE" -f (Split-Path $cert -Leaf))
+            $problems++
+            continue
+        }
+        $endDate = ConvertFrom-OpenSslDate $end
+        $left = [int]($endDate - $nowUtc).TotalDays
+        $flag = if ($left -lt 0) { '[x] EXPIRED ' } elseif ($left -le $WarnDays) { '[!] EXPIRING' } else { '[+] ok      ' }
+        if ($left -le $WarnDays) { $problems++ }
+        Write-Host ("  {0} {1,-24} {2,5} days left (until {3:yyyy-MM-dd})" -f `
+            $flag, (Split-Path $cert -Leaf), $left, $endDate)
+    }
+
+    foreach ($svc in $services) {
+        $cert = Join-Path $OutDir "$svc.crt"
+        if (-not (Test-Path $cert)) {
+            # Missing certificate is a real problem in check mode: the service cannot start.
+            Write-Host ("  [x] {0,-24} MISSING" -f "$svc.crt")
+            $problems++
+            continue
+        }
+        $checked++
+        $end = & $script:openssl x509 -in $cert -noout -enddate 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not $end) {
+            Write-Host ("  [x] {0,-24} UNREADABLE" -f "$svc.crt")
+            $problems++
+            continue
+        }
+        $endDate = ConvertFrom-OpenSslDate $end
+        $left = [int]($endDate - $nowUtc).TotalDays
+        $flag = if ($left -lt 0) { '[x] EXPIRED ' } elseif ($left -le $WarnDays) { '[!] EXPIRING' } else { '[+] ok      ' }
+        if ($left -le $WarnDays) { $problems++ }
+        Write-Host ("  {0} {1,-24} {2,5} days left (until {3:yyyy-MM-dd})" -f `
+            $flag, "$svc.crt", $left, $endDate)
+    }
+
+    Write-Host ''
+    if ($problems -gt 0) {
+        Write-Host "[x] $problems of $checked certificates need attention. Renew with -Force (and plan the rollout)." -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "[+] All $checked certificates have more than $WarnDays days left."
+    exit 0
+}
 
 # ---------------------------------------------------------------------------
 # 3. Private CA

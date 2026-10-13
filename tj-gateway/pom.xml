@@ -104,6 +104,18 @@
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-gateway-server-webflux</artifactId>
         </dependency>
+        <!-- REQUIRED（否则限流配置静默失效）：下面这个 gateway 适配器只带来
+             限流适配器（sentinel-spring-cloud-gateway-v6x-adapter）与规则数据源支持，
+             **不包含** spring-cloud-starter-alibaba-sentinel。
+             而 `spring.cloud.sentinel.*` 的属性绑定、以及 dashboard 心跳所需的
+             sentinel-transport-simple-http 都在那个 starter 里。
+             少了它，写 `spring.cloud.sentinel.transport.dashboard` 不会报错、
+             也不会有任何效果 —— 属性根本没被绑定、规则也拉不下来。
+             （已用 mvn dependency:tree 确认过补齐前的依赖缺口） -->
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-sentinel</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.alibaba.cloud</groupId>
             <artifactId>spring-cloud-alibaba-sentinel-gateway</artifactId>
@@ -114,6 +126,21 @@
                      so it is NOT transitive; without it the gateway dies at startup with
                      NoClassDefFoundError: com/alibaba/csp/sentinel/datasource/Converter (reproduced in container). -->
                 <artifactId>sentinel-datasource-extension</artifactId>
+                <version>1.8.9</version>
+            </dependency>
+            <dependency>
+                <groupId>com.alibaba.csp</groupId>
+                <!-- REQUIRED（与上面那条是同一类坑，实测才发现）：
+                     spring-cloud-alibaba-sentinel-datasource 把各家配置中心的数据源实现都标成 optional，
+                     所以 Nacos 的那个也不会传递下来。缺它时网关**启动直接失败**：
+
+                       NacosDataSourceFactoryBean 内省失败
+                       Caused by: NoClassDefFoundError:
+                         com/alibaba/csp/sentinel/datasource/nacos/NacosDataSource
+
+                     即"规则放 Nacos"这条链路必须显式引入这个依赖。
+                     （已在容器里复现：spring.cloud.sentinel.datasource.gw-flow.nacos 一配就起不来） -->
+                <artifactId>sentinel-datasource-nacos</artifactId>
                 <version>1.8.9</version>
             </dependency>
         <dependency>

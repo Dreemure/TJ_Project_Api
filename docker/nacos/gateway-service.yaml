@@ -8,6 +8,45 @@ spring:
       nacos:
         enabled: true
 
+    # ==================== Sentinel 限流 ====================
+    # 依赖前提（已补齐）：spring-cloud-starter-alibaba-sentinel 提供
+    #   * `spring.cloud.sentinel.*` 的属性绑定
+    #   * sentinel-transport-simple-http（与 dashboard 的心跳通信）
+    # 只有 spring-cloud-alibaba-sentinel-gateway 的话，下面这些配置**不会报错也不会生效**。
+    sentinel:
+      # 启动即建立与 dashboard 的连接。不加 eager 时要等第一次请求才连上，
+      # dashboard 里会长时间看不到这个应用，容易误判成"配置没生效"。
+      eager: true
+      transport:
+        # dashboard 地址。容器内用服务名 tj-sentinel，本机跑用 127.0.0.1
+        dashboard: ${SENTINEL_DASHBOARD:127.0.0.1:8858}
+        # 客户端与 dashboard 通信的端口。同机跑多个实例时需各自不同，否则第二个实例会绑定失败
+        port: ${SENTINEL_TRANSPORT_PORT:8719}
+      # 规则持久化到 Nacos。
+      # ⚠️ 不配 datasource 的话规则只存在内存里 —— **重启即丢**，这是 Sentinel 默认行为的经典坑。
+      # data-id 必须与 docker/nacos/ 下的文件名完全一致（import-nacos.ps1 用文件名当 dataId）。
+      datasource:
+        gw-flow:
+          nacos:
+            server-addr: ${NACOS_SERVER:127.0.0.1:8848}
+            username: ${NACOS_USERNAME:nacos}
+            password: ${NACOS_PASSWORD:nacos}
+            namespace: ${NACOS_NAMESPACE:public}
+            group-id: ${NACOS_GROUP:DEFAULT_GROUP}
+            data-id: gateway-sentinel-flow.json
+            data-type: json
+            rule-type: gw-flow
+        gw-api-group:
+          nacos:
+            server-addr: ${NACOS_SERVER:127.0.0.1:8848}
+            username: ${NACOS_USERNAME:nacos}
+            password: ${NACOS_PASSWORD:nacos}
+            namespace: ${NACOS_NAMESPACE:public}
+            group-id: ${NACOS_GROUP:DEFAULT_GROUP}
+            data-id: gateway-sentinel-api.json
+            data-type: json
+            rule-type: gw-api-group
+
     gateway:
       server:
         webflux:

@@ -1,0 +1,64 @@
+[
+  {
+    "resource": "login-api",
+    "resourceMode": 1,
+    "grade": 1,
+    "count": 10.0,
+    "intervalSec": 1,
+    "controlBehavior": 0,
+    "burst": 0,
+    "maxQueueingTimeoutMs": 0,
+    "paramItem": {
+      "parseStrategy": 0,
+      "fieldName": "",
+      "pattern": "",
+      "matchStrategy": 0
+    }
+  },
+  {
+    "resource": "verify-code-api",
+    "resourceMode": 1,
+    "grade": 1,
+    "count": 3.0,
+    "intervalSec": 60,
+    "controlBehavior": 0,
+    "burst": 0,
+    "maxQueueingTimeoutMs": 0,
+    "paramItem": {
+      "parseStrategy": 0,
+      "fieldName": "",
+      "pattern": "",
+      "matchStrategy": 0
+    }
+  },
+  {
+    "resource": "pay-api",
+    "resourceMode": 1,
+    "grade": 1,
+    "count": 20.0,
+    "intervalSec": 1,
+    "controlBehavior": 0,
+    "burst": 0,
+    "maxQueueingTimeoutMs": 0
+  },
+  {
+    "resource": "trade-api",
+    "resourceMode": 1,
+    "grade": 1,
+    "count": 30.0,
+    "intervalSec": 1,
+    "controlBehavior": 0,
+    "burst": 0,
+    "maxQueueingTimeoutMs": 0
+  },
+  {
+    "resource": "read-api",
+    "resourceMode": 1,
+    "grade": 1,
+    "count": 300.0,
+    "intervalSec": 1,
+    "controlBehavior": 0,
+    "burst": 0,
+    "maxQueueingTimeoutMs": 0
+  }
+]

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.spring.service.IService;
 import com.tjxt.paydomain.Model.Dto.PayApplyDTO;
 import com.tjxt.paydomain.Model.Dto.PayResultDTO;
 import com.tjxt.payservice.Entity.PayOrder;
+import com.tjxt.payservice.Third.Model.PrepayResponse;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
 
 import java.time.LocalDateTime;
@@ -29,6 +30,22 @@ public interface IPayOrderService extends IService<PayOrder> {
      * @return 支付链接；若已有支付链接则直接复用
      */
     String applyPayOrder(PayApplyDTO payApplyDTO);
+
+    /**
+     * 申请小程序支付（JSAPI），返回小程序端调起支付面板所需的参数。
+     *
+     * <p>与 {@link #applyPayOrder} 是**两条独立路径**，互不影响：
+     * 前者是既有的扫码支付（NATIVE），被管理端/用户端使用，
+     * 本方法仅服务小程序端，走 {@code trade_type=JSAPI}。
+     *
+     * <p>返回的是"二次签名"后的参数（prepayId / nonceStr / timeStamp / signType / paySign），
+     * 不是支付链接 —— 前端的 {@code uni.requestPayment} 直接吃这组参数。
+     *
+     * @param payApplyDTO 支付申请参数（与扫码支付共用 domain DTO，不新增领域对象）
+     * @param openId      用户在本小程序下的 openid
+     * @return 预支付结果，成功时含小程序调起支付所需的参数
+     */
+    PrepayResponse applyMiniAppPayOrder(PayApplyDTO payApplyDTO, String openId);
 
     /**
      * 按业务订单号查询支付单（幂等关联键）。

@@ -87,6 +87,8 @@ tj:
       - /error/**
       - /v2/accounts/login
       - /v2/accounts/admin/login
+      # 小程序登录：它本身就是用来"换取 token"的，必须放行
+      - /v2/accounts/wx/login
       - /v2/accounts/logout
       - /v2/accounts/refresh
       - /v2/accounts/admin/refresh
@@ -116,3 +118,23 @@ tj:
   #  - ./keys/public_key.pem:/app/keys/public_key.pem:ro
   swagger:
     package-path: com.tjxt.tjauth # 本服务 Controller 所在包（文档按包分组扫描）
+
+  # ==================== 调用方身份授权（mTLS 的"授权"那一半）====================
+  # mTLS 只证明"对方是持合法证书的服务"，不证明"它有权调我"。
+  # 这一层读客户端证书的 CN 再查允许列表，把"任何合法服务都能调我"收紧成"只有这些能调"。
+  # 实现见 tj-microservice-sdk 的 ServiceIdentityServerInterceptor。
+  #
+  # ⚠️ 未在下面列出的 gRPC 服务会被**拒绝**（默认拒绝，不是默认放行）——
+  #    这是刻意的：漏配应该表现为"调不通"，而不是"对所有人开放"。
+  #    新增服务时记得把它加进来，否则会看到 PERMISSION_DENIED。
+  mtls:
+    # 与 TJ_MTLS_ENABLED 二者都要为真才生效（Bean 由 @ConditionalOnProperty 守卫）
+    enabled: ${TJ_MTLS_ENABLED:false}
+    # 强制要求调用方带证书。灰度期可设 false 放行并记警告，但**不要在生产长期开着**
+    require-certificate: true
+    # 判定结果记日志（调试期开；稳定后可关以减日志量）
+    log-decisions: true
+    rules:
+      # AuthService 只应由网关调用（网关用它校验 token / 取用户）
+      AuthService:
+        - gateway-service

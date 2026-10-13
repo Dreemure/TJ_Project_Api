@@ -487,6 +487,10 @@ services:
       # 路径级鉴权要读 auth 服务写入的 auth:privileges（shared-redis.yaml）
       TJ_REDIS_HOST: tj-redis
       TJ_REDIS_PORT: '6379'
+      # Sentinel dashboard 的容器内地址（宿主机是 127.0.0.1:8858，容器内必须用服务名）。
+      # 不覆写时网关会去连 127.0.0.1:8858 —— 那是容器自己的回环，连不上，
+      # 表现为「规则配了但 dashboard 里看不到应用、限流也不生效」，很难往地址上想。
+      SENTINEL_DASHBOARD: tj-sentinel:8858
     ports:
       - '10010:10010'
     depends_on:

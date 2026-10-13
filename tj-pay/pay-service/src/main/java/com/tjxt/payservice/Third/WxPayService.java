@@ -1,5 +1,6 @@
 package com.tjxt.payservice.Third;
 
+import com.ijpay.core.enums.SignType;
 import com.ijpay.core.kit.WxPayKit;
 import com.ijpay.wxpay.WxPayApi;
 import com.tjxt.paydomain.Constants.PayConstants;
@@ -152,6 +153,88 @@ public class WxPayService implements IPayService {
         params.put("mch_id", payProperties.getWechatMchId());
         params.put("nonce_str", WxPayKit.generateStr());
         return params;
+    }
+
+    // ==================== 小程序支付（JSAPI） ====================
+
+    /**
+     * 小程序预下单 + 二次签名。
+     *
+     * <h3>为什么不能复用 {@link #createPrepayOrder}</h3>
+     * 那个方法走的是 {@code trade_type=NATIVE}（扫码），返回 {@code code_url} 给前端生成二维码；
+     * 小程序要的是 {@code trade_type=JSAPI}，返回 {@code prepay_id}，而且**必须带 openid** ——
+     * 微信靠它确定付给哪个用户。两者是同一接口的不同分支，不能互相替代。
+     *
+     * <h3>两步走：先统一下单，再二次签名</h3>
+     * <ol>
+     *   <li>统一下单拿到 {@code prepay_id}（这一步用商户 API 密钥签一次）；</li>
+     *   <li>把 {@code appId + timeStamp + nonceStr + package=prepay_id=xxx + signType}
+     *       再签一次，得到 {@code paySign} —— 这组参数才是小程序端
+     *       {@code uni.requestPayment} 的入参。</li>
+     * </ol>
+     * 第二次签名用 IJPay 的 {@code miniAppPrepayIdCreateSign}，不手写拼接：
+     * V2 的签名规则（字典序、剔除空值与 sign 字段、追加 {@code &key=}）细节多，
+     * 手写极易漏掉某一条，而签名错误在微信侧只回一个笼统的 {@code SIGNERROR}，很难定位。
+     */
+    @Override
+    public PrepayResponse createMiniAppPrepayOrder(String title, String orderNo, Integer amount, String openId) {
+        // 缺少 openid 时**不要**去调微信：JSAPI 必传 openid，微信只会回一个
+        // "trade_type=JSAPI 时必传 openid"，不如在这里就说清"要怎么才能拿到 openid"
+        if (StringUtils.isBlank(openId)) {
+            throw new CommonException(
+                    "小程序支付需要 openid：请先完成微信登录（当前 user 表尚无 wx_openid 字段，"
+                            + "详见 docs/miniapp-login.md），再携带 openid 发起支付");
+        }
+
+        String notifyUrl = payProperties.getNotifyHost() + "/notify/" + PayConstants.WX_CHANNEL_CODE;
+
+        Map<String, String> params = baseParams();
+        params.put("body", title);
+        params.put("out_trade_no", orderNo);
+        params.put("total_fee", String.valueOf(amount));
+        params.put("spbill_create_ip", payProperties.getWechatSpbillCreateIp());
+        params.put("notify_url", notifyUrl);
+        // 与扫码支付的两处差异：交易类型固定 JSAPI，且必须带 openid
+        params.put("trade_type", "JSAPI");
+        params.put("openid", openId);
+
+        Map<String, String> result = execute(() -> WxPayApi.pushOrder(false, params), "微信小程序预下单");
+
+        if (!isBizSuccess(result)) {
+            return PrepayResponse.builder()
+                    .success(false)
+                    .code(bizCode(result))
+                    .msg(result.get("return_msg"))
+                    .detail(result.get("err_code_des"))
+                    .build();
+        }
+
+        String prepayId = result.get("prepay_id");
+        if (StringUtils.isBlank(prepayId)) {
+            // 统一下单成功却没给 prepay_id，说明返回体结构与预期不符
+            return PrepayResponse.builder()
+                    .success(false)
+                    .code(bizCode(result))
+                    .msg("微信未返回 prepay_id")
+                    .detail(result.get("err_code_des"))
+                    .build();
+        }
+
+        // 二次签名：产出小程序端调起支付面板所需的 5 个参数
+        Map<String, String> payParams = WxPayKit.miniAppPrepayIdCreateSign(
+                payProperties.getWechatAppId(),
+                prepayId,
+                payProperties.getWechatApiKey(),
+                SignType.MD5);
+
+        return PrepayResponse.builder()
+                .success(true)
+                .prepayId(prepayId)
+                .nonceStr(payParams.get("nonceStr"))
+                .timeStamp(payParams.get("timeStamp"))
+                .signType(payParams.get("signType"))
+                .paySign(payParams.get("paySign"))
+                .build();
     }
 
     /** 调渠道并解析 XML；网络异常统一包成业务异常 */

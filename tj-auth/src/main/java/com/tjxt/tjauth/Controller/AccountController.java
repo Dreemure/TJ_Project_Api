@@ -1,6 +1,7 @@
 package com.tjxt.tjauth.Controller;
 
 import com.tjxt.tjauth.Constants.AuthConstants;
+import com.tjxt.tjauth.Model.Dto.WxLoginFormDTO;
 import com.tjxt.tjauth.Service.IAccountService;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Utils.WebUtils;
@@ -47,6 +48,27 @@ public class AccountController {
     @PostMapping("/admin/login")
     public String adminLoginByPw(@RequestBody LoginFormDTO loginFormDTO) {
         return accountService.login(loginFormDTO, true);
+    }
+
+    /**
+     * 小程序登录（微信一键登录 / 手机号一键登录）。
+     *
+     * <p>ticket 说明：
+     * <ul>
+     *   <li>{@code type=3} 微信一键登录（只传 code）—— 目前会返回明确的业务错误，
+     *       原因见 {@code AccountServiceImpl#loginByWxCode}：user 表还缺 openid 字段；</li>
+     *   <li>{@code type=4} 手机号一键登录（code + phoneCode）。</li>
+     * </ul>
+     *
+     * <p>返回体与前台登录一致（access token 字符串）。
+     * <b>refresh token 走 Cookie</b>，而小程序端不自动带 Cookie ——
+     * 所以小程序需要自己在请求里带上 refresh，或后续为小程序单独提供一个
+     * 放在响应体里的 refresh token（见 docs/miniapp-login.md 的"待办"）。
+     */
+    @Operation(summary = "小程序登录并获取token")
+    @PostMapping("/wx/login")
+    public String wxLogin(@RequestBody WxLoginFormDTO form) {
+        return accountService.wxLogin(form);
     }
 
     /**

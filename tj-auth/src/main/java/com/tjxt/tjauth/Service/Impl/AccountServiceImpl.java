@@ -1,10 +1,13 @@
 package com.tjxt.tjauth.Service.Impl;
 
 import com.tjxt.tjauth.Config.AuthProperties;
+import com.tjxt.tjauth.Config.WxMiniappProperties;
 import com.tjxt.tjauth.Constants.AuthConstants;
+import com.tjxt.tjauth.Model.Dto.WxLoginFormDTO;
 import com.tjxt.tjauth.Service.IAccountService;
 import com.tjxt.tjauth.Service.ILoginRecordService;
 import com.tjxt.tjauth.Utils.JwtIssuer;
+import com.tjxt.tjauth.Utils.WxMiniappClient;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
 import com.tjxt.tjcommon.Utils.WebUtils;
@@ -23,17 +26,32 @@ import org.springframework.util.StringUtils;
  *   - 登录：gRPC 调 user 服务校验账号 → 签发 access/refresh token → 记录登录日志
  *   - 登出：清理 refresh token 的 Redis JTI → 清除 Cookie
  *   - 刷新：校验 refresh token → 签发新的双 token
+ *   - 小程序登录：微信 code2session 换手机号 → gRPC 按手机号定位账号 → 走同一套签发逻辑
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AccountServiceImpl implements IAccountService {
 
+    /**
+     * 学生角色 id。
+     * <p>与 {@code UserConstants.STUDENT_ROLE_ID} 一致（= 2）。
+     * 小程序端只可能是学生，所以这里直接用常量；不从 user 服务回查，
+     * 省一次 gRPC 往返 —— 但这也意味着**若将来角色表调整，两处要同步改**。
+     */
+    private static final Long STUDENT_ROLE_ID = 2L;
+
+    /** 小程序登录方式（与 {@link WxLoginFormDTO#getType()} 对应） */
+    private static final int WX_LOGIN_TYPE_MINIPROGRAM = 3;
+    private static final int WX_LOGIN_TYPE_PHONE = 4;
+
     private final JwtIssuer jwtIssuer;
     private final UserGrpcClient userGrpcClient;
     private final ILoginRecordService loginRecordService;
     private final AuthProperties authProperties;
     private final StringRedisTemplate stringRedisTemplate;
+    private final WxMiniappClient wxMiniappClient;
+    private final WxMiniappProperties wxMiniappProperties;
 
     // ==================== 登录 ====================
 
@@ -56,6 +74,105 @@ public class AccountServiceImpl implements IAccountService {
 
         // 5. 返回 access token
         return accessToken;
+    }
+
+    // ==================== 小程序登录 ====================
+
+    @Override
+    public String wxLogin(WxLoginFormDTO form) {
+        Integer type = form.getType();
+        if (type == null) {
+            throw new BadRequestException("缺少登录方式");
+        }
+
+        if (type == WX_LOGIN_TYPE_PHONE) {
+            return loginByWxPhone(form);
+        }
+        if (type == WX_LOGIN_TYPE_MINIPROGRAM) {
+            return loginByWxCode(form);
+        }
+        throw new BadRequestException("小程序登录方式不支持：" + type);
+    }
+
+    /**
+     * 手机号一键登录。
+     *
+     * <p>流程：{@code phoneCode} 换手机号 → 按手机号定位账号 → 签发 token。
+     * 这条链路是**可用**的（不依赖 openid 落库），因为账号体系本来就是以手机号为唯一标识。
+     */
+    private String loginByWxPhone(WxLoginFormDTO form) {
+        // 1. 用微信的 phoneCode 换手机号
+        //    ⚠️ 目前该方法会抛出"尚未接入"的业务异常 —— 见 WxMiniappClient#exchangePhone
+        //    的说明：新版接口是 POST + access_token，需要先实现 access_token 的获取与缓存。
+        String cellPhone = wxMiniappClient.exchangePhone(form.getPhoneCode());
+
+        // 2. 按手机号定位账号（注意：exchangeUserIdWithPhone 只查不建，未注册会返回 null）
+        Long userId = userGrpcClient.exchangeUserIdWithPhone(cellPhone);
+        if (userId == null) {
+            // 这里刻意**不**自动建号：注册要带手机号验证码、昵称、初始密码策略等，
+            // 隐式建号会绕过这些校验。产品上如果需要"首次登录即注册"，
+            // 应单独调 user 服务的注册接口，而不是在登录流程里顺手建。
+            throw new BadRequestException("该手机号尚未注册，请先在 App/官网注册后使用");
+        }
+
+        // 3. 组装登录用户信息并签发 token
+        LoginUserDTO user = new LoginUserDTO();
+        user.setUserId(userId);
+        user.setRoleId(STUDENT_ROLE_ID);
+        user.setRememberMe(Boolean.TRUE.equals(form.getRememberMe()));
+
+        String accessToken = generateToken(user);
+        loginRecordService.loginSuccess(cellPhone, userId);
+        return accessToken;
+    }
+
+    /**
+     * 微信一键登录（仅 code）。
+     *
+     * <h3>⚠️ 当前不可用，原因说清楚</h3>
+     * <p>{@code code} 只能换到 <b>openid</b>，换不到手机号。而：
+     * <ol>
+     *   <li>本站用户表 {@code user} <b>没有 openid 字段</b>（只有 username / cell_phone / password），
+     *       所以拿到 openid 也**无法定位到账号**；</li>
+     *   <li>因此"只点一下微信登录、不授权手机号"这条路要真正可用，必须先做两件事：</li>
+     * </ol>
+     * <ul>
+     *   <li><b>加字段</b>：{@code user} 表加 {@code wx_openid}（唯一索引）；
+     *       若是多端打通还要 {@code wx_unionid}。迁移脚本建议放
+     *       {@code docker/mysql/init/}（与其它表结构变更同一处）；</li>
+     *   <li><b>加查询/绑定</b>：user 服务新增"按 openid 查用户"的 gRPC 方法，
+     *       以及"首次登录时把 openid 绑到已注册账号"的流程
+     *       （通常做法：先手机号授权登录一次并绑定，之后就能静默登录）。</li>
+     * </ul>
+     *
+     * <p>在补齐这两步之前，本方法**明确报错**而不是返回一个假 token ——
+     * 后者会让前端以为登录成功，实际问题被推迟到调业务接口时才暴露。
+     */
+    private String loginByWxCode(WxLoginFormDTO form) {
+        // 1. 先用 code 换到 openid —— 这一步是有意义的：它能立刻暴露
+        //    "凭据没配 / code 过期或重复使用" 这类问题，错误信息比笼统的
+        //    "不支持" 有用得多（错误码翻译见 WxMiniappClient#describeError）。
+        var session = wxMiniappClient.exchangeCode(form.getCode());
+
+        // 2. openid 目前无处可查（user 表没有该字段），所以到此为止必须报错。
+        //    这里把 openid 的前 8 位打进日志，便于运维确认"微信侧确实通了、只是没落库"，
+        //    也避免把完整 openid 写进日志（它属于用户标识，能少暴露就少暴露）。
+        log.warn("微信一键登录暂不可用：已成功换到 openid（前 8 位 {}），"
+                        + "但 user 表缺少 wx_openid 字段，无法定位账号。"
+                        + "需先加字段并实现按 openid 查询/绑定，详见 docs/miniapp-login.md",
+                abbreviate(session.getOpenid()));
+
+        throw new BadRequestException(
+                "微信一键登录尚未开通：服务端需要先支持按 openid 绑定账号。"
+                        + "当前请使用「手机号一键登录」，或在官网/App 注册后再用微信登录");
+    }
+
+    /** 只保留前 8 位，用于日志里确认链路通不通，又不完整暴露用户标识 */
+    private String abbreviate(String openid) {
+        if (openid == null) {
+            return "(null)";
+        }
+        return openid.length() <= 8 ? openid : openid.substring(0, 8) + "…";
     }
 
     // ==================== 登出 ====================
