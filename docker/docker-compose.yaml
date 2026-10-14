@@ -1372,6 +1372,92 @@ services:
         reservations:
           memory: 192m
     restart: on-failure
+
+  # ---------- 用户端门户（Protal）----------
+  #
+  # 前端与后端服务不同：它是**静态产物 + nginx**，镜像由
+  # `TJ_Project_Protal/Dockerfile` 多阶段构建（Node 里 `vite build` → nginx 托管 dist）。
+  #
+  # ⚠️ 接口地址是**构建期**决定的（`VITE_API_HOST`，Vite 会把它内联进 JS 产物）：
+  #    改这个参数必须 `docker compose build tj-portal` 重建镜像，**重启容器没用**。
+  #    不传时走 `src/config/proxy.ts` 里那张按 MODE 索引的表
+  #    —— 也就是与"完全不用 Docker"时一模一样的行为（这一点已实测对照过）。
+  #
+  # ⚠️ 这里的地址是**给浏览器用的**，不是给容器用的：
+  #    前端跑在用户的浏览器里，所以这个地址必须能从**宿主机**访问到网关。
+  #    网关在下面映射了 `10010:10010`，所以写 `http://localhost:10010`。
+  #    **不要**写成 `http://tj-gateway:10010` —— 那是 Docker 网络内部的域名，
+  #    浏览器解析不了，表现为"页面正常但所有接口失败"，很容易往别处排查。
+  #
+  # 需要覆盖时：`TJ_PORTAL_API_HOST=https://api.example.com docker compose build tj-portal`
+  tj-portal:
+    build:
+      context: ../../TJ_Project_Protal
+      dockerfile: Dockerfile
+      args:
+        VITE_API_HOST: '${TJ_PORTAL_API_HOST:-http://localhost:10010}'
+        VITE_SITE_URL: '${TJ_PORTAL_SITE_URL:-}'
+    image: tj/tj-portal:dev
+    container_name: TJ-portal
+    ports:
+      # 宿主机 8081 → 容器 80。选 8081 是为了避开已占用的端口
+      # （网关 10010、各服务 10011+、Nacos 8848、Sentinel 8858、PowerJob 10086…）
+      - '8081:80'
+    healthcheck:
+      # 与 Dockerfile 里的 HEALTHCHECK 同口径：能取到首页即健康
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1/ >/dev/null 2>&1 || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - tj-spring
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+        reservations:
+          memory: 32m
+    restart: on-failure
+
+  # ---------- 管理后台（Admin）----------
+  #
+  # 与用户端同构（见 `TJ_Project_Admin/Dockerfile`），只有这些差异：
+  #   · 端口用 8082，避免与用户端撞车；
+  #   · 后台没有 sitemap / og 图这类 SEO 产物，所以不传 VITE_SITE_URL。
+  #
+  # ⚠️ 后台的 refresh token 在 **HttpOnly Cookie** 里（`withCredentials: true`），
+  #    而前端与接口**不同源**。浏览器对跨站 Cookie 的要求是
+  #    `SameSite=None; Secure`，`Secure` 又要求 HTTPS —— 但 `http://localhost`
+  #    被浏览器视为安全上下文，所以本地用 localhost 访问是可以的。
+  #    换成域名 + 纯 HTTP 访问时登录态会保不住 —— 那时要给前端配 HTTPS，
+  #    这不是容器配置能绕过去的（属于既有部署约束，不是本次引入的）。
+  tj-admin:
+    build:
+      context: ../../TJ_Project_Admin
+      dockerfile: Dockerfile
+      args:
+        VITE_API_HOST: '${TJ_ADMIN_API_HOST:-http://localhost:10010}'
+    image: tj/tj-admin:dev
+    container_name: TJ-admin
+    ports:
+      - '8082:80'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1/ >/dev/null 2>&1 || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - tj-spring
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+        reservations:
+          memory: 32m
+    restart: on-failure
+
 volumes:
   TJ-mysql-data:
   powerjob-mysql-data:
