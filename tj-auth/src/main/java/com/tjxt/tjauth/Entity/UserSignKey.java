@@ -14,7 +14,8 @@ import java.time.LocalDateTime;
 /**
  * 请求签名的公开密钥。
  *
- * <p>对应 {@code user_sign_key} 表（建表脚本 {@code db/migration/V1__user_sign_key.sql}）。
+ * <p>对应 {@code user_sign_key} 表（建表语句在 {@code db/schema.sql} 的 tj_auth 段 ——
+ * 本项目不维护增量迁移脚本，整库结构以那份文件为唯一事实来源）。
  * 协议见 {@code docs/request-signing.md}。</p>
  *
  * <p><b>只存公钥</b>：私钥在客户端生成并保存在本地，永远不上传。
@@ -53,7 +54,14 @@ public class UserSignKey implements Serializable {
     /** 状态：1 启用，0 停用（停用后验签直接拒绝） */
     private Integer status;
 
-    /** 最近一次验签成功时间（用于识别长期未使用的密钥，便于清理） */
+    /**
+     * 最近一次验签成功时间。
+     *
+     * <p>⚠️ **当前恒为 null**：本列只建了结构、没有任何写入路径（全仓只有读）。
+     * 验签在网关做，而网关不写 auth 的库，所以要落地必须先搭一条
+     * 网关→Redis→auth 定时回写的链路；详见 {@code db/schema.sql} 里该列的注释。
+     * 在此之前该字段只是**保留给将来的运维视图**，不能用来判断密钥是否闲置。</p>
+     */
     private LocalDateTime lastUsedTime;
 
     private LocalDateTime createTime;

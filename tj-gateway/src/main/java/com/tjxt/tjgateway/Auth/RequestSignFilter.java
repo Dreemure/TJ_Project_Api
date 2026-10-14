@@ -101,7 +101,7 @@ public class RequestSignFilter implements WebFilter, Ordered {
         // 4. 防重放：nonce 在时间窗内只能用一次。
         //    必须在验签**之前**做 —— 否则攻击者能用截获的合法请求反复冲击验签（浪费 CPU）。
         String nonceKey = NONCE_KEY_PREFIX + keyId + ":" + nonce;
-        Duration ttl = Duration.ofSeconds(signProperties.getTimestampWindowSeconds());
+        Duration ttl = nonceTtl(now, ts, signProperties.getTimestampWindowSeconds());
         return redisTemplate.opsForValue().setIfAbsent(nonceKey, "1", ttl)
                 .defaultIfEmpty(Boolean.FALSE)
                 .flatMap(firstTime -> {
@@ -164,6 +164,34 @@ public class RequestSignFilter implements WebFilter, Ordered {
         // 直接用原 exchange 放行即可（这也是不签 body 带来的直接好处之一）。
         return chain.filter(exchange);
     }
+
+    /**
+     * 算 nonce 的 Redis TTL：以"这条请求按自己的时间戳什么时候失效"为准，而不是"从现在起一个时间窗"。
+     *
+     * <h3>为什么不能用固定 window（这是一个真实的重放窗口）</h3>
+     * <p>时间窗判定是 {@code |now - ts| <= window}（两侧各放宽 window），而 TTL 是从**收到请求的时刻**
+     * 起算的。客户端时钟快时 {@code ts > now}，该请求直到 {@code ts + window} 仍算合法 ——
+     * 也就是比"收到时刻"还晚最多 window 秒。若 TTL 只给 window，
+     * nonce key 会在该请求**自己的时间戳**那一刻就过期，于是被截获的同一个请求
+     * 可以在 {@code [t0+window, t0+2*window]} 里重放成功（防重放形同虚设，最长多留 300s）。</p>
+     * <p>取 {@code ts + window - now} 后，key 的存活时间恰好覆盖到该请求自身失效的那一刻，
+     * 重放窗口归零；对时钟慢的请求（{@code ts < now}）TTL 自然变短，也不浪费 Redis 内存。</p>
+     *
+     * <h3>为什么必须 clamp 到 &ge; 1s</h3>
+     * <p>时间窗用的是 {@code >}（{@code |Δ| = window} 放行），所以走到这里时 {@code ts + window - now >= 0}，
+     * 边界上会等于 <b>0</b>。而 {@code SET ... EX 0} 在 Redis 里是"立即过期"（等于没做防重放），
+     * 负数更是直接报错让整条验签链路 500。所以统一 clamp 到 1s ——
+     * 防重放至少要挡住"同一秒内重放两次"这个最基本的场景。</p>
+     *
+     * <p>包级可见是为了单测能直接钉住这段边界计算（不必为它起 Redis）。</p>
+     */
+    static Duration nonceTtl(long now, long ts, long windowSeconds) {
+        long ttlSeconds = ts + windowSeconds - now;
+        return Duration.ofSeconds(Math.max(ttlSeconds, MIN_NONCE_TTL_SECONDS));
+    }
+
+    /** nonce 的最小 TTL（秒）：见 {@link #nonceTtl} 的说明，0/负数在 Redis 侧分别是"立即过期"与"报错" */
+    private static final long MIN_NONCE_TTL_SECONDS = 1L;
 
     private String header(ServerHttpRequest request, String name) {
         return request.getHeaders().getFirst(name);

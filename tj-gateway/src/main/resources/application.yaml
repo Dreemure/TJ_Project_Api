@@ -66,7 +66,18 @@ spring:
       config: { namespace: public, group: DEFAULT_GROUP, file-extension: yaml }
 
 # ==================== 网关鉴权配置 ====================
-# 说明：Nacos 中的 gateway-service.yaml 会覆盖此处同名配置，这里只提供本地可运行的默认值
+# ⚠️ 本节是 docker/nacos/gateway-service.yaml 里同一节配置的**本地副本**：
+#    有 Nacos 时 Nacos 那份生效，没有 Nacos（单机本地起网关）时用这里这份。
+#
+#    为什么必须**逐条**保持一致：集合属性在 Spring Boot 里**不做跨来源合并** ——
+#    绑定一个 List/Set 时只会用"优先级最高、且定义了该集合的那个来源"，
+#    另一份里的**额外条目不会被追加进来**（实测：高优先级 2 条 + 低优先级 4 条 → 绑定结果就是那 2 条）。
+#    所以两份不一样时不会报错、也没有任何提示，只会表现成"本地起网关 401 / 部署到 Nacos 后正常"
+#    （或反过来，取决于哪一份在这套环境里优先级更高）—— 属于最难排查的一类问题。
+#    历史上这份就漏过 6 条（验证码登录、注册、改密、支付回调），
+#    后果是"用户付了钱但订单一直待支付"（渠道回调被 401 挡掉）。
+#
+#    **改任何一份都必须同步改另一份**；改完从两份 yaml 里各抽出 tj.auth.exclude-path 的条目 diff 一遍。
 # 详细说明（认证/鉴权流程、白名单与路由前缀、权限表、排查手册）见 docs/authentication.md
 tj:
   auth:
@@ -77,11 +88,11 @@ tj:
     #       因此 auth 服务的 /accounts/login 在网关侧是 /auth/accounts/login
     exclude-path:
       - /error/**
-      # ---------------- auth 服务（公开接口） ----------------
+      # ---------------- auth 服务公开接口 ----------------
       - /auth/v2/jwks
       - /auth/v2/accounts/login
       - /auth/v2/accounts/admin/login
-      # 小程序登录：同样必须在网关放行，否则小程序端连"换取 token"这一步都过不去
+      # 小程序登录：它本身就是用来"换取 token"的，必须放行（否则小程序端连换 token 这一步都过不去）
       - /auth/v2/accounts/wx/login
       - /auth/v2/accounts/refresh
       - /auth/v2/accounts/admin/refresh
@@ -94,6 +105,22 @@ tj:
       #    新增实现时必须重新评估：`getkeyPair` 这类"下发私钥"的接口
       #    **绝不应该对公网匿名开放**，届时应把本条从白名单移出、改为需鉴权。
       - /auth/v2/key
+      # ---------------- 登录前的用户侧公开接口 ----------------
+      # 手机号注册、验证码登录、找回密码都在"还没有 token"时调用，必须放行；
+      # 注意 user-service 的路由前缀是 /user（StripPrefix=1），所以是 /user/v2/**。
+      - /user/v2/users/verify-code # 发送短信验证码（5 分钟内复用旧码，天然限流）
+      - /user/v2/users/checkCellphone # 注册页校验手机号是否已存在
+      - /user/v2/students/register # 手机号 + 验证码注册
+      - /user/v2/students/password # 手机号 + 验证码重置密码
+      # ---------------- 支付渠道回调（支付宝/微信服务器直接请求，必然没有 token） ----------------
+      # 注意 pay-service 的路由前缀是 /pay（StripPrefix=1）；NotifyController 同时挂了
+      # /notify/** 与 /v2/notify/**，两者都要放行 —— 否则渠道回调被 401 挡掉，
+      # 支付/退款状态永远回写不了（表现为"用户付了钱但订单一直待支付"）。
+      - /pay/notify/**
+      - /pay/v2/notify/**
+      # 注：/user/v2/users/detail/{isStaff}（同一套登录校验的 HTTP 版）**故意不放行** ——
+      #     新架构下登录统一走 auth-service 的 /auth/v2/accounts/login（内部经 gRPC 调 user-service），
+      #     该 HTTP 入口只是老 Feign 契约的遗留，不开公网可减少一处暴露面。
       # ---------------- 文档与健康检查（开发期） ----------------
       - /doc.html
       - /webjars/**
@@ -128,7 +155,8 @@ tj:
   # ⚠️ 与 auth / privilege **同级**（都在 tj: 下），不要写进 privilege 里面。
   #
   # 默认 **false**：四端还在逐步接入签名，一上来就强制会让未接入的客户端直接不可用
-  # （用户明确要求"不能影响既有功能"）。关闭时 RequestSignFilter 这个 Bean 根本不会创建，
+  # （用户明确要求"不能影响既有功能"）。关闭时 RequestSignFilter 与 SignKeyResolver
+  # 这两个 Bean 都不会创建（两者用同一个 @ConditionalOnProperty 条件），
   # 所以是零开销，而不只是"跳过检查"。
   #
   # 启用步骤建议：

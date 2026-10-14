@@ -72,7 +72,7 @@ Sentinel 有 Dashboard、规则可持久化到 Nacos 动态生效、支持热点
 ### 3.3 字段名是从 jar 里核对的，不是凭记忆
 
 Sentinel 的规则 JSON 字段名容易记错（比如 `burst` 不是 `burstCount`）。
-本次直接从本地仓库的 `sentinel-api-gateway-adapter-common-1.8.6.jar` 里
+本次直接从本地仓库的 `sentinel-api-gateway-adapter-common-1.8.9.jar` 里
 用 `javap` 读出了真实定义：
 
 | 类 | 关键字段/常量 |

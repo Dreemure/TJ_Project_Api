@@ -28,19 +28,33 @@ public class AuthProperties {
     /**
      * 代码级兜底白名单（与配置取并集，只增不减）。
      * 目的：某环境 Nacos 配置未同步时，"必须公开"的登录/公钥/健康检查路径不会因为漏配而 401。
-     * 注意：路径按项目路由约定书写（/auth/** + StripPrefix=1，见 docker/nacos/gateway-service.yaml），
-     *       路由前缀不同请以 Nacos 的 exclude-path 为准（兜底项不会妨碍额外配置）。
+     *
+     * <h3>⚠️ 这里的路径必须与**真实路由**一致，差一段就等于没有</h3>
+     * <p>这份清单曾经写的是 `/auth/jwks`、`/auth/accounts/login` —— **少了 `/v2`**。
+     * 而控制器实际是 {@code @RequestMapping("/v2/jwks")} / {@code @RequestMapping("/v2/accounts")}，
+     * 网关在 StripPrefix 之前看到的是带 `/auth` 前缀的 `/auth/v2/**`。
+     * 于是 {@code AntPathMatcher.match("/auth/jwks", "/auth/v2/jwks")} 恒为 false，
+     * 这份"防 Nacos 漏配"的兜底**一条都不生效** —— 比没有更糟，因为它会让人以为有保护。</p>
+     *
+     * <p>后果本来会很严重：Nacos 配置一旦没同步，登录 / 刷新 / 取公钥全部 401，
+     * 而取不到公钥意味着**所有 token 都验不了**，整站登不进去。改成 `/v2` 之后兜底才真正成立。</p>
+     *
+     * <p>对照清单在 {@code docker/nacos/gateway-service.yaml} 的 `tj.auth.exclude-path`，
+     * 两者必须能对上（`GatewayWhitelistParityTest` 管的是那两份 yaml 之间的一致性，
+     * 这里的常量另有 `DefaultExcludePathTest` 盯着）。</p>
      */
     public static final Set<String> DEFAULT_EXCLUDE_PATH = Set.of(
             "/error/**",
             "/actuator/**",
             "/favicon.ico",
-            "/auth/jwks",
-            "/auth/accounts/login",
-            "/auth/accounts/admin/login",
-            "/auth/accounts/refresh",
-            "/auth/accounts/admin/refresh",
-            "/auth/accounts/logout"
+            // 以下必须带 /v2：路由前缀不同请以 Nacos 的 exclude-path 为准（兜底项不会妨碍额外配置）
+            "/auth/v2/jwks",
+            "/auth/v2/accounts/login",
+            "/auth/v2/accounts/admin/login",
+            "/auth/v2/accounts/wx/login",
+            "/auth/v2/accounts/refresh",
+            "/auth/v2/accounts/admin/refresh",
+            "/auth/v2/accounts/logout"
     );
 
     /** 免认证路径白名单，由 yml 配置。 */

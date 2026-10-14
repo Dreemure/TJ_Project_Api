@@ -25,8 +25,9 @@ public class SignProperties {
 
     /**
      * 是否启用请求签名验证。
-     * <p>关闭时 {@code RequestSignFilter} 这个 Bean 根本不会被创建（{@code @ConditionalOnProperty}），
-     * 所以关闭状态下**零开销**，不只是"跳过检查"。
+     * <p>关闭时 {@code RequestSignFilter} 与 {@code SignKeyResolver} 这两个 Bean 都不会被创建
+     * （两者用同一个 {@code @ConditionalOnProperty} 条件），所以关闭状态下**零开销**，
+     * 不只是"跳过检查"。
      */
     private boolean enabled = false;
 

@@ -353,6 +353,22 @@ services:
       - tj-spring
 
   # ---------- Sentinel Dashboard ----------
+  # ⚠️ 版本漂移是**有意的**：dashboard 镜像是 1.8.6，而网关侧的 Sentinel 客户端全是 1.8.9
+  #    （`mvn -pl tj-gateway dependency:tree -Dincludes=com.alibaba.csp:*` 实测：
+  #      sentinel-core / transport-simple-http / datasource-* 解析结果都是 1.8.9，
+  #      来源是 spring-cloud-alibaba 的 BOM，pom 里只显式钉了 2 个 optional 的数据源包）。
+  #
+  #    为什么不升级 dashboard 对齐：
+  #      1) **无法证实 bladex/sentinel-dashboard:1.8.9 存在**。本机 registry 不可达
+  #         （`docker manifest inspect` 报 "failed to configure transport: error pinging v2 registry"），
+  #         改成一个不存在的 tag 会让 `docker compose up` 直接失败 —— 那是拿整套环境去赌一个未经验证的标签。
+  #      2) 对齐的收益接近于零：dashboard **不在请求链路上**，本项目的限流规则是
+  #         **持久化在 Nacos** 里的（spring.cloud.sentinel.datasource.*），dashboard 只用于观察指标、
+  #         以及临时改规则；即使 dashboard 停掉，限流照常生效。
+  #      3) 两端之间只有 sentinel-transport-simple-http 那套 HTTP 命令接口（客户端心跳上报 +
+  #         dashboard 下发规则），1.8.x 内本项目用到的部分没有变化。
+  #    若将来要升级：先在一台能连 registry 的机器上确认 tag 确实存在，再单独验证一次
+  #    "dashboard 能看到新应用 + 能改一条规则"，不要只改数字。
   tj-sentinel:
     image: bladex/sentinel-dashboard:1.8.6
     container_name: TJ-sentinel

@@ -15,7 +15,7 @@
 | [database.md](database.md) | 数据库：13 个库的表数与来源、四个"重建库"的风险、Canal 与 MQ 的分工、`course` 索引为什么必须手工建 | 改表结构 / 排查搜索索引时 |
 | [media.md](media.md) | 媒资模块：OSS V2 + VOD V2 云能力分工、**播放地址契约（前端对接必读）**、上传流程、配置、已知边界 | 对接视频 / 上传时 |
 | [internal-tls.md](internal-tls.md) | 内部传输安全：现状风险清单、端口收敛、内部 TLS、mTLS 落地步骤 | 准备上生产时 |
-| [security-rollout.md](security-rollout.md) | **内部加密落地方案**：分阶段步骤与验收（含正反验证）、端口收敛（`!reset []` 的坑）、未决项、为什么现阶段不做请求签名 | 做内部加密时**先读这份** |
+| [security-rollout.md](security-rollout.md) | **内部加密落地方案**：分阶段步骤与验收（含正反验证）、端口收敛（`!reset []` 的坑）、未决项；请求签名的"当年为什么没做"与**后来怎么做上了** | 做内部加密时**先读这份** |
 | [request-signing.md](request-signing.md) | **请求签名协议（ES256 / DPoP 风格）**：规范字符串、P1363 编码、防重放、密钥登记；**为什么不签 body**（RFC 9449 的依据）、为什么小程序不走这套 | 接签名 / 排查验签失败时 |
 | [sentinel-rate-limiting.md](sentinel-rate-limiting.md) | **网关限流（Sentinel）**：为什么用它而不是 RequestRateLimiter、规则设计与阈值依据、**两个"只有实测才会暴露"的依赖坑**（缺 starter 静默失效、缺 datasource-nacos 启动失败）、429 的映射、实测输出 | 改限流规则 / 排查限流不生效时 |
 | [security-audit.md](security-audit.md) | **mTLS 与安全基线审计**：已达标项逐条对应实现、3 个实质缺口（无吊销 / 无自动轮换 / 密钥明文落盘）、**mTLS 与 CN 授权的实测证据**（alert 116）、未覆盖范围 | 上生产前 / 做内部加密时 |

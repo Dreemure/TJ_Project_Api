@@ -5,6 +5,7 @@ import com.tjxt.tjgateway.Config.SignProperties;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -39,11 +40,44 @@ import java.util.concurrent.ConcurrentHashMap;
  * <h3>解析失败的处理</h3>
  * <p>缓存里存的公钥如果解不开（格式损坏），必须**从缓存移除**再报错 ——
  * 否则这个坏值会被反复命中，导致该 keyId 永久无法使用。</p>
+ *
+ * <h3>与 {@code tj.sign.enabled} 的关系</h3>
+ * <p>本类与 {@link RequestSignFilter} 用**完全相同**的 {@code @ConditionalOnProperty}：
+ * 开关关闭时两者都不创建。这样 {@code SignProperties} / {@code application.yaml} 里
+ * "关闭状态下 Bean 根本不会创建、是零开销"这句话才真的成立 ——
+ * 否则本类照样实例化、{@code @PostConstruct} 还会打印"验签已启用"，日志与实际状态相反。
+ * 两个条件必须一致：本类只被 {@link RequestSignFilter} 注入，
+ * 条件不同才会出现"过滤器建了、解析器没建"的启动失败。</p>
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "tj.sign.enabled", havingValue = "true")
 public class SignKeyResolver {
+
+    /**
+     * 进程内缓存的**条数上限**。
+     *
+     * <p>为什么必须有上限：这个 map 的键是**请求里带的 keyId**，而签名过滤器排在 Spring Security
+     * 之前、匿名就能打（只要 {@code tj.sign.enabled=true}）。负缓存（记住"没有这把密钥"）
+     * 本意是防缓存穿透，但没有上限时它换来的就是内存无界增长 —— 每次请求换一个随机 keyId
+     * 就能稳定加一条，攻击者用很小的成本即可把网关堆到 OOM。</p>
+     *
+     * <p>为什么取 10000：
+     * <ul>
+     *   <li><b>正常规模算得出上界</b>：单用户最多 10 把密钥
+     *       （见 {@code UserSignKeyServiceImpl.MAX_KEYS_PER_USER}），而条目 TTL 只有 300s，
+     *       所以缓存里只可能是"最近 5 分钟内发过请求的密钥"，几千个活跃用户也就几千条。</li>
+     *   <li><b>内存可控</b>：每条几百字节（keyId ≤ 64 字符 + 公钥对象 + map 节点），
+     *       10000 条是**个位数 MB**，相对网关堆可以忽略。</li>
+     *   <li><b>攻击成本不低</b>：填满它至少要 10000 次"不同 keyId"的请求，每次还得先过一遍 Redis。</li>
+     * </ul>
+     *
+     * <p>淘汰策略：先清**已过期**的条目（它们本就没有价值），仍然超限才整体清空。
+     * 整体清空**只损失性能、不影响正确性**（下一个请求回查 Redis 即可拿到同样的结果），
+     * 所以这是一条明确接受的降级路径，而不是正确性问题。
+     */
+    private static final int MAX_LOCAL_CACHE_ENTRIES = 10_000;
 
     private final SignProperties signProperties;
     private final ReactiveStringRedisTemplate redisTemplate;
@@ -99,8 +133,26 @@ public class SignKeyResolver {
     }
 
     private void cache(String keyId, PublicKey publicKey) {
+        if (localCache.size() >= MAX_LOCAL_CACHE_ENTRIES) {
+            evictIfFull();
+        }
         localCache.put(keyId, new CachedKey(publicKey,
                 System.currentTimeMillis() + signProperties.getPublicKeyCacheSeconds() * 1000));
+    }
+
+    /**
+     * 缓存满了才调用的清理（不在读路径上，不影响正常请求的延迟）。
+     *
+     * <p>两步走：先清已过期项；这些清完仍然满，说明是"短时间内塞进大量不同 keyId"
+     * （正常流量到不了这个量，基本可以判定是伪造 keyId 的扫缓存行为），此时整体清空。</p>
+     */
+    private void evictIfFull() {
+        localCache.entrySet().removeIf(entry -> entry.getValue().expired());
+        if (localCache.size() >= MAX_LOCAL_CACHE_ENTRIES) {
+            localCache.clear();
+            log.warn("签名公钥本地缓存已达上限 {} 条，已整体清空（多见于伪造 keyId 刷缓存）；"
+                    + "不影响正确性，后续请求回查 Redis", MAX_LOCAL_CACHE_ENTRIES);
+        }
     }
 
     /** 进程内缓存条目 */

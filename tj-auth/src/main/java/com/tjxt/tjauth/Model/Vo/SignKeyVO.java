@@ -30,7 +30,14 @@ public class SignKeyVO {
     @Schema(description = "状态：1启用，0停用")
     private Integer status;
 
-    @Schema(description = "最近一次验签成功时间")
+    /**
+     * 最近一次验签成功时间。
+     *
+     * <p>⚠️ **当前恒为 null**：{@code user_sign_key.last_used_time} 没有任何写入路径
+     * （验签在网关做，网关不写 auth 的库），该字段是**保留给将来运维视图**的占位。
+     * 调用方不要用它判断"某把密钥是不是闲置"，否则每把都会显示成"从未使用"。</p>
+     */
+    @Schema(description = "最近一次验签成功时间。⚠️ 当前恒为 null（该列尚无写入路径，保留字段），不要据此判断密钥是否闲置")
     private LocalDateTime lastUsedTime;
 
     @Schema(description = "创建时间")

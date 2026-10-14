@@ -90,6 +90,11 @@ function New-FormBody([hashtable]$Fields) {
 #   .json → Sentinel 的网关流控规则（Sentinel 规则约定用 JSON，dashboard 导出的也是 JSON）
 # 数据 id 就是文件名，所以网关侧 datasource 的 data-id 必须与文件名**完全一致** ——
 # 对不上不会报错，只会表现为"规则怎么都不生效"，是这类配置最常见的排查陷阱。
+#
+# ⚠️ 发布时的 type 必须**按扩展名**给，不能固定写 "yaml"。
+#   Nacos 用 type 决定控制台里用哪种编辑器打开、怎么高亮；把 Sentinel 的 .json 规则标成 YAML 后，
+#   控制台会按 YAML 打开它。内容本身是**原样存储**的（所以 Sentinel 解析不受影响 ——
+#   这也正是这个错一直没被发现的原因），但很容易在控制台里被人手工改坏，排查时也会误导。
 $configFiles = Get-ChildItem -Path $PSScriptRoot -File |
     Where-Object { $_.Extension -in ".yaml", ".json" } |
     Where-Object { $_.Name -notlike "application*" } |
@@ -101,11 +106,14 @@ foreach ($file in $configFiles) {
     $dataId = $file.Name
     $content = Get-Content -Raw -Encoding utf8 $file.FullName
 
+    # 与上面的 $configFiles 配套：.json → json，其余 → yaml
+    $configType = if ($file.Extension.ToLowerInvariant() -eq ".json") { "json" } else { "yaml" }
+
     $publishBody = New-FormBody @{
         dataId      = $dataId
         groupName   = $Group
         namespaceId = $Namespace
-        type        = "yaml"
+        type        = $configType
         content     = $content
         accessToken = $accessToken
     }
@@ -148,7 +156,7 @@ foreach ($file in $configFiles) {
         continue
     }
 
-    Write-Host "Published $dataId ($($content.Length) chars, verified)"
+    Write-Host "Published $dataId (type=$configType, $($content.Length) chars, verified)"
 }
 
 if ($failed.Count -gt 0) {

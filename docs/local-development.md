@@ -124,7 +124,7 @@ auth-service → gateway-service → 其它业务服务
 
 | 文件 | 建什么 |
 | :--- | :--- |
-| `db/schema.sql` | **13 个业务库 / 64 张表**（含种子数据），详见 [`database.md`](database.md) |
+| `db/schema.sql` | **13 个业务库 / 65 张表**（含种子数据），详见 [`database.md`](database.md) |
 | `db/nacos-seata.sql` | `nacos` 库（10 张表 + 默认管理员 nacos/nacos）与 `seata` 库（4 张事务表） |
 
 > ⚠️ **改 SQL 文件不会自动生效**。表结构变更要在运行中的 MySQL 里手动补 DDL；
