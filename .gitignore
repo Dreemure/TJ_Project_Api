@@ -45,3 +45,6 @@ logs/
 docker/tls/*
 !docker/tls/gen-internal-pki.ps1
 !docker/tls/README.md
+
+# CI 在打包阶段生成的 jar 清单（构建产物，不是源码）
+jar-manifest.md
