@@ -1,0 +1,28 @@
+package com.tjxt.messageservice.Service;
+
+import com.baomidou.mybatisplus.spring.service.IService;
+import com.tjxt.messageservice.Entity.NoticeTask;
+import com.tjxt.messageservice.Model.Dto.NoticeTaskDTO;
+import com.tjxt.messageservice.Model.Dto.NoticeTaskFormDTO;
+import com.tjxt.messageservice.Model.Query.NoticeTaskPageQuery;
+import com.tjxt.tjcommon.Model.Dto.PageDTO;
+
+/**
+ * <p>
+ * 系统通告的任务表，可以延期或定期发送通告 服务类
+ * </p>
+ */
+public interface INoticeTaskService extends IService<NoticeTask> {
+
+    Long saveNoticeTask(NoticeTaskFormDTO noticeTaskFormDTO);
+
+    void handleTask(NoticeTask noticeTask);
+
+    void updateNoticeTask(NoticeTaskFormDTO noticeTaskFormDTO);
+
+    PageDTO<NoticeTaskDTO> queryNoticeTasks(NoticeTaskPageQuery pageQuery);
+
+    NoticeTaskDTO queryNoticeTask(Long id);
+
+    PageDTO<NoticeTask> queryTodoNoticeTaskByPage(int pageNo, int size);
+}

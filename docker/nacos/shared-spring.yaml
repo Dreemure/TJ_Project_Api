@@ -1,0 +1,140 @@
+# 所有服务共享的配置（Nacos: shared-spring.yaml）
+
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  main:
+    banner-mode: off
+
+  # ==================== 内部链路 TLS / mTLS ====================
+  # 目的：把 HTTPS 覆盖不到的两跳补上 —— 网关 → 业务服务的 HTTP、以及服务 ↔ 服务的 gRPC
+  #      （见 docs/internal-tls.md、docs/security-rollout.md）。
+  #
+  # ⚠️ 这里是「配置就位、默认关闭」：`enabled` 全部来自环境变量且默认为 false。
+  #    为什么不做成默认开启：证书是**运行时材料**（docker/tls/，已被 .gitignore 排除），
+  #    仓库里没有它。默认开启会让"克隆下来直接启动"必然失败，而且报错是
+  #    "找不到证书文件"，看起来像配置写错了。默认关闭 + 显式开启，是更安全的默认值。
+  #
+  # ⚠️ ssl.bundle 这一段即使 TLS 关着也可以留着：Spring Boot 只有在**真的引用某个 bundle**
+  #    时才会去读那些文件，未引用时不会因为文件不存在而启动失败。
+  ssl:
+    bundle:
+      pem:
+        # bundle 名，下面 server / grpc 各协议都引用它
+        internal:
+          keystore:
+            # 证书路径按“服务名”取：每个服务一张证书，CN/SAN 就是它的服务名
+            # （生成脚本 docker/tls/gen-internal-pki.ps1）
+            certificate: ${TJ_TLS_CERT:file:./keys/${spring.application.name}.crt}
+            # 私钥必须是 **PKCS#8**（-----BEGIN PRIVATE KEY-----）。
+            # 用 openssl ecparam 直接产出的是 SEC1（BEGIN EC PRIVATE KEY），
+            # Spring Boot 读不了，报 "Could not load private key"，看着像路径/口令问题。
+            # 生成脚本里已经把 SEC1 → PKCS#8 的转换固化了，并在自检里校验。
+            private-key: ${TJ_TLS_KEY:file:./keys/${spring.application.name}.key}
+          truststore:
+            # 内部 CA：用来校验**对端**证书。只需信这一张，就能验证任意服务 ——
+            # 这正是用私有 CA 而不是一堆自签证书的原因（新增服务不用改别人的配置）。
+            certificate: ${TJ_TLS_CA:file:./keys/internal-ca.crt}
+
+  # ==================== gRPC 客户端 / 服务端 TLS ====================
+  grpc:
+    # 客户端：每个通道都启用 TLS（通道名 = 目标服务名，见上面的 channel 段）
+    client:
+      channel:
+        auth-service:
+          target: ${TJ_GRPC_AUTH_TARGET:static://127.0.0.1:11011}
+          ssl:
+            enabled: ${TJ_TLS_ENABLED:false}
+            bundle: internal
+        user-service:
+          target: ${TJ_GRPC_USER_TARGET:static://127.0.0.1:11012}
+          ssl:
+            enabled: ${TJ_TLS_ENABLED:false}
+            bundle: internal
+        course-service:
+          target: ${TJ_GRPC_COURSE_TARGET:static://127.0.0.1:11013}
+          ssl:
+            enabled: ${TJ_TLS_ENABLED:false}
+            bundle: internal
+        learning-service:
+          target: ${TJ_GRPC_LEARNING_TARGET:static://127.0.0.1:11016}
+          ssl:
+            enabled: ${TJ_TLS_ENABLED:false}
+            bundle: internal
+        exam-service:
+          target: ${TJ_GRPC_EXAM_TARGET:static://127.0.0.1:11015}
+          ssl:
+            enabled: ${TJ_TLS_ENABLED:false}
+            bundle: internal
+        promotion-service:
+          target: ${TJ_GRPC_PROMOTION_TARGET:static://127.0.0.1:11023}
+          ssl:
+            enabled: ${TJ_TLS_ENABLED:false}
+            bundle: internal
+        remark-service:
+          target: ${TJ_GRPC_REMARK_TARGET:static://127.0.0.1:11022}
+          ssl:
+            enabled: ${TJ_TLS_ENABLED:false}
+            bundle: internal
+        search-service:
+          target: ${TJ_GRPC_SEARCH_TARGET:static://127.0.0.1:11021}
+          ssl:
+            enabled: ${TJ_TLS_ENABLED:false}
+            bundle: internal
+        trade-service:
+          target: ${TJ_GRPC_TRADE_TARGET:static://127.0.0.1:11020}
+          ssl:
+            enabled: ${TJ_TLS_ENABLED:false}
+            bundle: internal
+        # 消息服务：message-api 的同步短信客户端（SyncSmsClient）走这个通道
+        # （异步短信走 MQ，见 shared-rabbitmq.yaml 的 sms-out-0）
+        message-service:
+          target: ${TJ_GRPC_MESSAGE_TARGET:static://127.0.0.1:11018}
+          ssl:
+            enabled: ${TJ_TLS_ENABLED:false}
+            bundle: internal
+        # 支付服务：pay-api 的 PayGrpcClient 走这个通道（trade 下单/退款会调它）
+        pay-service:
+          target: ${TJ_GRPC_PAY_TARGET:static://127.0.0.1:11019}
+          ssl:
+            enabled: ${TJ_TLS_ENABLED:false}
+            bundle: internal
+
+    # 服务端：各服务自己的 gRPC 监听（端口在各自 *-service.yaml 里 = HTTP + 1000）
+    server:
+      ssl:
+        enabled: ${TJ_TLS_ENABLED:false}
+        bundle: internal
+        # none → 单向 TLS（只加密）
+        # optional → 收证书但放行不带证书的调用（**切换期观察档**）
+        # need / require → 强制 mTLS
+        #
+        # ⚠️ 务必按 none → optional → require 的顺序推进：直接从 none 跳到 require，
+        #    任何一个还没配好证书的服务都会立刻调不通，而且报错是"对端未提供证书"，
+        #    很难一眼看出是哪个服务没配。
+        client-auth: ${TJ_TLS_CLIENT_AUTH:none}
+
+server:
+  shutdown: graceful
+
+# ==================== API 文档（Knife4j / springdoc） ====================
+# 说明：
+#   - tj.swagger.* 由 tj-common 的 Knife4jConfiguration 使用（文档信息、按包分组、R<T> 响应包装插件）
+#   - 老项目每个服务的 bootstrap.yml 都有 tj.swagger.enable: true，新项目统一放在公共配置里，
+#     各服务只需在自己的 *-service.yaml 覆盖 package-path（Controller 所在包）
+#   - 网关是响应式应用，Knife4jConfiguration 有 @ConditionalOnWebApplication(SERVLET) 守卫，
+#     不会在网关生效（网关文档由 knife4j.gateway 聚合，见 gateway-service.yaml）
+tj:
+  swagger:
+    enable: true # 开启文档装配
+    enable-response-wrap: true # 接口返回值统一按 R<T> 展示
+    title: TJ_Project_Api 接口文档
+    description: 天机学堂（TJ_Project_Api）微服务接口文档
+    version: 0.0.1
+    contact-name: tjxt
+    contact-url: https://github.com/
+    contact-email: dev@tjxt.local
+
+# Knife4j 增强 UI（/doc.html）；auth-service.yaml 中显式关闭，只保留 /v3/api-docs 供网关聚合
+knife4j:
+  enable: true

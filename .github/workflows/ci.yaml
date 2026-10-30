@@ -1,0 +1,238 @@
+# 本项目是「多模块 Maven 单体仓库」（Spring Boot 4 + Spring Cloud 2025 + JDK 25 + gRPC + Spring Cloud Stream）。
+# CI 设计目标：把"能在 CI 里可靠验证的"全部验证掉，把"必须真起中间件才能验证的"单独隔离，
+# 不为了看起来热闹而堆一堆假绿灯的步骤。
+#
+# 为什么这么写：
+#   1. concurrency + cancel-in-progress：同一分支连续 push 时取消上一次运行，省额度，也避免"旧提交的绿灯覆盖新提交"。
+#   2. permissions: contents: read：最小权限；构建流水线不需要写仓库。
+#   3. setup-java 的 cache: maven：缓存 ~/.m2/repository —— 多模块构建最值得缓存的就是它。
+#   4. 分阶段执行（compile → test → package）：失败时能一眼看出是"编不过"还是"测试不过"；
+#      compile 先 -DskipTests 跑一遍，是因为本仓库模块多、依赖链长，先确保全量能编，反馈更快；
+#      package 再 -DskipTests，让产物与测试解耦。
+#   5. 测试报告无条件上传（if: always()）：测试失败时最有价值的恰恰是 surefire 报告。
+#   6. compose 配置校验（docker compose config -q）：本仓库这类"多服务 compose"最容易出的错
+#      就是 YAML 结构问题（重复键、healthcheck 写法等），一条命令就能拦住，成本几乎为零。
+#   7. 镜像构建抽一个代表：14 个服务共用 docker/Dockerfile.service + .dockerignore，
+#      构建其中一个就能验证「Dockerfile / 构建上下文 / .dockerignore 放行规则」这条链路是否健康，
+#      不必在 CI 里构建全部 14 个（那样每次多花十几分钟）。
+#   8. 需要真实中间件的集成测试（@Tag("integration")：ES / MySQL / Nacos / 其它服务的 gRPC）
+#      不在主流水线里跑 —— 它们要靠 docker/docker-compose.yaml 那套环境，
+#      由单独的手动 e2e job 承担（见文件末尾），避免主流水线又慢又不稳。
+#   9. 依赖漏洞扫描（dependency-review）只在 PR 上跑：它需要写 PR 评论的权限，
+#      而主干 push 不需要这层把关（主干由 3 的缓存与 4 的测试保证质量）。
+#
+# 注意：工作流文件必须以 name/on 这类顶层键开头 —— 不要用 YAML 的块标量（`>`）写说明，
+#      那会让整个文件变成一个字符串，GitHub 会直接判定工作流无效（本项目踩过这个坑）。
+
+name: CI
+
+on:
+  push:
+    branches: [main, master, develop]
+    tags: ['v*']
+  pull_request:
+    branches: [main, master, develop]
+  workflow_dispatch:
+    inputs:
+      run_e2e:
+        description: '是否运行集成测试（会先起 compose 那套环境，约 20-40 分钟）'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MAVEN_ARGS: -B -ntp -Dstyle.color=always
+  JAVA_VERSION: '25'
+
+jobs:
+  # ===========================================================================
+  # 主流水线：编译 → 单元测试 → 打包 → 配置/镜像健全性 → 上传报告与产物
+  # ===========================================================================
+  build:
+    # ⚠️ job 级的 `name` **不支持 env 上下文**（该位置只允许
+    #   github / needs / strategy / matrix / vars / inputs），
+    #   写成 `${{ env.JAVA_VERSION }}` 会让整个工作流被判为无效文件：
+    #   "Unrecognized named-value: 'env'"。所以这里不写版本号 ——
+    #   版本以顶层 env.JAVA_VERSION 为唯一来源，下方 "Set up JDK" 步骤名与
+    #   `java -version` 输出里都能看到实际使用的版本。
+    name: Build & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Show toolchain
+        run: |
+          java -version
+          mvn -v
+
+      - name: Compile (all modules)
+        run: mvn $MAVEN_ARGS -DskipTests clean compile
+
+      # 单元测试。需要真实中间件的用例已用 @Tag("integration") 标记，
+      # 并由根 pom 的 <excludedGroups>integration</excludedGroups> 默认排除，
+      # 所以这里不需要 -DskipTests，也不会因为"没起 ES"而红。
+      - name: Unit test
+        run: mvn $MAVEN_ARGS test
+
+      - name: Package
+        run: mvn $MAVEN_ARGS -DskipTests package
+
+      # 多服务 compose 最容易出结构问题（重复键 / healthcheck 写法 / 变量缺失），
+      # 这一条能在 10 秒内拦住，成本几乎为零。
+      - name: Validate docker compose config
+        run: docker compose -f docker/docker-compose.yaml config -q
+
+      # 抽一个服务构建镜像：验证 Dockerfile + 构建上下文 + .dockerignore 放行规则这条链路。
+      # （14 个服务共用同一个 Dockerfile，所以验证一个即可覆盖这条链路；
+      #   要全量构建可把服务名加进下面的 build 参数里。）
+      - name: Build one service image (sanity)
+        run: |
+          docker compose -f docker/docker-compose.yaml build tj-auth
+
+      # 测试失败时最有用的是报告本身，所以无条件上传。
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: '**/target/surefire-reports/**'
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # ⚠️ 这里**不再上传 jar 本体**。原因是一次实测出来的事故：
+      #
+      #    `**/target/*.jar` 会匹配全部 14 个服务的 fat jar —— 一次 CI 约 **1.96 GB**。
+      #    实测 6 次运行累积 **11.76 GB**，而 GitHub Actions 的产物配额是 **500 MB**。
+      #    配额被撑爆后，`upload-artifact` 在**所有仓库**里一起失败：
+      #        Failed to CreateArtifact: Artifact storage quota has been hit.
+      #    连只传 3.6 MB 的小程序端都被连累（而它的构建步骤本身是通过的）。
+      #    也就是说：一个仓库传了没用的 2 GB，把另外四个仓库的 CI 一起弄红了。
+      #
+      #    jar 本身的价值在前面两步已经验证过了：
+      #      · `Package` 构建出全部 jar
+      #      · `Build one service image (sanity)` 又用其中一个**真的构建了镜像**
+      #    若还想留一份"这批 jar 长什么样"的可审计记录，一份清单就够了 ——
+      #    几 KB 而不是 2 GB。
+      - name: 汇总 jar 清单（名字 / 大小 / SHA256）
+        run: |
+          {
+            echo "# 本次构建的 jar 清单"
+            echo ""
+            echo "| 模块 | 文件 | 字节 | SHA256(前16位) |"
+            echo "| :--- | :--- | ---: | :--- |"
+            find . -path '*/target/*.jar' -print0 | sort -z | while IFS= read -r -d '' f; do
+              printf '| %s | %s | %s | %s |\n' \
+                "$(echo "$f" | cut -d/ -f2)" "$(basename "$f")" \
+                "$(stat -c%s "$f")" "$(sha256sum "$f" | cut -c1-16)"
+            done
+          } > jar-manifest.md
+          echo "--- jar 清单（共 $(wc -l < jar-manifest.md) 行）---"
+          cat jar-manifest.md
+
+      - name: Upload jar manifest
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jar-manifest
+          path: jar-manifest.md
+          if-no-files-found: error
+          retention-days: 7
+
+  # ===========================================================================
+  # PR 专用：依赖变更漏洞审查（引入已知有漏洞的依赖时直接在 PR 上拦下）
+  # 只在 PR 上跑，因为它需要写 PR 评论的权限。
+  # ===========================================================================
+  dependency-review:
+    name: Dependency Review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v4
+        with:
+          # 出现 high/critical 级别的已知漏洞时让检查失败
+          fail-on-severity: high
+          comment-summary-in-pr: on-failure
+
+  # ===========================================================================
+  # 手动 e2e（workflow_dispatch 触发）：真起 compose 那套环境，跑带 @Tag("integration")
+  # 的用例。故意不放在主流水线里 —— 它需要 MySQL/Redis/RabbitMQ/ES/Nacos + 全部服务，
+  # 又慢又依赖外部资源，适合"要发版前手动点一次"，不适合每次 push 都跑。
+  #
+  # 用法：Actions → CI → Run workflow → 勾选 run_e2e；或本地等价执行：
+  #   mvn -B -DskipTests package && docker compose -f docker/docker-compose.yaml up -d
+  #   mvn -B test -DexcludedGroups= -pl tj-search -am
+  # ===========================================================================
+  e2e:
+    name: Integration (manual)
+    # workflow_dispatch 的 boolean 输入在 `inputs` 上下文里是**布尔值**，
+    # 直接和字符串 'true' 比较永远为 false（等于这个 job 永远不跑），
+    # 所以两种形态都判一次，保证手动触发一定能进。
+    if: github.event_name == 'workflow_dispatch' && (inputs.run_e2e == true || inputs.run_e2e == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Build jars
+        run: mvn $MAVEN_ARGS -DskipTests package
+
+      - name: Start infrastructure
+        run: |
+          docker compose -f docker/docker-compose.yaml up -d \
+            tj-mysql powerjob-mysql tj-redis tj-elasticsearch tj-rabbitmq \
+            tj-canal tj-canal-adapter tj-nacos tj-powerjob
+          # 等基础设施就绪（Nacos 就绪口径见 docker/nacos/import-nacos.ps1 注释）
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8848/nacos/v1/ns/operator/metrics >/dev/null 2>&1; then break; fi
+            sleep 5
+          done
+
+      - name: Publish nacos configs
+        run: docker compose -f docker/docker-compose.yaml up -d --force-recreate tj-nacos-init
+
+      # 打开集成测试标签（-DexcludedGroups= 覆盖根 pom 的默认排除；这个属性写法是刻意的，
+      # 写死字面量会导致 -D 无法覆盖，详见 pom.xml 里的注释）
+      - name: Run integration tests
+        run: mvn $MAVEN_ARGS test -DexcludedGroups= -pl tj-search -am
+
+      - name: Dump compose state on failure
+        if: failure()
+        run: |
+          docker compose -f docker/docker-compose.yaml ps
+          docker compose -f docker/docker-compose.yaml logs --tail 200
+
+# 手动触发时可见的开关：是否跑那套又慢又重的集成环境

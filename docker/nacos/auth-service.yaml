@@ -1,0 +1,156 @@
+server:
+  port: 10011
+  shutdown: graceful
+
+spring:
+  main:
+    # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
+    # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
+    allow-circular-references: true
+  grpc:
+    # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
+    server:
+      port: ${TJ_GRPC_AUTH_PORT:11011}
+
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_auth?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${TJ_MYSQL_USERNAME:root}
+    password: ${TJ_MYSQL_PASSWORD:root}
+    #  environment:   部署时添加环境变量示例，每一个${}引入都需要添加
+    #    TJ_MYSQL_HOST: tj-mysql
+    #    TJ_MYSQL_PORT: "3306"
+    #    TJ_MYSQL_USERNAME: root
+    #    TJ_MYSQL_PASSWORD: root
+    #    TJ_GRPC_AUTH_PORT: "11011"
+    hikari:
+      pool-name: AuthHikariPool
+      minimum-idle: 5
+      maximum-pool-size: 20
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      connection-timeout: 30000
+      connection-test-query: SELECT 1
+
+  cloud:
+    loadbalancer:
+      nacos:
+        enabled: true
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.tjxt.tjauth.Entity
+  global-config:
+    banner: false
+    db-config:
+      id-type: assign_id
+      table-underline: true
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# ==================== API 文档（有意为之的配置） ====================
+# auth 服务只对外提供 /v3/api-docs（供网关聚合文档使用），不开放 Knife4j/Swagger UI 界面：
+#   - knife4j.enable: false        → 不启用 /doc.html 增强界面（接口涉及登录/权限，不对外开放 UI）
+#   - springdoc.swagger-ui: false  → 不启用 Swagger UI
+#   - springdoc.api-docs: true     → 保留 api-docs（网关 knife4j.gateway 聚合需要它，路径已在 tj.auth.exclude-path 放行）
+# 如果需要在前端直接访问 auth 文档界面，把上面两个 false 改为 true 即可。
+knife4j:
+  enable: false
+
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: false
+
+tj:
+  # 认证/鉴权详细说明见 docs/authentication.md
+  # 注意：下面的 exclude-path 是 auth 服务自身的白名单，写"后端路径"（不带网关的 /auth 前缀）
+  auth:
+    jwt: # 部署使用 Docker Compose挂载密钥
+      # 私钥路径（classpath 或绝对路径）
+      private-key-path: classpath:keys/private_key.pem
+      # 公钥路径（可选，从私钥推导也行）
+      public-key-path: classpath:keys/public_key.pem
+      # 签名算法固定为 RS256（auth 服务 JwtIssuer 与网关验签均使用 java-jwt 的 RSA256，不通过配置切换）
+      # 签发者
+      issuer: tj-auth
+      token-ttl: 30m
+      refresh-ttl: 7d
+      remember-me-ttl: 7d
+    headers:
+      authorization: Authorization
+      refresh: Refresh
+    exclude-path:
+      - /error/**
+      - /v2/accounts/login
+      - /v2/accounts/admin/login
+      # 小程序登录：它本身就是用来"换取 token"的，必须放行
+      - /v2/accounts/wx/login
+      - /v2/accounts/logout
+      - /v2/accounts/refresh
+      - /v2/accounts/admin/refresh
+      - /v2/jwks
+      - /v2/key/ecdsa/getkeyPair
+      - /v2/key/ecdsa/sign
+      - /v2/key/ecdsa/verify
+      - /v2/key/sha3/hash
+      - /v3/api-docs/**
+      - /doc.html
+      - /swagger-ui/**
+      - /favicon.ico
+      - /actuator/**
+
+  #部署时
+  #  tj:
+  #    auth:
+  #      jwt:
+  #        private-key-path: ${TJ_JWT_PRIVATE_KEY:file:/app/keys/private_key.pem}
+  #        public-key-path: ${TJ_JWT_PUBLIC_KEY:file:/app/keys/public_key.pem}
+  #
+  #  docker compose内： (关联secret)
+  # services:
+  #  tj-auth:
+  #volumes:
+  #  - ./keys/private_key.pem:/app/keys/private_key.pem:ro
+  #  - ./keys/public_key.pem:/app/keys/public_key.pem:ro
+  swagger:
+    package-path: com.tjxt.tjauth # 本服务 Controller 所在包（文档按包分组扫描）
+
+  # ==================== 调用方身份授权（mTLS 的"授权"那一半）====================
+  # mTLS 只证明"对方是持合法证书的服务"，不证明"它有权调我"。
+  # 这一层读客户端证书的 CN 再查允许列表，把"任何合法服务都能调我"收紧成"只有这些能调"。
+  # 实现见 tj-microservice-sdk 的 ServiceIdentityServerInterceptor。
+  #
+  # ⚠️ 未在下面列出的 gRPC 服务会被**拒绝**（默认拒绝，不是默认放行）——
+  #    这是刻意的：漏配应该表现为"调不通"，而不是"对所有人开放"。
+  #    新增服务时记得把它加进来，否则会看到 PERMISSION_DENIED。
+  mtls:
+    # 与 TJ_MTLS_ENABLED 二者都要为真才生效（Bean 由 @ConditionalOnProperty 守卫）
+    enabled: ${TJ_MTLS_ENABLED:false}
+    # 强制要求调用方带证书。灰度期可设 false 放行并记警告，但**不要在生产长期开着**
+    require-certificate: true
+    # 判定结果记日志（调试期开；稳定后可关以减日志量）
+    log-decisions: true
+    rules:
+      # AuthService 只应由网关调用（网关用它校验 token / 取用户）
+      # ⚠️ 这份调用方名单是**逐处核对过**的，不是按直觉写的。
+      #
+      # 第一版写的是 [gateway-service]，注释还写着"AuthService 只应由网关调用" —— 那是错的，
+      # 而且这个错**永远不会在验证里暴露**（最小验证环境里根本没有 gRPC 流量）：
+      #   · tj-gateway 的 pom **没有任何 gRPC 依赖、也不依赖 tj-microservice-sdk**。
+      #     网关是 WebFlux：校验 token 走 Redis 权限表，取公钥走 HTTP /jwks（JwksPublicKeyProvider），
+      #     它**不可能**产生 AuthService/* 的 gRPC 调用。
+      #   · 真正的调用方是 user-service 与 trade-service —— 它们经
+      #     GrpcClientRegistrationAutoConfiguration 的 @ImportGrpcClients(target="auth-service")
+      #     建通道，再由 RoleCacheConfig 造 RoleCache，被 StaffServiceImpl（角色名反查）、
+      #     RefundApplyServiceImpl、OrderDetailServiceImpl 使用。
+      #
+      # 后果：按原样打开 TJ_MTLS_ENABLED=true，auth-service 会对**所有合法调用方**返回
+      # PERMISSION_DENIED（员工角色名、订单详情里的用户名全查不出来），
+      # 而名单里唯一被允许的那个调用方从不出现。
+      AuthService:
+        - user-service
+        - trade-service

@@ -1,0 +1,74 @@
+spring:
+  application:
+    name: auth-service
+
+  threads:
+    virtual:
+      enabled: true
+
+  config:
+    import:
+      - optional:nacos:shared-spring.yaml
+      - optional:nacos:shared-redis.yaml
+      - optional:nacos:shared-logs.yaml
+      - optional:nacos:${spring.application.name}.yaml
+
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:nacos}
+      password: ${NACOS_PASSWORD:nacos}
+      discovery: { namespace: public, group: DEFAULT_GROUP }
+      config: { namespace: public, group: DEFAULT_GROUP, file-extension: yaml }
+
+# ==================== 认证配置 ====================
+# 说明：Nacos 中的 auth-service.yaml 会覆盖此处同名配置，这里只提供本地可运行的默认值
+# 详细说明（认证/鉴权流程、白名单与路由前缀、权限表、排查手册）见 docs/authentication.md
+tj:
+  auth:
+    # 免认证白名单（ant 风格路径）：登录、刷新 token、公钥端点、文档与健康检查
+    exclude-path:
+      - /error/**
+      - /v2/accounts/login
+      - /v2/accounts/admin/login
+      # 小程序登录必须在白名单里 —— 它本身就是用来"换取 token"的，不能要求先有 token
+      - /v2/accounts/wx/login
+      - /v2/accounts/logout
+      - /v2/accounts/refresh
+      - /v2/accounts/admin/refresh
+      - /v2/jwks
+      - /v2/key/ecdsa/getkeyPair
+      - /v2/key/ecdsa/sign
+      - /v2/key/ecdsa/verify
+      - /v2/key/sha3/hash
+      - /doc.html
+      - /webjars/**
+      - /v3/api-docs/**
+      - /swagger-ui/**
+      - /swagger-resources/**
+      - /actuator/**
+      - /favicon.ico
+    jwt:
+      # 签发者：网关、下游服务校验 token 时会比对（网关留空即不校验）
+      issuer: tj-auth
+      # 密钥位置（PKCS#8 私钥 / X.509 公钥）；与 docker/nacos/auth-service.yaml 保持一致
+      private-key-path: classpath:keys/private_key.pem
+      public-key-path: classpath:keys/public_key.pem
+      # 有效期
+      token-ttl: 30m
+      refresh-ttl: 7d
+      remember-me-ttl: 7d
+
+  # ==================== 微信小程序 ====================
+  # ⚠️ appid / app-secret **不要写在这里**，也不要提交进版本库。
+  #    本地联调通过环境变量注入，部署时由 Nacos 的 auth-service.yaml 下发：
+  #      TJ_WX_APPID / TJ_WX_SECRET
+  #    未配置时 /v2/accounts/wx/login 会返回"服务端未配置微信登录"这类明确错误，
+  #    而不是带着空 appid 去调微信（那样只会拿到看不懂的 errcode 40013）。
+  #    详见 docs/miniapp-login.md
+  wx:
+    miniapp:
+      appid: ${TJ_WX_APPID:}
+      app-secret: ${TJ_WX_SECRET:}
+      # 可指向 mock 服务，便于在没有真实小程序凭据时联调
+      code2-session-url: ${TJ_WX_CODE2SESSION_URL:https://api.weixin.qq.com/sns/jscode2session}

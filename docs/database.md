@@ -1,0 +1,135 @@
+# 数据库
+
+> 13 个业务库 / **65 张表**，加上 Nacos 与 Seata 两个基础设施库。
+> 这份文档说明"每个库存什么、表结构从哪来、搜索索引怎么同步"。
+>
+> 本地启动与重置数据库见 [`local-development.md`](local-development.md) §4。
+
+---
+
+## 1. 业务库总览
+
+| 库 | 表数 | 服务的谁 | 表结构来源 |
+| :--- | ---: | :--- | :--- |
+| `tj_auth` | 7 | auth-service | 课程原始导出（含种子数据） |
+| `tj_user` | 2 | user-service | 课程原始导出（含种子数据） |
+| `tj_course` | 16 | course-service | 课程原始导出（含 `undo_log`） |
+| `tj_exam` | 6 | exam-service | 课程原始导出（含 `undo_log`） |
+| `tj_media` | 2 | media-service | 课程原始导出 |
+| `tj_message` | 7 | message-service | 课程原始导出 |
+| `tj_pay` | 3 | pay-service | 课程原始导出 |
+| `tj_search` | 1 | search-service | 课程原始导出 |
+| `tj_trade` | 5 | trade-service | 课程原始导出（含 `undo_log`） |
+| `tj_learning` | 9 | learning-service | **依据老项目实体重建**（无种子数据） |
+| `tj_promotion` | 4 | promotion-service | **依据老项目实体重建**（无种子数据） |
+| `tj_remark` | 2 | remark-service | **依据老项目实体重建**（无种子数据） |
+| `tj_data` | 0 | data-service | 空库（只为让服务能启动） |
+
+> ⚠️ **注意 `tj_learning` / `tj_promotion` / `tj_remark` / `tj_data` 这四个库**：
+> 前三个的表结构是按老项目实体（字段名/类型/注释）**反推**的，
+> 字段长度、索引、唯一约束可能与课程官方 DDL 有差异，而且**没有种子数据**。
+> `tj_data` 是因为老数据服务用 Redis 实现（没有 `@TableName` 实体），所以只建空库。
+>
+> 若你拿到官方 DDL，直接用官方版本替换 `db/schema.sql` 里对应段落即可
+> （替换时保留 `CREATE DATABASE` / `USE` 语句）。重建的 DDL 在文件里带 `-- 说明：` 注释块标注。
+
+---
+
+## 2. 文件与初始化
+
+| 文件 | 内容 |
+| :--- | :--- |
+| `db/schema.sql` | 13 个业务库 / 65 张表（含种子数据）。**结构的唯一事实来源** —— 新表直接加在这里，本项目不维护增量迁移脚本 |
+| `db/nacos-seata.sql` | `nacos` 库（10 张表 + 默认管理员 `nacos/nacos`）与 `seata` 库（4 张事务表） |
+| `db/ER/TJXT_*.dbml` | DBML 模型，用于查看 ER 图 |
+
+两个 SQL 通过 compose 的 `docker-entrypoint-initdb.d` 挂载为
+`01-schema.sql` / `02-nacos-seata.sql`，
+**只在数据卷为空（首次启动）时执行一次**。
+
+> ⚠️ **改 SQL 文件不会自动生效**。表结构变更要在运行中的 MySQL 里手动补 DDL。
+> 要重来一遍：`docker compose down -v` 再 `up -d`（`-v` 会删数据卷，数据全丢）。
+
+**各服务的数据源**：13 个服务都在自己的 `*-service.yaml` 里配了 `spring.datasource.*`
+（库名与上表一致）；`gateway-service` 不需要数据库（已排除 MyBatis）。
+
+所以"某个服务起不来、报 `Failed to determine a suitable driver class`"时，
+先检查这个服务的 Nacos 配置里有没有 `spring.datasource.url`。
+
+---
+
+## 3. 查看 ER 图
+
+`db/ER/` 下是本项目的 **DBML** 模型文件。打开 <https://www.drawdb.app/> 或
+<https://dbdiagram.io/>，导入 DBML 即可查看/编辑 ER 图。
+
+两点说明：
+
+1. **DBML 没有"库"的概念**，所以多个库里的同名表（如 `tj_course` / `tj_exam` / `tj_trade`
+   都有的 `undo_log`）只画一次，文件里用 `// tj_xxx：...` 注释标出归属。
+2. 仓库里**没有** `ER.json`（历史 README 写错了），请使用上面的 `.dbml` 文件。
+
+---
+
+## 4. MySQL → Elasticsearch：Canal 与 MQ 的分工
+
+搜索索引有**两条**同步通道，它们是**分工**而不是二选一：
+
+### 4.1 Canal（行字段）
+
+`docker/docker-compose.yaml` 里 canal 只监听 `tj_course\..*`，
+由 `docker/canal-adapter/es7/course.yml` 把 `course` 表的**行字段** upsert 进 ES
+（`_index: course`、`_id: id`、`WHERE deleted = 0`）。
+
+它的 SQL **故意不含** `sold` / `teacher`：
+
+- `sold`（销量）由订单事件自增；
+- `teacher` 在 `course_teacher` 子表里。
+
+两者都由**应用侧**维护 —— 否则 Canal 用单表行数据会把它们覆盖掉。
+
+### 4.2 MQ（动作语义）
+
+`course.topic` 上的三个事件负责"上架 / 下架 / 完结"：
+
+- **上架**要把 `teacher` 等 Canal 拿不到的字段一起写进索引（经 gRPC 取 `CourseSearchDTO`）；
+- **下架 / 完结**要把文档从索引里删掉。
+
+### 4.3 结论
+
+| 变化类型 | 走哪条 |
+| :--- | :--- |
+| 改名、改价、换分类（非上下架的行字段） | **Canal** |
+| 上架 / 下架 / 完结 | **MQ** |
+
+**学员权益不受课程事件影响**：学习有效期由 `learning_lesson.expire_time` 决定
+（下单支付时按课程的 `validDuration` 写入），与"课程完结/下架"无关。
+所以 `course.expire` / `course.down` 的消费者只动 ES 索引、**不动学员课表**，这是设计如此。
+
+细节与绑定矩阵见 [`mq.md`](mq.md) §4.4。
+
+### 4.4 `course` 索引的 mapping 是手工建的
+
+`docker/elasticsearch/init-course-index.ps1` 建/校验 `course` 索引，**必须用它建**，
+不能靠 ES 动态映射。原因：
+
+- **Canal 发过来的 MySQL datetime 不是 ISO 文本**。动态映射会把它判成 `text`，
+  之后按 `publishTime` 排序就会报 `Fielddata is disabled on text fields`；
+- `name` 需要 IK 分词（`ik_max_word` 建索引 / `ik_smart` 查询）；
+- `sold` 必须存在（要按它排序）；
+- `teacher` 必须是数值（teacher id）。
+
+脚本建完后会**读回 `_mapping` 逐项校验**，任何一项类型不符就 `exit 1`，所以它是幂等且可自证的。
+
+---
+
+## 5. 排查手册
+
+| 现象 | 排查方向 |
+| :--- | :--- |
+| 服务起不来：`Failed to determine a suitable driver class` | 该服务的 Nacos 配置缺 `spring.datasource.url` |
+| 改了 `db/schema.sql` 但库里没变化 | 初始化脚本只在**空数据卷**时执行；要么手动补 DDL，要么 `down -v` 重来 |
+| ES 里按 `publishTime` 排序报 `Fielddata is disabled on text fields` | `course` 索引不是用 `init-course-index.ps1` 建的（被动态映射成了 `text`），删掉索引重跑该脚本 |
+| 课程改名了但 ES 没更新 | Canal / canal-adapter 是否在跑、binlog 是否开启（compose 里 MySQL 已配 `binlog ROW`） |
+| 课程销量不对 | `sold` **不归 Canal 管**，由订单事件（`order.pay` / `order.refund`）自增自减，检查 `order.topic` 的消费端 |
+| 下架了但还能搜到 | `course.down` 的消费端（`listenCourseDown-in-0`）是否正常，见 `mq.md` |
