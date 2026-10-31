@@ -9,7 +9,9 @@
 #   4. 分阶段执行（compile → test → package）：失败时能一眼看出是"编不过"还是"测试不过"；
 #      compile 先 -DskipTests 跑一遍，是因为本仓库模块多、依赖链长，先确保全量能编，反馈更快；
 #      package 再 -DskipTests，让产物与测试解耦。
-#   5. 测试报告无条件上传（if: always()）：测试失败时最有价值的恰恰是 surefire 报告。
+#   5. 测试失败时把 surefire 摘要直接打印到日志；Artifact 上传改为仓库变量控制的
+#      可选能力。GitHub Actions 存储是账户级共享配额，配额耗尽时任何新 Artifact
+#      都会失败，不能让诊断附件反过来阻断 CI。
 #   6. compose 配置校验（docker compose config -q）：本仓库这类"多服务 compose"最容易出的错
 #      就是 YAML 结构问题（重复键、healthcheck 写法等），一条命令就能拦住，成本几乎为零。
 #   7. 镜像构建抽一个代表：14 个服务共用 docker/Dockerfile.service + .dockerignore，
@@ -105,15 +107,11 @@ jobs:
         run: |
           docker compose -f docker/docker-compose.yaml build tj-auth
 
-      # 测试失败时最有用的是报告本身，所以无条件上传。
-      - name: Upload test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: surefire-reports
-          path: '**/target/surefire-reports/**'
-          if-no-files-found: ignore
-          retention-days: 7
+      # Artifact 配额耗尽时，最需要的日志仍然可以直接留在本次 Actions 输出里。
+      - name: Print failed test reports
+        if: failure()
+        run: |
+          find . -path '*/target/surefire-reports/*.txt' -type f -print -exec sed -n '1,160p' {} \;
 
       # ⚠️ 这里**不再上传 jar 本体**。原因是一次实测出来的事故：
       #
@@ -145,14 +143,21 @@ jobs:
           echo "--- jar 清单（共 $(wc -l < jar-manifest.md) 行）---"
           cat jar-manifest.md
 
-      - name: Upload jar manifest
-        if: success()
+      # 默认不上传 Artifact。仓库管理员确认配额充足后，设置仓库变量
+      # UPLOAD_CI_ARTIFACTS=true 才会创建一个合并后的诊断附件。
+      # continue-on-error 保证即使配额再次耗尽，业务构建的真实失败也不会被上传错误掩盖。
+      - name: Upload CI diagnostics
+        if: always() && vars.UPLOAD_CI_ARTIFACTS == 'true'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: jar-manifest
-          path: jar-manifest.md
-          if-no-files-found: error
-          retention-days: 7
+          name: ci-diagnostics-${{ github.run_id }}
+          path: |
+            **/target/surefire-reports/**
+            jar-manifest.md
+          if-no-files-found: ignore
+          retention-days: 2
+          compression-level: 9
 
   # ===========================================================================
   # PR 专用：依赖变更漏洞审查（引入已知有漏洞的依赖时直接在 PR 上拦下）

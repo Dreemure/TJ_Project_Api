@@ -8,6 +8,7 @@
 | [architecture.md](architecture.md) | 整体架构：模块结构与依赖方向、一次请求的完整链路、包结构约定、全局踩坑点（security 必须自己声明、两个 UserContext 等） | **上手前**必读 |
 | [local-development.md](local-development.md) | **Docker 本地环境**：34 个 compose 服务清单、启动顺序、jar 与 `.dockerignore` 的关系、环境变量清单、重置数据库、已知配置不一致 | 第一次把环境跑起来时 |
 | [kubernetes-deployment.md](kubernetes-deployment.md) | **Kubernetes 全量部署**：14 个后端、Portal/Admin、全部中间件与观测组件、三阶段部署、数据迁移和验收 | 把整套项目迁入 K8s 时 |
+| [github-actions-artifacts.md](github-actions-artifacts.md) | **GitHub Actions 存储配额**：Artifact 上传失败、账户级配额清理、日志兜底与可选上传策略 | CI 出现 `Artifact storage quota has been hit` 时 |
 | [MP BFF 架构](../TJ_Project_Mp_Api/docs/architecture.md) | **小程序 BFF**：微信身份、双层 token、Java 网关调用、数据所有权与 OpenAPI | 改小程序接口时 |
 | [configuration.md](configuration.md) | **Nacos 配置体系**：18 个文件的分工、优先级、`shared-*` 该放什么不该放什么、接口文档开关、配置发布脚本的行为 | 改配置 / 加服务时 |
 | [authentication.md](authentication.md) | **认证与鉴权**：gateway/auth/SDK 三方职责、端到端流程、Token 设计（RS256 与 claim）、白名单与路由前缀、权限表匹配规则、排查手册 | 接鉴权 / 排查 401、403 时 |
