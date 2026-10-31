@@ -52,7 +52,7 @@ mvn clean install -DskipTests
 curl http://localhost:10010/auth/jwks
 
 # 登录拿 token
-curl -X POST http://localhost:10010/auth/accounts/login \
+curl -X POST http://localhost:10010/auth/v2/accounts/login \
      -H 'Content-Type: application/json' \
      -d '{"cellPhone":"13800000000","password":"123456"}'
 
