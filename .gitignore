@@ -24,6 +24,10 @@ target/
 /nbbuild/
 /dist/
 /nbdist/
+
+# Kubernetes local build inputs
+docker/canal-adapter/canal.adapter-*.tar.gz
+docker/canal-adapter/release/
 /.nb-gradle/
 build/
 !**/src/main/**/build/

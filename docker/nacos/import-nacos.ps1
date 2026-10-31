@@ -95,7 +95,8 @@ function New-FormBody([hashtable]$Fields) {
 #   Nacos 用 type 决定控制台里用哪种编辑器打开、怎么高亮；把 Sentinel 的 .json 规则标成 YAML 后，
 #   控制台会按 YAML 打开它。内容本身是**原样存储**的（所以 Sentinel 解析不受影响 ——
 #   这也正是这个错一直没被发现的原因），但很容易在控制台里被人手工改坏，排查时也会误导。
-$configFiles = Get-ChildItem -Path $PSScriptRoot -File |
+$configFiles = Get-ChildItem -Path $PSScriptRoot |
+    Where-Object { -not $_.PSIsContainer } |
     Where-Object { $_.Extension -in ".yaml", ".json" } |
     Where-Object { $_.Name -notlike "application*" } |
     Sort-Object Name

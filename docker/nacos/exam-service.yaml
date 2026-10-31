@@ -30,9 +30,9 @@ seata:
       password: ${spring.cloud.nacos.password}
   service:
     grouplist:
-      default: tj-seata-server:8091 # 容器内服务名，直连 TC
+      default: ${TJ_SEATA_HOST:tj-seata-server}:${TJ_SEATA_PORT:8091} # 直连 TC；Compose/K8s 通过环境变量覆盖
     default:
-      grouplist: tj-seata-server:8091
+      grouplist: ${TJ_SEATA_HOST:tj-seata-server}:${TJ_SEATA_PORT:8091}
     vgroup-mapping:
       default_tx_group: default
 

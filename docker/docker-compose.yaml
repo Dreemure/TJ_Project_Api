@@ -1392,7 +1392,7 @@ services:
   # 需要覆盖时：`TJ_PORTAL_API_HOST=https://api.example.com docker compose build tj-portal`
   tj-portal:
     build:
-      context: ../../TJ_Project_Protal
+      context: ../TJ_Project_Protal
       dockerfile: Dockerfile
       args:
         VITE_API_HOST: '${TJ_PORTAL_API_HOST:-http://localhost:10010}'
@@ -1434,7 +1434,7 @@ services:
   #    这不是容器配置能绕过去的（属于既有部署约束，不是本次引入的）。
   tj-admin:
     build:
-      context: ../../TJ_Project_Admin
+      context: ../TJ_Project_Admin
       dockerfile: Dockerfile
       args:
         VITE_API_HOST: '${TJ_ADMIN_API_HOST:-http://localhost:10010}'

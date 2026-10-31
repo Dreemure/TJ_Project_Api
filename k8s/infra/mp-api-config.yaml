@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mp-api-config
+data:
+  NODE_ENV: production
+  HOST: 0.0.0.0
+  PORT: "8080"
+  WEB_CONCURRENCY: "1"
+  MP_PORT_SHARING: reuseport
+  LOG_LEVEL: info
+
+  MYSQL_HOST: tj-mysql
+  MYSQL_PORT: "3306"
+  MYSQL_USER: root
+  MYSQL_DB_USER: tj_user
+
+  REDIS_HOST: tj-redis
+  REDIS_PORT: "6379"
+  REDIS_DB: "0"
+
+  GATEWAY_BASE_URL: http://gateway-service:10010
+  GATEWAY_JWT_PRIVATE_KEY_PATH: /run/secrets/gateway-private-key/private_key.pem
+  GATEWAY_JWT_ISSUER: tj-auth
+  GATEWAY_TOKEN_TTL_SECONDS: "300"
+  GATEWAY_TIMEOUT_MS: "8000"
+  GATEWAY_ROLE_ID: "2"
+  GATEWAY_ROLE_NAME: student
+  GATEWAY_ANONYMOUS_USER_ID: "0"
+
+  JWT_ISSUER: tj-mp-server
+  JWT_EXPIRE_SECONDS: "1800"
+  JWT_REFRESH_EXPIRE_SECONDS: "2592000"
+  RATE_LIMIT_ENABLED: "true"
+  RATE_LIMIT_FAIL_MODE: open
+  RATE_LIMIT_TRUST_PROXY: "false"
+  PAGE_SIZE_DEFAULT: "10"
+  PAGE_SIZE_MAX: "50"

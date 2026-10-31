@@ -1,0 +1,1223 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  labels:
+    app.kubernetes.io/name: auth-service
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: auth-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: auth-service
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: auth-service
+          image: tj/tj-auth:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 10011
+            - name: grpc
+              containerPort: 11011
+          envFrom:
+            - configMapRef:
+                name: tj-common-config
+            - secretRef:
+                name: tj-runtime-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 288Mi
+            limits:
+              memory: 576Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth-service
+  labels:
+    app.kubernetes.io/name: auth-service
+    app.kubernetes.io/part-of: tj
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: auth-service
+  ports:
+    - name: http
+      port: 10011
+      targetPort: http
+    - name: grpc
+      port: 11011
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-service
+  labels:
+    app.kubernetes.io/name: user-service
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: user-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: user-service
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: user-service
+          image: tj/tj-user:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 10012
+            - name: grpc
+              containerPort: 11012
+          envFrom:
+            - configMapRef:
+                name: tj-common-config
+            - secretRef:
+                name: tj-runtime-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-service
+  labels:
+    app.kubernetes.io/name: user-service
+    app.kubernetes.io/part-of: tj
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: user-service
+  ports:
+    - name: http
+      port: 10012
+      targetPort: http
+    - name: grpc
+      port: 11012
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: course-service
+  labels:
+    app.kubernetes.io/name: course-service
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: course-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: course-service
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: course-service
+          image: tj/tj-course:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 10013
+            - name: grpc
+              containerPort: 11013
+          envFrom:
+            - configMapRef:
+                name: tj-common-config
+            - secretRef:
+                name: tj-runtime-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 320Mi
+            limits:
+              memory: 640Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: course-service
+  labels:
+    app.kubernetes.io/name: course-service
+    app.kubernetes.io/part-of: tj
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: course-service
+  ports:
+    - name: http
+      port: 10013
+      targetPort: http
+    - name: grpc
+      port: 11013
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-service
+  labels:
+    app.kubernetes.io/name: data-service
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: data-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: data-service
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: data-service
+          image: tj/tj-data:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 10014
+            - name: grpc
+              containerPort: 11014
+          envFrom:
+            - configMapRef:
+                name: tj-common-config
+            - secretRef:
+                name: tj-runtime-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 768Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: data-service
+  labels:
+    app.kubernetes.io/name: data-service
+    app.kubernetes.io/part-of: tj
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: data-service
+  ports:
+    - name: http
+      port: 10014
+      targetPort: http
+    - name: grpc
+      port: 11014
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: exam-service
+  labels:
+    app.kubernetes.io/name: exam-service
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: exam-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: exam-service
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: exam-service
+          image: tj/tj-exam:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 10015
+            - name: grpc
+              containerPort: 11015
+          envFrom:
+            - configMapRef:
+                name: tj-common-config
+            - secretRef:
+                name: tj-runtime-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 288Mi
+            limits:
+              memory: 576Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: exam-service
+  labels:
+    app.kubernetes.io/name: exam-service
+    app.kubernetes.io/part-of: tj
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: exam-service
+  ports:
+    - name: http
+      port: 10015
+      targetPort: http
+    - name: grpc
+      port: 11015
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: learning-service
+  labels:
+    app.kubernetes.io/name: learning-service
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: learning-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: learning-service
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: learning-service
+          image: tj/tj-learning:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 10016
+            - name: grpc
+              containerPort: 11016
+          envFrom:
+            - configMapRef:
+                name: tj-common-config
+            - secretRef:
+                name: tj-runtime-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 320Mi
+            limits:
+              memory: 640Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: learning-service
+  labels:
+    app.kubernetes.io/name: learning-service
+    app.kubernetes.io/part-of: tj
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: learning-service
+  ports:
+    - name: http
+      port: 10016
+      targetPort: http
+    - name: grpc
+      port: 11016
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: media-service
+  labels:
+    app.kubernetes.io/name: media-service
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: media-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: media-service
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: media-service
+          image: tj/tj-media:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 10017
+            - name: grpc
+              containerPort: 11017
+          envFrom:
+            - configMapRef:
+                name: tj-common-config
+            - secretRef:
+                name: tj-runtime-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              memory: 384Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: media-service
+  labels:
+    app.kubernetes.io/name: media-service
+    app.kubernetes.io/part-of: tj
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: media-service
+  ports:
+    - name: http
+      port: 10017
+      targetPort: http
+    - name: grpc
+      port: 11017
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: message-service
+  labels:
+    app.kubernetes.io/name: message-service
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: message-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: message-service
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: message-service
+          image: tj/tj-message:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 10018
+            - name: grpc
+              containerPort: 11018
+          envFrom:
+            - configMapRef:
+                name: tj-common-config
+            - secretRef:
+                name: tj-runtime-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 768Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: message-service
+  labels:
+    app.kubernetes.io/name: message-service
+    app.kubernetes.io/part-of: tj
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: message-service
+  ports:
+    - name: http
+      port: 10018
+      targetPort: http
+    - name: grpc
+      port: 11018
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pay-service
+  labels:
+    app.kubernetes.io/name: pay-service
+    app.kubernetes.io/part-of: tj
+spec:
+  # 支付服务启动时强校验支付宝商户凭据，而仓库不包含真实凭据。
+  # 配置好 ALIPAY_APP_ID / 私钥 / 支付宝公钥后改为 1。
+  replicas: 0
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pay-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pay-service
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: pay-service
+          image: tj/tj-pay:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 10019
+            - name: grpc
+              containerPort: 11019
+          envFrom:
+            - configMapRef:
+                name: tj-common-config
+            - secretRef:
+                name: tj-runtime-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 224Mi
+            limits:
+              memory: 448Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pay-service
+  labels:
+    app.kubernetes.io/name: pay-service
+    app.kubernetes.io/part-of: tj
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: pay-service
+  ports:
+    - name: http
+      port: 10019
+      targetPort: http
+    - name: grpc
+      port: 11019
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trade-service
+  labels:
+    app.kubernetes.io/name: trade-service
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: trade-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: trade-service
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: trade-service
+          image: tj/tj-trade:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 10020
+            - name: grpc
+              containerPort: 11020
+          envFrom:
+            - configMapRef:
+                name: tj-common-config
+            - secretRef:
+                name: tj-runtime-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 320Mi
+            limits:
+              memory: 640Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trade-service
+  labels:
+    app.kubernetes.io/name: trade-service
+    app.kubernetes.io/part-of: tj
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: trade-service
+  ports:
+    - name: http
+      port: 10020
+      targetPort: http
+    - name: grpc
+      port: 11020
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: search-service
+  labels:
+    app.kubernetes.io/name: search-service
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: search-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: search-service
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: search-service
+          image: tj/tj-search:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 10021
+            - name: grpc
+              containerPort: 11021
+          envFrom:
+            - configMapRef:
+                name: tj-common-config
+            - secretRef:
+                name: tj-runtime-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 320Mi
+            limits:
+              memory: 640Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: search-service
+  labels:
+    app.kubernetes.io/name: search-service
+    app.kubernetes.io/part-of: tj
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: search-service
+  ports:
+    - name: http
+      port: 10021
+      targetPort: http
+    - name: grpc
+      port: 11021
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: remark-service
+  labels:
+    app.kubernetes.io/name: remark-service
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: remark-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: remark-service
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: remark-service
+          image: tj/tj-remark:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 10022
+            - name: grpc
+              containerPort: 11022
+          envFrom:
+            - configMapRef:
+                name: tj-common-config
+            - secretRef:
+                name: tj-runtime-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 768Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: remark-service
+  labels:
+    app.kubernetes.io/name: remark-service
+    app.kubernetes.io/part-of: tj
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: remark-service
+  ports:
+    - name: http
+      port: 10022
+      targetPort: http
+    - name: grpc
+      port: 11022
+      targetPort: grpc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: promotion-service
+  labels:
+    app.kubernetes.io/name: promotion-service
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: promotion-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: promotion-service
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: promotion-service
+          image: tj/tj-promotion:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 10023
+            - name: grpc
+              containerPort: 11023
+          envFrom:
+            - configMapRef:
+                name: tj-common-config
+            - secretRef:
+                name: tj-runtime-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 768Mi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: promotion-service
+  labels:
+    app.kubernetes.io/name: promotion-service
+    app.kubernetes.io/part-of: tj
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: promotion-service
+  ports:
+    - name: http
+      port: 10023
+      targetPort: http
+    - name: grpc
+      port: 11023
+      targetPort: grpc

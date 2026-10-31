@@ -1,0 +1,67 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tj-common-config
+data:
+  NACOS_SERVER: tj-nacos:8848
+  SENTINEL_DASHBOARD: tj-sentinel:8858
+
+  TJ_MYSQL_HOST: tj-mysql
+  TJ_MYSQL_PORT: "3306"
+  TJ_REDIS_HOST: tj-redis
+  TJ_REDIS_PORT: "6379"
+  TJ_RABBITMQ_HOST: tj-rabbitmq
+  TJ_RABBITMQ_PORT: "5672"
+  TJ_POWERJOB_HOST: tj-powerjob
+  TJ_POWERJOB_PORT: "7700"
+  TJ_SEATA_HOST: tj-seata-server
+  TJ_SEATA_PORT: "8091"
+  TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
+  # Spring Boot 4 的 SSL 指标自动配置会读取 ssl.bundle 中的证书文件，
+  # 即使业务 TLS 默认关闭也会因证书缺失而启动失败。关闭这个可选指标，
+  # 业务 TLS 仍由 TJ_TLS_ENABLED 控制。
+  SPRING_AUTOCONFIGURE_EXCLUDE: org.springframework.boot.micrometer.metrics.autoconfigure.ssl.SslMetricsAutoConfiguration
+  MANAGEMENT_HEALTH_SSL_ENABLED: "false"
+
+  # gRPC 使用 Kubernetes Service DNS。Service 名与 Nacos application name 相同，
+  # 因此网关现有的 lb://<service-name> 路由无需修改。
+  TJ_GRPC_AUTH_TARGET: static://auth-service:11011
+  TJ_GRPC_USER_TARGET: static://user-service:11012
+  TJ_GRPC_COURSE_TARGET: static://course-service:11013
+  TJ_GRPC_DATA_TARGET: static://data-service:11014
+  TJ_GRPC_EXAM_TARGET: static://exam-service:11015
+  TJ_GRPC_LEARNING_TARGET: static://learning-service:11016
+  TJ_GRPC_MEDIA_TARGET: static://media-service:11017
+  TJ_GRPC_MESSAGE_TARGET: static://message-service:11018
+  TJ_GRPC_PAY_TARGET: static://pay-service:11019
+  TJ_GRPC_TRADE_TARGET: static://trade-service:11020
+  TJ_GRPC_SEARCH_TARGET: static://search-service:11021
+  TJ_GRPC_REMARK_TARGET: static://remark-service:11022
+  TJ_GRPC_PROMOTION_TARGET: static://promotion-service:11023
+
+  JAVA_TOOL_OPTIONS: >-
+    -XX:MaxRAMPercentage=60.0
+    -XX:+ExitOnOutOfMemoryError
+    -Djava.awt.headless=true
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: tj-runtime-secret
+type: Opaque
+stringData:
+  # 仅用于本地 Docker Desktop 开发环境，与 docker-compose.yaml 的默认值一致。
+  # 生产环境应由 External Secrets、Vault 或云密钥管理注入。
+  NACOS_USERNAME: nacos
+  NACOS_PASSWORD: nacos
+  NACOS_AUTH_TOKEN: fFmnDGQ5iePts0yJcBP6CgAK8DYoWm/tYw5rB6F3qOPYLlF7DXX8a+5IkfOGgV+L
+  TJ_MYSQL_USERNAME: root
+  TJ_MYSQL_PASSWORD: root
+  TJ_RABBITMQ_USERNAME: admin
+  TJ_RABBITMQ_PASSWORD: admin123
+  POWERJOB_MYSQL_ROOT_PASSWORD: No1Bug2Please3!
+  POWERJOB_MYSQL_PASSWORD: No1Bug2Please3!
+  GRAYLOG_PASSWORD_SECRET: somepasswordpepper
+  GRAYLOG_ROOT_PASSWORD_SHA2: 8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918
+

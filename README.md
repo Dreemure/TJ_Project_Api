@@ -15,7 +15,10 @@
 - **文档**：Knife4j（服务端）+ knife4j-gateway（网关聚合）
 - **可观测**：SkyWalking + Graylog + Logback/SLF4J、Actuator、Sentinel
 
-- **前端**：`TJ_Project_Protal`（Vue 3 学生端，独立仓库）
+- **前端**：`TJ_Project_Protal`（Vue 3 学生端）、`TJ_Project_Admin`（Vue 3 管理后台）、
+  `TJ_Project_Mp`（uni-app 微信小程序）
+- **小程序 BFF**：`TJ_Project_Mp_Api`（Elysia），保留小程序身份与展示模型，
+  业务通过 Java 网关访问，OpenAPI 文件可直接导入 Apifox
 
 ---
 
@@ -64,6 +67,26 @@ curl -i http://localhost:10010/user/users/1 -H "authorization: <access token>"
 
 完整环境说明（Nacos 配置发布、端口、变量覆盖、把业务服务也放进 Docker）见
 [`docs/local-development.md`](docs/local-development.md)。
+
+---
+
+## 快速开始（Kubernetes 全量运行）
+
+项目提供完整的 K8s 资源，包含 14 个 Java 服务、Portal、Admin、MP BFF、MySQL、Redis、
+Nacos、RabbitMQ、Seata、PowerJob、Elasticsearch、Canal、Sentinel、SkyWalking
+和 Graylog。部署后不再需要 Docker Compose 运行整套环境。
+
+```powershell
+# 1) 启用 Docker Desktop Kubernetes，并准备 ingress-nginx
+# 2) 构建 Java、前端和 Elasticsearch 镜像
+.\k8s\build-images.ps1
+
+# 3) 按基础设施 -> 初始化任务 -> 应用三阶段部署
+.\k8s\deploy.ps1 -SkipBuild
+```
+
+完整步骤、首次数据迁移、前端构建参数和验收清单见
+[`docs/kubernetes-deployment.md`](docs/kubernetes-deployment.md)。
 
 ---
 
@@ -144,6 +167,7 @@ mvn -pl tj-search -am test -DexcludedGroups= -Dgroups=integration
 | [`docs/architecture.md`](docs/architecture.md) | 整体架构：模块依赖关系、一次请求的完整链路、包结构与自动装配约定 |
 | [`docs/configuration.md`](docs/configuration.md) | **Nacos 配置体系**：18 个配置文件的分工、优先级、`shared-*` 该放什么 |
 | [`docs/local-development.md`](docs/local-development.md) | **Docker 本地依赖环境**：34 个服务、启动顺序、环境变量清单、重置数据库 |
+| [`docs/kubernetes-deployment.md`](docs/kubernetes-deployment.md) | **Kubernetes 全量部署**：后端、Portal/Admin、全部中间件、镜像构建、三阶段部署与数据迁移 |
 | [`docs/authentication.md`](docs/authentication.md) | **认证与鉴权**：职责分工、端到端流程、Token 设计、白名单与路由前缀、权限表、排查手册 |
 | [`docs/mq.md`](docs/mq.md) | **消息队列（RabbitMQ）**：接线模型、八条硬规则、全量绑定现状矩阵、排查手册、新增事件 checklist |
 | [`docs/search.md`](docs/search.md) | 搜索服务：ES 索引与查询、Canal 与 MQ 的分工、**首页热门搜索接口**、索引 mapping |

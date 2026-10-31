@@ -1,0 +1,125 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tj-portal
+  labels:
+    app.kubernetes.io/name: tj-portal
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tj-portal
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tj-portal
+        app.kubernetes.io/part-of: tj
+    spec:
+      containers:
+        - name: portal
+          image: tj/tj-portal:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tj-portal
+  labels:
+    app.kubernetes.io/name: tj-portal
+    app.kubernetes.io/part-of: tj
+spec:
+  selector:
+    app.kubernetes.io/name: tj-portal
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tj-admin
+  labels:
+    app.kubernetes.io/name: tj-admin
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tj-admin
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tj-admin
+        app.kubernetes.io/part-of: tj
+    spec:
+      containers:
+        - name: admin
+          image: tj/tj-admin:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tj-admin
+  labels:
+    app.kubernetes.io/name: tj-admin
+    app.kubernetes.io/part-of: tj
+spec:
+  selector:
+    app.kubernetes.io/name: tj-admin
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tj-mp-api
+  labels:
+    app.kubernetes.io/name: tj-mp-api
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tj-mp-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tj-mp-api
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: mp-api
+          image: tj/tj-mp-api:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: mp-api-config
+            - secretRef:
+                name: mp-api-secret
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: gateway-signing-key
+              mountPath: /run/secrets/gateway-private-key
+              readOnly: true
+            - name: logs
+              mountPath: /app/logs
+      volumes:
+        - name: gateway-signing-key
+          secret:
+            secretName: gateway-signing-key
+            items:
+              - key: private_key.pem
+                path: private_key.pem
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tj-mp-api
+  labels:
+    app.kubernetes.io/name: tj-mp-api
+    app.kubernetes.io/part-of: tj
+spec:
+  selector:
+    app.kubernetes.io/name: tj-mp-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
