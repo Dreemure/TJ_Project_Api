@@ -4,6 +4,11 @@
 > 本文区分**三种完全不同的"用 GraalVM"**，并给出本项目各自是否值得做。
 > JVM 参数层面的调优见 [`jvm-tuning.md`](jvm-tuning.md) —— 那是另一条路，不要混。
 
+> **JDK 25 AOT cache 不是 GraalVM native-image。**
+> 本项目已经在 [`docker/Dockerfile.service`](../docker/Dockerfile.service) 中启用
+> HotSpot AOT cache：应用仍以 Java 字节码运行，不需要 MyBatis-Plus 的 native 反射元数据。
+> 训练与参数细节见 [`jvm-tuning.md`](jvm-tuning.md#jdk-25-aot-cache本项目已启用)。
+
 ---
 
 ## 0. 一句话结论
@@ -18,7 +23,7 @@
 > 安装脚本 [`tools/install-graalvm.ps1`](../tools/install-graalvm.ps1) 已就绪并通过校验，
 > 但实测环境的网络从 GitHub Releases 拉 320MB 会**中途断开**，多次尝试未能下完。
 > 这不影响任何现有功能 —— 项目继续跑在 OpenJDK 25 上（`E:\jdk-25+36`），
-> 而基础镜像已参数化，想切换随时可以。脚本现已支持**断点续传 + 重试**，
+> 容器镜像固定为 Eclipse Temurin 25，并已启用 JDK 25 AOT cache。脚本现已支持**断点续传 + 重试**，
 > 网络好的时候直接重跑即可，会从断点继续而不是重头下载。
 
 **关键判断**：本项目的 native image 阻塞点不在"代码写得不好"，而在
@@ -182,28 +187,11 @@ java -version          # 输出里应出现 "GraalVM"
 > （`C:\Program Files\Microsoft\jdk-25.0.0.36-hotspot`）**并不一致**。
 > 切换前先确认 Maven / IDE 各自用的是哪个，否则会得到"命令行是 GraalVM、IDE 还是 OpenJDK"的困惑。
 
-#### 容器里切换（已参数化）
+#### 容器里切换（当前不推荐）
 
-`docker/Dockerfile.service` 的基础镜像已经做成 build arg，默认仍是 Temurin：
-
-```bash
-# 方式一：命令行覆盖
-docker compose build --build-arg JAVA_BASE_IMAGE=ghcr.io/graalvm/jdk-community:25
-
-# 方式二：改 compose 里各服务的 build.args 加一行
-#   JAVA_BASE_IMAGE: ghcr.io/graalvm/jdk-community:25
-```
-
-用的是 GraalVM 官方镜像：`ghcr.io/graalvm/jdk-community:25`
-（含 Graal JIT，Phase 1 只需这个；Phase 2 才需要 `native-image-community:25`）。
-
-> ⚠️ 官方 GraalVM 容器镜像**曾经**发布在 `ghcr.io/graalvm/jdk-community` ——
-> 我实测该仓库的 tag 只到 JDK 20，是**旧的**。
-> 当前正确来源见 [GraalVM 官方容器镜像文档](https://www.graalvm.org/jdk25/getting-started/container-images/)。
-> 换镜像别凭记忆，去文档确认 tag。
-
-**换 JDK 后 compose 里的 `-XX:MaxRAMPercentage` 等参数继续有效**
-（GraalVM 也是 HotSpot，cgroup 感知行为与 Temurin 一致）。
+`docker/Dockerfile.service` 的构建阶段和运行阶段都固定为 Eclipse Temurin 25，
+因为 AOT cache 必须与生成它的 JDK 构建号一致。不要只替换运行镜像；
+若确实要试验 Graal JIT，必须同时替换两个阶段并重新生成 `/app/aot/app.aot`。
 
 #### 验证真的跑在 Graal 编译器上
 

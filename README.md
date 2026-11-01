@@ -176,8 +176,8 @@ mvn -pl tj-search -am test -DexcludedGroups= -Dgroups=integration
 | [`docs/media.md`](docs/media.md) | 媒资模块：OSS V2 + VOD V2 分工、**播放地址契约（前端必读）**、上传流程、配置 |
 | [`docs/internal-tls.md`](docs/internal-tls.md) | 内部传输安全：现状风险清单、端口收敛、内部 TLS、mTLS 落地步骤 |
 | [`docs/security-rollout.md`](docs/security-rollout.md) | **内部加密落地方案**：分阶段步骤与验收标准、端口收敛、未决项；请求签名的取舍演变（当时不做 → 后来做上） |
-| [`docs/jvm-tuning.md`](docs/jvm-tuning.md) | **JVM 调优**：每服务内存预算、`MaxRAMPercentage` 与 cgroup 感知、怎么判断调堆还是调非堆 |
-| [`docs/graalvm.md`](docs/graalvm.md) | **GraalVM**：JIT 模式 vs native image、本项目的硬阻塞、分阶段路线 |
+| [`docs/jvm-tuning.md`](docs/jvm-tuning.md) | **JVM 调优**：JDK 25 AOT cache、每服务内存预算、`MaxRAMPercentage` 与 cgroup 感知 |
+| [`docs/graalvm.md`](docs/graalvm.md) | **GraalVM**：JDK 25 AOT cache 与 native image 的区别、本项目的硬阻塞 |
 | [`docker/tls/README.md`](docker/tls/README.md) | 内部 PKI（mTLS 证书）：生成 / 属性说明 / 轮换 / 生产注意事项 |
 | [`docs/rollout.md`](docs/rollout.md) | 发布顺序：契约演进与滚动发布、回滚、检查清单 |
 

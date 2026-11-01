@@ -81,6 +81,7 @@ try {
     }
 
     Ensure-MirroredImage 'eclipse-temurin:25-jre' 'docker.1panel.live/library/eclipse-temurin:25-jre'
+    Ensure-MirroredImage 'eclipse-temurin:25-jdk' 'docker.1panel.live/library/eclipse-temurin:25-jdk'
     Ensure-MirroredImage 'eclipse-temurin:8-jre' 'docker.1panel.live/library/eclipse-temurin:8-jre'
     Ensure-MirroredImage 'node:24-bookworm' 'docker.1panel.live/library/node:24-bookworm'
     Ensure-MirroredImage 'node:24-bookworm-slim' 'docker.m.daocloud.io/library/node:24-bookworm-slim'

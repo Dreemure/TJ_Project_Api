@@ -159,23 +159,55 @@ JAVA_TOOL_OPTIONS: '... -Xlog:gc*:file=/tmp/gc.log:time,uptime,level,tags:fileco
 
 ---
 
-## 5. 其他有效但本项目暂未启用的手段
+## 5. 其他启动与运行时手段
 
 | 手段 | 收益 | 为什么暂不做 |
 | :--- | :--- | :--- |
-| **AppCDS / AOT cache**（`-XX:ArchiveClassesAtExit` + `-XX:SharedArchiveFile`） | 启动快 20~40%，省内存 | 需要在镜像构建期跑一次"预热"；收益对这个规模的开发环境不明显，但**上生产值得做** |
+| **JDK 25 AOT cache**（`-XX:AOTCache`） | 缓存类加载、链接和初始方法画像，缩短启动预热 | **已启用**；需要在镜像构建期训练，且 JDK、classpath、CPU 架构必须匹配 |
 | **分层编译调优**（`-XX:TieredStopAtLevel=1`） | 启动更快 | 会牺牲稳态性能，只适合"启动即销毁"的场景 |
 | **`-XX:ActiveProcessorCount=N`** | 限制 JVM 看到的核数 | 容器已按 cgroup 正确上报 CPU；手工限制反而拖慢启动 |
+
+### JDK 25 AOT cache（本项目已启用）
+
+运行参数由 Compose / K8s 统一注入：
+
+```text
+-XX:AOTCache=/app/aot/app.aot
+```
+
+构建流程在 [`docker/Dockerfile.service`](../docker/Dockerfile.service) 中：
+
+1. 用 `eclipse-temurin:25-jdk` 拆开 Spring Boot fat Jar；
+2. 以一次 Spring context-refresh 作为训练运行，生成 `/app/aot/app.aot`；
+3. 运行镜像只加载缓存，不重新训练。
+
+这里必须使用普通 classpath（`classes.jar + lib/*.jar`），不能直接
+`java -jar app.jar`。实测 JDK 25 + Spring Boot 4 在复用缓存时，嵌套 Jar 启动器
+会因 `CodeSource` 丢失而抛出 NPE。改为普通 classpath 后可以保留
+`AOTClassLinking`，加载日志会显示 `Using AOT-linked classes: true`。
+
+AOT cache 不是跨版本通用的文件：
+
+- 构建 JDK 与运行 JDK 必须是同一版本/构建号，默认都是 Temurin 25+36；
+- 应用 Jar 或依赖变化后必须重新构建镜像和缓存；
+- 缓存训练的线程数、CPU 架构应与目标环境一致。
+
+这份构建期缓存属于“基线训练”，已经能覆盖 Spring、HTTP/Netty、代理和大部分
+框架类的加载。若要把收益继续做大，可在发布流水线里启动应用并跑一遍真实业务流量，
+再把生成的 `/app/aot/app.aot` 替换进镜像。
 
 ---
 
 ## 6. 与 GraalVM 的关系
 
-**JVM 调优和 GraalVM 是两条不同的路**，不要混：
+**JVM 调优、JDK AOT cache 和 GraalVM native-image 是三条不同的路**：
 
-- 本文做的都是 **HotSpot JVM** 上的参数调优 —— 不动构建方式，改几个参数就能受益，风险≈0。
+- 内存、GC、OOM 参数属于 **HotSpot JVM** 调优，不改构建方式；
+- JDK 25 AOT cache 仍然运行 HotSpot/JVM，只把类加载和部分预热结果缓存下来，
+  需要改变镜像构建流程，但不要求反射元数据；
 - GraalVM **native image** 是把 Java 提前编译成原生可执行文件，属于**构建方式**的改变，
   代价与门槛高得多，且本项目有**硬阻塞**。
 
 可行性评估与结论见 [`graalvm.md`](graalvm.md) —— 直接给结论：
-**本项目不适合全量转 native image，但可以用 GraalVM 的 JIT 模式作为 JDK 替代（低风险、有收益）。**
+**本项目不适合全量转 native image；如需缩短 JVM 启动时间，优先使用已经启用的
+JDK 25 AOT cache。**

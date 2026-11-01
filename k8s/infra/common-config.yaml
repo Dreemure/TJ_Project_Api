@@ -43,6 +43,7 @@ data:
     -XX:MaxRAMPercentage=60.0
     -XX:+ExitOnOutOfMemoryError
     -Djava.awt.headless=true
+    -XX:AOTCache=/app/aot/app.aot
 
 ---
 apiVersion: v1

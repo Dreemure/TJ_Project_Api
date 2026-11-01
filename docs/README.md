@@ -24,8 +24,8 @@
 | [security-audit.md](security-audit.md) | **mTLS 与安全基线审计**：已达标项逐条对应实现、3 个实质缺口（无吊销 / 无自动轮换 / 密钥明文落盘）、**mTLS 与 CN 授权的实测证据**（alert 116）、未覆盖范围 | 上生产前 / 做内部加密时 |
 | [security-posture.md](security-posture.md) | **整套防护对照企业基线的评价**：分层评分、4 个真缺口、**本项目作为学习项目的范围裁剪与 backlog**（哪些刻意不做、为什么） | 想了解"我们离生产标准还差多远"时 |
 | [miniapp-login.md](miniapp-login.md) | **小程序登录（Java 侧实现，保留作学习参考）**：两条链路的实现状态、**为什么手机号解密与 openid 登录都差最后一步**、微信错误码对照、与 Elysia 实现的差异 | 参考"微服务体系里怎么接微信登录"时 |
-| [jvm-tuning.md](jvm-tuning.md) | **JVM 调优**：每服务内存预算与堆占比、`-Xmx` vs `MaxRAMPercentage`、cgroup 感知实测、怎么判断该调堆还是调非堆 | 调内存 / 排查 OOMKilled 时 |
-| [graalvm.md](graalvm.md) | **GraalVM 使用与可行性**：JIT 模式 vs native image、本项目的硬阻塞（MyBatis-Plus 无 native 元数据）、分阶段路线 | 想上 GraalVM 时**先读结论** |
+| [jvm-tuning.md](jvm-tuning.md) | **JVM 调优**：JDK 25 AOT cache 的生成与加载、每服务内存预算与堆占比、cgroup 感知 | 调启动 / 内存 / 排查 OOMKilled 时 |
+| [graalvm.md](graalvm.md) | **GraalVM 使用与可行性**：JDK AOT cache vs native image、本项目的硬阻塞（MyBatis-Plus 无 native 元数据） | 想上 GraalVM native 时**先读结论** |
 | [rollout.md](rollout.md) | 发布顺序：契约演进与滚动发布、顺序反了会怎样、回滚、检查清单 | 发版前 |
 
 ---

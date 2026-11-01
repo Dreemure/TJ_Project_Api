@@ -498,7 +498,7 @@ services:
     image: tj/tj-gateway:dev
     container_name: TJ-gateway
     environment:
-      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
       NACOS_SERVER: tj-nacos:8848
       # 路径级鉴权要读 auth 服务写入的 auth:privileges（shared-redis.yaml）
       TJ_REDIS_HOST: tj-redis
@@ -543,7 +543,7 @@ services:
     image: tj/tj-auth:dev
     container_name: TJ-auth
     environment:
-      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -591,7 +591,7 @@ services:
     image: tj/tj-user:dev
     container_name: TJ-user
     environment:
-      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -646,7 +646,7 @@ services:
     image: tj/tj-course:dev
     container_name: TJ-course
     environment:
-      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -713,7 +713,7 @@ services:
     image: tj/tj-learning:dev
     container_name: TJ-learning
     environment:
-      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -780,7 +780,7 @@ services:
     image: tj/tj-exam:dev
     container_name: TJ-exam
     environment:
-      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -847,7 +847,7 @@ services:
     image: tj/tj-media:dev
     container_name: TJ-media
     environment:
-      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=55.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=55.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -914,7 +914,7 @@ services:
     image: tj/tj-message:dev
     container_name: TJ-message
     environment:
-      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=55.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=55.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -981,7 +981,7 @@ services:
     image: tj/tj-pay:dev
     container_name: TJ-pay
     environment:
-      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -1048,7 +1048,7 @@ services:
     image: tj/tj-trade:dev
     container_name: TJ-trade
     environment:
-      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -1115,7 +1115,7 @@ services:
     image: tj/tj-search:dev
     container_name: TJ-search
     environment:
-      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -1182,7 +1182,7 @@ services:
     image: tj/tj-remark:dev
     container_name: TJ-remark
     environment:
-      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=55.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=55.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -1249,7 +1249,7 @@ services:
     image: tj/tj-promotion:dev
     container_name: TJ-promotion
     environment:
-      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'
@@ -1316,7 +1316,7 @@ services:
     image: tj/tj-data:dev
     container_name: TJ-data
     environment:
-      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=55.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true'
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=55.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
       NACOS_SERVER: tj-nacos:8848
       TJ_MYSQL_HOST: tj-mysql
       TJ_MYSQL_PORT: '3306'

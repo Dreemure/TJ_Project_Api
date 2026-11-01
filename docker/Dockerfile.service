@@ -1,104 +1,67 @@
 # =============================================================================
-# 业务服务通用镜像（所有 tj-* 微服务共用这一个 Dockerfile）
+# 业务服务通用 JDK 25 AOT 镜像
 #
-# 【设计取舍】
-#   1) 不在镜像里跑 Maven：fat jar 由宿主机 `mvn -pl <module> -am package` 构建，
-#      构建上下文直接指向仓库根（compose 里 context: ..），镜像只负责"把 jar 装进去"。
-#      好处：镜像构建秒级完成、不重复下载 Maven 依赖；代价：必须先 build 再 docker build。
-#   2) JAR_FILE 是「相对构建上下文（= 仓库根目录）」的路径，不是相对本文件。
-#      例：tj-auth/target/tj-auth-0.0.1-SNAPSHOT.jar
-#      （finalName 未自定义，产物名 = artifactId-version）
-#   3) 服务启动参数/端口全部由 docker-compose.yaml 的 environment 注入，镜像保持"哑且可复用"。
+# JDK 25 的 AOT 是 HotSpot 的“类加载/链接 + 方法画像”缓存，不是 GraalVM
+# native-image。应用仍然运行在 JVM 上，因此 MyBatis-Plus、Nacos 等依赖不需要
+# native-image 的反射元数据。
 #
-# 构建示例（在 docker/ 目录下）：
-#   docker compose build tj-auth
-# 直接 docker build 时：
-#   docker build -f docker/Dockerfile.service --build-arg JAR_FILE=tj-auth/target/tj-auth-0.0.1-SNAPSHOT.jar -t tj/tj-auth:dev .
-#   （注意最后的 . 是仓库根目录，与 compose 的 context: .. 等价）
+# 关键约束：
+#   1. AOT cache 必须由与运行镜像相同版本、相同 CPU 架构的 JDK 生成；
+#      默认构建镜像和运行镜像都来自 Eclipse Temurin 25（25+36）。
+#   2. Spring Boot 的 java -jar 嵌套启动器在复用 AOT cache 时可能丢失
+#      CodeSource（JDK 25 + Spring Boot 4 实测会 NPE），因此构建阶段把 fat Jar
+#      拆成 classes.jar + lib/*.jar，运行阶段使用普通 -cp 启动。
+#   3. 构建阶段只做一次 Spring context-refresh 训练，不连接真实中间件。
+#      这是“基线缓存”；生产环境若要用真实业务流量训练，可在发布流水线中替换
+#      /app/aot/app.aot 后滚动重启。
 # =============================================================================
-# -----------------------------------------------------------------------------
-# ARG JAVA_BASE_IMAGE —— 基础镜像可切换（默认 Temurin，可换成 GraalVM）
-#
-#   为什么要有它：JDK 发行版是可以换的，而"换 JDK"这件事只应该改一处。
-#   本项目支持两种写法：
-#
-#     默认（OpenJDK）：
-#       eclipse-temurin:25-jre
-#
-#     GraalVM（含 Graal JIT 编译器，见 docs/graalvm.md 的 Phase 1）：
-#       ghcr.io/graalvm/jdk-community:25
-#       用法：docker compose build --build-arg JAVA_BASE_IMAGE=ghcr.io/graalvm/jdk-community:25
-#       或在 compose 的 build.args 里加一行。
-#
-#   ⚠️ 注意 ARG 必须**声明在 FROM 之前**才能影响 FROM —— 这是 Docker 的专门规则
-#      （FROM 之前只能出现 ARG，其它指令一律不行）。本文件早期版本的注释里写的是
-#      "ARG 不能影响 FROM"，那是错的，已更正：**全局 ARG 可以影响 FROM**，
-#      但作用域只到 FROM 之前，FROM 之后想再用必须重新声明一次（本项目不需要）。
-#
-#   换成 GraalVM 之后，compose 里的 `-XX:MaxRAMPercentage` 等参数**继续有效** ——
-#   GraalVM 也是 HotSpot，容器感知（cgroup 读内存上限）行为与 Temurin 一致。
-# -----------------------------------------------------------------------------
-ARG JAVA_BASE_IMAGE=eclipse-temurin:25-jre
-FROM ${JAVA_BASE_IMAGE}
 
-# -----------------------------------------------------------------------------
-# ARG JAR_FILE —— 构建期参数（Build Argument），不是环境变量
-#
-#   它是什么：
-#     一个只在「构建镜像时」存在的变量，值由外部传入：
-#       - 命令行： docker build --build-arg JAR_FILE=tj-auth/target/tj-auth-0.0.1-SNAPSHOT.jar ...
-#       - 或 compose： build.args 下写（本仓库用的就是这种，见 docker-compose.yaml 每个服务的 args）
-#
-#   它不是什么：
-#     不是 ENV，不会留在镜像里。容器跑起来后 `echo $JAR_FILE` 是空的 ——
-#     这正是我们想要的：jar 已经复制进去了，运行时不需要知道它当初叫什么文件名。
-#
-#   为什么需要它（本项目最关键的一点）：
-#     14 个服务共用这同一个 Dockerfile。如果这里写死路径，比如
-#       COPY tj-auth/target/tj-auth-0.0.1-SNAPSHOT.jar app.jar
-#     那这份 Dockerfile 就只能给 auth 用，其余 13 个服务都得各自复制一份 Dockerfile
-#     （14 份重复文件，改一处要改 14 处）。
-#     改成 ARG 传参后：同一份 Dockerfile 构建 14 个镜像，唯一差别就是 --build-arg 的值。
-#
-#   注意：ARG 的作用域 —— 若要用 ARG 影响 FROM（基础镜像选择），
-#   ARG 必须写在 FROM **之前**（见文件顶部 JAVA_BASE_IMAGE 的说明）。
-#   FROM 之后 ARG 的默认值会被重置，需要重新声明才能沿用；本文件的 JAR_FILE
-#   只在 FROM 之后使用，所以这样写就够了。
-# -----------------------------------------------------------------------------
+FROM eclipse-temurin:25-jdk AS aot-builder
+
 ARG JAR_FILE
+COPY ${JAR_FILE} /tmp/application.jar
 
-# -----------------------------------------------------------------------------
-# COPY ${JAR_FILE} app.jar —— 把 fat jar 从构建上下文复制进镜像，并统一改名
-#
-#   左边 ${JAR_FILE}（源）：**相对于构建上下文**的路径。
-#     构建上下文 = compose 里的 context（本项目是 ..，即仓库根目录），
-#     所以值是 "tj-auth/target/tj-auth-0.0.1-SNAPSHOT.jar" 这种「仓库根相对路径」，
-#     而不是相对 docker/Dockerfile.service 所在目录。
-#
-#   右边 app.jar（目标）：落在镜像内的路径。本镜像没有设 WORKDIR，
-#     所以是根目录下的 /app.jar —— 镜像里的 jar 名字恒定不变。
-#
-#   为什么统一改名成 app.jar：
-#     1) 下面的 ENTRYPOINT 可以写死 /app.jar，不用跟着 14 个 artifactId 变；
-#     2) 版本号从 0.0.1-SNAPSHOT 升到 1.0.0 时，只需要改 compose 的 build.args，
-#        镜像内部的路径与启动命令一个字都不用动。
-#
-#   常见坑（都实际踩过）：
-#     a) 宿主机没先 `mvn package` → 源文件不存在 → 构建报
-#        "failed to compute cache key: ... not found"。所以流程必须是「先 mvn package，再 docker compose build」。
-#     b) 构建上下文里必须能看见这个 jar —— 仓库根的 .dockerignore 用了逐级放行的写法
-#        （* → !tj-auth/ → tj-auth/* → !tj-auth/target/ → !tj-auth/target/*.jar …），
-#        只放行 14 个 jar。原因是 Docker 的规则：父目录一旦被排除，子文件无法再用 ! 找回。
-#        不加 .dockerignore 时上下文会把整个仓库（含 2GB+ 产物）传给 BuildKit，实测会导致构建被 CANCELED。
-#     c) 我司环境用了镜像加速源（swr.cn-north-4.myhuaweicloud.com/ddn-k8s/...），
-#        偶尔出现 "could not fetch content descriptor ... from remote: not found"，
-#        这是基础镜像层在加速源上缺失，`docker pull eclipse-temurin:25-jre` 刷新一次即可。
-# -----------------------------------------------------------------------------
-COPY ${JAR_FILE} app.jar
+RUN set -eux; \
+    mkdir -p /app/lib /app/aot /tmp/application /tmp/sentinel; \
+    cd /tmp/application; \
+    jar --extract --file /tmp/application.jar; \
+    awk -F ': ' '/^Start-Class:/ {print $2}' META-INF/MANIFEST.MF \
+        | tr -d '\r' > /app/start-class; \
+    test -s /app/start-class; \
+    jar --create --file /app/classes.jar -C BOOT-INF/classes .; \
+    cp -a BOOT-INF/lib/. /app/lib/; \
+    awk -F '"' '/^- / { sub("BOOT-INF/", "", $2); printf "%s/app/%s", (n++ ? ":" : ""), $2 } END { print "" }' \
+        BOOT-INF/classpath.idx > /tmp/classpath; \
+    printf '/app/classes.jar:' > /app/classpath; \
+    cat /tmp/classpath >> /app/classpath; \
+    test -s /app/classpath; \
+    start_class="$(cat /app/start-class)"; \
+    runtime_classpath="$(cat /app/classpath)"; \
+    set +e; \
+    timeout --signal=TERM --kill-after=20s 180s \
+        env LOGGING_LEVEL_ROOT=OFF \
+            SPRING_MAIN_BANNER_MODE=off \
+            java \
+            -XX:AOTCacheOutput=/app/aot/app.aot \
+            -XX:+AOTClassLinking \
+            -Dspring.context.exit=onRefresh \
+            -Dspring.config.import=optional:classpath:/aot-noop.yml \
+            -Dcsp.sentinel.log.dir=/tmp/sentinel \
+            -cp "$runtime_classpath" \
+            "$start_class" > /tmp/aot-training.log 2>&1; \
+    training_exit=$?; \
+    set -e; \
+    tail -n 40 /tmp/aot-training.log || true; \
+    rm -f /app/aot/app.aot.config; \
+    test -s /app/aot/app.aot; \
+    echo "AOT cache created: $(stat -c%s /app/aot/app.aot) bytes (training exit ${training_exit})"
 
-# 注意：这里刻意不写 EXPOSE / 不写 CMD 参数
-#   - 端口由各服务自己的 server.port / spring.grpc.server.port 决定（1001x HTTP / 1101x gRPC），写死会误导；
-#   - JVM 参数通过 JAVA_TOOL_OPTIONS 环境变量注入（见 compose），无需改 ENTRYPOINT；
-#   - 健康检查写在 compose 的 healthcheck 里（探 HTTP 端口），不写进镜像，
-#     这样同一份镜像在本地/CI/生产可以用不同的探活策略。
-ENTRYPOINT ["java","-jar","/app.jar"]
+FROM eclipse-temurin:25-jre
+
+COPY --from=aot-builder /app /app
+COPY docker/aot-entrypoint.sh /usr/local/bin/aot-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/aot-entrypoint.sh
+
+# JAVA_TOOL_OPTIONS（Compose / K8s）负责内存、OOM 和 AOT 开关；这里只固定
+# 普通 classpath 启动入口，避免 fat-Jar 的嵌套类加载器破坏 AOT cache。
+ENTRYPOINT ["/usr/local/bin/aot-entrypoint.sh"]
