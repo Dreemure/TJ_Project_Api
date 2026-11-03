@@ -5,6 +5,9 @@ package com.tjxt.tjpromotion.Constants;
  */
 public interface PromotionConstants {
 
+    /** 发放中优惠券列表的读缓存。 */
+    String ISSUING_COUPON_LIST_KEY = "promotion:issuing-coupon-list";
+
     /** 兑换码序列号的自增 key（Redis String，INCRBY 发放数量） */
     String COUPON_CODE_SERIAL_KEY = "coupon:code:serial";
 

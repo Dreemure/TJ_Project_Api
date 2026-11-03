@@ -1,10 +1,12 @@
 package com.tjxt.tjpromotion.Service.Impl;
 
+import com.alibaba.fastjson2.TypeReference;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
+import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
 import com.tjxt.tjcommon.Utils.BeanUtils;
 import com.tjxt.tjcommon.Utils.CollUtils;
@@ -40,6 +42,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -68,6 +71,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> implements ICouponService {
 
+    private static final Duration ISSUING_COUPON_TTL = Duration.ofMinutes(2);
+
     /** 定时发券任务的默认批大小（PowerJob 未传参时使用） */
     private static final int DEFAULT_ISSUE_BATCH_SIZE = 20;
 
@@ -90,6 +95,8 @@ public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> impleme
     private final CategoryCache categoryCache;
 
     private final StringRedisTemplate redisTemplate;
+
+    private final RedisCacheHelper cacheHelper;
 
     @Override
     @Transactional
@@ -178,6 +185,7 @@ public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> impleme
             coupon.setIssueEndTime(c.getIssueEndTime());
             codeService.asyncGenerateCode(coupon);
         }
+        cacheHelper.evictAfterCommit(PromotionConstants.ISSUING_COUPON_LIST_KEY);
     }
 
     /** 把券的"发放截止时间 + 库存 + 限领"写进 Redis Hash（领券 Lua 脚本的 KEYS[1]） */
@@ -231,11 +239,28 @@ public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> impleme
 
     @Override
     public List<CouponVO> queryIssuingCoupons() {
+        List<Coupon> coupons = cacheHelper.getOrLoad(
+                PromotionConstants.ISSUING_COUPON_LIST_KEY,
+                new TypeReference<List<Coupon>>() {
+                },
+                ISSUING_COUPON_TTL,
+                Duration.ofSeconds(15),
+                this::loadIssuingCoupons);
+        if (CollUtils.isEmpty(coupons)) {
+            return CollUtils.emptyList();
+        }
+        return buildIssuingCouponVos(coupons);
+    }
+
+    private List<Coupon> loadIssuingCoupons() {
         // 1.查询发放中的优惠券列表（只查手动领取的）
-        List<Coupon> coupons = lambdaQuery()
+        return lambdaQuery()
                 .eq(Coupon::getStatus, CouponStatus.ISSUING)
                 .eq(Coupon::getObtainWay, ObtainType.PUBLIC)
                 .list();
+    }
+
+    private List<CouponVO> buildIssuingCouponVos(List<Coupon> coupons) {
         if (CollUtils.isEmpty(coupons)) {
             return CollUtils.emptyList();
         }
@@ -316,6 +341,7 @@ public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> impleme
 
         // 4.删除缓存（领券脚本查不到 key 会直接拒绝领券）
         redisTemplate.delete(PromotionConstants.COUPON_CACHE_KEY_PREFIX + id);
+        cacheHelper.evictAfterCommit(PromotionConstants.ISSUING_COUPON_LIST_KEY);
     }
 
     @Override
@@ -335,9 +361,11 @@ public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> impleme
         }
         // 3.删除优惠券对应限定范围
         if (!Boolean.TRUE.equals(coupon.getSpecific())) {
+            cacheHelper.evictAfterCommit(PromotionConstants.ISSUING_COUPON_LIST_KEY);
             return;
         }
         scopeService.remove(new LambdaQueryWrapper<CouponScope>().eq(CouponScope::getCouponId, id));
+        cacheHelper.evictAfterCommit(PromotionConstants.ISSUING_COUPON_LIST_KEY);
     }
 
     @Override
@@ -375,6 +403,7 @@ public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> impleme
         for (Coupon coupon : coupons) {
             cacheCouponInfo(coupon);
         }
+        cacheHelper.evictAfterCommit(PromotionConstants.ISSUING_COUPON_LIST_KEY);
     }
 
     @Override

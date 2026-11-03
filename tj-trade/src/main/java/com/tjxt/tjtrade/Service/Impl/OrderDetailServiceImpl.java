@@ -1,10 +1,12 @@
 package com.tjxt.tjtrade.Service.Impl;
 
+import com.alibaba.fastjson2.TypeReference;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.paydomain.Constants.PayChannel;
 import com.tjxt.paydomain.Constants.RefundChannelEnum;
+import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Constants.ErrorInfo;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Exceptions.DbException;
@@ -23,10 +25,12 @@ import com.tjxt.tjtrade.Entity.OrderDetail;
 import com.tjxt.tjtrade.Entity.RefundApply;
 import com.tjxt.tjtrade.Enums.OrderStatus;
 import com.tjxt.tjtrade.Enums.RefundStatus;
+import com.tjxt.tjtrade.Constants.TradeCacheKeys;
 import com.tjxt.tjtrade.Mapper.OrderDetailMapper;
 import com.tjxt.tjtrade.Mapper.OrderMapper;
 import com.tjxt.tjtrade.Mapper.RefundApplyMapper;
 import com.tjxt.tjtrade.Model.Query.OrderDetailPageQuery;
+import com.tjxt.tjtrade.Model.Dto.EnrollmentCountDTO;
 import com.tjxt.tjtrade.Model.Vo.OrderDetailAdminVO;
 import com.tjxt.tjtrade.Model.Vo.OrderDetailPageVO;
 import com.tjxt.tjtrade.Model.Vo.OrderProgressNodeVO;
@@ -36,6 +40,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -73,6 +78,9 @@ import static com.tjxt.tjtrade.Enums.OrderStatus.REFUNDED;
 @RequiredArgsConstructor
 public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, OrderDetail> implements IOrderDetailService {
 
+    private static final Duration ENROLLMENT_TTL = Duration.ofMinutes(1);
+    private static final Duration PURCHASE_INFO_TTL = Duration.ofMinutes(1);
+
     private final UserGrpcClient userClient;
 
     private final OrderMapper orderMapper;
@@ -81,9 +89,12 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
 
     private final RoleCache roleCache;
 
+    private final RedisCacheHelper cacheHelper;
+
     @Override
     @Transactional
     public void updateStatusByOrderId(Long orderId, Integer status) {
+        List<OrderDetail> details = queryByOrderId(orderId);
         boolean success = lambdaUpdate()
                 .set(OrderDetail::getStatus, status)
                 .eq(OrderDetail::getOrderId, orderId)
@@ -91,6 +102,7 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
         if (!success) {
             throw new DbException(ErrorInfo.Msg.DB_UPDATE_EXCEPTION);
         }
+        evictEnrollmentCaches(details);
     }
 
     @Override
@@ -305,14 +317,19 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
             }
         }
         updateBatchById(details);
+        evictEnrollmentCaches(details);
     }
 
     @Override
     public void updateRefundStatusById(Long orderDetailId, int status) {
+        OrderDetail detail = getById(orderDetailId);
         lambdaUpdate()
                 .set(OrderDetail::getRefundStatus, status)
                 .eq(OrderDetail::getId, orderDetailId)
                 .update();
+        if (detail != null) {
+            evictEnrollmentCaches(List.of(detail));
+        }
     }
 
     @Override
@@ -354,17 +371,19 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
         if (CollUtils.isEmpty(courseIdList)) {
             return CollUtils.emptyMap();
         }
-        // 1.条件构造
-        QueryWrapper<OrderDetail> wrapper = new QueryWrapper<>();
-        wrapper.lambda()
-                .in(OrderDetail::getCourseId, courseIdList)
-                .in(OrderDetail::getStatus, PAYED.getValue(), FINISHED.getValue(), ENROLLED.getValue());
-
-        // 2.统计
-        List<IdAndNumDTO> list = baseMapper.countEnrollNumOfCourse(wrapper);
-
-        // 3.转换返回
-        return IdAndNumDTO.toMap(list);
+        List<EnrollmentCountDTO> counts = cacheHelper.getOrLoadBatch(
+                courseIdList,
+                TradeCacheKeys::enrollmentCount,
+                new TypeReference<EnrollmentCountDTO>() {
+                },
+                ENROLLMENT_TTL,
+                Duration.ZERO,
+                missingIds -> loadEnrollmentCounts(missingIds),
+                EnrollmentCountDTO::courseId);
+        return counts.stream().collect(Collectors.toMap(
+                EnrollmentCountDTO::courseId,
+                EnrollmentCountDTO::count,
+                (left, right) -> left));
     }
 
     @Override
@@ -387,6 +406,16 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
 
     @Override
     public CoursePurchaseInfoDTO getPurchaseInfoOfCourse(Long courseId) {
+        return cacheHelper.getOrLoad(
+                TradeCacheKeys.coursePurchase(courseId),
+                new TypeReference<CoursePurchaseInfoDTO>() {
+                },
+                PURCHASE_INFO_TTL,
+                PURCHASE_INFO_TTL,
+                () -> loadPurchaseInfo(courseId));
+    }
+
+    private CoursePurchaseInfoDTO loadPurchaseInfo(Long courseId) {
         // 1.统计报名人数（已支付/已完成/已报名）
         Integer enrollNum = Math.toIntExact(lambdaQuery()
                 .eq(OrderDetail::getCourseId, courseId)
@@ -401,5 +430,26 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
         Integer realPayAmount = baseMapper.countRealPayAmountByCourseId(courseId);
 
         return new CoursePurchaseInfoDTO(enrollNum, refundNum, realPayAmount == null ? 0 : realPayAmount);
+    }
+
+    private List<EnrollmentCountDTO> loadEnrollmentCounts(List<Long> courseIds) {
+        QueryWrapper<OrderDetail> wrapper = new QueryWrapper<>();
+        wrapper.lambda()
+                .in(OrderDetail::getCourseId, courseIds)
+                .in(OrderDetail::getStatus, PAYED.getValue(), FINISHED.getValue(), ENROLLED.getValue());
+        Map<Long, Integer> countMap = IdAndNumDTO.toMap(baseMapper.countEnrollNumOfCourse(wrapper));
+        return courseIds.stream()
+                .map(courseId -> new EnrollmentCountDTO(courseId, countMap.getOrDefault(courseId, 0)))
+                .toList();
+    }
+
+    private void evictEnrollmentCaches(List<OrderDetail> details) {
+        cacheHelper.evictAllAfterCommit(details.stream()
+                .map(OrderDetail::getCourseId)
+                .distinct()
+                .flatMap(courseId -> java.util.stream.Stream.of(
+                        TradeCacheKeys.enrollmentCount(courseId),
+                        TradeCacheKeys.coursePurchase(courseId)))
+                .toList());
     }
 }

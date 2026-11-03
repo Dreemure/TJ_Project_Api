@@ -204,13 +204,17 @@ tj:
 用户 ID 取自 `UserContext`（未登录时不填用户字段）。
 **实体字段上需要 `@TableField(fill = ...)` 才会生效。**
 
-### 7.7 Redis 不可达时服务启动失败
+### 7.7 Redis 不可达时缓存降级
 
 只要配置了 `spring.data.redis.host`（`shared-redis.yaml` 提供），`tj-common` 的 `RedissonConfig`
-就会创建 `RedissonClient` → 分布式锁 `@Lock` 可用；Redis 不可达时该服务**启动失败**（与老项目一致）。
+就会创建 `RedissonClient` → 分布式锁 `@Lock` 可用。Redisson 使用延迟初始化，
+因此 Redis 暂时不可用不会阻止服务启动；首次访问 Redis 失败时，普通读缓存按未命中回源。
 
 - `lettuce.pool.*` 需要 `commons-pool2` 才生效（缺了不报错但**静默不池化**）。
 - `tj-media` 显式排除了 `spring-data-redis` / `redisson`（它不需要 Redis）。
+- 普通读缓存使用 `tj-common` 的 `RedisCacheHelper`；Redis 整体故障期间所有请求都会回源，
+  此时需要 Sentinel 和数据库容量限制兜底，不能把“缓存故障可降级”等同于“数据库不会被压垮”。
+  缓存策略见 [`cache.md`](cache.md)。
 
 ### 7.8 PowerJob 按需启用
 

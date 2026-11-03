@@ -7,6 +7,8 @@ import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
 import com.github.benmanes.caffeine.cache.Cache;
 import lombok.RequiredArgsConstructor;
 
+import java.util.Optional;
+
 /**
  * 角色缓存管理。
  * 职责：基于 Caffeine 缓存角色数据（key=角色id），提供角色名称查询与员工名称拼接能力。
@@ -18,7 +20,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class RoleCache {
 
-    private final Cache<Long, RoleDTO> roleCaches;
+    private final Cache<Long, Optional<RoleDTO>> roleCaches;
     private final AuthGrpcClient authGrpcClient;
 
     /**
@@ -31,18 +33,13 @@ public class RoleCache {
         if (roleId == null) {
             return null;
         }
-        // ⚠️ 不能用 roleCaches.get(roleId, mappingFunction)：Caffeine 的该方法**不允许映射函数返回 null**
-        // （会直接抛 NullPointerException）。而 queryRoleById 在"调用失败/角色不存在"时正是返回 null，
-        // 所以这里手工处理 miss，把 null 挡在缓存之外。
-        RoleDTO role = roleCaches.getIfPresent(roleId);
-        if (role == null) {
-            role = authGrpcClient.queryRoleById(roleId);
-            if (role == null) {
-                return null;
-            }
-            roleCaches.put(roleId, role);
+        Optional<RoleDTO> cached = roleCaches.getIfPresent(roleId);
+        if (cached != null) {
+            return cached.map(RoleDTO::getName).orElse(null);
         }
-        return role.getName();
+        RoleDTO role = authGrpcClient.queryRoleById(roleId);
+        roleCaches.put(roleId, Optional.ofNullable(role));
+        return role == null ? null : role.getName();
     }
 
     /**

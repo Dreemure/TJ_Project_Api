@@ -14,8 +14,8 @@ spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_trade?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-    username: ${TJ_MYSQL_USERNAME:root}
-    password: ${TJ_MYSQL_PASSWORD:root}
+    username: ${TJ_MYSQL_USERNAME:tj_trade}
+    password: ${TJ_MYSQL_PASSWORD:}
   cloud:
     stream:
       # 参与绑定的函数（纯 Stream 函数式）。函数名必须与各消费端的 @Bean 方法名一致，

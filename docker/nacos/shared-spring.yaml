@@ -113,9 +113,17 @@ spring:
         #    任何一个还没配好证书的服务都会立刻调不通，而且报错是"对端未提供证书"，
         #    很难一眼看出是哪个服务没配。
         client-auth: ${TJ_TLS_CLIENT_AUTH:none}
+  cloud:
+    nacos:
+      discovery:
+        secure: ${TJ_TLS_ENABLED:false}
 
 server:
   shutdown: graceful
+  ssl:
+    enabled: ${TJ_TLS_ENABLED:false}
+    bundle: internal
+    client-auth: ${TJ_HTTP_CLIENT_AUTH:none}
 
 # ==================== API 文档（Knife4j / springdoc） ====================
 # 说明：
@@ -125,6 +133,74 @@ server:
 #   - 网关是响应式应用，Knife4jConfiguration 有 @ConditionalOnWebApplication(SERVLET) 守卫，
 #     不会在网关生效（网关文档由 knife4j.gateway 聚合，见 gateway-service.yaml）
 tj:
+  security:
+    field-encryption:
+      enabled: ${TJ_FIELD_ENCRYPTION_ENABLED:false}
+      key: ${TJ_FIELD_ENCRYPTION_KEY:}
+      blind-index-key: ${TJ_FIELD_BLIND_INDEX_KEY:}
+    headers:
+      enabled: true
+      hsts-enabled: ${TJ_HSTS_ENABLED:true}
+      hsts-max-age-seconds: 31536000
+      content-security-policy: >-
+        default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';
+        script-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self';
+        frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'
+
+  # gRPC 调用方身份授权与 CRL 吊销检查。
+  mtls:
+    enabled: ${TJ_MTLS_ENABLED:false}
+    require-certificate: true
+    require-client-certificate: true
+    crl-enabled: ${TJ_MTLS_CRL_ENABLED:false}
+    crl-file: ${TJ_TLS_CRL:file:./keys/internal-ca.crl}
+    ca-certificate: ${TJ_TLS_CA:file:./keys/internal-ca.crt}
+    crl-refresh-interval: 5m
+    http-allowed-callers:
+      - gateway-service
+    rules:
+      AuthService:
+        - user-service
+        - trade-service
+      UserService:
+        - auth-service
+        - course-service
+        - exam-service
+        - learning-service
+        - media-service
+        - message-service
+        - search-service
+        - trade-service
+      CourseService:
+        - user-service
+        - learning-service
+        - media-service
+        - exam-service
+        - trade-service
+        - search-service
+        - remark-service
+        - promotion-service
+      LearningService:
+        - course-service
+        - media-service
+        - remark-service
+      ExamService:
+        - course-service
+      PromotionService:
+        - trade-service
+      RemarkService:
+        - learning-service
+      SearchService:
+        - learning-service
+      TradeService:
+        - user-service
+        - course-service
+      MessageService:
+        - learning-service
+        - remark-service
+      PayService:
+        - trade-service
+
   swagger:
     enable: true # 开启文档装配
     enable-response-wrap: true # 接口返回值统一按 R<T> 展示

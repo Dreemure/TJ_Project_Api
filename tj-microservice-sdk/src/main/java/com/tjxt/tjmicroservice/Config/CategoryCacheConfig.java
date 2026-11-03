@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Bean;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 课程分类缓存自动配置。
@@ -32,7 +33,7 @@ public class CategoryCacheConfig {
         return Caffeine.newBuilder()
                 .initialCapacity(1)                        // 初始容量
                 .maximumSize(10_000)                       // 最大条目数
-                .expireAfterWrite(Duration.ofMinutes(30))  // 写入后 30 分钟过期
+                .expireAfter(jitteredExpiry(Duration.ofMinutes(5)))
                 .build();
     }
 
@@ -44,5 +45,30 @@ public class CategoryCacheConfig {
             Cache<String, Map<Long, CategoryBasicDTO>> categoryCaches,
             CourseGrpcClient courseGrpcClient) {
         return new CategoryCache(categoryCaches, courseGrpcClient);
+    }
+
+    private static <K, V> com.github.benmanes.caffeine.cache.Expiry<K, V> jitteredExpiry(Duration base) {
+        return new com.github.benmanes.caffeine.cache.Expiry<>() {
+            @Override
+            public long expireAfterCreate(K key, V value, long currentTime) {
+                return jitterNanos(base);
+            }
+
+            @Override
+            public long expireAfterUpdate(K key, V value, long currentTime, long currentDuration) {
+                return jitterNanos(base);
+            }
+
+            @Override
+            public long expireAfterRead(K key, V value, long currentTime, long currentDuration) {
+                return currentDuration;
+            }
+        };
+    }
+
+    private static long jitterNanos(Duration base) {
+        long baseNanos = base.toNanos();
+        long delta = baseNanos / 6;
+        return ThreadLocalRandom.current().nextLong(baseNanos - delta, baseNanos + delta + 1);
     }
 }

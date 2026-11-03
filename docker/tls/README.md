@@ -1,5 +1,9 @@
 # 内部 PKI（mTLS 证书）运维说明
 
+> **当前修订**：叶证书默认 90 天；已加入本地 CRL、按服务隔离的运行时证书目录，
+> 以及 `manage-internal-crl.ps1` 的生成、吊销和到期检查能力。
+> 完整安全启动流程见 [`../../docs/security-hardening.md`](../../docs/security-hardening.md)。
+
 > 生成脚本：[`gen-internal-pki.ps1`](gen-internal-pki.ps1)
 > 落地步骤：[`../../docs/security-rollout.md`](../../docs/security-rollout.md)
 > 风险分析：[`../../docs/internal-tls.md`](../../docs/internal-tls.md)
@@ -71,7 +75,7 @@ docker/tls/
 | EKU | `serverAuth` **+** `clientAuth` | 只写 serverAuth 是 mTLS 最经典的坑：单向 TLS 正常，切 mTLS 就握手失败 |
 | 私钥格式 | **PKCS#8**（`BEGIN PRIVATE KEY`） | Spring Boot 的 PEM bundle 不认 SEC1（`BEGIN EC PRIVATE KEY`） |
 | 算法 | CA=RSA-3072 / 叶子=ECDSA P-256 | CA 只在签发时用（性能无关），叶子在每次握手用（要快、要小） |
-| 有效期 | CA 3650 天 / 叶子 825 天 | CA 必须显著长于叶子，否则会出现"叶子没过期但签它的 CA 过期了" |
+| 有效期 | CA 3650 天 / 叶子 90 天 | CA 必须显著长于叶子，否则会出现"叶子没过期但签它的 CA 过期了" |
 
 ---
 
@@ -91,7 +95,7 @@ docker/tls/
 
 ## 5. 轮换
 
-叶子证书 825 天，CA 3650 天。轮换叶子**不需要停机**，顺序如下：
+叶子证书 90 天，CA 3650 天。轮换叶子**不需要停机**，顺序如下：
 
 ```powershell
 # 1) 重签（-Force）
@@ -120,7 +124,7 @@ openssl x509 -in docker/tls/auth-service.crt -noout -dates
 | 私钥存放 | 仓库外的 `docker/tls/` | Vault / KMS / 云 Secrets Manager，部署时下发 |
 | `internal-ca.key` | 留在工作目录 | **签发完就移走**（或根本不落地，由 Vault 直接签） |
 | 分发方式 | 挂载目录 | 卷挂载 / init container 拉取，不进镜像 |
-| 有效期 | 825 天 | 更短 + 自动轮换（cert-manager 之类） |
+| 有效期 | 90 天 | 自动轮换并持续发布 CRL（cert-manager/Vault 之类） |
 | CA 分离 | 单一内部 CA | 内部服务与外部合作方**用不同 CA**（信任域隔离） |
 
 > ⚠️ `internal-ca.key` 泄露 = 任何人都能签发被所有服务信任的证书 = 可以冒充网关，

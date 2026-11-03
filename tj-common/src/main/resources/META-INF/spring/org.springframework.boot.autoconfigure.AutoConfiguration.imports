@@ -5,5 +5,8 @@ com.tjxt.tjcommon.Autoconfigure.Mybatis.MybatisPlusConfig
 com.tjxt.tjcommon.Autoconfigure.Swagger.Knife4jConfiguration
 com.tjxt.tjcommon.Autoconfigure.Mq.MqConfig
 com.tjxt.tjcommon.Autoconfigure.Redisson.RedissonConfig
+com.tjxt.tjcommon.Autoconfigure.Cache.RedisCacheAutoConfiguration
+com.tjxt.tjcommon.Autoconfigure.Security.FieldEncryptionAutoConfiguration
+com.tjxt.tjcommon.Autoconfigure.Security.MtlsSecurityAutoConfiguration
 com.tjxt.tjcommon.Autoconfigure.VirtualThread.VirtualThreadConfig
 com.tjxt.tjcommon.Autoconfigure.PowerJob.PowerJobConfig

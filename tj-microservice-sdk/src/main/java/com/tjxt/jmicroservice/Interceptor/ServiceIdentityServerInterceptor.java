@@ -1,5 +1,6 @@
 package com.tjxt.tjmicroservice.Interceptor;
 
+import com.tjxt.tjcommon.Security.CertificateRevocationChecker;
 import com.tjxt.tjmicroservice.Config.CallerAuthorizationProperties;
 import io.grpc.Grpc;
 import io.grpc.Metadata;
@@ -7,7 +8,6 @@ import io.grpc.ServerCall;
 import io.grpc.ServerCallHandler;
 import io.grpc.ServerInterceptor;
 import io.grpc.Status;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.grpc.server.GlobalServerInterceptor;
 
@@ -41,10 +41,21 @@ import java.security.cert.X509Certificate;
  */
 @Slf4j
 @GlobalServerInterceptor
-@RequiredArgsConstructor
 public class ServiceIdentityServerInterceptor implements ServerInterceptor {
 
     private final CallerAuthorizationProperties properties;
+    private final CertificateRevocationChecker revocationChecker;
+
+    public ServiceIdentityServerInterceptor(CallerAuthorizationProperties properties) {
+        this(properties, null);
+    }
+
+    public ServiceIdentityServerInterceptor(
+            CallerAuthorizationProperties properties,
+            CertificateRevocationChecker revocationChecker) {
+        this.properties = properties;
+        this.revocationChecker = revocationChecker;
+    }
 
     @Override
     public <ReqT, RespT> ServerCall.Listener<ReqT> interceptCall(
@@ -58,7 +69,8 @@ public class ServiceIdentityServerInterceptor implements ServerInterceptor {
 
         String serviceName = call.getMethodDescriptor().getServiceName();
         String methodName = call.getMethodDescriptor().getFullMethodName();
-        String callerCn = resolveCallerCn(call);
+        X509Certificate certificate = resolvePeerCertificate(call);
+        String callerCn = certificate == null ? null : extractCn(certificate);
 
         // 1. 调用方没带证书
         if (callerCn == null) {
@@ -72,7 +84,22 @@ public class ServiceIdentityServerInterceptor implements ServerInterceptor {
             return next.startCall(call, headers);
         }
 
-        // 2. 查允许列表
+        // 2. 已配置 CRL 时必须确认证书没有进入吊销列表
+        if (revocationChecker != null) {
+            try {
+                if (revocationChecker.isRevoked(certificate)) {
+                    reject(call, serviceName, methodName, callerCn, "调用方证书已被吊销");
+                    return new ServerCall.Listener<>() {
+                    };
+                }
+            } catch (IllegalStateException e) {
+                reject(call, serviceName, methodName, callerCn, "调用方证书吊销状态不可确认");
+                return new ServerCall.Listener<>() {
+                };
+            }
+        }
+
+        // 3. 查允许列表
         if (!properties.isAllowed(serviceName, callerCn)) {
             reject(call, serviceName, methodName, callerCn, "调用方无权访问该服务");
             return new ServerCall.Listener<>() {
@@ -90,7 +117,7 @@ public class ServiceIdentityServerInterceptor implements ServerInterceptor {
      *
      * @return CN；没有 TLS 会话（明文连接）或对端未提供证书时返回 null
      */
-    private String resolveCallerCn(ServerCall<?, ?> call) {
+    private X509Certificate resolvePeerCertificate(ServerCall<?, ?> call) {
         try {
             SSLSession sslSession = call.getAttributes().get(Grpc.TRANSPORT_ATTR_SSL_SESSION);
             if (sslSession == null) {
@@ -104,7 +131,7 @@ public class ServiceIdentityServerInterceptor implements ServerInterceptor {
             if (!(peerCertificates[0] instanceof X509Certificate x509)) {
                 return null;
             }
-            return extractCn(x509);
+            return x509;
         } catch (SSLPeerUnverifiedException e) {
             // 对端没提供证书（只做了单向 TLS）—— 与"明文连接"同样处理
             return null;

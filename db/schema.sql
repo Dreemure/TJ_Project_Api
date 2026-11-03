@@ -62,7 +62,7 @@ DROP TABLE IF EXISTS `login_record`;
 CREATE TABLE IF NOT EXISTS `login_record` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
   `user_id` bigint NOT NULL COMMENT '用户id',
-  `cell_phone` char(11) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '手机号码',
+  `cell_phone` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '手机号密文',
   `login_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '登录时间',
   `logout_time` datetime DEFAULT NULL COMMENT '登出时间',
   `duration` bigint DEFAULT '0' COMMENT '登录时长，单位是秒',
@@ -173,6 +173,9 @@ INSERT INTO `login_record` (`id`, `user_id`, `cell_phone`, `login_time`, `logout
 	(98, 1, NULL, '2022-09-27 21:14:07', NULL,0, '192.168.150.1'),
 	(99, 1, NULL, '2022-09-27 21:15:49', NULL,0, '192.168.150.1'),
 	(100, 1, NULL, '2022-09-27 21:15:53', NULL,0, '192.168.150.1');
+
+-- 学习项目不保留明文历史数据；登录记录由运行中的应用使用 AES-GCM 写入。
+DELETE FROM `login_record`;
 
 -- 导出  表 tj_auth.menu 结构
 DROP TABLE IF EXISTS `menu`;
@@ -2602,7 +2605,8 @@ DROP TABLE IF EXISTS `user`;
 CREATE TABLE IF NOT EXISTS `user` (
   `id` bigint NOT NULL COMMENT '主键',
   `username` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '用户名',
-  `cell_phone` varchar(11) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '手机号',
+  `cell_phone` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '手机号密文',
+  `cell_phone_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '手机号 HMAC 盲索引',
   `password` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '密码',
   `type` tinyint NOT NULL DEFAULT '0' COMMENT '用户类型：1-员工, 2-普通学员，3-老师',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '账户状态：0-禁用 1-正常',
@@ -2612,7 +2616,7 @@ CREATE TABLE IF NOT EXISTS `user` (
   `updater` bigint DEFAULT '0' COMMENT '更新者id',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE KEY `username_idx` (`username`) USING BTREE,
-  UNIQUE KEY `cell_idx` (`cell_phone`,`type`) USING BTREE,
+  UNIQUE KEY `cell_idx` (`cell_phone_hash`,`type`) USING BTREE,
   KEY `type_idx` (`type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学员用户表';
 
@@ -2663,13 +2667,13 @@ CREATE TABLE IF NOT EXISTS `user_detail` (
   `name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '' COMMENT '名字',
   `gender` tinyint NOT NULL DEFAULT '0' COMMENT '性别：0-男性，1-女性',
   `icon` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '头像地址',
-  `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '邮箱',
-  `qq` varchar(18) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT 'QQ号码',
+  `email` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '邮箱密文',
+  `qq` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT 'QQ号码密文',
   `birthday` date DEFAULT NULL COMMENT '生日',
   `job` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '岗位',
-  `province` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '省',
-  `city` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '市',
-  `district` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '区',
+  `province` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '省密文',
+  `city` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '市密文',
+  `district` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '区密文',
   `intro` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '个人介绍',
   `photo` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '形象照地址',
   `role_id` bigint NOT NULL COMMENT '角色id',
@@ -2722,6 +2726,9 @@ INSERT INTO `user_detail` (`id`, `type`, `name`, `gender`, `icon`, `email`, `qq`
 	(1628197520280649730, 2, '月亮公主', 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 2, 0, '2023-02-22 08:58:37', '2023-02-22 09:04:43', NULL, 0, 0),
 	(1630092739039825922, 1, '老墨', 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 4, 0, '2023-02-27 14:29:29', '2023-02-27 14:29:29', 1, 1, 0);
 
+-- 纯加密环境不导入示例明文用户；账号由应用通过 AES-GCM 写入。
+DELETE FROM `user_detail`;
+DELETE FROM `user`;
 
 -- =============================================================================
 -- 补充：本项目共 13 个服务需要数据库，原导出文件只含前 9 个库，以下 4 个库为本次补齐

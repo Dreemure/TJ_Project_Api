@@ -48,6 +48,8 @@ public class RedissonConfig {
     @ConditionalOnMissingBean(RedissonClient.class)
     public RedissonClient redissonClient(RedisConnectionProperties props) {
         Config config = new Config();
+        // Redis 暂时不可用时允许服务先启动；首次访问失败会由缓存组件按未命中回源。
+        config.setLazyInitialization(true);
         String address = "redis://%s:%d".formatted(props.getHost(), props.getPort());
         var single = config.useSingleServer()
                 .setAddress(address)

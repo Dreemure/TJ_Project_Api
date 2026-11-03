@@ -142,3 +142,57 @@ spec:
         - name: sql
           configMap:
             name: mp-db-init
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tj-db-service-users-init
+  labels:
+    app.kubernetes.io/name: tj-db-service-users-init
+    app.kubernetes.io/part-of: tj
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tj-db-service-users-init
+        app.kubernetes.io/part-of: tj
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: wait-for-mysql
+          image: envoyproxy/envoy:v1.36.7
+          imagePullPolicy: Never
+          command:
+            - /usr/bin/bash
+            - -c
+            - until (echo > /dev/tcp/tj-mysql/3306) 2>/dev/null; do echo waiting for tj-mysql; sleep 3; done
+      containers:
+        - name: create-service-users
+          image: mysql:8.0
+          imagePullPolicy: Never
+          envFrom:
+            - secretRef:
+                name: tj-db-service-secrets
+          env:
+            - name: TJ_MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: TJ_MYSQL_PASSWORD
+          command: ["/bin/sh", "/scripts/init-service-users.sh"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: scripts
+          configMap:
+            name: db-service-users

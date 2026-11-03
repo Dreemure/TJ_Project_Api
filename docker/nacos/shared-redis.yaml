@@ -11,3 +11,13 @@ spring:
           max-idle: 8
           min-idle: 1
           max-wait: 300ms
+
+tj:
+  cache:
+    enabled: true
+    key-prefix: "tj:cache:v1:"
+    default-ttl: 10m
+    null-ttl: 45s
+    ttl-jitter-ratio: 0.2
+    rebuild-lock-wait: 2s
+    rebuild-lock-lease: 10s

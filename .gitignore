@@ -48,7 +48,12 @@ logs/
 #   保留 gen-internal-pki.ps1 本身（生成脚本要入库，产物不要）。
 docker/tls/*
 !docker/tls/gen-internal-pki.ps1
+!docker/tls/manage-internal-crl.ps1
 !docker/tls/README.md
+
+# 本地数据库密码、字段加密密钥和 TLS 开关
+docker/.env
+k8s/infra/generated-security-secret.yaml
 
 # CI 在打包阶段生成的 jar 清单（构建产物，不是源码）
 jar-manifest.md

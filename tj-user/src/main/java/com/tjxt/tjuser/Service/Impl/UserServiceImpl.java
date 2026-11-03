@@ -1,11 +1,14 @@
 package com.tjxt.tjuser.Service.Impl;
 
+import com.alibaba.fastjson2.TypeReference;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Enums.UserType;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Exceptions.ForbiddenException;
 import com.tjxt.tjcommon.Exceptions.UnauthorizedException;
 import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
+import com.tjxt.tjcommon.Security.SensitiveFieldCrypto;
 import com.tjxt.tjcommon.Utils.AssertUtils;
 import com.tjxt.tjcommon.Utils.BeanUtils;
 import com.tjxt.tjcommon.Utils.CollUtils;
@@ -15,6 +18,7 @@ import com.tjxt.tjmicroservice.Client.AuthGrpcClient;
 import com.tjxt.tjmicroservice.Model.Dto.Auth.RoleDTO;
 import com.tjxt.tjmicroservice.Model.Dto.User.LoginFormDTO;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
+import com.tjxt.tjuser.Constants.UserConstants;
 import com.tjxt.tjuser.Entity.User;
 import com.tjxt.tjuser.Entity.UserDetail;
 import com.tjxt.tjuser.Enums.UserStatus;
@@ -29,6 +33,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.List;
 
 import static com.tjxt.tjuser.Constants.UserConstants.DEFAULT_PASSWORD;
@@ -36,6 +41,7 @@ import static com.tjxt.tjuser.Constants.UserConstants.STUDENT_ROLE_ID;
 import static com.tjxt.tjuser.Constants.UserConstants.STUDENT_ROLE_NAME;
 import static com.tjxt.tjuser.Constants.UserConstants.TEACHER_ROLE_ID;
 import static com.tjxt.tjuser.Constants.UserConstants.TEACHER_ROLE_NAME;
+import static com.tjxt.tjcommon.Constants.RegexConstants.PHONE_PATTERN;
 import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.ILLEGAL_LOGIN_TYPE;
 import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.INVALID_UN;
 import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.INVALID_UN_OR_PW;
@@ -58,6 +64,13 @@ import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.USER_ID_NOT_EXISTS;
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IUserService {
+
+    private static final Duration PROFILE_TTL = Duration.ofMinutes(15);
+    private static final Duration NULL_TTL = Duration.ofSeconds(45);
+
+    private final RedisCacheHelper cacheHelper;
+
+    private final SensitiveFieldCrypto fieldCrypto;
 
     /** 密码加密器，Bean 由 {@code Config/UserConfig} 提供 */
     private final PasswordEncoder passwordEncoder;
@@ -118,10 +131,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             throw new BadRequestException(INVALID_UN);
         }
         // 2.根据用户名或手机号查询
-        User user = lambdaQuery()
-                .eq(StringUtils.isNotBlank(username), User::getUsername, username)
-                .eq(StringUtils.isNotBlank(cellPhone), User::getCellPhone, cellPhone)
-                .one();
+        String phone = StringUtils.isNotBlank(cellPhone)
+                ? cellPhone
+                : StringUtils.isNotBlank(username) && username.matches(PHONE_PATTERN) ? username : null;
+        User user = phone != null
+                ? lambdaQuery().eq(User::getCellPhoneHash, fieldCrypto.blindIndex(phone)).one()
+                : lambdaQuery().eq(User::getUsername, username).one();
         AssertUtils.isNotNull(user, INVALID_UN_OR_PW);
         // 3.校验是否禁用
         if (user.getStatus() == UserStatus.FROZEN) {
@@ -145,7 +160,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         // 1.校验验证码
         codeService.verifyCode(phone, code);
         // 2.根据手机号查询
-        User user = lambdaQuery().eq(User::getCellPhone, phone).one();
+        User user = lambdaQuery().eq(User::getCellPhoneHash, fieldCrypto.blindIndex(phone)).one();
         if (user == null) {
             throw new BadRequestException(PHONE_NOT_EXISTS);
         }
@@ -201,7 +216,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         // 1.验证码校验
         codeService.verifyCode(cellPhone, code);
         // 2.查询用户
-        User oldUser = lambdaQuery().eq(User::getCellPhone, cellPhone).one();
+        User oldUser = lambdaQuery()
+                .eq(User::getCellPhoneHash, fieldCrypto.blindIndex(cellPhone))
+                .one();
         if (oldUser == null) {
             // 手机号不存在
             throw new BadRequestException(PHONE_NOT_EXISTS);
@@ -224,15 +241,20 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (userId == null) {
             return null;
         }
-        // 2.查询用户
+        return cacheHelper.getOrLoad(
+                UserConstants.myInfo(userId),
+                new TypeReference<UserDetailVO>() {
+                },
+                PROFILE_TTL,
+                NULL_TTL,
+                () -> loadMyInfo(userId));
+    }
+
+    private UserDetailVO loadMyInfo(Long userId) {
         UserDetail userDetail = detailService.queryById(userId);
         AssertUtils.isNotNull(userDetail, USER_ID_NOT_EXISTS);
-        // 3.封装vo
         UserType type = userDetail.getType();
-        // 3.1.基本信息
         UserDetailVO vo = BeanUtils.toBean(userDetail, UserDetailVO.class);
-        // 3.2.角色名称：员工要查 auth 服务，学生/老师用固定名称；
-        //     detail 行缺失时 type 为 null（LEFT JOIN 未命中），此时不设置角色名而不是抛 NPE
         if (type != null) {
             switch (type) {
                 case STAFF -> {
@@ -261,7 +283,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         User user = new User();
         user.setPassword(passwordEncoder.encode(DEFAULT_PASSWORD));
         user.setCellPhone(userDTO.getCellPhone());
-        user.setUsername(userDTO.getCellPhone());
+        user.setCellPhoneHash(fieldCrypto.blindIndex(userDTO.getCellPhone()));
+        user.setUsername(accountNameForPhone(userDTO.getCellPhone()));
         user.setType(type);
         save(user);
         // 3.新增详情：id 与账号表共用同一个主键
@@ -278,6 +301,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             }
         }
         detailService.save(detail);
+        evictUserCache(user.getId());
         return user.getId();
     }
 
@@ -290,13 +314,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             User user = new User();
             user.setId(userDTO.getId());
             user.setCellPhone(cellphone);
-            user.setUsername(cellphone);
+            user.setCellPhoneHash(fieldCrypto.blindIndex(cellphone));
+            user.setUsername(accountNameForPhone(cellphone));
             updateById(user);
         }
         // 2.修改详情：type 不允许通过该接口变更
         UserDetail detail = BeanUtils.toBean(userDTO, UserDetail.class);
         detail.setType(null);
         detailService.updateById(detail);
+        evictUserCache(userDTO.getId());
     }
 
     @Override
@@ -329,6 +355,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         detail.setRoleId(null);
         detail.setType(null);
         detailService.updateById(detail);
+        evictUserCache(UserContext.getUser());
     }
 
     @Override
@@ -336,15 +363,18 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         // 1.验证码校验
         codeService.verifyCode(user.getCellPhone(), code);
         // 2.判断手机号是否存在
-        long count = lambdaQuery().eq(User::getCellPhone, user.getCellPhone()).count();
+        String phoneHash = fieldCrypto.blindIndex(user.getCellPhone());
+        long count = lambdaQuery().eq(User::getCellPhoneHash, phoneHash).count();
         if (count > 0) {
             throw new BadRequestException(PHONE_ALREADY_EXISTS);
         }
         // 3.加密密码
         user.setPassword(passwordEncoder.encode(user.getPassword()));
         // 4.新增：注册场景用户名默认取手机号
-        user.setUsername(user.getCellPhone());
+        user.setCellPhoneHash(phoneHash);
+        user.setUsername(accountNameForPhone(user.getCellPhone()));
         save(user);
+        evictUserCache(user.getId());
     }
 
     /**
@@ -360,10 +390,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             // 1.2.需要修改，封装数据
             User user = new User();
             user.setId(id);
-            user.setUsername(cellPhone);
+            user.setUsername(accountNameForPhone(cellPhone));
             user.setCellPhone(cellPhone);
+            user.setCellPhoneHash(fieldCrypto.blindIndex(cellPhone));
             // 1.3.修改
             updateById(user);
+            evictUserCache(id);
         }
     }
 
@@ -389,7 +421,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         //   user 表在 cell_phone 上没有唯一索引（建表时只有主键），所以这里只能先查一次；
         //   并发下仍有极小概率插进两个相同号码 —— 那是建表时就存在的缺口，不在本次改动范围内。
         long bound = lambdaQuery()
-                .eq(User::getCellPhone, cellPhone)
+                .eq(User::getCellPhoneHash, fieldCrypto.blindIndex(cellPhone))
                 .ne(User::getId, userId)
                 .count();
         if (bound > 0) {
@@ -407,11 +439,20 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
     @Override
     public Long exchangeUserIdWithPhone(String phone) {
-        User user = lambdaQuery().eq(User::getCellPhone, phone).one();
+        User user = lambdaQuery()
+                .eq(User::getCellPhoneHash, fieldCrypto.blindIndex(phone))
+                .one();
         if (user == null) {
             throw new BadRequestException(USER_ID_NOT_EXISTS);
         }
         return user.getId();
+    }
+
+    @Override
+    public Boolean checkCellPhone(String phone) {
+        return lambdaQuery()
+                .eq(User::getCellPhoneHash, fieldCrypto.blindIndex(phone))
+                .count() > 0;
     }
 
     @Override
@@ -430,7 +471,16 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
     @Override
     public UserDTO queryUserById(Long id) {
-        return convertToUserDTO(detailService.queryById(id));
+        if (id == null) {
+            return null;
+        }
+        return cacheHelper.getOrLoad(
+                UserConstants.userProfile(id),
+                new TypeReference<UserDTO>() {
+                },
+                PROFILE_TTL,
+                NULL_TTL,
+                () -> convertToUserDTO(detailService.queryById(id)));
     }
 
     @Override
@@ -439,10 +489,18 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             // 约定：空集合直接返回空列表，让调用方（gRPC/其它服务）无脑遍历，不必判空
             return CollUtils.emptyList();
         }
-        // 1.查询列表（user LEFT JOIN user_detail）
-        List<UserDetail> list = detailService.queryByIds(ids);
-        // 2.转换
-        return BeanUtils.copyList(list, UserDTO.class, (d, u) -> u.setType(typeValue(d)));
+        return cacheHelper.getOrLoadBatch(
+                ids,
+                UserConstants::userProfile,
+                new TypeReference<UserDTO>() {
+                },
+                PROFILE_TTL,
+                NULL_TTL,
+                missingIds -> BeanUtils.copyList(
+                        detailService.queryByIds(missingIds),
+                        UserDTO.class,
+                        (UserDetail detail, UserDTO user) -> user.setType(typeValue(detail))),
+                UserDTO::getId);
     }
 
     /**
@@ -467,5 +525,18 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
      */
     private static Integer typeValue(UserDetail detail) {
         return detail.getType() == null ? null : detail.getType().getValue();
+    }
+
+    private String accountNameForPhone(String phone) {
+        return "phone-" + fieldCrypto.blindIndex(phone).substring(0, 24);
+    }
+
+    private void evictUserCache(Long userId) {
+        if (userId == null) {
+            return;
+        }
+        cacheHelper.evictAllAfterCommit(List.of(
+                UserConstants.userProfile(userId),
+                UserConstants.myInfo(userId)));
     }
 }

@@ -1,11 +1,13 @@
 package com.tjxt.tjtrade.Service.Impl;
 
+import com.alibaba.fastjson2.TypeReference;
 import com.tjxt.payapi.Client.PayGrpcClient;
 import com.tjxt.paydomain.Constants.PayType;
 import com.tjxt.paydomain.Model.Dto.PayApplyDTO;
 import com.tjxt.paydomain.Model.Dto.PayChannelDTO;
 import com.tjxt.paydomain.Model.Dto.PayResultDTO;
 import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
+import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
@@ -67,6 +69,8 @@ import static com.tjxt.tjtrade.Constants.TradeErrorInfo.ORDER_OVER_TIME;
 @RequiredArgsConstructor
 public class PayServiceImpl implements IPayService {
 
+    private static final Duration PAY_CHANNEL_TTL = Duration.ofMinutes(5);
+
     /**
      * 支付服务 gRPC 客户端。
      * <p>Bean 由 pay-api 的 {@code PayClientConfiguration} 自动装配提供，一定存在，
@@ -78,8 +82,20 @@ public class PayServiceImpl implements IPayService {
     private final TradeProperties tradeProperties;
     private final StreamMqHelper mqHelper;
 
+    private final RedisCacheHelper cacheHelper;
+
     @Override
     public List<PayChannelVO> queryPayChannels() {
+        return cacheHelper.getOrLoad(
+                "trade:pay-channels",
+                new TypeReference<List<PayChannelVO>>() {
+                },
+                PAY_CHANNEL_TTL,
+                Duration.ZERO,
+                this::loadPayChannels);
+    }
+
+    private List<PayChannelVO> loadPayChannels() {
         List<PayChannelDTO> list = payClient.listAllPayChannels();
         if (CollUtils.isEmpty(list)) {
             // 支付服务不可用时客户端返回空集合，页面降级为空列表

@@ -36,6 +36,16 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: tj_auth
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: TJ_AUTH_DB_PASSWORD
           resources:
             requests:
               cpu: 100m
@@ -43,15 +53,13 @@ spec:
             limits:
               memory: 576Mi
           startupProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -69,9 +77,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-auth-service
 ---
 apiVersion: v1
 kind: Service
@@ -130,6 +144,16 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: tj_user
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: TJ_USER_DB_PASSWORD
           resources:
             requests:
               cpu: 100m
@@ -137,15 +161,13 @@ spec:
             limits:
               memory: 512Mi
           startupProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -163,9 +185,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-user-service
 ---
 apiVersion: v1
 kind: Service
@@ -224,6 +252,16 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: tj_course
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: TJ_COURSE_DB_PASSWORD
           resources:
             requests:
               cpu: 100m
@@ -231,15 +269,13 @@ spec:
             limits:
               memory: 640Mi
           startupProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -257,9 +293,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-course-service
 ---
 apiVersion: v1
 kind: Service
@@ -318,22 +360,30 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: tj_data
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: TJ_DATA_DB_PASSWORD
           resources:
             requests:
               cpu: 100m
-              memory: 384Mi
+              memory: 192Mi
             limits:
-              memory: 768Mi
+              memory: 384Mi
           startupProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -351,9 +401,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-data-service
 ---
 apiVersion: v1
 kind: Service
@@ -412,6 +468,16 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: tj_exam
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: TJ_EXAM_DB_PASSWORD
           resources:
             requests:
               cpu: 100m
@@ -419,15 +485,13 @@ spec:
             limits:
               memory: 576Mi
           startupProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -445,9 +509,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-exam-service
 ---
 apiVersion: v1
 kind: Service
@@ -506,6 +576,16 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: tj_learning
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: TJ_LEARNING_DB_PASSWORD
           resources:
             requests:
               cpu: 100m
@@ -513,15 +593,13 @@ spec:
             limits:
               memory: 640Mi
           startupProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -539,9 +617,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-learning-service
 ---
 apiVersion: v1
 kind: Service
@@ -600,6 +684,16 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: tj_media
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: TJ_MEDIA_DB_PASSWORD
           resources:
             requests:
               cpu: 100m
@@ -607,15 +701,13 @@ spec:
             limits:
               memory: 384Mi
           startupProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -633,9 +725,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-media-service
 ---
 apiVersion: v1
 kind: Service
@@ -694,22 +792,30 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: tj_message
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: TJ_MESSAGE_DB_PASSWORD
           resources:
             requests:
               cpu: 100m
-              memory: 384Mi
+              memory: 192Mi
             limits:
-              memory: 768Mi
+              memory: 384Mi
           startupProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -727,9 +833,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-message-service
 ---
 apiVersion: v1
 kind: Service
@@ -758,9 +870,7 @@ metadata:
     app.kubernetes.io/name: pay-service
     app.kubernetes.io/part-of: tj
 spec:
-  # 支付服务启动时强校验支付宝商户凭据，而仓库不包含真实凭据。
-  # 配置好 ALIPAY_APP_ID / 私钥 / 支付宝公钥后改为 1。
-  replicas: 0
+  replicas: 1
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -790,6 +900,16 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: tj_pay
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: TJ_PAY_DB_PASSWORD
           resources:
             requests:
               cpu: 100m
@@ -797,15 +917,13 @@ spec:
             limits:
               memory: 448Mi
           startupProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -823,9 +941,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-pay-service
 ---
 apiVersion: v1
 kind: Service
@@ -884,6 +1008,16 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: tj_trade
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: TJ_TRADE_DB_PASSWORD
           resources:
             requests:
               cpu: 100m
@@ -891,15 +1025,13 @@ spec:
             limits:
               memory: 640Mi
           startupProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -917,9 +1049,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-trade-service
 ---
 apiVersion: v1
 kind: Service
@@ -978,6 +1116,16 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: tj_search
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: TJ_SEARCH_DB_PASSWORD
           resources:
             requests:
               cpu: 100m
@@ -985,15 +1133,13 @@ spec:
             limits:
               memory: 640Mi
           startupProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -1011,9 +1157,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-search-service
 ---
 apiVersion: v1
 kind: Service
@@ -1072,22 +1224,30 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: tj_remark
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: TJ_REMARK_DB_PASSWORD
           resources:
             requests:
               cpu: 100m
-              memory: 384Mi
+              memory: 192Mi
             limits:
-              memory: 768Mi
+              memory: 384Mi
           startupProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -1105,9 +1265,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-remark-service
 ---
 apiVersion: v1
 kind: Service
@@ -1166,22 +1332,30 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: tj_promotion
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: TJ_PROMOTION_DB_PASSWORD
           resources:
             requests:
               cpu: 100m
-              memory: 384Mi
+              memory: 224Mi
             limits:
-              memory: 768Mi
+              memory: 448Mi
           startupProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -1199,9 +1373,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-promotion-service
 ---
 apiVersion: v1
 kind: Service

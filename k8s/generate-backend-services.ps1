@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 # 逻辑服务名同时用作 Nacos application name 和 Kubernetes Service name，
 # 因此 Spring Cloud Gateway 的 lb://user-service 等路由不需要修改。
@@ -20,6 +20,10 @@ $apps = @(
 
 $documents = foreach ($app in $apps) {
     $requestMemory = [math]::Max(192, [math]::Floor($app.Memory / 2))
+    $dbService = $app.Name -replace '-service$', ''
+    $dbUpper = $dbService.ToUpperInvariant()
+    $dbUser = "tj_$dbService"
+    $dbPasswordKey = "TJ_${dbUpper}_DB_PASSWORD"
 @"
 apiVersion: apps/v1
 kind: Deployment
@@ -59,6 +63,16 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: $dbUser
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: $dbPasswordKey
           resources:
             requests:
               cpu: 100m
@@ -66,15 +80,13 @@ spec:
             limits:
               memory: $($app.Memory)Mi
           startupProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            httpGet:
-              path: /actuator/health
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
@@ -92,9 +104,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-$($app.Name)
 ---
 apiVersion: v1
 kind: Service

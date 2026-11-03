@@ -205,10 +205,14 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
      * @param bizKey 仅用于日志定位（手机号/id/id 列表/isStaff 等）
      */
     private void onError(StreamObserver<?> responseObserver, String method, Object bizKey, Exception e) {
-        log.error("gRPC 服务端处理失败：{}, bizKey={}", method, bizKey, e);
+        log.error("gRPC 服务端处理失败：{}, bizKey={}", method, maskSensitive(String.valueOf(bizKey)), e);
         responseObserver.onError(Status.INTERNAL
                 .withDescription(method + " 处理失败：" + e.getMessage())
                 .withCause(e)
                 .asRuntimeException());
+    }
+
+    private String maskSensitive(String value) {
+        return value.replaceAll("(1\\d{2})\\d{4}(\\d{4})", "$1****$2");
     }
 }

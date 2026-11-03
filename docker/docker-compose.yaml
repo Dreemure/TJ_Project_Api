@@ -60,7 +60,7 @@ services:
       - '6379:6379'
     volumes:
       - TJ-redis-data:/data
-    command: redis-server --appendonly yes
+    command: redis-server --appendonly yes --maxmemory 384mb --maxmemory-policy volatile-lru
     networks:
       - tj-spring
 

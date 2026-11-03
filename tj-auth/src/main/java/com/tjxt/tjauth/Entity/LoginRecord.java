@@ -3,6 +3,7 @@ package com.tjxt.tjauth.Entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.tjxt.tjcommon.Security.EncryptedStringTypeHandler;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
@@ -34,6 +35,7 @@ public class LoginRecord implements Serializable {
     private Long userId;
 
     /** 手机号 */
+    @com.baomidou.mybatisplus.annotation.TableField(typeHandler = EncryptedStringTypeHandler.class)
     private String cellPhone;
 
     /** 登录时间 */

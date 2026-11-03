@@ -34,6 +34,14 @@ spec:
                 name: tj-common-config
             - secretRef:
                 name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            # 网关仍由外部 Nginx 终止 HTTPS；到后端的连接使用独立 mTLS 客户端。
+            - name: TJ_TLS_ENABLED
+              value: "false"
+            - name: TJ_GATEWAY_UPSTREAM_MTLS
+              value: "true"
           resources:
             requests:
               cpu: 100m
@@ -67,9 +75,15 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-gateway-service
 
 ---
 apiVersion: v1

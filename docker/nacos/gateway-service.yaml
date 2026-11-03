@@ -154,6 +154,14 @@ knife4j:
       excluded-services: # 排除不需要聚合的服务
         - gateway-service # 网关自身无业务接口，排除
 
+# 网关调用业务服务时使用 mTLS。证书路径由安全部署覆盖文件注入。
+gw:
+  upstream-tls:
+    enabled: ${TJ_GATEWAY_UPSTREAM_MTLS:false}
+    ca: ${TJ_TLS_CA:file:/app/keys/internal-ca.crt}
+    client-certificate: ${TJ_TLS_CERT:file:/app/keys/gateway-service.crt}
+    client-key: ${TJ_TLS_KEY:file:/app/keys/gateway-service.key}
+
 # ==================== 网关鉴权（响应式 Spring Security + JWT 验签） ====================
 # ⚠️ 本节与 tj-gateway/src/main/resources/application.yaml 的 tj.auth 是**同一份配置的两个副本**：
 #    有 Nacos 时这份生效，没有 Nacos（单机本地起网关）时用 application.yaml 那份。

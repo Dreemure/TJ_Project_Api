@@ -61,6 +61,7 @@ FROM eclipse-temurin:25-jre
 COPY --from=aot-builder /app /app
 COPY docker/aot-entrypoint.sh /usr/local/bin/aot-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/aot-entrypoint.sh
+WORKDIR /app
 
 # JAVA_TOOL_OPTIONS（Compose / K8s）负责内存、OOM 和 AOT 开关；这里只固定
 # 普通 classpath 启动入口，避免 fat-Jar 的嵌套类加载器破坏 AOT cache。

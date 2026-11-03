@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.tjxt.tjcommon.Enums.UserType;
+import com.tjxt.tjcommon.Security.EncryptedStringTypeHandler;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
@@ -67,13 +68,13 @@ public class UserDetail implements Serializable {
     /**
      * 邮箱
      */
-    @TableField
+    @TableField(typeHandler = EncryptedStringTypeHandler.class)
     private String email;
 
     /**
      * QQ号码
      */
-    @TableField
+    @TableField(typeHandler = EncryptedStringTypeHandler.class)
     private String qq;
 
     /**
@@ -91,19 +92,19 @@ public class UserDetail implements Serializable {
     /**
      * 省
      */
-    @TableField
+    @TableField(typeHandler = EncryptedStringTypeHandler.class)
     private String province;
 
     /**
      * 市
      */
-    @TableField
+    @TableField(typeHandler = EncryptedStringTypeHandler.class)
     private String city;
 
     /**
      * 区
      */
-    @TableField
+    @TableField(typeHandler = EncryptedStringTypeHandler.class)
     private String district;
 
     /**
@@ -182,7 +183,7 @@ public class UserDetail implements Serializable {
      * 手机号：{@code user} 表的列，本身不在 user_detail 中，
      * 由 UserDetailMapper.xml 的 {@code user u LEFT JOIN user_detail ud} 查出来承接。
      */
-    @TableField(exist = false)
+    @TableField(exist = false, typeHandler = EncryptedStringTypeHandler.class)
     private String cellPhone;
 
     /**

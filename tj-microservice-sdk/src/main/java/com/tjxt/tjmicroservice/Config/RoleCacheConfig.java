@@ -12,6 +12,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean;
 
 import java.time.Duration;
+import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 角色缓存自动配置。
@@ -30,11 +32,11 @@ public class RoleCacheConfig {
      * key = 角色id，value = 角色信息。
      */
     @Bean
-    public Cache<Long, RoleDTO> roleCaches() {
+    public Cache<Long, Optional<RoleDTO>> roleCaches() {
         return Caffeine.newBuilder()
                 .initialCapacity(1)                        // 初始容量
                 .maximumSize(10_000)                       // 最大条目数
-                .expireAfterWrite(Duration.ofMinutes(30))  // 写入后 30 分钟过期
+                .expireAfter(jitteredExpiry(Duration.ofMinutes(30)))
                 .build();
     }
 
@@ -49,8 +51,33 @@ public class RoleCacheConfig {
     @ConditionalOnMissingBean
     @ConditionalOnBean(AuthGrpcClient.class)
     public RoleCache roleCache(
-            Cache<Long, RoleDTO> roleCaches,
+            Cache<Long, Optional<RoleDTO>> roleCaches,
             AuthGrpcClient authGrpcClient) {
         return new RoleCache(roleCaches, authGrpcClient);
+    }
+
+    private static <K, V> com.github.benmanes.caffeine.cache.Expiry<K, V> jitteredExpiry(Duration base) {
+        return new com.github.benmanes.caffeine.cache.Expiry<>() {
+            @Override
+            public long expireAfterCreate(K key, V value, long currentTime) {
+                return jitterNanos(base);
+            }
+
+            @Override
+            public long expireAfterUpdate(K key, V value, long currentTime, long currentDuration) {
+                return jitterNanos(base);
+            }
+
+            @Override
+            public long expireAfterRead(K key, V value, long currentTime, long currentDuration) {
+                return currentDuration;
+            }
+        };
+    }
+
+    private static long jitterNanos(Duration base) {
+        long baseNanos = base.toNanos();
+        long delta = baseNanos / 6;
+        return ThreadLocalRandom.current().nextLong(baseNanos - delta, baseNanos + delta + 1);
     }
 }

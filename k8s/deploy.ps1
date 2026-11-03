@@ -1,6 +1,7 @@
 param(
     [switch]$SkipBuild,
     [switch]$SkipImageImport,
+    [switch]$AllowInsecure,
     [string]$NodeContainer = 'desktop-control-plane'
 )
 
@@ -37,7 +38,16 @@ if (-not $SkipImageImport) {
 
 Push-Location $repoRoot
 try {
+    $securitySecrets = Join-Path $PSScriptRoot 'infra/generated-security-secret.yaml'
+    if (-not $AllowInsecure -and -not (Test-Path $securitySecrets)) {
+        throw '缺少安全 Secret。先运行 .\k8s\generate-security-secrets.ps1；仅本地明文调试可显式加 -AllowInsecure。'
+    }
+
     Write-Host '==> Deploying stateful middleware'
+    Invoke-Kubectl apply -f (Join-Path $PSScriptRoot 'infra/namespace.yaml')
+    if (Test-Path $securitySecrets) {
+        Invoke-Kubectl -n tj apply -f $securitySecrets
+    }
     Invoke-Kubectl apply -k (Join-Path $PSScriptRoot 'infra')
 
     foreach ($resource in @(
@@ -71,6 +81,7 @@ try {
     Invoke-Kubectl -n tj wait --for=condition=complete job/tj-nacos-config-init --timeout=10m
     Invoke-Kubectl -n tj wait --for=condition=complete job/tj-elasticsearch-init --timeout=10m
     Invoke-Kubectl -n tj wait --for=condition=complete job/tj-mp-db-init --timeout=10m
+    Invoke-Kubectl -n tj wait --for=condition=complete job/tj-db-service-users-init --timeout=10m
 
     Write-Host '==> Deploying gateway, business services and frontends'
     Invoke-Kubectl apply -k (Join-Path $PSScriptRoot 'apps')

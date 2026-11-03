@@ -342,6 +342,7 @@ subjectAltName=DNS:$svc,DNS:$svc.tj-spring,DNS:localhost,IP:127.0.0.1
 extendedKeyUsage=serverAuth,clientAuth
 keyUsage=critical,digitalSignature,keyEncipherment
 basicConstraints=critical,CA:FALSE
+crlDistributionPoints=URI:file:///app/keys/internal-ca.crl
 "@ | Set-Content -Path $extFile -Encoding ascii
 
     <#

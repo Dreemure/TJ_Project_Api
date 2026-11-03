@@ -233,12 +233,7 @@ public class UserController {
     @GetMapping("/ids")
     public Long exchangeUserIdWithPhone(
             @Parameter(name = "phone", description = "手机号") @RequestParam("phone") String phone) {
-        User user = userService
-                .lambdaQuery().eq(User::getCellPhone, phone).one();
-        if (user == null) {
-            throw new BadRequestException(UserErrorInfo.Msg.USER_ID_NOT_EXISTS);
-        }
-        return user.getId();
+        return userService.exchangeUserIdWithPhone(phone);
     }
 
     /**
@@ -251,10 +246,7 @@ public class UserController {
     @GetMapping("checkCellphone")
     public Boolean checkCellPhone(
             @Parameter(name = "cellphone", description = "手机号") @RequestParam("cellphone") String cellPhone) {
-        return userService.lambdaQuery()
-                .eq(User::getCellPhone, cellPhone)
-                // .in(User::getType, UserType.STAFF, UserType.TEACHER)
-                .count() <= 0;
+        return !userService.checkCellPhone(cellPhone);
     }
 
     /**

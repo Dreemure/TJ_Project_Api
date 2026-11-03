@@ -5,12 +5,14 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Constants.Constant;
 import com.tjxt.tjcommon.Constants.ErrorInfo;
 import com.tjxt.tjcommon.Enums.CommonStatus;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import com.tjxt.tjcommon.Utils.*;
 import com.tjxt.tjcourse.Constants.CourseConstants;
+import com.tjxt.tjcourse.Constants.CourseCacheKeys;
 import com.tjxt.tjcourse.Constants.CourseErrorInfo;
 import com.tjxt.tjcourse.Constants.CourseStatus;
 import com.tjxt.tjcourse.Entity.Category;
@@ -53,6 +55,9 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
 
     @Autowired // 按类型注入
     private RedisTemplate redisTemplate;
+
+    @Autowired
+    private RedisCacheHelper cacheHelper;
 
     @Autowired
     private SubjectCategoryMapper subjectCategoryMapper;
@@ -139,6 +144,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
         if (this.baseMapper.insert(category) <= 0) {
             throw new com.tjxt.tjcommon.Exceptions.DbException("分类添加失败");
         }
+        invalidateCategoryAggregates();
     }
 
     @Override
@@ -214,6 +220,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
         if (result <= 0) {
             throw new com.tjxt.tjcommon.Exceptions.DbException(CourseErrorInfo.Msg.CATEGORY_DELETE_FAILD);
         }
+        invalidateCategoryAggregates();
     }
 
     /**
@@ -294,6 +301,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
             });
 
         }
+        invalidateCategoryAggregates();
     }
 
     @Override
@@ -316,6 +324,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
         if (result <= 0) {
             throw new BizIllegalException(ErrorInfo.Msg.DB_UPDATE_EXCEPTION);
         }
+        invalidateCategoryAggregates();
     }
 
     @Override
@@ -643,5 +652,9 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
                 simpleCategoryVOS.remove(count);
             }
         }
+    }
+
+    private void invalidateCategoryAggregates() {
+        cacheHelper.evictAllAfterCommit(CourseCacheKeys.categoryAggregates());
     }
 }

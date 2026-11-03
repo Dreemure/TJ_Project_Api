@@ -28,4 +28,14 @@ public interface UserConstants {
     String USER_VERIFY_CODE_KEY = "sms:user:code:phone:";
     /** 验证码有效期，5分钟 */
     Duration USER_VERIFY_CODE_TTL = Duration.ofMinutes(5);
+
+    /** 用户公开资料的缓存 key。 */
+    static String userProfile(Long userId) {
+        return "user:profile:" + userId;
+    }
+
+    /** 当前用户完整信息页的缓存 key。 */
+    static String myInfo(Long userId) {
+        return "user:my-info:" + userId;
+    }
 }

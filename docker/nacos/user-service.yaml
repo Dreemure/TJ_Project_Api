@@ -14,9 +14,14 @@ spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_user?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-    username: ${TJ_MYSQL_USERNAME:root}
-    password: ${TJ_MYSQL_PASSWORD:root}
+    username: ${TJ_MYSQL_USERNAME:tj_user}
+    password: ${TJ_MYSQL_PASSWORD:}
 tj:
+  security:
+    field-encryption:
+      enabled: ${TJ_FIELD_ENCRYPTION_ENABLED:true}
+      key: ${TJ_FIELD_ENCRYPTION_KEY:}
+      blind-index-key: ${TJ_FIELD_BLIND_INDEX_KEY:}
   auth:
     # 本服务自己的免认证白名单（写后端路径，不带网关的 /user 前缀）。
     # ⚠️ 必须配：SDK 的默认 SecurityFilterChain 是 .anyRequest().authenticated()，

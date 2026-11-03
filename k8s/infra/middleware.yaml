@@ -39,7 +39,14 @@ spec:
         - name: redis
           image: redis:7-alpine
           imagePullPolicy: Never
-          args: [redis-server, --appendonly, "yes"]
+          args:
+            - redis-server
+            - --appendonly
+            - "yes"
+            - --maxmemory
+            - 384mb
+            - --maxmemory-policy
+            - volatile-lru
           ports:
             - name: redis
               containerPort: 6379

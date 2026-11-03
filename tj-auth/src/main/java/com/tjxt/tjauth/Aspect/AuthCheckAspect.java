@@ -28,8 +28,7 @@ public class AuthCheckAspect {
     @Before("execution(* com.tjxt.tjauth.Controller..*.*(..))")
     public void checkAuth(JoinPoint pjp) {
         // 1. 拿到当前请求路径
-        ServletRequestAttributes attrs =
-                (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
         if (attrs == null) return;
         HttpServletRequest request = attrs.getRequest();
         String path = request.getRequestURI();

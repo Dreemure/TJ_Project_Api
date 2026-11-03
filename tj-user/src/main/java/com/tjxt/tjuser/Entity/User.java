@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.tjxt.tjcommon.Enums.UserType;
+import com.tjxt.tjcommon.Security.EncryptedStringTypeHandler;
 import com.tjxt.tjuser.Enums.UserStatus;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -50,8 +51,12 @@ public class User implements Serializable {
     /**
      * 手机号
      */
-    @TableField
+    @TableField(value = "cell_phone", typeHandler = EncryptedStringTypeHandler.class)
     private String cellPhone;
+
+    /** 手机号的 HMAC-SHA256 盲索引，用于精确查询且不暴露明文。 */
+    @TableField("cell_phone_hash")
+    private String cellPhoneHash;
 
     /**
      * 密码（BCrypt 加密后的密文，永远不存明文）

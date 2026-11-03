@@ -7,14 +7,14 @@
 
 ---
 
-## 1. 20 个配置文件
+## 1. 18 个配置文件
 
 ### 1.1 共享配置（`shared-*`，4 个）
 
 | 文件 | 作用 |
 | :--- | :--- |
 | `shared-spring.yaml` | 所有服务共享：优雅停机、banner 关闭、**11 个 gRPC 客户端通道地址**、`tj.swagger.*` 文档开关、Knife4j 增强 UI |
-| `shared-redis.yaml` | Redis 连接 + lettuce 连接池（需要 `commons-pool2` 依赖才真正生效） |
+| `shared-redis.yaml` | Redis 连接、lettuce 连接池（需要 `commons-pool2`）和 `tj.cache` 统一读缓存策略 |
 | `shared-rabbitmq.yaml` | RabbitMQ 连接 + SCSt（`default-binder: rabbit`、延迟交换机、消费失败自动 DLQ）+ **`sms-out-0` 绑定** |
 | `shared-logs.yaml` | 日志级别（`com.tjxt: debug`）、控制台/文件格式（含 `requestId`） |
 

@@ -1,12 +1,15 @@
 package com.tjxt.tjcourse.Service.Impl;
 
+import com.alibaba.fastjson2.TypeReference;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
 import com.tjxt.tjcommon.Utils.CollUtils;
 import com.tjxt.tjcommon.Utils.UserContext;
+import com.tjxt.tjcourse.Constants.CourseCacheKeys;
 import com.tjxt.tjcourse.Entity.CourseEvaluation;
 import com.tjxt.tjcourse.Mapper.CourseEvaluationMapper;
 import com.tjxt.tjcourse.Model.Dto.CourseEvaluationFormDTO;
@@ -21,6 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -39,11 +43,16 @@ import java.util.stream.Collectors;
 public class CourseEvaluationServiceImpl extends ServiceImpl<CourseEvaluationMapper, CourseEvaluation>
         implements ICourseEvaluationService {
 
+    private static final Duration SUMMARY_TTL = Duration.ofMinutes(5);
+    private static final Duration NULL_TTL = Duration.ofSeconds(45);
+
     /** 好评的分数线：4 星及以上算好评（好评率 = 4-5 星占比） */
     private static final int GOOD_SCORE = 4;
 
     /** 用户服务的 gRPC 客户端：批量查昵称与头像（SDK 自动装配） */
     private final UserGrpcClient userClient;
+
+    private final RedisCacheHelper cacheHelper;
 
     @Override
     @Transactional
@@ -67,6 +76,7 @@ public class CourseEvaluationServiceImpl extends ServiceImpl<CourseEvaluationMap
                     // anonymous 是 Boolean 包装类型：前端不传时按"实名"处理，别让它落成 null
                     .setAnonymous(Boolean.TRUE.equals(form.getAnonymous()));
             save(record);
+            evictSummaryAfterCommit(form.getCourseId());
             return;
         }
         // 3.已评价过 = 改评价。只更新可改的字段：courseId/userId 是唯一键的一部分，不动。
@@ -74,6 +84,7 @@ public class CourseEvaluationServiceImpl extends ServiceImpl<CourseEvaluationMap
                 .setContent(form.getContent())
                 .setAnonymous(Boolean.TRUE.equals(form.getAnonymous()));
         updateById(exists);
+        evictSummaryAfterCommit(form.getCourseId());
     }
 
     @Override
@@ -90,6 +101,16 @@ public class CourseEvaluationServiceImpl extends ServiceImpl<CourseEvaluationMap
 
     @Override
     public CourseEvaluationSummaryVO queryEvaluationSummary(Long courseId) {
+        return cacheHelper.getOrLoad(
+                CourseCacheKeys.courseEvaluationSummary(courseId),
+                new TypeReference<CourseEvaluationSummaryVO>() {
+                },
+                SUMMARY_TTL,
+                NULL_TTL,
+                () -> loadEvaluationSummary(courseId));
+    }
+
+    private CourseEvaluationSummaryVO loadEvaluationSummary(Long courseId) {
         CourseEvaluationSummaryVO vo = new CourseEvaluationSummaryVO();
         vo.setCourseId(courseId);
         // 让数据库算聚合：列表是分页的，前端拿当前页算出来的只是"这一页的平均分"
@@ -116,6 +137,10 @@ public class CourseEvaluationServiceImpl extends ServiceImpl<CourseEvaluationMap
         // 好评率是整数百分比；total=0 时不能做除法
         vo.setGoodRate(total == 0 ? 0 : (int) Math.round(good * 100.0 / total));
         return vo;
+    }
+
+    private void evictSummaryAfterCommit(Long courseId) {
+        cacheHelper.evictAfterCommit(CourseCacheKeys.courseEvaluationSummary(courseId));
     }
 
     @Override

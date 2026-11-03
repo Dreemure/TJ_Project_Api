@@ -23,7 +23,7 @@ public class AliSmsHandler implements ISmsHandler {
 
     @Override
     public void send(SmsInfoDTO platformSmsInfoDTO, MessageTemplate template) {
-        log.info("aliYun平台，准备发送短信：{}", platformSmsInfoDTO);
+        log.info("aliYun平台，准备发送短信：templateCode={}", platformSmsInfoDTO.getTemplateCode());
         // 1.准备请求参数
         String phones = StringUtils.join(",", platformSmsInfoDTO.getPhones());
         SendSmsRequest request = SendSmsRequest.builder()
@@ -40,7 +40,7 @@ public class AliSmsHandler implements ISmsHandler {
             SendSmsResponseBody body = response.getBody();
             String code = body.getCode();
             if("OK".equals(code)){
-                log.debug("aliYun短信发送成功，手机号:{}", phones);
+                log.debug("aliYun短信发送成功");
             }else{
                 log.error("aliYun短信发送失败，code：{}， 原因：{}", code, body.getMessage());
             }

@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
+import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Constants.ErrorInfo;
 import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
@@ -14,6 +15,7 @@ import com.tjxt.tjcommon.Exceptions.DbException;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
 import com.tjxt.tjcommon.Utils.*;
 import com.tjxt.tjcourse.Constants.CourseConstants;
+import com.tjxt.tjcourse.Constants.CourseCacheKeys;
 import com.tjxt.tjcourse.Constants.CourseErrorInfo;
 import com.tjxt.tjcourse.Constants.CourseStatus;
 import com.tjxt.tjcourse.Entity.*;
@@ -50,6 +52,9 @@ import java.util.stream.Collectors;
  */
 @Service
 public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, CourseDraft> implements ICourseDraftService {
+
+    @Autowired
+    private RedisCacheHelper cacheHelper;
 
     @Autowired
     private CourseMapper courseMapper;
@@ -395,6 +400,7 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
         }
         //5.课程上架mq
         mqHelper.send(MqConstants.Binding.COURSE_UP_OUT, id);
+        invalidateCourseCaches(id);
     }
 
     @Override
@@ -462,6 +468,7 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
         courseTeacherDraftMapper.insertFromCourseTeacher(id);
         //8.下架mq广播
         mqHelper.send(MqConstants.Binding.COURSE_DOWN_OUT, id);
+        invalidateCourseCaches(id);
     }
 
     @GlobalTransactional
@@ -537,6 +544,13 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
         ));
         //5.删除课程老师关系草稿
         courseTeacherDraftMapper.deleteByCourseId(id);
+        invalidateCourseCaches(id);
+    }
+
+    private void invalidateCourseCaches(Long courseId) {
+        List<String> keys = new ArrayList<>(CourseCacheKeys.allOfCourse(courseId));
+        keys.addAll(CourseCacheKeys.categoryAggregates());
+        cacheHelper.evictAllAfterCommit(keys);
     }
 
     @Override

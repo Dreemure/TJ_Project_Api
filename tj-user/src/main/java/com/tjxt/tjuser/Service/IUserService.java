@@ -116,6 +116,9 @@ public interface IUserService extends IService<User> {
      */
     Long exchangeUserIdWithPhone(String phone);
 
+    /** 判断手机号是否已经绑定账号。 */
+    Boolean checkCellPhone(String phone);
+
     /**
      * 根据用户id查询用户类型。
      *

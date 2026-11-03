@@ -20,7 +20,7 @@ data:
     -- 所以只有一种用法 —— 对**空库**执行它，重建出全套库表。
     -- 已有数据的库请自行按需 ALTER（本文件里的 `CREATE TABLE` 就是结构的唯一事实来源）。
     -- =============================================================================
-    
+
     -- =============================================================================
     -- ⚠️ 必须保留这一行：告诉服务端「本文件后续字节按 utf8mb4 解释」
     -- =============================================================================
@@ -43,14 +43,14 @@ data:
     -- ⚠️ 已有的数据卷不会因此自动修复：本文件只在**空卷首次初始化**时执行。
     --    若已经导入过，需要 `docker compose down -v` 后重建，或手工重导。
     -- =============================================================================
-    
+
     SET NAMES utf8mb4;
-    
+
     -- 导出 tj_auth 的数据库结构
     DROP DATABASE IF EXISTS `tj_auth`;
     CREATE DATABASE IF NOT EXISTS `tj_auth` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
     USE `tj_auth`;
-    
+
     -- 导出  表 tj_auth.account_role 结构
     DROP TABLE IF EXISTS `account_role`;
     CREATE TABLE IF NOT EXISTS `account_role` (
@@ -59,25 +59,25 @@ data:
       `role_id` bigint NOT NULL COMMENT '角色id',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='账户、角色关联表';
-    
+
     -- 正在导出表  tj_auth.account_role 的数据
     DELETE FROM `account_role`;
     INSERT INTO `account_role` (`id`, `account_id`, `role_id`) VALUES
     	(1, 1, 1);
-    
+
     -- 导出  表 tj_auth.login_record 结构
     DROP TABLE IF EXISTS `login_record`;
     CREATE TABLE IF NOT EXISTS `login_record` (
       `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
       `user_id` bigint NOT NULL COMMENT '用户id',
-      `cell_phone` char(11) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '手机号码',
+      `cell_phone` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '手机号密文',
       `login_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '登录时间',
       `logout_time` datetime DEFAULT NULL COMMENT '登出时间',
       `duration` bigint DEFAULT '0' COMMENT '登录时长，单位是秒',
       `ipv4` varchar(15) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT '' COMMENT 'ip地址',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB AUTO_INCREMENT=349 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='登录信息记录表';
-    
+
     -- 正在导出表  tj_auth.login_record 的数据
     DELETE FROM `login_record`;
     INSERT INTO `login_record` (`id`, `user_id`, `cell_phone`, `login_time`, `logout_time`, `duration`, `ipv4`) VALUES
@@ -181,7 +181,10 @@ data:
     	(98, 1, NULL, '2022-09-27 21:14:07', NULL,0, '192.168.150.1'),
     	(99, 1, NULL, '2022-09-27 21:15:49', NULL,0, '192.168.150.1'),
     	(100, 1, NULL, '2022-09-27 21:15:53', NULL,0, '192.168.150.1');
-    
+
+    -- 学习项目不保留明文历史数据；登录记录由运行中的应用使用 AES-GCM 写入。
+    DELETE FROM `login_record`;
+
     -- 导出  表 tj_auth.menu 结构
     DROP TABLE IF EXISTS `menu`;
     CREATE TABLE IF NOT EXISTS `menu` (
@@ -200,7 +203,7 @@ data:
       `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除，默认0',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='菜单权限表';
-    
+
     -- 正在导出表  tj_auth.menu 的数据：
     DELETE FROM `menu`;
     INSERT INTO `menu` (`id`, `parent_id`, `has_children`, `label`, `path`, `icon`, `priority`, `create_time`, `update_time`, `creater`, `updater`, `dep_id`, `deleted`) VALUES
@@ -214,7 +217,7 @@ data:
     	(1557000680558841857, 1556998349205295106, 0, '媒资管理', '/curriculum/media', 'el-icon-add', 3, '2022-08-09 21:47:44', '2023-04-13 15:02:07', 1, 1, 0, 0),
     	(1557001505213534209, 0, 1, '题目管理', '', 'el-icon-add', 1, '2022-08-09 21:51:01', '2022-08-09 21:51:19', 1, 1, 0, 0),
     	(1557001580157358082, 1557001505213534209, 0, '题目列表', '', 'el-icon-add', 1, '2022-08-09 21:51:19', '2022-08-09 21:51:19', 1, 1, 0, 0);
-    
+
     -- 导出  表 tj_auth.privilege 结构
     DROP TABLE IF EXISTS `privilege`;
     CREATE TABLE IF NOT EXISTS `privilege` (
@@ -232,7 +235,7 @@ data:
       `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除，默认0',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='路径权限表';
-    
+
     -- 正在导出表  tj_auth.privilege 的数据：
     DELETE FROM `privilege`;
     INSERT INTO `privilege` (`id`, `menu_id`, `intro`, `method`, `uri`, `internal`, `create_time`, `update_time`, `creater`, `updater`, `dep_id`, `deleted`) VALUES
@@ -249,7 +252,7 @@ data:
     	(1557009553579646977, 1556986085563703298, '重置密码', 'PUT', '/users/{id}/password/default', 0, '2022-08-09 22:23:00', '2022-08-09 22:24:02', 1, 1, 0, 0),
     	(1557010206007828481, 1556987054242406401, '禁用用户', 'PUT', '/users/{id}/status/{status}', 0, '2022-08-09 22:25:35', '2022-08-09 22:25:35', 1, 1, 0, 0),
     	(1646407434288848898, 1556998613249314817, '分页查询课程', 'GET', '/courses/page', 0, '2023-04-13 14:58:15', '2023-04-13 14:58:15', 0, 0, 0, 0);
-    
+
     -- 导出  表 tj_auth.role 结构
     DROP TABLE IF EXISTS `role`;
     CREATE TABLE IF NOT EXISTS `role` (
@@ -265,7 +268,7 @@ data:
       `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除，默认0',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='角色表';
-    
+
     -- 正在导出表  tj_auth.role 的数据：
     DELETE FROM `role`;
     INSERT INTO `role` (`id`, `code`, `name`, `type`, `create_time`, `update_time`, `creater`, `updater`, `dep_id`, `deleted`) VALUES
@@ -276,7 +279,7 @@ data:
     	(5, 'finance', '财务专员', 1, '2022-07-12 09:19:30', '2022-07-12 09:28:07', 1, 1, 0, 0),
     	(6, 'course-manager', '课程管理员', 1, '2022-07-12 09:28:27', '2022-07-12 09:28:27', 1, 1, 0, 0),
     	(7, 'customer-service', '客服专员', 1, '2022-07-12 09:29:50', '2022-07-12 09:29:50', 1, 1, 0, 0);
-    
+
     -- 导出  表 tj_auth.role_menu 结构
     DROP TABLE IF EXISTS `role_menu`;
     CREATE TABLE IF NOT EXISTS `role_menu` (
@@ -285,7 +288,7 @@ data:
       `menu_id` bigint NOT NULL COMMENT '菜单id',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='菜单权限、角色关联表';
-    
+
     -- 正在导出表  tj_auth.role_menu 的数据：
     DELETE FROM `role_menu`;
     INSERT INTO `role_menu` (`id`, `role_id`, `menu_id`) VALUES
@@ -299,7 +302,7 @@ data:
     	(8, 1, 1557000680558841857),
     	(9, 1, 1557001505213534209),
     	(10, 1, 1557001580157358082);
-    
+
     -- 导出  表 tj_auth.role_privilege 结构
     DROP TABLE IF EXISTS `role_privilege`;
     CREATE TABLE IF NOT EXISTS `role_privilege` (
@@ -308,7 +311,7 @@ data:
       `privilege_id` bigint NOT NULL COMMENT '权限id',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB AUTO_INCREMENT=41 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='路径权限、角色关联表';
-    
+
     -- 正在导出表  tj_auth.role_privilege
     DELETE FROM `role_privilege`;
     INSERT INTO `role_privilege` (`id`, `role_id`, `privilege_id`) VALUES
@@ -329,7 +332,7 @@ data:
     	(38, 1, 1557009553579646977),
     	(39, 1, 1557010206007828481),
     	(40, 1, 1646407434288848898);
-    
+
     -- 导出  表 tj_auth.user_sign_key 结构
     -- 请求签名（DPoP 风格，协议见 docs/request-signing.md）的客户端公钥表。
     -- ⚠️ 为什么必须写在本文件里：本项目**不维护增量迁移脚本**（见本文件头部说明），
@@ -362,14 +365,14 @@ data:
       -- 按用户查（吊销某用户的全部密钥、限制同一用户最多几把）走这个索引
       KEY `idx_user_id` (`user_id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='请求签名公开密钥表';
-    
-    
+
+
     -- 导出 tj_course 的数据库结构
     DROP DATABASE IF EXISTS `tj_course`;
     CREATE DATABASE IF NOT EXISTS `tj_course` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
     USE `tj_course`;
-    
-    
+
+
     CREATE TABLE IF NOT EXISTS `undo_log` (
        `branch_id` bigint NOT NULL COMMENT 'branch transaction id',
        `xid` varchar(100) CHARACTER SET utf8mb3 COLLATE utf8_general_ci NOT NULL COMMENT 'global transaction id',
@@ -380,7 +383,7 @@ data:
         `log_modified` datetime(6) NOT NULL COMMENT 'modify datetime',
        UNIQUE KEY `ux_undo_log` (`xid`,`branch_id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 ROW_FORMAT=COMPACT COMMENT='AT transaction mode undo table';
-    
+
     -- 导出  表 tj_course.category 结构
     DROP TABLE IF EXISTS `category`;
     CREATE TABLE IF NOT EXISTS `category` (
@@ -397,7 +400,7 @@ data:
       `deleted` tinyint NOT NULL DEFAULT '0' comment '逻辑删除',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB AUTO_INCREMENT=3656 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程分类';
-    
+
     -- 正在导出表  tj_course.category 的数据：
     DELETE FROM `category`;
     INSERT INTO `category` (`id`, `name`, `parent_id`, `level`, `priority`, `status`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
@@ -746,7 +749,7 @@ data:
     	(3653, '办公效率', 2087, 3, 1, 1, '2022-07-18 10:03:44', '2022-07-18 10:03:44', 0, 0, 0),
     	(3654, '人脉社交', 2087, 3, 1, 1, '2022-07-18 10:03:44', '2022-07-18 10:03:44', 0, 0, 0),
     	(3655, '其他', 2087, 3, 1, 1, '2022-07-18 10:03:44', '2022-07-18 10:03:44', 0, 0, 0);
-    
+
     -- 导出  表 tj_course.course 结构
     DROP TABLE IF EXISTS `course`;
     CREATE TABLE IF NOT EXISTS `course` (
@@ -779,7 +782,7 @@ data:
       `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程表';
-    
+
     -- 正在导出表  tj_course.course 的数据：
     DELETE FROM `course`;
     INSERT INTO `course` (`id`, `name`, `course_type`, `cover_url`, `first_cate_id`, `second_cate_id`, `third_cate_id`, `free`, `price`, `template_type`, `template_url`, `status`, `purchase_start_time`, `purchase_end_time`, `step`, `score`, `media_duration`, `valid_duration`, `section_num`, `dep_id`, `publish_times`, `publish_time`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
@@ -797,7 +800,7 @@ data:
     	(1552558707325374467, '前端工程师2022版12', 2, '/img-tx/d15c718da3a24343b57b06becd79a032.jpg', 1001, 2004, 3381, 0, 32900, 1, '', 2, '2022-08-03 00:00:00', '2023-08-03 00:00:00', 5, 49, 0000002525, 34, 8, 0, 6, '2023-03-23 09:14:02', '2022-07-31 21:23:50', '2023-03-23 09:13:49', 1, 1, 0),
     	(1589888774267072513, 'Java程序员的前端课程', 2, '/img-tx/02161b44d8bb42ab9d39e7a459d2f10b.jpg', 1001, 2004, 3381, 0, 14900, 1, '', 2, NULL, '2024-01-01 00:00:00', 5, 47, 0000003918, 9999, 10, 0, 3, '2023-03-23 08:57:28', '2022-11-08 15:53:17', '2023-03-23 08:56:53', 1, 1, 0),
     	(1589905661084430337, '可能是史上最全的微服务技术栈课程', 2, '/img-tx/dafa5df0b10146a6881d3f26e1d091c4.jpg', 1001, 2054, 3395, 0, 19900, 1, '', 2, NULL, '2025-11-01 00:00:00', 5, 43, 0000001866, 9999, 5, 0, 2, '2023-03-23 08:56:44', '2022-11-08 17:00:23', '2023-03-23 08:53:06', 1, 1, 0);
-    
+
     -- 导出  表 tj_course.course_catalogue 结构
     DROP TABLE IF EXISTS `course_catalogue`;
     CREATE TABLE IF NOT EXISTS `course_catalogue` (
@@ -823,7 +826,7 @@ data:
       `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='目录草稿';
-    
+
     -- 正在导出表  tj_course.course_catalogue 的数据：~168 rows (大约)
     DELETE FROM `course_catalogue`;
     INSERT INTO `course_catalogue` (`id`, `name`, `trailer`, `course_id`, `type`, `parent_catalogue_id`, `media_id`, `video_id`, `video_name`, `living_start_time`, `living_end_time`, `play_back`, `media_duration`, `c_index`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
@@ -995,7 +998,7 @@ data:
     	(1646499075013054466, '练胳膊', 0, 6, 2, 1646499075013054465, 1589904745499283457, NULL, '04-认识微服务-SpringCloud', NULL, NULL, 0, 238, 1, 0, '2023-04-13 21:04:15', '2023-04-13 21:04:15', 1, 1, 0),
     	(1646499075013054467, '练胸', 0, 6, 2, 1646499075013054465, 1589902059655745538, NULL, '03-认识微服务-微服务技术对比', NULL, NULL, 0, 752, 2, 0, '2023-04-13 21:04:15', '2023-04-13 21:04:15', 1, 1, 0),
     	(1646499075013054468, '练腿', 0, 6, 2, 1646499075013054465, 1589893843626577922, NULL, '01-今日课程介绍', NULL, NULL, 0, 65, 3, 0, '2023-04-13 21:04:15', '2023-04-13 21:04:15', 1, 1, 0);
-    
+
     -- 导出  表 tj_course.course_catalogue_draft 结构
     DROP TABLE IF EXISTS `course_catalogue_draft`;
     CREATE TABLE IF NOT EXISTS `course_catalogue_draft` (
@@ -1022,7 +1025,7 @@ data:
       `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='目录草稿';
-    
+
     -- 正在导出表  tj_course.course_catalogue_draft 的数据：~52 rows (大约)
     DELETE FROM `course_catalogue_draft`;
     INSERT INTO `course_catalogue_draft` (`id`, `name`, `trailer`, `course_id`, `type`, `parent_catalogue_id`, `media_id`, `video_id`, `video_name`, `living_start_time`, `living_end_time`, `play_back`, `c_index`, `media_duration`, `can_update`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
@@ -1078,7 +1081,7 @@ data:
     	(1550382258627547161, '3、小程序的全局生命周期和页面级生命周期', 1, 1552558707325374469, 2, 1550382258627547158, 0, 0, '', NULL, NULL, 0, 3, 2705, 1, 0, '2022-07-31 21:25:31', '2022-07-31 21:25:31', 0, 0, 0),
     	(1550382258627547162, '4、小程序基础语法与常用API', 1, 1552558707325374469, 2, 1550382258627547158, 0, 0, '', NULL, NULL, 0, 4, 2090, 1, 0, '2022-07-31 21:25:31', '2022-07-31 21:25:31', 0, 0, 0),
     	(1550382258627547163, '5、小程序开发工具的调试办法', 1, 1552558707325374469, 2, 1550382258627547158, 0, 0, '', NULL, NULL, 0, 5, 2484, 1, 0, '2022-07-31 21:25:31', '2022-07-31 21:25:31', 0, 0, 0);
-    
+
     -- 导出  表 tj_course.course_cata_subject 结构
     DROP TABLE IF EXISTS `course_cata_subject`;
     CREATE TABLE IF NOT EXISTS `course_cata_subject` (
@@ -1089,7 +1092,7 @@ data:
       `create_time` datetime DEFAULT NULL COMMENT '创建时间',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程-题目关系表';
-    
+
     -- 导出  表 tj_course.course_cata_subject_draft 结构
     DROP TABLE IF EXISTS `course_cata_subject_draft`;
     CREATE TABLE IF NOT EXISTS `course_cata_subject_draft` (
@@ -1100,7 +1103,7 @@ data:
       `create_time` datetime DEFAULT NULL COMMENT '创建时间',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB AUTO_INCREMENT=118 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程-题目关系表草稿';
-    
+
     -- 正在导出表  tj_course.course_cata_subject_draft 的数据：
     DELETE FROM `course_cata_subject_draft`;
     INSERT INTO `course_cata_subject_draft` (`id`, `course_id`, `cata_id`, `subject_id`) VALUES
@@ -1108,7 +1111,7 @@ data:
     	(91, 9, 118, 1561507025660268546),
     	(92, 8, 105, 1561505580659625985),
     	(93, 8, 105, 1561507025660268546);
-    
+
     -- 导出  表 tj_course.course_content 结构
     DROP TABLE IF EXISTS `course_content`;
     CREATE TABLE IF NOT EXISTS `course_content` (
@@ -1124,7 +1127,7 @@ data:
       `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程内容，主要是一些大文本';
-    
+
     -- 正在导出表  tj_course.course_content 的数据：
     DELETE FROM `course_content`;
     INSERT INTO `course_content` (`id`, `course_introduce`, `use_people`, `course_detail`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
@@ -1142,7 +1145,7 @@ data:
     	(1552558707325374467, '2022全新升级，全面覆盖8大业务方向，16大企业案例针对0基础用户研发，对标大厂用人标准从入门到全栈开发到项目构建，一次性直达就业标准', '1231231', '0基础入行互联网，就选前端,进大厂拿高薪，非IT背景可学，IT背景更要学！,就业方向广,几乎所有行业，都需要前端人才,教育,电商,社交,游戏,旅游,医疗,娱乐,服务,职业前景好,应用场景广阔，在哪都有用武之地,网站开发,移动端网页,小程序,H5页面,支付宝程序,门户网站,手机APP,微信公众号,学习门槛低,无背景要求，无专业限制,在校学生,0基础转行,学历低,文科生,想拿高薪,职业瓶颈,非计算机专业,想进大厂', 0, '2022-07-31 21:23:50', '2022-09-05 10:47:37', 1, 1, 0),
     	(1589888774267072513, '本课程针对有一定后端基础，想快速学习前端知识的同学。内容涉及HTML、CSS、JS、Vue2、Vue3、React、jQuery 等知识，侧重快速掌握 js 和前端框架、更为适合工作重心在后端，需要兼顾前端的开发者，学习者可以根据自己需要灵活选择。课程不仅会涉及框架的使用、还会讲解到框架的原理和相关的 web 知识、能帮助学习者理解的更为透彻。', '有一定后端基础，想快速学习前端知识的同学。', '内容涉及HTML、CSS、JS、Vue2、Vue3、React、jQuery 等知识，侧重快速掌握 js 和前端框架、更为适合工作重心在后端，需要兼顾前端的开发者，学习者可以根据自己需要灵活选择。课程不仅会涉及框架的使用、还会讲解到框架的原理和相关的 web 知识、能帮助学习者理解的更为透彻。', 0, '2022-11-08 15:53:17', '2022-11-08 15:53:17', 1, 1, 0),
     	(1589905661084430337, '可能是史上最全的微服务技术栈课程，由黑马名师授课，你值的拥有', '有一定的Java开发基础，熟练使用了SpringBoot、MyBatis等基础框架', '可能是史上最全的微服务技术栈课程，由黑马名师授课，你值的拥有', 0, '2022-11-08 17:00:23', '2022-11-08 17:00:23', 1, 1, 0);
-    
+
     -- 导出  表 tj_course.course_content_draft 结构
     DROP TABLE IF EXISTS `course_content_draft`;
     CREATE TABLE IF NOT EXISTS `course_content_draft` (
@@ -1158,7 +1161,7 @@ data:
       `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程内容，主要是一些大文本';
-    
+
     -- 正在导出表  tj_course.course_content_draft 的数据：~9 rows (大约)
     DELETE FROM `course_content_draft`;
     INSERT INTO `course_content_draft` (`id`, `course_introduce`, `use_people`, `course_detail`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
@@ -1171,7 +1174,7 @@ data:
     	(1552558707325374466, 'zvdzsDVsd', 'zvzsd', 'zvzsvdzvd', 0, '2022-07-28 15:36:55', '2022-07-28 15:36:55', 0, 0, 0),
     	(1552558707325374468, '2022全新升级，全面覆盖8大业务方向，16大企业案例针对0基础用户研发，对标大厂用人标准从入门到全栈开发到项目构建，一次性直达就业标准', '', '0基础入行互联网，就选前端,进大厂拿高薪，非IT背景可学，IT背景更要学！,就业方向广,几乎所有行业，都需要前端人才,教育,电商,社交,游戏,旅游,医疗,娱乐,服务,职业前景好,应用场景广阔，在哪都有用武之地,网站开发,移动端网页,小程序,H5页面,支付宝程序,门户网站,手机APP,微信公众号,学习门槛低,无背景要求，无专业限制,在校学生,0基础转行,学历低,文科生,想拿高薪,职业瓶颈,非计算机专业,想进大厂', 0, '2022-07-31 21:25:08', '2022-07-31 21:25:08', 0, 0, 0),
     	(1552558707325374469, '2022全新升级，全面覆盖8大业务方向，16大企业案例针对0基础用户研发，对标大厂用人标准从入门到全栈开发到项目构建，一次性直达就业标准', '', '0基础入行互联网，就选前端,进大厂拿高薪，非IT背景可学，IT背景更要学！,就业方向广,几乎所有行业，都需要前端人才,教育,电商,社交,游戏,旅游,医疗,娱乐,服务,职业前景好,应用场景广阔，在哪都有用武之地,网站开发,移动端网页,小程序,H5页面,支付宝程序,门户网站,手机APP,微信公众号,学习门槛低,无背景要求，无专业限制,在校学生,0基础转行,学历低,文科生,想拿高薪,职业瓶颈,非计算机专业,想进大厂', 0, '2022-07-31 21:25:31', '2022-07-31 21:25:31', 0, 0, 0);
-    
+
     -- 导出  表 tj_course.course_draft 结构
     DROP TABLE IF EXISTS `course_draft`;
     CREATE TABLE IF NOT EXISTS `course_draft` (
@@ -1205,7 +1208,7 @@ data:
       `c_version` int DEFAULT '1' comment '版本控制',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='草稿课程';
-    
+
     -- 正在导出表  tj_course.course_draft 的数据：~10 rows (大约)
     DELETE FROM `course_draft`;
     INSERT INTO `course_draft` (`id`, `name`, `course_type`, `cover_url`, `first_cate_id`, `second_cate_id`, `third_cate_id`, `free`, `price`, `template_type`, `template_url`, `status`, `purchase_start_time`, `purchase_end_time`, `step`, `score`, `media_duration`, `valid_duration`, `section_num`, `can_update`, `dep_id`, `publish_time`, `create_time`, `update_time`, `creater`, `updater`, `deleted`, `c_version`) VALUES
@@ -1219,7 +1222,7 @@ data:
     	(1552558707325374466, 'xdf ', 2, '82cbaa5c46a144c1a57330d248e02409.png', 2078, 3615, 3615, 0, 5000, 1, '', 0, '2022-07-27 00:00:00', '2023-07-30 00:00:00', 1, NULL, 9999, 9999, 0, 1, 0, NULL, '2022-07-28 15:36:55', '2023-03-23 09:06:21', 1, 1, 0, 1),
     	(1552558707325374468, '前端工程师2022版', 2, '', 1001, 2001, 3003, 0, 96760, 1, '', 1, '2022-08-03 00:00:00', '2023-08-03 00:00:00', 1, NULL, 0, 34, 0, 1, 0, NULL, '2022-07-31 21:25:08', '2022-11-02 21:12:28', 1, 1, 0, 1),
     	(1552558707325374469, '前端工程师2022版', 2, '', 1001, 2001, 3003, 0, 79781, 1, '', 1, '2022-08-03 00:00:00', '2023-08-03 00:00:00', 1, NULL, 0, 12, 0, 1, 0, NULL, '2022-07-31 21:25:31', '2022-11-02 21:12:30', 1, 1, 0, 1);
-    
+
     -- 导出  表 tj_course.course_subject 结构
     DROP TABLE IF EXISTS `course_subject`;
     CREATE TABLE IF NOT EXISTS `course_subject` (
@@ -1228,13 +1231,13 @@ data:
       `subject_id` bigint NOT NULL,
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程题目关系列表';
-    
+
     -- 正在导出表  tj_course.course_subject 的数据：~2 rows (大约)
     DELETE FROM `course_subject`;
     INSERT INTO `course_subject` (`id`, `course_id`, `subject_id`) VALUES
     	(5, 1, 16),
     	(6, 2, 16);
-    
+
     -- 导出  表 tj_course.course_teacher 结构
     DROP TABLE IF EXISTS `course_teacher`;
     CREATE TABLE IF NOT EXISTS `course_teacher` (
@@ -1251,7 +1254,7 @@ data:
       `deleted` tinyint NOT NULL COMMENT '逻辑删除',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程老师关系表草稿';
-    
+
     -- 导出  表 tj_course.course_evaluation 结构
     DROP TABLE IF EXISTS `course_evaluation`;
     CREATE TABLE IF NOT EXISTS `course_evaluation` (
@@ -1267,7 +1270,7 @@ data:
       UNIQUE KEY `uk_user_course` (`user_id`,`course_id`) USING BTREE,
       KEY `idx_course_time` (`course_id`,`create_time`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程评价表';
-    
+
     -- 正在导出表  tj_course.course_teacher 的数据：~25 rows (大约)
     DELETE FROM `course_teacher`;
     INSERT INTO `course_teacher` (`id`, `course_id`, `teacher_id`, `is_show`, `c_index`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
@@ -1296,7 +1299,7 @@ data:
     	(146, 1589888774267072513, 1548889371405492225, 1, 1, 0, '2022-11-08 16:03:32', '2022-11-08 16:03:32', 1, 1, 0),
     	(147, 1589905661084430337, 1565891617586503681, 1, 0, 0, '2022-11-08 17:04:36', '2022-11-08 17:04:36', 1, 1, 0),
     	(148, 1589905661084430337, 1548941239125041153, 1, 1, 0, '2022-11-08 17:04:36', '2022-11-08 17:04:36', 1, 1, 0);
-    
+
     -- 导出  表 tj_course.course_teacher_draft 结构
     DROP TABLE IF EXISTS `course_teacher_draft`;
     CREATE TABLE IF NOT EXISTS `course_teacher_draft` (
@@ -1313,7 +1316,7 @@ data:
       `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB AUTO_INCREMENT=149 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程老师关系表草稿';
-    
+
     -- 正在导出表  tj_course.course_teacher_draft 的数据：
     DELETE FROM `course_teacher_draft`;
     INSERT INTO `course_teacher_draft` (`id`, `course_id`, `teacher_id`, `is_show`, `c_index`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
@@ -1322,7 +1325,7 @@ data:
     	(139, 8, 1549358501685448706, 1, 123, 1, '2022-07-20 21:59:45', '2022-07-20 21:59:48', 1, 1, 0),
     	(140, 9, 1549358967710371842, 1, 123, 1, '2022-07-20 21:59:45', '2022-07-20 21:59:48', 1, 1, 0),
     	(141, 9, 1549358501685448706, 1, 123, 1, '2022-07-20 21:59:45', '2022-07-20 21:59:48', 1, 1, 0);
-    
+
     -- 导出  表 tj_course.subject 结构
     DROP TABLE IF EXISTS `subject`;
     CREATE TABLE IF NOT EXISTS `subject` (
@@ -1353,7 +1356,7 @@ data:
       `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB AUTO_INCREMENT=70 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='视频课程中题目';
-    
+
     -- 正在导出表  tj_course.subject 的数据：~63 rows (大约)
     DELETE FROM `subject`;
     INSERT INTO `subject` (`id`, `name`, `subject_type`, `difficulty`, `option1`, `option2`, `option3`, `option4`, `option5`, `option6`, `option7`, `option8`, `option9`, `option10`, `answer`, `analysis`, `use_times`, `answer_times`, `score`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
@@ -1373,7 +1376,7 @@ data:
     	(19, '用来在做注册中的技术有哪些', 2, 2, 'zookeeper', 'nacos', 'euraka', 'spring', 'mysql', '', '', '', '', '', '1,2,3', '你猜猜', 0, 0, 3, NULL, '2022-07-22 17:29:19', '2022-07-22 17:29:19', 0, 0, 0),
     	(20, '<p>下单顺丰单号给是的范冰冰黑色版和肤色和111111</p>', 2, 2, '<p>是对方身上是的分布式的喉舌和222222</p>', '<p>岁的法国士大夫撒旦公司的和肤色还是333333</p>', '<p>士大夫敢死队和的公司都会感受到还是444444</p>', '<p>是法国圣戈班高峰时段规划实施5555555</p>', '', '', '', '', '', '', '2,3,1', '<p>适当方式的改变三国时代给皇上的话收到黑色灰色或所发生的666666</p>', 0, 0, 1, NULL, '2022-07-30 12:33:50', '2022-08-13 10:33:09', 1, 1, 0),
     	(21, '<p>第二道题测试</p>', 2, 2, '<p>第二道题测试</p>', '<p>第二道题测试</p>', '<p>第二道题测试</p>', '<p>第二道题测试</p>', '', '', '', '', '', '', '4,2,3,1', '<p>第二道题测试</p>', 0, 0, 1, NULL, '2022-07-30 12:36:25', '2022-08-05 18:44:05', 1, 0, 0);
-    
+
     -- 导出  表 tj_course.subject_category 结构
     DROP TABLE IF EXISTS `subject_category`;
     CREATE TABLE IF NOT EXISTS `subject_category` (
@@ -1384,7 +1387,7 @@ data:
       `third_cate_id` bigint DEFAULT NULL COMMENT '三级课程分类id',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB AUTO_INCREMENT=5334 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程分类关系表';
-    
+
     -- 正在导出表  tj_course.subject_category 的数据：~315 rows (大约)
     DELETE FROM `subject_category`;
     INSERT INTO `subject_category` (`id`, `subject_id`, `first_cate_id`, `second_cate_id`, `third_cate_id`) VALUES
@@ -1703,12 +1706,12 @@ data:
     	(5331, 67, 1001, 2001, 3003),
     	(5332, 68, 1001, 2001, 3003),
     	(5333, 69, 1001, 2001, 3003);
-    
+
     -- 导出 tj_exam 的数据库结构
     DROP DATABASE IF EXISTS `tj_exam`;
     CREATE DATABASE IF NOT EXISTS `tj_exam` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
     USE `tj_exam`;
-    
+
     -- 导出  表 tj_exam.question 结构
     DROP TABLE IF EXISTS `question`;
     CREATE TABLE IF NOT EXISTS `question` (
@@ -1729,7 +1732,7 @@ data:
       `updater` bigint NOT NULL DEFAULT '1' COMMENT '更新人',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试题目';
-    
+
     -- 正在导出表  tj_exam.question 的数据：~6 rows (大约)
     DELETE FROM `question`;
     INSERT INTO `question` (`id`, `name`, `type`, `cate_id1`, `cate_id2`, `cate_id3`, `difficulty`, `answer_times`, `correct_times`, `score`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`) VALUES
@@ -1739,7 +1742,7 @@ data:
     	(1566029032905007000, '<p>以下选项中，哪个在微服务调用中起到负载均衡的作用？</p>', 1, 1001, 2002, 3007, 2, 21, 15, 5, NULL, '2022-09-03 20:09:01', '2022-11-03 11:28:55', 1, 1),
     	(1587999779978223618, 'Java之父是谁？', 1, 1001, 2002, 3371, 1, 21, 18, 5, NULL, '2022-11-03 10:47:05', '2022-11-03 11:29:06', 1, 1),
     	(1589901500625817602, 'Html的结构类型元素有：head、body、arm、foot', 4, 1001, 2004, 3381, 1, 0, 0, 5, NULL, '2022-11-08 16:43:51', '2023-02-08 10:39:37', 1, 1);
-    
+
     -- 导出  表 tj_exam.question_biz 结构
     DROP TABLE IF EXISTS `question_biz`;
     CREATE TABLE IF NOT EXISTS `question_biz` (
@@ -1749,7 +1752,7 @@ data:
       PRIMARY KEY (`id`),
       UNIQUE KEY `biz_id` (`biz_id`,`question_id`)
     ) ENGINE=InnoDB AUTO_INCREMENT=147 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='问题和业务关联表，例如把小节id和问题id关联，一个小节下可以有多个问题';
-    
+
     -- 正在导出表  tj_exam.question_biz 的数据：~45 rows (大约)
     DELETE FROM `question_biz`;
     INSERT INTO `question_biz` (`id`, `biz_id`, `question_id`) VALUES
@@ -1798,7 +1801,7 @@ data:
     	(114, 1589906354734231554, 1561507025660268546),
     	(115, 1589906354734231554, 1566029032905007000),
     	(116, 1589906354734231554, 1587999779978223618);
-    
+
     -- 导出  表 tj_exam.question_detail 结构
     DROP TABLE IF EXISTS `question_detail`;
     CREATE TABLE IF NOT EXISTS `question_detail` (
@@ -1808,7 +1811,7 @@ data:
       `analysis` varchar(1024) NOT NULL COMMENT '答案解析',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试题目映射表';
-    
+
     -- 正在导出表  tj_exam.question_detail 的数据：
     DELETE FROM `question_detail`;
     INSERT INTO `question_detail` (`id`, `options`, `answer`, `analysis`) VALUES
@@ -1818,7 +1821,7 @@ data:
     	(1566029032905007000, '["Feign", "Nacos", "Eureka", "Ribbon"]', '4', '<p>Feign主要用来做远程调用；Eureka和Nacos主要用来实现服务注册和发现的管理；只有Ribbon起到了负载均衡的作用。2</p>'),
     	(1587999779978223618, '["詹姆斯.邦德", "詹姆斯.迪斯林", "詹姆斯.高斯林", "詹姆斯.卢卡斯"]', '3', '众所周知，毋庸置疑'),
     	(1589901500625817602, NULL, '2', '错的很离谱');
-    
+
     -- 导出  表 tj_exam.exam_record 结构
     -- 考试/练习记录：一次作答 = 一条记录。前端「我的考试」列表与考试详情都读这张表。
     DROP TABLE IF EXISTS `exam_record`;
@@ -1844,7 +1847,7 @@ data:
       KEY `idx_user_commit` (`user_id`,`commit_time`) USING BTREE,
       KEY `idx_section` (`section_id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试/练习记录表';
-    
+
     -- 导出  表 tj_exam.exam_record_detail 结构
     -- 作答明细：一条记录对应多道题的作答，用于「考试详情」回显每题的对错与得分。
     DROP TABLE IF EXISTS `exam_record_detail`;
@@ -1864,7 +1867,7 @@ data:
       PRIMARY KEY (`id`) USING BTREE,
       KEY `idx_record` (`record_id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试作答明细表';
-    
+
     -- 导出  表 tj_exam.undo_log 结构
     DROP TABLE IF EXISTS `undo_log`;
     CREATE TABLE IF NOT EXISTS `undo_log` (
@@ -1877,16 +1880,16 @@ data:
       `log_modified` datetime(6) NOT NULL COMMENT 'modify datetime',
       UNIQUE KEY `ux_undo_log` (`xid`,`branch_id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 ROW_FORMAT=COMPACT COMMENT='AT transaction mode undo table';
-    
+
     -- 正在导出表  tj_exam.undo_log 的数据：~0 rows (大约)
     DELETE FROM `undo_log`;
-    
-    
+
+
     -- 导出 tj_media 的数据库结构
     DROP DATABASE IF EXISTS `tj_media`;
     CREATE DATABASE IF NOT EXISTS `tj_media` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
     USE `tj_media`;
-    
+
     -- 导出  表 tj_media.file 结构
     DROP TABLE IF EXISTS `file`;
     CREATE TABLE IF NOT EXISTS `file` (
@@ -1904,7 +1907,7 @@ data:
       `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除，默认0',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文件表，可以是普通文件、图片等';
-    
+
     -- 正在导出表  tj_media.file 的数据：~20 rows (大约)
     DELETE FROM `file`;
     INSERT INTO `file` (`id`, `key`, `filename`, `request_id`, `status`, `platform`, `create_time`, `update_time`, `creater`, `updater`, `dep_id`, `deleted`) VALUES
@@ -1928,7 +1931,7 @@ data:
     	(1638707933201653761, 'b25770f057584cc9b07b009413de6168.jpeg', 'jt.jpeg', 'NjQxYmE1NGZfYzUyZmFiMDlfMTI2NDdfMzExNzg5OQ==', 2, 1, '2023-03-23 09:03:12', '2023-03-23 09:03:12', 1, 1, 0, 0),
     	(1646493816175226882, 'ecbcbbf1e7124bda98b9a223c3ca5bba.png', '位图(8).png', 'NjQzN2Y4N2FfYmVjZjExMGJfNTBlYl85YjIxYTIw', 2, 1, '2023-04-13 20:41:31', '2023-04-13 20:41:31', 1, 1, 0, 0),
     	(1646500008897310722, '2038c3f18e434710a220d604ae94a5fa.png', '位图(15).png', 'NjQzN2ZlM2VfZDFiNWFmMDlfMTY5NGZfM2EyODE5Zg==', 2, 1, '2023-04-13 21:06:07', '2023-04-13 21:06:07', 1, 1, 0, 0);
-    
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -1939,7 +1942,7 @@ metadata:
 data:
   01-schema-02.sql: |-
     USE `tj_media`;
-    
+
     -- 导出  表 tj_media.media 结构
     DROP TABLE IF EXISTS `media`;
     CREATE TABLE IF NOT EXISTS `media` (
@@ -1960,7 +1963,7 @@ data:
       `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除，默认0',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='媒资表，主要是视频文件';
-    
+
     -- 正在导出表  tj_media.media 的数据：
     DELETE FROM `media`;
     INSERT INTO `media` (`id`, `file_id`, `filename`, `media_url`, `cover_url`, `duration`, `size`, `request_id`, `status`, `create_time`, `update_time`, `creater`, `updater`, `dep_id`, `deleted`) VALUES
@@ -2116,13 +2119,13 @@ data:
     	(1591359399828512769, '243791575614871665', '03-认识微服务-微服务技术对比', 'http://1312394356.vod2.myqcloud.com/706ce94evodsh1312394356/2c73de7c243791575614871665/bTAO1kQgAzAA.mp4', 'http://1312394356.vod2.myqcloud.com/4756d6f6vodtranssh1312394356/2c73de7c243791575614871665/coverBySnapshot/coverBySnapshot_10_0.jpg', 752.21, 40933354, '', 3, '2022-11-12 17:17:02', '2022-11-12 17:17:02', 0, 0, 0, 0),
     	(1619216388852936705, '243791579034637903', '1660626290', 'http://1312394356.vod2.myqcloud.com/706ce94evodsh1312394356/5547c9b7243791579034637903/7h0aAlEjQH4A.mp4', 'http://1312394356.vod2.myqcloud.com/4756d6f6vodtranssh1312394356/5547c9b7243791579034637903/coverBySnapshot/coverBySnapshot_10_0.jpg', 122.904, 18711028, '', 3, '2023-01-28 14:10:45', '2023-01-28 14:10:45', 0, 0, 0, 0),
     	(1623611121459597314, '243791579396867557', '格式工厂 屏幕录像20230208_160459', 'http://1312394356.vod2.myqcloud.com/11797287vodcq1312394356/db1d1dec243791579396867557/sfgD4s70KAwA.mp4', 'http://1312394356.vod2.myqcloud.com/e863602fvodtranscq1312394356/db1d1dec243791579396867557/coverBySnapshot/coverBySnapshot_10_0.jpg', 6.084, 3605116, '', 3, '2023-02-09 17:13:51', '2023-02-09 17:13:51', 0, 0, 0, 0);
-    
-    
+
+
     -- 导出 tj_message 的数据库结构
     DROP DATABASE IF EXISTS `tj_message`;
     CREATE DATABASE IF NOT EXISTS `tj_message` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
     USE `tj_message`;
-    
+
     -- 导出  表 tj_message.message_template 结构
     DROP TABLE IF EXISTS `message_template`;
     CREATE TABLE IF NOT EXISTS `message_template` (
@@ -2141,13 +2144,13 @@ data:
       PRIMARY KEY (`id`) USING BTREE,
       KEY `idx_template_id` (`template_id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='第三方短信平台签名和模板信息';
-    
+
     -- 正在导出表  tj_message.message_template 的数据：~2 rows (大约)
     DELETE FROM `message_template`;
     INSERT INTO `message_template` (`id`, `name`, `platform_code`, `sign_name`, `third_template_code`, `content`, `template_id`, `status`, `creater`, `updater`, `create_time`, `update_time`) VALUES
     	(1561895814765240322, '短信验证码', 'aliYun', '天机学堂', 'SMS_251685292', '验证码:{code},您在使用天机学堂短信验证功能，仅限本人使用，请勿向他人泄露验证码信息', 1561895814668771330, 0, 0, 0, '2022-08-23 01:59:16', '2022-09-24 11:23:32'),
     	(1561897355307925505, '短信验证码', 'tencent', '天机学堂', 'SMS_185822702', '您的验证码为xxx,验证码5分钟内有效，请勿泄露给他人！', 1561895814668771330, 0, 0, 0, '2022-08-23 02:05:24', '2022-08-23 02:05:24');
-    
+
     -- 导出  表 tj_message.notice_task 结构
     DROP TABLE IF EXISTS `notice_task`;
     CREATE TABLE IF NOT EXISTS `notice_task` (
@@ -2168,10 +2171,10 @@ data:
       `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='系统通告的任务表，可以延期或定期发送通告';
-    
+
     -- 正在导出表  tj_message.notice_task 的数据：
     DELETE FROM `notice_task`;
-    
+
     -- 导出  表 tj_message.notice_task_target 结构
     DROP TABLE IF EXISTS `notice_task_target`;
     CREATE TABLE IF NOT EXISTS `notice_task_target` (
@@ -2179,10 +2182,10 @@ data:
       `target_id` bigint NOT NULL COMMENT '目标用户id',
       PRIMARY KEY (`task_id`,`target_id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='通知任务的目标用户信息';
-    
+
     -- 正在导出表  tj_message.notice_task_target 的数据：
     DELETE FROM `notice_task_target`;
-    
+
     -- 导出  表 tj_message.notice_template 结构
     DROP TABLE IF EXISTS `notice_template`;
     CREATE TABLE IF NOT EXISTS `notice_template` (
@@ -2201,12 +2204,12 @@ data:
       PRIMARY KEY (`id`) USING BTREE,
       KEY `idx_code` (`code`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='通知模板';
-    
+
     -- 正在导出表  tj_message.notice_template 的数据：
     DELETE FROM `notice_template`;
     INSERT INTO `notice_template` (`id`, `name`, `code`, `type`, `status`, `title`, `content`, `is_sms_template`, `creater`, `updater`, `create_time`, `update_time`) VALUES
     	(1561895814668771330, '短信验证码', 'VERIFY_CODE', 4, 1, NULL, '您的验证码为xxx,验证码5分钟内有效，请勿泄露给他人！', b'1', 0, 0, '2022-08-23 01:59:16', '2022-09-24 11:31:08');
-    
+
     -- 导出  表 tj_message.public_notice 结构
     DROP TABLE IF EXISTS `public_notice`;
     CREATE TABLE IF NOT EXISTS `public_notice` (
@@ -2220,10 +2223,10 @@ data:
       `expire_time` datetime NOT NULL COMMENT '通知失效时间',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='公告消息模板';
-    
+
     -- 正在导出表  tj_message.public_notice 的数据：
     DELETE FROM `public_notice`;
-    
+
     -- 导出  表 tj_message.sms_third_platform 结构
     DROP TABLE IF EXISTS `sms_third_platform`;
     CREATE TABLE IF NOT EXISTS `sms_third_platform` (
@@ -2238,14 +2241,14 @@ data:
       `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb3 COMMENT='第三方云通讯平台的短信表';
-    
+
     -- 正在导出表  tj_message.sms_third_platform 的数据：~3 rows (大约)
     DELETE FROM `sms_third_platform`;
     INSERT INTO `sms_third_platform` (`id`, `name`, `code`, `priority`, `status`, `creater`, `updater`, `create_time`, `update_time`) VALUES
     	(1, '阿里云', 'aliYun', 0, 1, 0, 0, '2022-08-23 01:04:57', '2022-08-23 01:04:57'),
     	(2, '腾讯云', 'tencent', 1, 1, 0, 0, '2022-08-23 01:05:18', '2022-08-23 01:05:18'),
     	(3, '优刻得', 'uCloud', 3, 0, 0, 0, '2022-08-23 01:06:14', '2022-08-23 01:07:19');
-    
+
     -- 导出  表 tj_message.user_inbox 结构
     DROP TABLE IF EXISTS `user_inbox`;
     CREATE TABLE IF NOT EXISTS `user_inbox` (
@@ -2266,16 +2269,16 @@ data:
       KEY `user_id` (`user_id`),
       KEY `push_time` (`push_time`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='用户通知记录';
-    
+
     -- 正在导出表  tj_message.user_inbox 的数据：
     DELETE FROM `user_inbox`;
-    
-    
+
+
     -- 导出 tj_pay 的数据库结构
     DROP DATABASE IF EXISTS `tj_pay`;
     CREATE DATABASE IF NOT EXISTS `tj_pay` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
     USE `tj_pay`;
-    
+
     -- 导出  表 tj_pay.pay_channel 结构
     DROP TABLE IF EXISTS `pay_channel`;
     CREATE TABLE IF NOT EXISTS `pay_channel` (
@@ -2291,13 +2294,13 @@ data:
       `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb3 COMMENT='支付渠道';
-    
+
     -- 正在导出表  tj_pay.pay_channel 的数据：
     DELETE FROM `pay_channel`;
     INSERT INTO `pay_channel` (`id`, `name`, `channel_code`, `channel_priority`, `channel_icon`, `status`, `creater`, `updater`, `create_time`, `update_time`) VALUES
     	(1, '微信', 'wxPay', 0, '/img-tx/icon_weixin.png', 1, 1, 1, '2022-06-30 03:17:30', '2022-09-05 17:59:59'),
     	(2, '支付宝', 'aliPay', 1, '/img-tx/icon_zhifubao.png', 1, 1, 1, '2022-06-30 03:24:07', '2022-09-05 17:53:04');
-    
+
     -- 导出  表 tj_pay.pay_order 结构
     DROP TABLE IF EXISTS `pay_order`;
     CREATE TABLE IF NOT EXISTS `pay_order` (
@@ -2327,7 +2330,7 @@ data:
       UNIQUE KEY `biz_order_no` (`biz_order_no`),
       UNIQUE KEY `pay_order_no` (`pay_order_no`)
     ) ENGINE=InnoDB AUTO_INCREMENT=1585168008500764674 DEFAULT CHARSET=utf8mb3 COMMENT='支付订单表';
-    
+
     -- 正在导出表  tj_pay.pay_order 的数据：~17 rows (大约)
     DELETE FROM `pay_order`;
     INSERT INTO `pay_order` (`id`, `biz_order_no`, `pay_order_no`, `biz_user_id`, `pay_channel_code`, `amount`, `pay_type`, `status`, `expand_json`, `notify_url`, `notify_times`, `notify_status`, `result_code`, `result_msg`, `pay_success_time`, `pay_over_time`, `qr_code_url`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
@@ -2348,7 +2351,7 @@ data:
     	(1585120188976619521, 1585119741775749122, 1585120188968230913, 5, 'wxPay', 100, 4, 3, '', '', 0, 1, '', '', '2022-10-26 12:04:52', '2022-10-26 14:04:38', 'weixin://wxpay/bizpayurl?pr=YRVfmmGzz', '2022-10-26 12:04:39', '2022-10-26 12:04:53', 0, 0, b'0'),
     	(1585159465781452802, 1585159419128225794, 1585159465781452801, 5, 'aliPay', 100, 4, 3, '', '', 0, 1, '', '', '2022-10-26 14:41:10', '2022-10-26 16:40:42', 'https://qr.alipay.com/bax09148vf9eowmm158500e1', '2022-10-26 14:40:42', '2022-10-26 14:41:10', 0, 0, b'0'),
     	(1585168008500764673, 1585167979069325314, 1585168008492376066, 5, 'wxPay', 100, 4, 3, '', '', 0, 1, '', '', '2022-10-26 15:14:54', '2022-10-26 17:14:39', 'weixin://wxpay/bizpayurl?pr=A767x91zz', '2022-10-26 15:14:38', '2022-10-26 15:14:54', 0, 0, b'0');
-    
+
     -- 导出  表 tj_pay.refund_order 结构
     DROP TABLE IF EXISTS `refund_order`;
     CREATE TABLE IF NOT EXISTS `refund_order` (
@@ -2377,7 +2380,7 @@ data:
       KEY `index_create_time` (`create_time`) USING BTREE,
       KEY `index_refund_order_id` (`refund_order_no`) USING BTREE
     ) ENGINE=InnoDB AUTO_INCREMENT=1588164197026390019 DEFAULT CHARSET=utf8mb3 COMMENT='退款订单表';
-    
+
     -- 正在导出表  tj_pay.refund_order 的数据：
     DELETE FROM `refund_order`;
     INSERT INTO `refund_order` (`id`, `biz_order_no`, `biz_refund_order_no`, `pay_order_no`, `refund_order_no`, `refund_amount`, `total_amount`, `is_split`, `pay_channel_code`, `result_code`, `result_msg`, `status`, `refund_channel`, `notify_failed_times`, `notify_status`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
@@ -2402,13 +2405,13 @@ data:
     	(1585159247224659970, 1585119741775749122, 1585157751812694018, 1585120188968230913, 1585159247224659969, 100, 100, b'1', 'wxPay', '', '', 2, 'ORIGINAL', 0, 0, '2022-10-26 14:39:50', '2022-10-26 14:40:04', 0, 0, b'0'),
     	(1585160031853109251, 1585159419128225794, 1585159965629235201, 1585159465781452801, 1585160031853109250, 100, 100, b'1', 'aliPay', '', '', 2, 'ALIPAYACCOUNT', 0, 0, '2022-10-26 14:42:57', '2022-10-26 14:42:58', 0, 0, b'0'),
     	(1588164197026390018, 1577886182488981505, 1588158959359934465, 1577886385287749633, 1588164197009612801, 100, 200, b'0', 'aliPay', '', '', 2, 'ALIPAYACCOUNT', 0, 0, '2022-11-03 20:57:46', '2022-11-03 20:57:47', 0, 0, b'0');
-    
-    
+
+
     -- 导出 tj_search 的数据库结构
     DROP DATABASE IF EXISTS `tj_search`;
     CREATE DATABASE IF NOT EXISTS `tj_search` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
     USE `tj_search`;
-    
+
     -- 导出  表 tj_search.interests 结构
     DROP TABLE IF EXISTS `interests`;
     CREATE TABLE IF NOT EXISTS `interests` (
@@ -2418,19 +2421,19 @@ data:
       `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户兴趣表，保存感兴趣的二级分类id';
-    
+
     -- 正在导出表  tj_search.interests 的数据：
     DELETE FROM `interests`;
     INSERT INTO `interests` (`id`, `interests`, `create_time`, `update_time`) VALUES
     	(2, '2002,2054,2001', '2022-07-22 16:29:22', '2022-12-10 10:34:47'),
     	(129, '2002,2054,2004', '2022-10-26 10:16:58', '2022-11-29 15:24:25');
-    
-    
+
+
     -- 导出 tj_trade 的数据库结构
     DROP DATABASE IF EXISTS `tj_trade`;
     CREATE DATABASE IF NOT EXISTS `tj_trade` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
     USE `tj_trade`;
-    
+
     DROP TABLE IF EXISTS `undo_log`;
     CREATE TABLE IF NOT EXISTS `undo_log` (
        `branch_id` bigint NOT NULL COMMENT 'branch transaction id',
@@ -2442,10 +2445,10 @@ data:
        `log_modified` datetime(6) NOT NULL COMMENT 'modify datetime',
         UNIQUE KEY `ux_undo_log` (`xid`,`branch_id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 ROW_FORMAT=COMPACT COMMENT='AT transaction mode undo table';
-    
+
     -- 正在导出表  tj_trade.undo_log 的数据：
     DELETE FROM `undo_log`;
-    
+
     -- 导出  表 tj_trade.cart 结构
     DROP TABLE IF EXISTS `cart`;
     CREATE TABLE IF NOT EXISTS `cart` (
@@ -2459,12 +2462,12 @@ data:
       `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='购物车条目信息表，也就是购物车中的课程';
-    
+
     -- 正在导出表  tj_trade.cart 的数据：
     DELETE FROM `cart`;
     INSERT INTO `cart` (`id`, `user_id`, `course_id`, `cover_url`, `course_name`, `price`, `create_time`, `update_time`) VALUES
     	(1638714274064904194, 2, 1552558707325374467, '/img-tx/d15c718da3a24343b57b06becd79a032.jpg', '前端工程师2022版12', 32900, '2023-03-23 09:28:25', '2023-03-23 09:28:25');
-    
+
     -- 导出  表 tj_trade.order 结构
     DROP TABLE IF EXISTS `order`;
     CREATE TABLE IF NOT EXISTS `order` (
@@ -2489,7 +2492,7 @@ data:
       `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单';
-    
+
     -- 正在导出表  tj_trade.order 的数据：~13 rows (大约)
     DELETE FROM `order`;
     INSERT INTO `order` (`id`, `user_id`, `pay_order_no`, `status`, `message`, `total_amount`, `real_amount`, `discount_amount`, `pay_channel`, `coupon_ids`, `create_time`, `pay_time`, `close_time`, `finish_time`, `refund_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
@@ -2506,7 +2509,7 @@ data:
     	(1585167979069325314, 129, 1585168008492376066, 2, '用户支付成功', 100, 100, 0, 'wxPay', NULL, '2022-10-26 15:14:33', '2022-10-26 15:14:54', NULL, NULL, NULL, '2022-11-29 15:22:14', 5, 5, 0),
     	(1589930049848053761, 129, NULL, 5, '免费报名', 0, 0, 0, '', NULL, '2022-11-08 18:37:18', NULL, NULL, '2022-11-08 18:37:18', NULL, '2023-04-13 15:08:43', 5, 5, 0),
     	(1597502678241378305, 129, NULL, 3, '用户取消订单', 10, 10, 0, '', NULL, '2022-11-29 16:08:16', NULL, '2022-11-29 16:26:50', NULL, NULL, '2022-11-30 16:40:49', 129, 129, 0);
-    
+
     -- 导出  表 tj_trade.order_detail 结构
     DROP TABLE IF EXISTS `order_detail`;
     CREATE TABLE IF NOT EXISTS `order_detail` (
@@ -2534,7 +2537,7 @@ data:
       KEY `idx_course_expire_time` (`course_expire_time`),
       KEY `idx_pay_channel` (`pay_channel`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单明细表';
-    
+
     -- 正在导出表  tj_trade.order_detail 的数据：
     DELETE FROM `order_detail`;
     INSERT INTO `order_detail` (`id`, `order_id`, `user_id`, `course_id`, `price`, `name`, `cover_url`, `valid_duration`, `course_expire_time`, `discount_amount`, `real_pay_amount`, `status`, `refund_status`, `pay_channel`, `create_time`, `update_time`, `creater`, `updater`) VALUES
@@ -2558,7 +2561,7 @@ data:
     	(1585167987554402305, 1585167979069325314, 129, 2, 100, '课程2', '/img-tx/default-cover-url.jpg', 12, '2022-10-26 15:26:54', 0, 100, 2, NULL, 'wxPay', '2022-10-26 15:14:33', '2023-03-20 23:33:34', 5, 5),
     	(1589930049877413889, 1589930049848053761, 129, 1549025085494521857, 0, 'java泛型', '/img-tx/default-cover-url.jpg', 12, NULL, 0, 0, 5, NULL, '', '2022-11-08 18:37:18', '2023-03-20 23:33:34', 5, 5),
     	(1597502690467774465, 1597502678241378305, 129, 1589905661084430337, 10, '可能是史上最全的微服务技术栈课程', '/img-tx/dafa5df0b10146a6881d3f26e1d091c4.jpg', 9999, NULL, 0, 10, 3, NULL, '', '2022-11-29 16:08:16', '2023-03-20 23:33:34', 129, 129);
-    
+
     -- 导出  表 tj_trade.refund_apply 结构
     DROP TABLE IF EXISTS `refund_apply`;
     CREATE TABLE IF NOT EXISTS `refund_apply` (
@@ -2586,7 +2589,7 @@ data:
       `updater` bigint NOT NULL COMMENT '更新人',
       PRIMARY KEY (`id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='退款申请';
-    
+
     -- 正在导出表  tj_trade.refund_apply 的数据：
     DELETE FROM `refund_apply`;
     INSERT INTO `refund_apply` (`id`, `order_detail_id`, `order_id`, `pay_order_no`, `refund_order_no`, `user_id`, `refund_amount`, `status`, `refund_reason`, `message`, `approver`, `approve_opinion`, `remark`, `failed_reason`, `question_desc`, `refund_channel`, `create_time`, `approve_time`, `finish_time`, `update_time`, `creater`, `updater`) VALUES
@@ -2610,18 +2613,19 @@ data:
     	(1585157751812694018, 1585120177966587905, 1585119741775749122, NULL, 1585159247224659969, 129, 100, 5, '由于技术故障引发课程无法学习', '退款成功', 1, '同意', '被你的诚意打动了', NULL, NULL, 'ORIGINAL', '2022-10-26 14:33:53', '2022-10-26 14:39:50', '2022-10-26 14:40:05', '2022-11-29 15:23:37', 5, 5),
     	(1585159965629235201, 1585159438023565314, 1585159419128225794, NULL, 1585160031853109250, 129, 100, 5, '个人原因（个人网络原因，计划有变，账号异常等）', '退款成功', 1, '同意', '被你的诚意打动了', NULL, NULL, 'ALIPAYACCOUNT', '2022-10-26 14:42:41', '2022-10-26 14:42:57', '2022-10-26 14:42:58', '2022-11-29 15:23:41', 5, 5),
     	(1588158959359934465, 1577886182530924546, 1577886182488981505, NULL, 1588164197009612801, 2, 100, 5, '课程内容不感兴趣', '退款成功', 1, NULL, '好吧，这是我侄子', NULL, '是的', 'ALIPAYACCOUNT', '2022-11-03 20:35:13', '2022-11-03 21:30:02', '2022-11-03 21:40:28', '2022-11-03 20:57:48', 2, 2);
-    
+
     -- 导出 tj_user 的数据库结构
     DROP DATABASE IF EXISTS `tj_user`;
     CREATE DATABASE IF NOT EXISTS `tj_user` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
     USE `tj_user`;
-    
+
     -- 导出  表 tj_user.user 结构
     DROP TABLE IF EXISTS `user`;
     CREATE TABLE IF NOT EXISTS `user` (
       `id` bigint NOT NULL COMMENT '主键',
       `username` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '用户名',
-      `cell_phone` varchar(11) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '手机号',
+      `cell_phone` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '手机号密文',
+      `cell_phone_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '手机号 HMAC 盲索引',
       `password` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '密码',
       `type` tinyint NOT NULL DEFAULT '0' COMMENT '用户类型：1-员工, 2-普通学员，3-老师',
       `status` tinyint NOT NULL DEFAULT '1' COMMENT '账户状态：0-禁用 1-正常',
@@ -2631,10 +2635,10 @@ data:
       `updater` bigint DEFAULT '0' COMMENT '更新者id',
       PRIMARY KEY (`id`) USING BTREE,
       UNIQUE KEY `username_idx` (`username`) USING BTREE,
-      UNIQUE KEY `cell_idx` (`cell_phone`,`type`) USING BTREE,
+      UNIQUE KEY `cell_idx` (`cell_phone_hash`,`type`) USING BTREE,
       KEY `type_idx` (`type`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学员用户表';
-    
+
     -- 正在导出表  tj_user.user 的数据：
     DELETE FROM `user`;
     INSERT INTO `user` (`id`, `username`, `cell_phone`, `password`, `type`, `status`, `create_time`, `update_time`, `creater`, `updater`) VALUES
@@ -2673,7 +2677,7 @@ data:
     	(1628197519970271234, '13898675618', '13898675618', '$2a$10$AgV8/1n0TaiT9ogFLAnwmuzbd2MYvbPKKocA5vHpJCqkSCXXDT/nu', 2, 1, '2023-02-22 08:58:37', '2023-02-22 08:58:37', NULL, 0),
     	(1628197520280649730, '13898675619', '13898675619', '$2a$10$bDknZ0nsYysX4cI4jtMe0OkUk33B3MWaYp6lylEmoCi0NxJse1MwS', 2, 1, '2023-02-22 08:58:37', '2023-02-22 08:58:37', NULL, 0),
     	(1630092739039825922, '13950192405', '13950192405', '$2a$10$au6ir4cuhLDzGdY3hRLlO.M42IWbI2tSEL18h0SvlsRKiZiprSwuG', 1, 1, '2023-02-27 14:29:29', '2023-02-27 14:29:29', 1, 1);
-    
+
     -- 导出  表 tj_user.user_detail 结构
     DROP TABLE IF EXISTS `user_detail`;
     CREATE TABLE IF NOT EXISTS `user_detail` (
@@ -2682,13 +2686,13 @@ data:
       `name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '' COMMENT '名字',
       `gender` tinyint NOT NULL DEFAULT '0' COMMENT '性别：0-男性，1-女性',
       `icon` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '头像地址',
-      `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '邮箱',
-      `qq` varchar(18) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT 'QQ号码',
+      `email` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '邮箱密文',
+      `qq` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT 'QQ号码密文',
       `birthday` date DEFAULT NULL COMMENT '生日',
       `job` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '岗位',
-      `province` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '省',
-      `city` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '市',
-      `district` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '区',
+      `province` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '省密文',
+      `city` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '市密文',
+      `district` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '区密文',
       `intro` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '个人介绍',
       `photo` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '形象照地址',
       `role_id` bigint NOT NULL COMMENT '角色id',
@@ -2701,7 +2705,7 @@ data:
       PRIMARY KEY (`id`) USING BTREE,
       FULLTEXT KEY `name_idx` (`name`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='教师详情表';
-    
+
     -- 正在导出表  tj_user.user_detail 的数据：
     DELETE FROM `user_detail`;
     INSERT INTO `user_detail` (`id`, `type`, `name`, `gender`, `icon`, `email`, `qq`, `birthday`, `job`, `province`, `city`, `district`, `intro`, `photo`, `role_id`, `course_amount`, `create_time`, `update_time`, `creater`, `updater`, `dep_id`) VALUES
@@ -2740,15 +2744,18 @@ data:
     	(1628197519970271234, 2, '暗影之月', 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 2, 0, '2023-02-22 08:58:37', '2023-02-22 09:04:49', NULL, 0, 0),
     	(1628197520280649730, 2, '月亮公主', 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 2, 0, '2023-02-22 08:58:37', '2023-02-22 09:04:43', NULL, 0, 0),
     	(1630092739039825922, 1, '老墨', 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 4, 0, '2023-02-27 14:29:29', '2023-02-27 14:29:29', 1, 1, 0);
-    
-    
+
+    -- 纯加密环境不导入示例明文用户；账号由应用通过 AES-GCM 写入。
+    DELETE FROM `user_detail`;
+    DELETE FROM `user`;
+
     -- =============================================================================
     -- 补充：本项目共 13 个服务需要数据库，原导出文件只含前 9 个库，以下 4 个库为本次补齐
     --   tj_learning（9 张表）/ tj_promotion（4 张表）/ tj_remark（1 张表）/ tj_data（空库）
     --   表结构依据老项目（tianji/）实体类反向重建，字段长度/索引/非空约束可能与官方 DDL 有差异，
     --   且不含种子数据；拿到官方 DDL 可直接替换这一段。下表头有详细说明。
     -- =============================================================================
-    
+
     -- =============================================================================
     -- 缺失数据库补充 DDL：tj_learning / tj_promotion / tj_remark / tj_data
     --
@@ -2766,11 +2773,11 @@ data:
     --      只保留 CREATE DATABASE IF NOT EXISTS / USE / DROP TABLE IF EXISTS。
     --   5. tj_data 对应旧项目 tj-data 服务（纯 Redis，无 @TableName 实体），因此只建空库、不建表。
     -- =============================================================================
-    
+
     -- 导出 tj_learning 的数据库结构（根据旧项目实体类重建）
     CREATE DATABASE IF NOT EXISTS `tj_learning` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
     USE `tj_learning`;
-    
+
     -- 导出  表 tj_learning.interaction_question 结构
     DROP TABLE IF EXISTS `interaction_question`;
     CREATE TABLE IF NOT EXISTS `interaction_question` (
@@ -2790,7 +2797,7 @@ data:
       `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='互动提问的问题表';
-    
+
     -- 导出  表 tj_learning.interaction_reply 结构
     DROP TABLE IF EXISTS `interaction_reply`;
     CREATE TABLE IF NOT EXISTS `interaction_reply` (
@@ -2809,7 +2816,7 @@ data:
       `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='互动问题的回答或评论';
-    
+
     -- 导出  表 tj_learning.learning_lesson 结构
     DROP TABLE IF EXISTS `learning_lesson`;
     CREATE TABLE IF NOT EXISTS `learning_lesson` (
@@ -2827,7 +2834,7 @@ data:
       `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学生课程表';
-    
+
     -- 导出  表 tj_learning.learning_record 结构
     DROP TABLE IF EXISTS `learning_record`;
     CREATE TABLE IF NOT EXISTS `learning_record` (
@@ -2842,7 +2849,7 @@ data:
       `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间（最近一次观看时间）',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学习记录表';
-    
+
     -- 导出  表 tj_learning.note 结构
     DROP TABLE IF EXISTS `note`;
     CREATE TABLE IF NOT EXISTS `note` (
@@ -2863,7 +2870,7 @@ data:
       `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='笔记表';
-    
+
     -- 导出  表 tj_learning.note_user 结构
     DROP TABLE IF EXISTS `note_user`;
     CREATE TABLE IF NOT EXISTS `note_user` (
@@ -2874,7 +2881,7 @@ data:
       `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='笔记采集关系表（谁采集了哪篇笔记）';
-    
+
     -- 导出  表 tj_learning.points_board 结构
     DROP TABLE IF EXISTS `points_board`;
     CREATE TABLE IF NOT EXISTS `points_board` (
@@ -2883,7 +2890,7 @@ data:
       `points` int DEFAULT NULL COMMENT '积分值',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学霸天梯榜';
-    
+
     -- 导出  表 tj_learning.points_board_season 结构
     DROP TABLE IF EXISTS `points_board_season`;
     CREATE TABLE IF NOT EXISTS `points_board_season` (
@@ -2893,7 +2900,7 @@ data:
       `end_time` date DEFAULT NULL COMMENT '赛季结束时间',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学霸天梯榜赛季表';
-    
+
     -- 导出  表 tj_learning.points_record 结构
     DROP TABLE IF EXISTS `points_record`;
     CREATE TABLE IF NOT EXISTS `points_record` (
@@ -2904,11 +2911,11 @@ data:
       `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学习积分记录，每个月底清零';
-    
+
     -- 导出 tj_promotion 的数据库结构（根据旧项目实体类重建）
     CREATE DATABASE IF NOT EXISTS `tj_promotion` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
     USE `tj_promotion`;
-    
+
     -- 导出  表 tj_promotion.coupon 结构
     DROP TABLE IF EXISTS `coupon`;
     CREATE TABLE IF NOT EXISTS `coupon` (
@@ -2938,7 +2945,7 @@ data:
       `updater` bigint DEFAULT NULL COMMENT '更新人',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='优惠券的规则信息';
-    
+
     -- 导出  表 tj_promotion.coupon_scope 结构
     DROP TABLE IF EXISTS `coupon_scope`;
     CREATE TABLE IF NOT EXISTS `coupon_scope` (
@@ -2948,7 +2955,7 @@ data:
       `biz_id` bigint DEFAULT NULL COMMENT '优惠券作用范围的业务id，例如分类id、课程id',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='优惠券作用范围信息';
-    
+
     -- 导出  表 tj_promotion.exchange_code 结构
     DROP TABLE IF EXISTS `exchange_code`;
     CREATE TABLE IF NOT EXISTS `exchange_code` (
@@ -2963,7 +2970,7 @@ data:
       `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='兑换码';
-    
+
     -- 导出  表 tj_promotion.user_coupon 结构
     DROP TABLE IF EXISTS `user_coupon`;
     CREATE TABLE IF NOT EXISTS `user_coupon` (
@@ -2978,11 +2985,11 @@ data:
       `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户领取优惠券的记录，是真正使用的优惠券信息';
-    
+
     -- 导出 tj_remark 的数据库结构（根据旧项目实体类重建）
     CREATE DATABASE IF NOT EXISTS `tj_remark` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
     USE `tj_remark`;
-    
+
     -- 导出  表 tj_remark.liked_record 结构
     DROP TABLE IF EXISTS `liked_record`;
     CREATE TABLE IF NOT EXISTS `liked_record` (
@@ -2994,7 +3001,7 @@ data:
       `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
       PRIMARY KEY (`id`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='点赞记录表';
-    
+
     -- 导出  表 tj_remark.collect_record 结构
     -- 收藏记录：与 liked_record 同属「用户对某个业务对象的标记关系」，
     -- 所以沿用同样的 biz_id + biz_type 结构（bizType=COURSE 收藏课程）。
@@ -3010,13 +3017,23 @@ data:
       UNIQUE KEY `uk_user_biz` (`user_id`,`biz_id`,`biz_type`) USING BTREE,
       KEY `idx_user_create` (`user_id`,`create_time`) USING BTREE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='收藏记录表';
-    
-    
+
+
     -- 导出 tj_data 的数据库结构（旧项目 tj-data 服务为纯 Redis 实现，无 @TableName 实体，故只建空库、不建表）
     CREATE DATABASE IF NOT EXISTS `tj_data` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
     USE `tj_data`;
-    
-    
+
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mp-db-init
+  labels:
+    app.kubernetes.io/part-of: tj
+data:
+  001_mp_tables.sql: |-
+    SELECT 1;
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -3029,7 +3046,7 @@ data:
     server:
       port: 10011
       shutdown: graceful
-    
+
     spring:
       main:
         # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
@@ -3039,12 +3056,12 @@ data:
         # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
         server:
           port: ${TJ_GRPC_AUTH_PORT:11011}
-    
+
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_auth?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-        username: ${TJ_MYSQL_USERNAME:root}
-        password: ${TJ_MYSQL_PASSWORD:root}
+        username: ${TJ_MYSQL_USERNAME:tj_auth}
+        password: ${TJ_MYSQL_PASSWORD:}
         #  environment:   部署时添加环境变量示例，每一个${}引入都需要添加
         #    TJ_MYSQL_HOST: tj-mysql
         #    TJ_MYSQL_PORT: "3306"
@@ -3059,12 +3076,12 @@ data:
           max-lifetime: 1800000
           connection-timeout: 30000
           connection-test-query: SELECT 1
-    
+
       cloud:
         loadbalancer:
           nacos:
             enabled: true
-    
+
     mybatis-plus:
       mapper-locations: classpath*:/mapper/**/*.xml
       type-aliases-package: com.tjxt.tjauth.Entity
@@ -3076,7 +3093,7 @@ data:
           logic-delete-field: deleted
           logic-delete-value: 1
           logic-not-delete-value: 0
-    
+
     # ==================== API 文档（有意为之的配置） ====================
     # auth 服务只对外提供 /v3/api-docs（供网关聚合文档使用），不开放 Knife4j/Swagger UI 界面：
     #   - knife4j.enable: false        → 不启用 /doc.html 增强界面（接口涉及登录/权限，不对外开放 UI）
@@ -3085,14 +3102,14 @@ data:
     # 如果需要在前端直接访问 auth 文档界面，把上面两个 false 改为 true 即可。
     knife4j:
       enable: false
-    
+
     springdoc:
       api-docs:
         enabled: true
         path: /v3/api-docs
       swagger-ui:
         enabled: false
-    
+
     tj:
       # 认证/鉴权详细说明见 docs/authentication.md
       # 注意：下面的 exclude-path 是 auth 服务自身的白名单，写"后端路径"（不带网关的 /auth 前缀）
@@ -3130,7 +3147,7 @@ data:
           - /swagger-ui/**
           - /favicon.ico
           - /actuator/**
-    
+
       #部署时
       #  tj:
       #    auth:
@@ -3146,47 +3163,17 @@ data:
       #  - ./keys/public_key.pem:/app/keys/public_key.pem:ro
       swagger:
         package-path: com.tjxt.tjauth # 本服务 Controller 所在包（文档按包分组扫描）
-    
-      # ==================== 调用方身份授权（mTLS 的"授权"那一半）====================
-      # mTLS 只证明"对方是持合法证书的服务"，不证明"它有权调我"。
-      # 这一层读客户端证书的 CN 再查允许列表，把"任何合法服务都能调我"收紧成"只有这些能调"。
-      # 实现见 tj-microservice-sdk 的 ServiceIdentityServerInterceptor。
-      #
-      # ⚠️ 未在下面列出的 gRPC 服务会被**拒绝**（默认拒绝，不是默认放行）——
-      #    这是刻意的：漏配应该表现为"调不通"，而不是"对所有人开放"。
-      #    新增服务时记得把它加进来，否则会看到 PERMISSION_DENIED。
-      mtls:
-        # 与 TJ_MTLS_ENABLED 二者都要为真才生效（Bean 由 @ConditionalOnProperty 守卫）
-        enabled: ${TJ_MTLS_ENABLED:false}
-        # 强制要求调用方带证书。灰度期可设 false 放行并记警告，但**不要在生产长期开着**
-        require-certificate: true
-        # 判定结果记日志（调试期开；稳定后可关以减日志量）
-        log-decisions: true
-        rules:
-          # AuthService 只应由网关调用（网关用它校验 token / 取用户）
-          # ⚠️ 这份调用方名单是**逐处核对过**的，不是按直觉写的。
-          #
-          # 第一版写的是 [gateway-service]，注释还写着"AuthService 只应由网关调用" —— 那是错的，
-          # 而且这个错**永远不会在验证里暴露**（最小验证环境里根本没有 gRPC 流量）：
-          #   · tj-gateway 的 pom **没有任何 gRPC 依赖、也不依赖 tj-microservice-sdk**。
-          #     网关是 WebFlux：校验 token 走 Redis 权限表，取公钥走 HTTP /jwks（JwksPublicKeyProvider），
-          #     它**不可能**产生 AuthService/* 的 gRPC 调用。
-          #   · 真正的调用方是 user-service 与 trade-service —— 它们经
-          #     GrpcClientRegistrationAutoConfiguration 的 @ImportGrpcClients(target="auth-service")
-          #     建通道，再由 RoleCacheConfig 造 RoleCache，被 StaffServiceImpl（角色名反查）、
-          #     RefundApplyServiceImpl、OrderDetailServiceImpl 使用。
-          #
-          # 后果：按原样打开 TJ_MTLS_ENABLED=true，auth-service 会对**所有合法调用方**返回
-          # PERMISSION_DENIED（员工角色名、订单详情里的用户名全查不出来），
-          # 而名单里唯一被允许的那个调用方从不出现。
-          AuthService:
-            - user-service
-            - trade-service
-    
+
+      security:
+        field-encryption:
+          enabled: ${TJ_FIELD_ENCRYPTION_ENABLED:true}
+          key: ${TJ_FIELD_ENCRYPTION_KEY:}
+          blind-index-key: ${TJ_FIELD_BLIND_INDEX_KEY:}
+
   course-service.yaml: |-
     server:
       port: 10013
-    
+
     spring:
       main:
         # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
@@ -3196,12 +3183,12 @@ data:
         # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
         server:
           port: ${TJ_GRPC_COURSE_PORT:11013}
-    
+
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_course?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-        username: ${TJ_MYSQL_USERNAME:root}
-        password: ${TJ_MYSQL_PASSWORD:root}
+        username: ${TJ_MYSQL_USERNAME:tj_course}
+        password: ${TJ_MYSQL_PASSWORD:}
       cloud:
         stream:
           bindings:
@@ -3220,7 +3207,7 @@ data:
               courseDown-out-0: { producer: { routing-key-expression: "'course.down'" } }
               courseExpire-out-0: { producer: { routing-key-expression: "'course.expire'" } }
               courseDelete-out-0: { producer: { routing-key-expression: "'course.delete'" } }
-    
+
     seata:
       enabled: true
       tx-service-group: default_tx_group
@@ -3239,15 +3226,15 @@ data:
           grouplist: ${TJ_SEATA_HOST:tj-seata-server}:${TJ_SEATA_PORT:8091}
         vgroup-mapping:
           default_tx_group: default
-    
+
     powerjob:
       worker:
         enabled: true
         app-name: course-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
-    
+
         allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
-    
+
     #tj:
     #  auth: # 如有专属白名单则配置
     #    exclude-path:
@@ -3256,22 +3243,22 @@ data:
     tj:
       swagger:
         package-path: com.tjxt.tjcourse # 本服务 Controller 所在包（文档按包分组扫描）
-    
+
   data-service.yaml: |-
     server:
       port: 10014
-    
+
     powerjob:
       worker:
         enabled: true
         app-name: data-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
-    
+
         allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
     tj:
       swagger:
         package-path: com.tjxt.tjdata # 本服务 Controller 所在包（文档按包分组扫描）
-    
+
     spring:
       main:
         # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
@@ -3280,17 +3267,17 @@ data:
       datasource: # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
         driver-class-name: com.mysql.cj.jdbc.Driver
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_data?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-        username: ${TJ_MYSQL_USERNAME:root}
-        password: ${TJ_MYSQL_PASSWORD:root}
+        username: ${TJ_MYSQL_USERNAME:tj_data}
+        password: ${TJ_MYSQL_PASSWORD:}
       grpc:
         # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
         server:
           port: ${TJ_GRPC_DATA_PORT:11014}
-    
+
   exam-service.yaml: |-
     server:
       port: 10015
-    
+
     spring:
       main:
         # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
@@ -3300,13 +3287,13 @@ data:
         # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
         server:
           port: ${TJ_GRPC_EXAM_PORT:11015}
-    
+
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_exam?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-        username: ${TJ_MYSQL_USERNAME:root}
-        password: ${TJ_MYSQL_PASSWORD:root}
-    
+        username: ${TJ_MYSQL_USERNAME:tj_exam}
+        password: ${TJ_MYSQL_PASSWORD:}
+
     seata:
       enabled: true
       tx-service-group: default_tx_group
@@ -3325,18 +3312,18 @@ data:
           grouplist: ${TJ_SEATA_HOST:tj-seata-server}:${TJ_SEATA_PORT:8091}
         vgroup-mapping:
           default_tx_group: default
-    
+
     powerjob:
       worker:
         enabled: true
         app-name: exam-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
-    
+
         allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
     tj:
       swagger:
         package-path: com.tjxt.tjxeam # 本服务 Controller 所在包（文档按包分组扫描）
-    
+
   gateway-sentinel-api.json: |-
     [
       {
@@ -3375,7 +3362,7 @@ data:
         ]
       }
     ]
-    
+
   gateway-sentinel-flow.json: |-
     [
       {
@@ -3441,18 +3428,18 @@ data:
         "maxQueueingTimeoutMs": 0
       }
     ]
-    
+
   gateway-service.yaml: |-
     server:
       port: 10010
       shutdown: graceful
-    
+
     spring:
       cloud:
         loadbalancer:
           nacos:
             enabled: true
-    
+
         # ==================== Sentinel 限流 ====================
         # 依赖前提（已补齐）：spring-cloud-starter-alibaba-sentinel 提供
         #   * `spring.cloud.sentinel.*` 的属性绑定
@@ -3491,7 +3478,7 @@ data:
                 data-id: gateway-sentinel-api.json
                 data-type: json
                 rule-type: gw-api-group
-    
+
         gateway:
           server:
             webflux:
@@ -3575,10 +3562,10 @@ data:
                 - id: promotion
                   uri: lb://promotion-service
                   predicates: [Path=/promotion/**]
-    
+
               default-filters:
                 - StripPrefix=1
-    
+
               globalcors:
                 add-to-simple-url-handler-mapping: true
                 cors-configurations:
@@ -3588,7 +3575,7 @@ data:
                     allowed-headers: '*'
                     allow-credentials: true
                     max-age: 360000
-    
+
     knife4j:
       gateway:
         enabled: true # 开启网关聚合模式
@@ -3598,7 +3585,15 @@ data:
           version: openapi3 # 使用 OpenAPI 3 规范
           excluded-services: # 排除不需要聚合的服务
             - gateway-service # 网关自身无业务接口，排除
-    
+
+    # 网关调用业务服务时使用 mTLS。证书路径由安全部署覆盖文件注入。
+    gw:
+      upstream-tls:
+        enabled: ${TJ_GATEWAY_UPSTREAM_MTLS:false}
+        ca: ${TJ_TLS_CA:file:/app/keys/internal-ca.crt}
+        client-certificate: ${TJ_TLS_CERT:file:/app/keys/gateway-service.crt}
+        client-key: ${TJ_TLS_KEY:file:/app/keys/gateway-service.key}
+
     # ==================== 网关鉴权（响应式 Spring Security + JWT 验签） ====================
     # ⚠️ 本节与 tj-gateway/src/main/resources/application.yaml 的 tj.auth 是**同一份配置的两个副本**：
     #    有 Nacos 时这份生效，没有 Nacos（单机本地起网关）时用 application.yaml 那份。
@@ -3663,7 +3658,7 @@ data:
           # 公钥刷新间隔（支持 auth 服务密钥轮换）
           refresh-interval: 10m
           timeout: 5s
-    
+
   import-nacos.ps1: |-
     param(
         [string]$Server = "http://127.0.0.1:8848",
@@ -3676,16 +3671,16 @@ data:
         # 而且 compose 的 entrypoint 没开 set -e，失败被吞掉、容器以 0 退出。
         [int]$WaitSeconds = 240
     )
-    
+
     $ErrorActionPreference = "Stop"
-    
+
     # ---------------------------------------------------------------------------
     # 本脚本针对 Nacos 3.x 编写。
     #   Nacos 2.x: POST /nacos/v1/cs/configs   (tenant / group / content 作为表单参数)
     #   Nacos 3.x: POST /nacos/v3/admin/cs/config (namespaceId / groupName / content)
     #   Spring Cloud Alibaba 2025.1.0.0 自带 nacos-client 3.1.1，服务端必须为 Nacos 3.1.1。
     # ---------------------------------------------------------------------------
-    
+
     # ---------------------------------------------------------------------------
     # 就绪探测。
     #   Nacos 3.x 已下线 /nacos/v1/console/health/readiness（返回 410 Gone），
@@ -3710,7 +3705,7 @@ data:
         }
         throw "Nacos at $Base was not ready within ${TimeoutSeconds}s (last error: $last)."
     }
-    
+
     function Get-NacosAccessToken([string]$Base, [string]$User, [string]$Pass, [int]$TimeoutSeconds) {
         $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
         $last = "no attempt"
@@ -3730,15 +3725,15 @@ data:
         }
         throw "Nacos login at $Base failed within ${TimeoutSeconds}s (last error: $last)."
     }
-    
+
     Wait-NacosReady -Base $Server -TimeoutSeconds $WaitSeconds
     $accessToken = Get-NacosAccessToken -Base $Server -User $Username -Pass $Password -TimeoutSeconds $WaitSeconds
-    
+
     $tokenParam = [uri]::EscapeDataString($accessToken)
     $groupParam = [uri]::EscapeDataString($Group)
     $nsParam = [uri]::EscapeDataString($Namespace)
     $configUrl = "$Server/nacos/v3/admin/cs/config"
-    
+
     # Windows PowerShell 5.1 用哈希表当 -Body 时按系统 ANSI 编码非 ASCII 字符，
     # 会把配置里的中文写成乱码（例如 "网关" -> "ç½å³"）。
     # 因此这里手工做百分号编码：EscapeDataString 会把非 ASCII 按 UTF-8 编码成
@@ -3751,7 +3746,7 @@ data:
         # 那样 -Body 收到的是 "97 61 49..." 这种十进制字节串，服务端直接 403。
         return ,([System.Text.Encoding]::UTF8.GetBytes(($pairs -join '&')))
     }
-    
+
     # 同时导入 .yaml 与 .json：
     #   .yaml → 各服务的 spring 配置
     #   .json → Sentinel 的网关流控规则（Sentinel 规则约定用 JSON，dashboard 导出的也是 JSON）
@@ -3767,16 +3762,16 @@ data:
         Where-Object { $_.Extension -in ".yaml", ".json" } |
         Where-Object { $_.Name -notlike "application*" } |
         Sort-Object Name
-    
+
     $failed = @()
-    
+
     foreach ($file in $configFiles) {
         $dataId = $file.Name
         $content = Get-Content -Raw -Encoding utf8 $file.FullName
-    
+
         # 与上面的 $configFiles 配套：.json → json，其余 → yaml
         $configType = if ($file.Extension.ToLowerInvariant() -eq ".json") { "json" } else { "yaml" }
-    
+
         $publishBody = New-FormBody @{
             dataId      = $dataId
             groupName   = $Group
@@ -3785,7 +3780,7 @@ data:
             content     = $content
             accessToken = $accessToken
         }
-    
+
         try {
             $result = Invoke-RestMethod -Method Post -Uri $configUrl -ContentType "application/x-www-form-urlencoded; charset=utf-8" -Body $publishBody -TimeoutSec 30
             if ($result.code -ne 0) {
@@ -3798,7 +3793,7 @@ data:
             Write-Warning "Failed  $dataId -> publish error: $($_.Exception.Message)"
             continue
         }
-    
+
         # 回读校验，确保 Nacos 中的内容与本地文件完全一致。
         # 这里必须显式按 UTF-8 解码响应体：PS 5.1 的 Invoke-RestMethod 会按系统 ANSI
         # 解码 JSON 响应，含中文的配置会被误判成"回读不一致"（字节数≠字符数）。
@@ -3816,27 +3811,27 @@ data:
             Write-Warning "Failed  $dataId -> read-back error: $($_.Exception.Message)"
             continue
         }
-    
+
         $remote = $readBack.data.content
         if ($remote -ne $content) {
             $failed += $dataId
             Write-Warning "Failed  $dataId -> verify mismatch (local $($content.Length) vs remote $($remote.Length) chars)"
             continue
         }
-    
+
         Write-Host "Published $dataId (type=$configType, $($content.Length) chars, verified)"
     }
-    
+
     if ($failed.Count -gt 0) {
         throw "Nacos publish failed for: $($failed -join ', ')"
     }
-    
+
     Write-Host "All $($configFiles.Count) configs published to $Server (namespace=$Namespace, group=$Group)."
-    
+
   learning-service.yaml: |-
     server:
       port: 10016
-    
+
     spring:
       main:
         # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
@@ -3845,13 +3840,13 @@ data:
       datasource: # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
         driver-class-name: com.mysql.cj.jdbc.Driver
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_learning?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-        username: ${TJ_MYSQL_USERNAME:root}
-        password: ${TJ_MYSQL_PASSWORD:root}
+        username: ${TJ_MYSQL_USERNAME:tj_learning}
+        password: ${TJ_MYSQL_PASSWORD:}
       grpc:
         # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
         server:
           port: ${TJ_GRPC_LEARNING_PORT:11016}
-    
+
       cloud:
         stream:
           # 参与绑定的函数（纯 Stream 函数式）。函数名必须与各消费端的 @Bean 方法名一致，
@@ -3871,7 +3866,7 @@ data:
             learnSection-out-0: { destination: learning.topic }
             writeNote-out-0: { destination: learning.topic }
             noteGathered-out-0: { destination: learning.topic }
-    
+
             # ==================== 消费者 ====================
             # group 决定队列名 = destination.group。5 个积分消费者各关心一个 routing key，
             # 必须用 5 个不同 group：共用 group 就是共用一条队列，消息会在处理器之间轮询、落到错误的处理器上。
@@ -3893,7 +3888,7 @@ data:
               learnSection-out-0: { producer: { routing-key-expression: "'section.learned'" } }
               writeNote-out-0: { producer: { routing-key-expression: "'note.new'" } }
               noteGathered-out-0: { producer: { routing-key-expression: "'note.gathered'" } }
-    
+
               # ==================== 消费者 bindingRoutingKey ====================
               # 默认是 "#"（把队列绑到交换机上收全部消息）。不收敛的话每条队列都会收到
               # 该交换机上的所有消息，积分会被重复发放。
@@ -3906,7 +3901,7 @@ data:
               listenLessonRefund-in-0: { consumer: { binding-routing-key: 'order.refund' } }
               listenReplyLikedTimesChange-in-0:
                 { consumer: { binding-routing-key: 'QA.times.changed' } }
-    
+
     powerjob:
       worker:
         enabled: true
@@ -3916,11 +3911,11 @@ data:
     tj:
       swagger:
         package-path: com.tjxt.tjlearning # 本服务 Controller 所在包（文档按包分组扫描）
-    
+
   media-service.yaml: |-
     server:
       port: 10017
-    
+
     spring:
       main:
         # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
@@ -3930,13 +3925,13 @@ data:
         # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
         server:
           port: ${TJ_GRPC_MEDIA_PORT:11017}
-    
+
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_media?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-        username: ${TJ_MYSQL_USERNAME:root}
-        password: ${TJ_MYSQL_PASSWORD:root}
-    
+        username: ${TJ_MYSQL_USERNAME:tj_media}
+        password: ${TJ_MYSQL_PASSWORD:}
+
     tj:
       swagger:
         package-path: com.tjxt.tjmedia # 本服务 Controller 所在包（文档按包分组扫描）
@@ -3982,11 +3977,11 @@ data:
           # 单条消息最大处理次数，超过后丢弃，避免脏消息无限重投
           max-retry: 3
           enabled: true
-    
+
   message-service.yaml: |-
     server:
       port: 10018
-    
+
     spring:
       main:
         # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
@@ -3996,12 +3991,12 @@ data:
         # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
         server:
           port: ${TJ_GRPC_MESSAGE_PORT:11018}
-    
+
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_message?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-        username: ${TJ_MYSQL_USERNAME:root}
-        password: ${TJ_MYSQL_PASSWORD:root}
+        username: ${TJ_MYSQL_USERNAME:tj_message}
+        password: ${TJ_MYSQL_PASSWORD:}
       cloud:
         stream:
           # 参与绑定的函数（纯 Stream 函数式），函数名 = SmsMessageProcessor 里的 @Bean 方法名
@@ -4027,13 +4022,13 @@ data:
                   # 与共享配置里 sms-out-0 的生产者声明保持一致（都是 direct）
                   exchange-type: direct
                   binding-routing-key: 'sms.message'
-    
+
     tj:
       sms:
         access-key-id: ${ALIYUN_SMS_ACCESS_KEY_ID:}
         access-key-secret: ${ALIYUN_SMS_ACCESS_KEY_SECRET:}
         sign-name: ${ALIYUN_SMS_SIGN_NAME:}
-    
+
       swagger:
         package-path: com.tjxt.messageservice # 本服务 Controller 所在包（文档按包分组扫描）
     powerjob:
@@ -4042,11 +4037,11 @@ data:
         app-name: message-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
         allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
-    
+
   pay-service.yaml: |-
     server:
       port: 10019
-    
+
     spring:
       main:
         # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
@@ -4056,12 +4051,12 @@ data:
         # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
         server:
           port: ${TJ_GRPC_PAY_PORT:11019}
-    
+
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_pay?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-        username: ${TJ_MYSQL_USERNAME:root}
-        password: ${TJ_MYSQL_PASSWORD:root}
+        username: ${TJ_MYSQL_USERNAME:tj_pay}
+        password: ${TJ_MYSQL_PASSWORD:}
       cloud:
         stream:
           bindings:
@@ -4072,7 +4067,7 @@ data:
             bindings:
               paySuccess-out-0: { producer: { routing-key-expression: "'pay.success'" } }
               refundChange-out-0: { producer: { routing-key-expression: "'refund.status.change'" } }
-    
+
     tj:
       auth:
         # 支付渠道回调必须放行：第三方服务器直接请求，必然没有 token。
@@ -4108,7 +4103,7 @@ data:
         wechat-cert-password: ${WECHAT_PAY_CERT_PASSWORD:}
         # V2 统一下单必填的终端 IP
         wechat-spbill-create-ip: ${WECHAT_PAY_SPBILL_IP:127.0.0.1}
-    
+
       swagger:
         package-path: com.tjxt.payservice # 本服务 Controller 所在包（文档按包分组扫描）
     powerjob:
@@ -4117,11 +4112,11 @@ data:
         app-name: pay-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
         allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
-    
+
   promotion-service.yaml: |-
     server:
       port: 10023
-    
+
     spring:
       main:
         # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
@@ -4130,13 +4125,13 @@ data:
       datasource: # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
         driver-class-name: com.mysql.cj.jdbc.Driver
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_promotion?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-        username: ${TJ_MYSQL_USERNAME:root}
-        password: ${TJ_MYSQL_PASSWORD:root}
+        username: ${TJ_MYSQL_USERNAME:tj_promotion}
+        password: ${TJ_MYSQL_PASSWORD:}
       grpc:
         # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
         server:
           port: ${TJ_GRPC_PROMOTION_PORT:11023}
-    
+
       cloud:
         stream:
           # 消费端函数名（领券/兑换后落库 user_coupon，对应老项目的 PromotionMqHandler）。
@@ -4153,7 +4148,7 @@ data:
               couponReceive-out-0: { producer: { routing-key-expression: "'coupon.receive'" } }
               # 消费端必须收敛 routingKey，否则会把 promotion.topic 上的全量消息都收进来
               listenCouponReceive-in-0: { consumer: { binding-routing-key: 'coupon.receive' } }
-    
+
     powerjob:
       worker:
         enabled: true
@@ -4163,11 +4158,11 @@ data:
     tj:
       swagger:
         package-path: com.tjxt.tjpromotion # 本服务 Controller 所在包（文档按包分组扫描）
-    
+
   remark-service.yaml: |-
     server:
       port: 10022
-    
+
     spring:
       main:
         # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
@@ -4176,13 +4171,13 @@ data:
       datasource: # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
         driver-class-name: com.mysql.cj.jdbc.Driver
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_remark?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-        username: ${TJ_MYSQL_USERNAME:root}
-        password: ${TJ_MYSQL_PASSWORD:root}
+        username: ${TJ_MYSQL_USERNAME:tj_remark}
+        password: ${TJ_MYSQL_PASSWORD:}
       grpc:
         # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
         server:
           port: ${TJ_GRPC_REMARK_PORT:11022}
-    
+
       cloud:
         stream:
           bindings:
@@ -4197,7 +4192,7 @@ data:
               # 注意：SCSt 的一个绑定名只能对应一个 routingKey，所以生产者侧也无法同时发 NOTE；
               # 恢复 NOTE 链路的前置条件见 docs/mq.md 的 5.4 与 tj-remark 的 LikedTimesCheckJob 类注释。
               likeRecord-out-0: { producer: { routing-key-expression: "'QA.times.changed'" } }
-    
+
     # 点赞数同步任务（LikedTimesCheckJob）：PowerJob 的调度频率在控制台配置（老项目 @Scheduled 是 20 秒一次），
     # 这里只开 worker。少了 app-name，tj-common 的 PowerJobConfig 不会装配，处理器注册不上（任务永远不触发）。
     powerjob:
@@ -4206,15 +4201,15 @@ data:
         app-name: remark-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
         allow-lazy-connect-server: true # Server 未就绪也能启动（与其它服务一致）
-    
+
     tj:
       swagger:
         package-path: com.tjxt.tjremark # 本服务 Controller 所在包（文档按包分组扫描）
-    
+
   search-service.yaml: |-
     server:
       port: 10021
-    
+
     spring:
       main:
         # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
@@ -4224,15 +4219,15 @@ data:
         # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
         server:
           port: ${TJ_GRPC_SEARCH_PORT:11021}
-    
+
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_search?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-        username: ${TJ_MYSQL_USERNAME:root}
-        password: ${TJ_MYSQL_PASSWORD:root}
+        username: ${TJ_MYSQL_USERNAME:tj_search}
+        password: ${TJ_MYSQL_PASSWORD:}
       elasticsearch:
         uris: ${TJ_ELASTICSEARCH_URIS:http://127.0.0.1:9200}
-    
+
       cloud:
         stream:
           # 参与绑定的函数（纯 Spring Cloud Stream 函数式）。函数名必须与各消费端的 @Bean 方法名一致，
@@ -4266,7 +4261,7 @@ data:
               listenCourseExpire-in-0: { consumer: { binding-routing-key: 'course.expire' } }
               listenOrderPay-in-0: { consumer: { binding-routing-key: 'order.pay' } }
               listenOrderRefund-in-0: { consumer: { binding-routing-key: 'order.refund' } }
-    
+
     tj:
       swagger:
         package-path: com.tjxt.tjsearch # 本服务 Controller 所在包（文档按包分组扫描）
@@ -4279,7 +4274,7 @@ data:
         hot-threshold: 500   # 「热」标阈值：销量 >= 500。用绝对销量而不是名次 ——
                              # 课程总数少时"前 3 名"可能一门都没人买，那时打标就是误导。
         new-within-days: 30  # 「新」标窗口：发布时间在 30 天内。<= 0 表示关闭该标记。
-    
+
   shared-logs.yaml: |-
     logging:
       level:
@@ -4294,7 +4289,7 @@ data:
         max-size: 100MB
         max-history: 30
         total-size-cap: 3GB
-    
+
   shared-rabbitmq.yaml: |-
     spring:
       rabbitmq:
@@ -4329,7 +4324,7 @@ data:
               consumer:
                 auto-bind-dlq: true
                 republish-to-dlq: true
-    
+
   shared-redis.yaml: |-
     spring:
       data:
@@ -4344,16 +4339,26 @@ data:
               max-idle: 8
               min-idle: 1
               max-wait: 300ms
-    
+
+    tj:
+      cache:
+        enabled: true
+        key-prefix: "tj:cache:v1:"
+        default-ttl: 10m
+        null-ttl: 45s
+        ttl-jitter-ratio: 0.2
+        rebuild-lock-wait: 2s
+        rebuild-lock-lease: 10s
+
   shared-spring.yaml: |-
     # 所有服务共享的配置（Nacos: shared-spring.yaml）
-    
+
     spring:
       lifecycle:
         timeout-per-shutdown-phase: 30s
       main:
         banner-mode: off
-    
+
       # ==================== 内部链路 TLS / mTLS ====================
       # 目的：把 HTTPS 覆盖不到的两跳补上 —— 网关 → 业务服务的 HTTP、以及服务 ↔ 服务的 gRPC
       #      （见 docs/internal-tls.md、docs/security-rollout.md）。
@@ -4383,7 +4388,7 @@ data:
                 # 内部 CA：用来校验**对端**证书。只需信这一张，就能验证任意服务 ——
                 # 这正是用私有 CA 而不是一堆自签证书的原因（新增服务不用改别人的配置）。
                 certificate: ${TJ_TLS_CA:file:./keys/internal-ca.crt}
-    
+
       # ==================== gRPC 客户端 / 服务端 TLS ====================
       grpc:
         # 客户端：每个通道都启用 TLS（通道名 = 目标服务名，见上面的 channel 段）
@@ -4447,7 +4452,7 @@ data:
               ssl:
                 enabled: ${TJ_TLS_ENABLED:false}
                 bundle: internal
-    
+
         # 服务端：各服务自己的 gRPC 监听（端口在各自 *-service.yaml 里 = HTTP + 1000）
         server:
           ssl:
@@ -4461,10 +4466,18 @@ data:
             #    任何一个还没配好证书的服务都会立刻调不通，而且报错是"对端未提供证书"，
             #    很难一眼看出是哪个服务没配。
             client-auth: ${TJ_TLS_CLIENT_AUTH:none}
-    
+      cloud:
+        nacos:
+          discovery:
+            secure: ${TJ_TLS_ENABLED:false}
+
     server:
       shutdown: graceful
-    
+      ssl:
+        enabled: ${TJ_TLS_ENABLED:false}
+        bundle: internal
+        client-auth: ${TJ_HTTP_CLIENT_AUTH:none}
+
     # ==================== API 文档（Knife4j / springdoc） ====================
     # 说明：
     #   - tj.swagger.* 由 tj-common 的 Knife4jConfiguration 使用（文档信息、按包分组、R<T> 响应包装插件）
@@ -4473,6 +4486,74 @@ data:
     #   - 网关是响应式应用，Knife4jConfiguration 有 @ConditionalOnWebApplication(SERVLET) 守卫，
     #     不会在网关生效（网关文档由 knife4j.gateway 聚合，见 gateway-service.yaml）
     tj:
+      security:
+        field-encryption:
+          enabled: ${TJ_FIELD_ENCRYPTION_ENABLED:false}
+          key: ${TJ_FIELD_ENCRYPTION_KEY:}
+          blind-index-key: ${TJ_FIELD_BLIND_INDEX_KEY:}
+        headers:
+          enabled: true
+          hsts-enabled: ${TJ_HSTS_ENABLED:true}
+          hsts-max-age-seconds: 31536000
+          content-security-policy: >-
+            default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';
+            script-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self';
+            frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'
+
+      # gRPC 调用方身份授权与 CRL 吊销检查。
+      mtls:
+        enabled: ${TJ_MTLS_ENABLED:false}
+        require-certificate: true
+        require-client-certificate: true
+        crl-enabled: ${TJ_MTLS_CRL_ENABLED:false}
+        crl-file: ${TJ_TLS_CRL:file:./keys/internal-ca.crl}
+        ca-certificate: ${TJ_TLS_CA:file:./keys/internal-ca.crt}
+        crl-refresh-interval: 5m
+        http-allowed-callers:
+          - gateway-service
+        rules:
+          AuthService:
+            - user-service
+            - trade-service
+          UserService:
+            - auth-service
+            - course-service
+            - exam-service
+            - learning-service
+            - media-service
+            - message-service
+            - search-service
+            - trade-service
+          CourseService:
+            - user-service
+            - learning-service
+            - media-service
+            - exam-service
+            - trade-service
+            - search-service
+            - remark-service
+            - promotion-service
+          LearningService:
+            - course-service
+            - media-service
+            - remark-service
+          ExamService:
+            - course-service
+          PromotionService:
+            - trade-service
+          RemarkService:
+            - learning-service
+          SearchService:
+            - learning-service
+          TradeService:
+            - user-service
+            - course-service
+          MessageService:
+            - learning-service
+            - remark-service
+          PayService:
+            - trade-service
+
       swagger:
         enable: true # 开启文档装配
         enable-response-wrap: true # 接口返回值统一按 R<T> 展示
@@ -4482,15 +4563,15 @@ data:
         contact-name: tjxt
         contact-url: https://github.com/
         contact-email: dev@tjxt.local
-    
+
     # Knife4j 增强 UI（/doc.html）；auth-service.yaml 中显式关闭，只保留 /v3/api-docs 供网关聚合
     knife4j:
       enable: true
-    
+
   trade-service.yaml: |-
     server:
       port: 10020
-    
+
     spring:
       main:
         # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
@@ -4500,12 +4581,12 @@ data:
         # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
         server:
           port: ${TJ_GRPC_TRADE_PORT:11020}
-    
+
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_trade?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-        username: ${TJ_MYSQL_USERNAME:root}
-        password: ${TJ_MYSQL_PASSWORD:root}
+        username: ${TJ_MYSQL_USERNAME:tj_trade}
+        password: ${TJ_MYSQL_PASSWORD:}
       cloud:
         stream:
           # 参与绑定的函数（纯 Stream 函数式）。函数名必须与各消费端的 @Bean 方法名一致，
@@ -4546,7 +4627,7 @@ data:
               listenPaySuccess-in-0: { consumer: { binding-routing-key: 'pay.success' } }
               listenRefundResult-in-0: { consumer: { binding-routing-key: 'refund.status.change' } }
               listenOrderDelayQuery-in-0: { consumer: { binding-routing-key: 'delay.order.query' } }
-    
+
     powerjob:
       worker:
         enabled: true
@@ -4556,11 +4637,11 @@ data:
     tj:
       swagger:
         package-path: com.tjxt.tjtrade # 本服务 Controller 所在包（文档按包分组扫描）
-    
+
   user-service.yaml: |-
     server:
       port: 10012
-    
+
     spring:
       main:
         # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
@@ -4570,13 +4651,18 @@ data:
         # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
         server:
           port: ${TJ_GRPC_USER_PORT:11012}
-    
+
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_user?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-        username: ${TJ_MYSQL_USERNAME:root}
-        password: ${TJ_MYSQL_PASSWORD:root}
+        username: ${TJ_MYSQL_USERNAME:tj_user}
+        password: ${TJ_MYSQL_PASSWORD:}
     tj:
+      security:
+        field-encryption:
+          enabled: ${TJ_FIELD_ENCRYPTION_ENABLED:true}
+          key: ${TJ_FIELD_ENCRYPTION_KEY:}
+          blind-index-key: ${TJ_FIELD_BLIND_INDEX_KEY:}
       auth:
         # 本服务自己的免认证白名单（写后端路径，不带网关的 /user 前缀）。
         # ⚠️ 必须配：SDK 的默认 SecurityFilterChain 是 .anyRequest().authenticated()，
@@ -4589,7 +4675,7 @@ data:
           - /v2/students/password # 手机号 + 验证码重置密码
       swagger:
         package-path: com.tjxt.tjuser # 本服务 Controller 所在包（文档按包分组扫描）
-    
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -4601,16 +4687,16 @@ data:
   application.yml: |-
     server:
       port: 7091
-    
+
     spring:
       application:
         name: seata-server
-    
+
     logging:
       config: classpath:logback-spring.xml
       file:
         path: ${user.home}/logs/seata
-    
+
     seata:
       config:
         type: file
@@ -4644,7 +4730,7 @@ data:
           grouplist: 127.0.0.1:8091
         enable-degrade: false
         disable-global-transaction: false
-    
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -4673,33 +4759,33 @@ data:
     #   环境变量路径不做这层转义，YAML 里的双反斜杠到 env 只剩一个，最终正则变成 tj_course..*（错误）。
     #   这就是之前"到底哪个参数生效"混乱的根源，本文件用确定写法终结它。
     # ============================================================================
-    
+
     # ---------- 源库：本项目的 tj-mysql（容器网络内用服务名） ----------
     canal.instance.master.address=tj-mysql:3306
     canal.instance.dbUsername=root
     canal.instance.dbPassword=root
     canal.instance.connectionCharset=UTF-8
-    
+
     # ---------- 只同步 tj_course 库（canal-adapter 的映射也只吃这个库） ----------
     # 注意：这里放宽到"所有表"，因为 adapter 侧已经用 es7/course.yml 的 dataSourceKey=defaultDS
     # 限定了库与表；放宽 filter 是为了先证明链路通，避免过滤条件成为第二个变量。
     # 注意：canal.instance.filter.regex 这类 key 由 compose 的 environment 决定（实测 env 赢、文件只在 env 没设时才生效），
     #       所以这里**故意不写** filter.regex —— 避免"文件一个值、运行期另一个值"的两个真相源。运行期值见 compose 的 tj-canal.environment。
     canal.instance.filter.black.regex=
-    
+
     # ---------- 位点：不写死，让 canal 自己从当前 master 状态开始 ----------
     canal.instance.master.journal.name=
     canal.instance.master.position=
     canal.instance.master.timestamp=
     canal.instance.master.gtid=
-    
+
     # ---------- 关闭 tsdb（本地文件/H2 位点存储）：它会把旧位点持久化，
     #            在反复重建容器的开发环境里反而造成"看起来在跑、其实停在老位点"的假象 ----------
     canal.instance.tsdb.enable=false
-    
+
     # ---------- 表结构变更（DDL）是否同步：本项目不需要 ----------
     canal.instance.filter.druid.ddl=false
-    
+
   logback.xml: |-
     <?xml version="1.0" encoding="UTF-8"?>
     <!-- ============================================================================
@@ -4718,7 +4804,7 @@ data:
     			</pattern>
     		</encoder>
     	</appender>
-    
+
     	<appender name="CANAL-ROOT" class="ch.qos.logback.classic.sift.SiftingAppender">
     		<discriminator>
     			<Key>destination</Key>
@@ -4742,7 +4828,7 @@ data:
     			</appender>
     		</sift>
     	</appender>
-    
+
     	<appender name="CANAL-META" class="ch.qos.logback.classic.sift.SiftingAppender">
     		<discriminator>
     			<Key>destination</Key>
@@ -4764,7 +4850,7 @@ data:
     			</appender>
     		</sift>
     	</appender>
-    
+
     	<appender name="RocketmqClientAppender" class="ch.qos.logback.core.rolling.RollingFileAppender">
     		<file>../logs/canal/rocketmq_client.log</file>
     		<rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
@@ -4778,7 +4864,7 @@ data:
     			<pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{56} - %msg%n</pattern>
     		</encoder>
     	</appender>
-    
+
     	<!-- ===== 诊断开关 =====
     	     镜像自带 conf/logback.xml 的 root 是 WARN，只给 instance/deployer 开了 INFO。
     	     结果是 CanalServerWithEmbedded 的 subscribe / getWithoutAck / ack 这些
@@ -4799,7 +4885,7 @@ data:
     		<level value="INFO" />
     		<appender-ref ref="CANAL-ROOT" />
     	</logger>
-    
+
     	<logger name="com.alibaba.otter.canal.instance" additivity="false">
     		<level value="INFO" />
     		<appender-ref ref="CANAL-ROOT" />
@@ -4820,7 +4906,7 @@ data:
     		<appender-ref ref="CANAL-ROOT" />
     	</root>
     </configuration>
-    
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -4861,18 +4947,18 @@ data:
                   properties:
                     mode: rest
                     cluster.name: elasticsearch
-    
+
   logback.xml: |-
     <?xml version="1.0" encoding="UTF-8"?>
     <!-- ============================================================================
          canal-adapter 日志配置
          挂载位置：/opt/canal/canal-adapter/conf/logback.xml
-    
+
          与镜像自带 conf/logback.xml 的差异只有一处：把整个
          com.alibaba.otter.canal.client.adapter 包（含 es7）开到 DEBUG。
          镜像默认只对 es/hbase/rdb/logger 四个包开 DEBUG，本文件用父包统一覆盖，
          免得以后再加适配器时又忘了开日志。
-    
+
          为什么要显式挂这份文件（而不是靠镜像默认）：
          本次排障时，"配置有没有被真正加载进缓存" 在默认日志里完全看不出来 ——
          ESSyncConfigLoader 无论加载到 0 个还是 N 个映射，都只打两行同样的 INFO。
@@ -4889,7 +4975,7 @@ data:
     			</pattern>
     		</encoder>
     	</appender>
-    
+
     	<appender name="CANAL-ROOT" class="ch.qos.logback.classic.sift.SiftingAppender">
     		<discriminator>
     			<Key>adapter</Key>
@@ -4913,7 +4999,7 @@ data:
     			</appender>
     		</sift>
     	</appender>
-    
+
     	<appender name="RocketmqClientAppender" class="ch.qos.logback.core.rolling.RollingFileAppender">
     		<file>../logs/adapter/rocketmq_client.log</file>
     		<rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
@@ -4927,14 +5013,14 @@ data:
     			<pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{56} - %msg%n</pattern>
     		</encoder>
     	</appender>
-    
+
     	<!-- 所有 outerAdapter（含 es7）DEBUG：能看到每条 Dml 和它命中的索引 -->
     	<logger name="com.alibaba.otter.canal.client.adapter" additivity="false">
     		<level value="DEBUG" />
     		<appender-ref ref="STDOUT" />
     		<appender-ref ref="CANAL-ROOT" />
     	</logger>
-    
+
     	<logger name="RocketmqClient" additivity="false">
     		<level value="INFO" />
     		<appender-ref ref="RocketmqClientAppender" />
@@ -4944,7 +5030,7 @@ data:
     		<appender-ref ref="CANAL-ROOT" />
     	</root>
     </configuration>
-    
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -5043,7 +5129,7 @@ data:
         FROM course c
         /* 不再用 WHERE deleted = 0：软删除时行会重新写入 ES 并带上 deleted=1（否则标记永远进不了 ES） */'
       commitBatch: 3000
-    
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -5087,10 +5173,10 @@ data:
         [switch]$Recreate,
         [int]$WaitSeconds = 180
     )
-    
+
     $ErrorActionPreference = "Stop"
     $EsUri = $EsUri.TrimEnd("/")
-    
+
     # ---------------------------------------------------------------- 1. 等 ES 就绪
     Write-Host "==> 等待 Elasticsearch 就绪：$EsUri"
     $deadline = (Get-Date).AddSeconds($WaitSeconds)
@@ -5108,7 +5194,7 @@ data:
         exit 1
     }
     Write-Host ("    cluster={0} status={1} nodes={2}" -f $health.cluster_name, $health.status, $health.number_of_nodes)
-    
+
     # --------------------------------------------- 2. 索引是否已存在 / 是否需要重建
     $exists = $false
     try {
@@ -5117,13 +5203,13 @@ data:
     } catch {
         $exists = $false
     }
-    
+
     if ($exists -and $Recreate) {
         Write-Host "==> 索引 $IndexName 已存在，-Recreate 指定：删除后重建"
         Invoke-RestMethod -Uri "$EsUri/$IndexName" -Method Delete -TimeoutSec 30 | Out-Null
         $exists = $false
     }
-    
+
     # ------------------------------------------------------------------ 3. 建索引
     # 字段类型的依据（逐条对应 tj-search 的读法）：
     #   id              long     —— Course.id: Long，_id 也是它的字符串形式
@@ -5171,7 +5257,7 @@ data:
       }
     }
     '@
-    
+
     if (-not $exists) {
         Write-Host "==> 创建索引 $IndexName（显式 mapping）"
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($mappingJson)
@@ -5181,7 +5267,7 @@ data:
     } else {
         Write-Host "==> 索引 $IndexName 已存在，跳过创建（如需重建请加 -Recreate）"
     }
-    
+
     # --------------------------------------------------- 4. 回读并打印关键 mapping
     Write-Host "==> 当前 $IndexName mapping："
     $m = (Invoke-RestMethod -Uri "$EsUri/$IndexName/_mapping" -TimeoutSec 15).$IndexName.mappings.properties
@@ -5200,14 +5286,14 @@ data:
     }
     if ($m.name.analyzer) { Write-Host ("    name.analyzer={0} search_analyzer={1}" -f $m.name.analyzer, $m.name.search_analyzer) }
     if ($m.publishTime.format) { Write-Host ("    publishTime.format={0}" -f $m.publishTime.format) }
-    
+
     if ($bad.Count -gt 0) {
         Write-Error ("以下字段类型与预期不符：{0}" -f ($bad -join ", "))
         exit 1
     }
     Write-Host "==> 索引 $IndexName 就绪且 mapping 校验通过"
     exit 0
-    
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -5228,15 +5314,15 @@ data:
     --    spring-cloud-alibaba 2025.1.0.0 -> nacos-client 3.1.1 -> 服务端 Nacos 3.1.1
     --    下面使用的是 Nacos 3.1.1 的官方 mysql-schema.sql 结构。
     -- ============================================================================
-    
+
     -- 必须声明连接字符集：见 schema.sql 顶部的详细说明。
     -- 本文件同样由 MySQL entrypoint 的 mysql 客户端执行，没有传 --default-character-set，
     -- 不声明会让库表注释里的中文双重编码。
     SET NAMES utf8mb4;
-    
+
     CREATE DATABASE IF NOT EXISTS seata DEFAULT CHARACTER SET utf8mb4;
     USE seata;
-    
+
     CREATE TABLE IF NOT EXISTS global_table (
         xid VARCHAR(128) NOT NULL,
         transaction_id BIGINT,
@@ -5253,7 +5339,7 @@ data:
         KEY idx_status_gmt_modified (status, gmt_modified),
         KEY idx_transaction_id (transaction_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    
+
     CREATE TABLE IF NOT EXISTS branch_table (
         branch_id BIGINT NOT NULL,
         xid VARCHAR(128) NOT NULL,
@@ -5269,7 +5355,7 @@ data:
         PRIMARY KEY (branch_id),
         KEY idx_xid (xid)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    
+
     CREATE TABLE IF NOT EXISTS lock_table (
         row_key VARCHAR(128) NOT NULL,
         xid VARCHAR(128),
@@ -5285,27 +5371,27 @@ data:
         KEY idx_branch_id (branch_id),
         KEY idx_xid (xid)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    
+
     CREATE TABLE IF NOT EXISTS distributed_lock (
         lock_key CHAR(20) NOT NULL,
         lock_value VARCHAR(20) NOT NULL,
         expire BIGINT,
         PRIMARY KEY (lock_key)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    
+
     INSERT IGNORE INTO distributed_lock (lock_key, lock_value, expire) VALUES
         ('AsyncCommitting', ' ', 0),
         ('RetryCommitting', ' ', 0),
         ('RetryRollbacking', ' ', 0),
         ('TxTimeoutCheck', ' ', 0);
-    
+
     -- ============================================================================
     -- Nacos 3.1.1 schema
     -- ============================================================================
-    
+
     CREATE DATABASE IF NOT EXISTS nacos DEFAULT CHARACTER SET utf8mb4;
     USE nacos;
-    
+
     CREATE TABLE IF NOT EXISTS config_info (
         id BIGINT NOT NULL AUTO_INCREMENT,
         data_id VARCHAR(255) NOT NULL,
@@ -5327,7 +5413,7 @@ data:
         PRIMARY KEY (id),
         UNIQUE KEY uk_configinfo_datagrouptenant (data_id, group_id, tenant_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    
+
     -- Nacos 2.5.0 起引入的灰度发布配置表
     CREATE TABLE IF NOT EXISTS config_info_gray (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -5349,7 +5435,7 @@ data:
         KEY idx_dataid_gmt_modified (data_id, gmt_modified),
         KEY idx_gmt_modified (gmt_modified)
     ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4;
-    
+
     CREATE TABLE IF NOT EXISTS config_tags_relation (
         id BIGINT NOT NULL,
         tag_name VARCHAR(128) NOT NULL,
@@ -5362,7 +5448,7 @@ data:
         UNIQUE KEY uk_configtagrelation_configidtag (id, tag_name, tag_type),
         KEY idx_tenant_id (tenant_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    
+
     CREATE TABLE IF NOT EXISTS group_capacity (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         group_id VARCHAR(128) NOT NULL DEFAULT '',
@@ -5377,7 +5463,7 @@ data:
         PRIMARY KEY (id),
         UNIQUE KEY uk_group_id (group_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    
+
     CREATE TABLE IF NOT EXISTS his_config_info (
         id BIGINT UNSIGNED NOT NULL,
         nid BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -5401,7 +5487,7 @@ data:
         KEY idx_gmt_modified (gmt_modified),
         KEY idx_did (data_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    
+
     CREATE TABLE IF NOT EXISTS tenant_capacity (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
         tenant_id VARCHAR(128) NOT NULL DEFAULT '',
@@ -5416,7 +5502,7 @@ data:
         PRIMARY KEY (id),
         UNIQUE KEY uk_tenant_id (tenant_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    
+
     CREATE TABLE IF NOT EXISTS tenant_info (
         id BIGINT NOT NULL AUTO_INCREMENT,
         kp VARCHAR(128) NOT NULL,
@@ -5430,7 +5516,7 @@ data:
         UNIQUE KEY uk_tenant_info_kptenantid (kp, tenant_id),
         KEY idx_tenant_id (tenant_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    
+
     -- Nacos 3.x 默认管理员账号（bcrypt: nacos）
     CREATE TABLE IF NOT EXISTS users (
         username VARCHAR(50) NOT NULL,
@@ -5438,133 +5524,99 @@ data:
         enabled BOOLEAN NOT NULL,
         PRIMARY KEY (username)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    
+
     CREATE TABLE IF NOT EXISTS roles (
         username VARCHAR(50) NOT NULL,
         role VARCHAR(50) NOT NULL,
         UNIQUE KEY idx_user_role (username, role)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    
+
     CREATE TABLE IF NOT EXISTS permissions (
         role VARCHAR(50) NOT NULL,
         resource VARCHAR(128) NOT NULL,
         action VARCHAR(8) NOT NULL,
         UNIQUE KEY uk_role_permission (role, resource, action)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-    
+
     INSERT IGNORE INTO users (username, password, enabled) VALUES
         ('nacos', '$2a$10$EuWPZHzz32dJN7jexM34MOeYirDdFAZm2kuWj7VEOJhhZkDrxfvUu', TRUE);
     INSERT IGNORE INTO roles (username, role) VALUES ('nacos', 'ROLE_ADMIN');
-    
-    
+
+
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: mp-db-init
+  name: db-service-users
   labels:
     app.kubernetes.io/part-of: tj
 data:
-  001_mp_tables.sql: |-
-    -- ============================================================================
-    -- 小程序 BFF —— **只新建自己的表**，不修改任何既有表结构。
-    -- ----------------------------------------------------------------------------
-    -- 为什么需要建表（而不是复用既有表）：
-    --   核对过 `db/schema.sql`：
-    --     · `tj_user.user` 只有 (id, username, cell_phone, password, type, status, ...)，
-    --       **没有 openid / unionid 字段**；
-    --     · `tj_user.user.cell_phone` 是 `NOT NULL` 且与 type 组成唯一键，
-    --       微信登录拿不到手机号时**没法**安全地插一条记录；
-    --     · `username` 也是 NOT NULL + 唯一键。
-    --   也就是说：想在小程序侧独立做"openid 登录"，就必须有自己的账号表。
-    --   为了不越界改别人的表，这里新建 `mp_account`；
-    --   与 Java 侧账号体系的关系用 `link_user_id` 表达（按手机号**只读**匹配），
-    --   匹配不到就纯小程序账号 —— 这正是用户拍板的"独立负责小程序全部业务"。
-    --
-    -- ⚠️ 本脚本必须在 MySQL 容器启动后执行。未执行时服务能正常启动，
-    --    但登录/下单类接口会报 "Table 'tj_user.mp_account' doesn't exist"，
-    --    会被 /health 归类为"依赖/迁移未完成"，不是代码 bug。
-    --
-    -- ⚠️ **前置条件：`tj_user` 库必须已存在**。本脚本第 28 行是 `USE \`tj_user\``，
-    --    它只建自己的表、**不建库**（正常部署里那个库由 Java 侧的
-    --    `TJ_Project_Api/db/schema.sql` 创建）。
-    --    在**全新的 MySQL** 上直接跑本脚本会以
-    --    `ERROR 1049 (42000): Unknown database 'tj_user'` 失败 ——
-    --    这个坑是在按 CI 的参数实跑一遍时才暴露的（README 式的执行方式漏写了这一步）。
-    --
-    -- 执行方式（全新环境，两条都要）：
-    --   mysql -h127.0.0.1 -P3306 -uroot -proot -e \
-    --     "CREATE DATABASE IF NOT EXISTS \`tj_user\` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
-    --   mysql -h127.0.0.1 -P3306 -uroot -proot < db/migrations/001_mp_tables.sql
-    -- 或（容器内）：
-    --   docker exec <mysql容器> mysql -uroot -proot -e \
-    --     'CREATE DATABASE IF NOT EXISTS `tj_user` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;'
-    --   docker exec -i <mysql容器> mysql -uroot -proot < db/migrations/001_mp_tables.sql
-    --
-    -- ⚠️ 建库时的排序规则要与 Java 侧 schema.sql 一致（`utf8mb4_0900_ai_ci`）。
-    --    MySQL 的 `CREATE DATABASE IF NOT EXISTS` 是"已存在就完全不动"，**谁先建谁定调** ——
-    --    若这里用了别的排序规则，之后 Java 的 schema.sql 再跑就成了空操作，
-    --    整个库的排序规则与本项目其它环境不一致，影响的是"按手机号匹配 Java 账号"
-    --    这类跨库字符串比较的语义。
-    --
-    -- 幂等：全部使用 CREATE TABLE IF NOT EXISTS，可重复执行。
-    -- ============================================================================
-    
-    USE `tj_user`;
-    
-    -- ---------------------------------------------------------------------------
-    -- 小程序账号表
-    -- ---------------------------------------------------------------------------
-    CREATE TABLE IF NOT EXISTS `mp_account` (
-      `id` bigint NOT NULL COMMENT '小程序账号id（雪花，由应用侧生成）',
-      `openid` varchar(64) DEFAULT NULL COMMENT '微信小程序 openid；手机号登录时可能为空',
-      `unionid` varchar(64) DEFAULT NULL COMMENT '开放平台 unionid，小程序绑定开放平台后才有',
-      `cell_phone` varchar(11) DEFAULT NULL COMMENT '手机号；未授权时为空',
-      `name` varchar(64) DEFAULT NULL COMMENT '昵称（微信昵称或用户自填）',
-      `icon` varchar(512) DEFAULT NULL COMMENT '头像地址',
-      `gender` tinyint NOT NULL DEFAULT '0' COMMENT '性别：0-未知，1-男，2-女',
-      -- 下面几列刻意与 `tj_user.user_detail` 同名同义：
-      -- 将来若要把小程序账号"归并"进主账号体系，字段名对得上，迁移脚本不用做映射表。
-      `email` varchar(255) DEFAULT NULL COMMENT '邮箱',
-      `birthday` date DEFAULT NULL COMMENT '生日',
-      `province` varchar(32) DEFAULT NULL COMMENT '省',
-      `city` varchar(32) DEFAULT NULL COMMENT '市',
-      `intro` varchar(512) DEFAULT NULL COMMENT '个人介绍',
-      `link_user_id` bigint DEFAULT NULL COMMENT '按手机号只读匹配到的 tj_user.user.id；NULL 表示纯小程序账号',
-      `status` tinyint NOT NULL DEFAULT '1' COMMENT '账号状态：0-禁用，1-正常',
-      `last_login_time` datetime DEFAULT NULL COMMENT '最近一次登录时间',
-      `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-      `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-      PRIMARY KEY (`id`),
-      -- ⚠️ MySQL 的唯一索引允许多个 NULL，所以"手机号登录时 openid 为空"不会互相冲突；
-      --    反过来，同一个 openid 也只能有一行（并发首登时靠它兜住重复插入）。
-      UNIQUE KEY `uk_mp_openid` (`openid`),
-      UNIQUE KEY `uk_mp_cell_phone` (`cell_phone`),
-      KEY `idx_mp_link_user` (`link_user_id`)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='小程序账号表（本服务独立维护）';
-    
-    -- ---------------------------------------------------------------------------
-    -- 这里**曾经**有 `mp_sign_key`（请求签名公钥登记表），已随
-    -- "小程序端不做请求签名"的决策删除（论证见 docs/why-no-request-signing.md）。
-    -- 如果你的库里已经有这张表，可以直接删掉；留着也不影响运行 ——
-    -- 应用代码里已经没有任何一句 SQL 会读它。
-    --   DROP TABLE IF EXISTS `tj_user`.`mp_sign_key`;
-    -- ---------------------------------------------------------------------------
-    
-    -- ---------------------------------------------------------------------------
-    -- 支付单与订单的桥接不需要新表：
-    --   tj_pay.pay_order  已有 biz_order_no / pay_order_no / status / expand_json 等字段，
-    --                     `expand_json` 正好用来存 openid 与 prepay_id，不必加列。
-    --   tj_trade.order    已有 status 1~6 全生命周期。
-    -- 热门搜索词不建表：用 Redis 有序集合 `mp:search:hot` 计数，天然带"随时间衰减"的
-    -- 可能性（可按周轮换 key），比建表 + 定时任务简单得多，Redis 挂了还有代码内兜底词表。
-    -- ---------------------------------------------------------------------------
-    
-    -- ---------------------------------------------------------------------------
-    -- 校验（执行后应返回 1 行）
-    -- ---------------------------------------------------------------------------
-    -- SHOW TABLES LIKE 'mp_account';
-    
+  init-service-users.sh: |-
+    #!/bin/sh
+    set -eu
+
+    MYSQL_HOST="${TJ_MYSQL_HOST:-tj-mysql}"
+    MYSQL_PORT="${TJ_MYSQL_PORT:-3306}"
+    MYSQL_ADMIN_USER="${TJ_MYSQL_ADMIN_USER:-root}"
+    MYSQL_ADMIN_PASSWORD="${TJ_MYSQL_ROOT_PASSWORD:?TJ_MYSQL_ROOT_PASSWORD 未配置}"
+
+    # 服务名与数据库名一一对应；gateway-service 不拥有业务数据库。
+    SERVICES="
+    auth
+    user
+    course
+    data
+    exam
+    learning
+    media
+    message
+    pay
+    trade
+    search
+    remark
+    promotion
+    "
+
+    run_sql() {
+      mysql \
+        --protocol=tcp \
+        --host="$MYSQL_HOST" \
+        --port="$MYSQL_PORT" \
+        --user="$MYSQL_ADMIN_USER" \
+        --password="$MYSQL_ADMIN_PASSWORD" \
+        --batch \
+        --skip-column-names \
+        --execute="$1"
+    }
+
+    for service in $SERVICES; do
+      upper=$(printf '%s' "$service" | tr '[:lower:]' '[:upper:]')
+      password_var="TJ_${upper}_DB_PASSWORD"
+      password=$(printenv "$password_var" || true)
+      if [ -z "$password" ]; then
+        echo "缺少数据库密码环境变量：$password_var" >&2
+        exit 1
+      fi
+
+      account="tj_${service}"
+      database="tj_${service}"
+      run_sql "
+    CREATE USER IF NOT EXISTS '${account}'@'%' IDENTIFIED BY '${password}';
+    ALTER USER '${account}'@'%' IDENTIFIED BY '${password}';
+    GRANT SELECT, INSERT, UPDATE, DELETE ON \`${database}\`.* TO '${account}'@'%';
+    "
+
+      # 学习服务的积分榜会按周期创建、归档和删除自己的表，因此只额外放开该库 DDL。
+      if [ "$service" = "learning" ]; then
+        run_sql "
+    GRANT CREATE, ALTER, DROP, INDEX, REFERENCES ON \`${database}\`.* TO '${account}'@'%';
+    "
+      fi
+    done
+
+    run_sql "FLUSH PRIVILEGES;"
+    echo "数据库最小权限账号初始化完成。"
+
 ---
 apiVersion: v1
 kind: Secret
@@ -5579,11 +5631,11 @@ stringData:
   MYSQL_PASSWORD: |-
     root
   REDIS_PASSWORD: |-
-    
+
   WX_MINIAPP_APPID: |-
-    
+
   WX_MINIAPP_SECRET: |-
-    
+
 ---
 apiVersion: v1
 kind: Secret
@@ -5622,4 +5674,4 @@ stringData:
     hCCaC3ZTvzs98OiZihmJho6IqTGNnXWZbCyMHPdVcIF0KcfegGKN1y00b7mUXsZO
     TxlXa6c2hyr/7dKTHMHQsQ==
     -----END PRIVATE KEY-----
-    
+

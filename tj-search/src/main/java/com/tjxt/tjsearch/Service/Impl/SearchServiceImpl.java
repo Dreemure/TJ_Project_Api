@@ -9,6 +9,8 @@ import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.search.Hit;
 import co.elastic.clients.elasticsearch.core.search.HitsMetadata;
 import co.elastic.clients.json.JsonData;
+import com.alibaba.fastjson2.TypeReference;
+import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Constants.ErrorInfo;
 import com.tjxt.tjcommon.Exceptions.CommonException;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
@@ -34,6 +36,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -70,6 +73,10 @@ import static com.tjxt.tjsearch.Repository.CourseRepository.PUBLISH_TIME;
 @RequiredArgsConstructor
 public class SearchServiceImpl implements ISearchService {
 
+    private static final Duration TRENDING_TTL = Duration.ofMinutes(5);
+    private static final Duration TRENDING_NULL_TTL = Duration.ofSeconds(45);
+    private static final String TRENDING_CACHE_KEY = "search:trending";
+
     private final ElasticsearchClient esClient;
 
     private final IInterestsService interestsService;
@@ -82,6 +89,8 @@ public class SearchServiceImpl implements ISearchService {
     private final InterestsProperties interestsProperties;
 
     private final TrendingProperties trendingProperties;
+
+    private final RedisCacheHelper cacheHelper;
 
     @Override
     public List<CourseVO> queryCourseByCateId(Long cateLv2Id) {
@@ -283,6 +292,16 @@ public class SearchServiceImpl implements ISearchService {
      */
     @Override
     public List<TrendingItemVO> queryTrendingItems() {
+        return cacheHelper.getOrLoad(
+                TRENDING_CACHE_KEY,
+                new TypeReference<List<TrendingItemVO>>() {
+                },
+                TRENDING_TTL,
+                TRENDING_NULL_TTL,
+                this::loadTrendingItems);
+    }
+
+    private List<TrendingItemVO> loadTrendingItems() {
         int size = trendingProperties.getTopNumber();
         // size <= 0 时直接返回空：ES 的 size(0) 只回总数不回文档，返回它没有意义
         // （老项目 tj.interests.top-number 默认 0 导致推荐位永远为空的教训）

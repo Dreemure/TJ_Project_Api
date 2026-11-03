@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
@@ -107,8 +107,20 @@ $databaseInitDocuments = for ($i = 0; $i -lt $schemaChunks.Count; $i++) {
     }
 }
 
+$mpDbInitPath = Join-Path $repoRoot 'TJ_Project_Mp_Api/db/migrations/001_mp_tables.sql'
+$mpDbDocuments = if (Test-Path $mpDbInitPath) {
+    @(New-ConfigMapDocument -Name 'mp-db-init' -Files @{
+        '001_mp_tables.sql' = Get-Content -Raw -Encoding utf8 $mpDbInitPath
+    })
+} else {
+    @(New-ConfigMapDocument -Name 'mp-db-init' -Files @{
+        '001_mp_tables.sql' = 'SELECT 1;'
+    })
+}
+
 $documents = @(
     $databaseInitDocuments
+    $mpDbDocuments
     (New-ConfigMapDocument -Name 'nacos-config-source' -Files $nacosFiles),
     (New-ConfigMapDocument -Name 'seata-config' -Files @{
         'application.yml' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'docker/seata/application.yml')
@@ -130,8 +142,8 @@ $documents = @(
     (New-ConfigMapDocument -Name 'database-init-nacos-seata' -Files @{
         '99-nacos-seata.sql' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'db/nacos-seata.sql')
     }),
-    (New-ConfigMapDocument -Name 'mp-db-init' -Files @{
-        '001_mp_tables.sql' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'TJ_Project_Mp_Api/db/migrations/001_mp_tables.sql')
+    (New-ConfigMapDocument -Name 'db-service-users' -Files @{
+        'init-service-users.sh' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'docker/mysql/init-service-users.sh')
     }),
     (New-SecretDocument -Name 'mp-api-secret' -Values @{
         JWT_SECRET = 'mp-dev-only-change-me-3e9f98a945c141189560e775ae3098f5'

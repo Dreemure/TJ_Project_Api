@@ -1,5 +1,6 @@
 package com.tjxt.tjmicroservice.AutoConfiguration;
 
+import com.tjxt.tjcommon.Security.CertificateRevocationChecker;
 import com.tjxt.tjmicroservice.Config.CallerAuthorizationProperties;
 import com.tjxt.tjmicroservice.Interceptor.RequestIdServerInterceptor;
 import com.tjxt.tjmicroservice.Interceptor.ServiceIdentityServerInterceptor;
@@ -27,7 +28,8 @@ import org.springframework.context.annotation.Bean;
  *   - 用 @ConditionalOnClass 守卫：未引入对应 gRPC starter 的服务自动跳过
  * 使用：业务服务无需任何配置，服务间调用会自动携带登录用户信息与链路追踪ID。
  */
-@AutoConfiguration
+@AutoConfiguration(afterName =
+        "com.tjxt.tjcommon.Autoconfigure.Security.MtlsSecurityAutoConfiguration")
 @EnableConfigurationProperties(CallerAuthorizationProperties.class)
 public class GrpcRelayAutoConfiguration {
 
@@ -76,7 +78,8 @@ public class GrpcRelayAutoConfiguration {
     @ConditionalOnClass(name = "org.springframework.grpc.server.GlobalServerInterceptor")
     @ConditionalOnProperty(name = "tj.mtls.enabled", havingValue = "true")
     public ServiceIdentityServerInterceptor serviceIdentityServerInterceptor(
-            CallerAuthorizationProperties callerAuthorizationProperties) {
-        return new ServiceIdentityServerInterceptor(callerAuthorizationProperties);
+            CallerAuthorizationProperties callerAuthorizationProperties,
+            CertificateRevocationChecker revocationChecker) {
+        return new ServiceIdentityServerInterceptor(callerAuthorizationProperties, revocationChecker);
     }
 }

@@ -25,6 +25,11 @@ spring:
 # 说明：Nacos 中的 auth-service.yaml 会覆盖此处同名配置，这里只提供本地可运行的默认值
 # 详细说明（认证/鉴权流程、白名单与路由前缀、权限表、排查手册）见 docs/authentication.md
 tj:
+  security:
+    field-encryption:
+      enabled: ${TJ_FIELD_ENCRYPTION_ENABLED:true}
+      key: ${TJ_FIELD_ENCRYPTION_KEY:}
+      blind-index-key: ${TJ_FIELD_BLIND_INDEX_KEY:}
   auth:
     # 免认证白名单（ant 风格路径）：登录、刷新 token、公钥端点、文档与健康检查
     exclude-path:

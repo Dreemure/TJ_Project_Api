@@ -3,8 +3,10 @@ package com.tjxt.tjcourse.Service.Impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.alibaba.fastjson2.TypeReference;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
+import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Constants.ErrorInfo;
 import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
@@ -13,7 +15,7 @@ import com.tjxt.tjcommon.Model.Dto.PageDTO;
 import com.tjxt.tjcommon.Utils.*;
 import com.tjxt.tjcourse.Constants.CourseErrorInfo;
 import com.tjxt.tjcourse.Constants.CourseStatus;
-import com.tjxt.tjcourse.Constants.RedisContants;
+import com.tjxt.tjcourse.Constants.CourseCacheKeys;
 import com.tjxt.tjcourse.Entity.Category;
 import com.tjxt.tjcourse.Entity.Category3PO;
 import com.tjxt.tjcourse.Entity.Course;
@@ -36,11 +38,11 @@ import com.tjxt.tjmicroservice.Model.Dto.Leanring.LearningRecordDTO;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -53,6 +55,15 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course> implements ICourseService {
+
+    private static final Duration COURSE_INFO_TTL = Duration.ofMinutes(15);
+    private static final Duration COURSE_CATALOGUE_TTL = Duration.ofMinutes(30);
+    private static final Duration COURSE_TEACHER_TTL = Duration.ofMinutes(30);
+    private static final Duration CATEGORY_AGGREGATE_TTL = Duration.ofMinutes(10);
+    private static final Duration NULL_TTL = Duration.ofSeconds(45);
+
+    @Autowired
+    private RedisCacheHelper cacheHelper;
 
     @Autowired
     private CourseTeacherMapper courseTeacherMapper;
@@ -101,6 +112,7 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course> impleme
         if (result != 1) {
             throw new DbException(ErrorInfo.Msg.DB_UPDATE_EXCEPTION);
         }
+        invalidateCourseCaches(id);
     }
 
     @Override
@@ -155,6 +167,7 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course> impleme
     public void delete(Long id) {
         //1.删除草稿信息
         courseDraftService.delete(id);
+        invalidateCourseCaches(id);
         //2.发送删除草稿mq
         mqHelper.send(MqConstants.Binding.COURSE_DELETE_OUT, id);
     }
@@ -369,42 +382,44 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course> impleme
         //5.清理草稿
         for (Course course: courses){
             courseDraftService.delete(course.getId());
+            invalidateCourseCaches(course.getId());
         }
 
         return updateCourses.size();
     }
 
     @Override
-    @Cacheable(cacheNames = RedisContants.Formatter.STATISTICS_COURSE_NUM_CATE)
     public Map<Long, Integer> countCourseNumOfCategory() {
-        //1.统计课程分类拥有已上架、已完成的课程数量
-        Map<Long, Integer> nomalCourseNumOfCategory =
-                countNomalCourseNumOfCategory();
-        //2.统计课程分类待上架，已下架的课程分类的数量
-        Map<Long, Integer> draftCourseNumOfCategory =
-                courseDraftService.countCourseNumOfCategory();
-        //3.两组数据聚合
-        return CollUtils.union(nomalCourseNumOfCategory, draftCourseNumOfCategory);
+        return cacheHelper.getOrLoad(
+                CourseCacheKeys.categoryCourseCounts(),
+                new TypeReference<Map<Long, Integer>>() {
+                },
+                CATEGORY_AGGREGATE_TTL,
+                NULL_TTL,
+                () -> {
+                    Map<Long, Integer> normal = countNomalCourseNumOfCategory();
+                    Map<Long, Integer> draft = courseDraftService.countCourseNumOfCategory();
+                    return CollUtils.union(normal, draft);
+                });
     }
 
     @Override
-    @Cacheable(cacheNames = RedisContants.Formatter.CATEGORY_ID_LIST_HAVE_COURSE)
     public List<Long> getCategoryIdListWithCourse() {
-        // 1.查询条件
-        List<Category3PO> category3s = baseMapper.queryCategoryIdWithCourse();
-        // 1.1.判空
-        if(CollUtils.isEmpty(category3s)) {
-            return new ArrayList<>();
-        }
-        // 2.将课程分类id设置到categoryIdList
-        List<Long> categoryIdList = new ArrayList<>();
-        category3s.forEach(category3->{
-            category3.setId(categoryIdList);
-        });
-        // 2.1.去重，并返回数据
-        return categoryIdList.stream()
-                .distinct()
-                .collect(Collectors.toList());
+        return cacheHelper.getOrLoad(
+                CourseCacheKeys.categoryIdsWithCourse(),
+                new TypeReference<List<Long>>() {
+                },
+                CATEGORY_AGGREGATE_TTL,
+                NULL_TTL,
+                () -> {
+                    List<Category3PO> category3s = baseMapper.queryCategoryIdWithCourse();
+                    if (CollUtils.isEmpty(category3s)) {
+                        return new ArrayList<>();
+                    }
+                    List<Long> categoryIdList = new ArrayList<>();
+                    category3s.forEach(category3 -> category3.setId(categoryIdList));
+                    return categoryIdList.stream().distinct().toList();
+                });
     }
 
     @Override
@@ -421,23 +436,41 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course> impleme
 
     @Override
     public CourseFullInfoDTO getInfoById(Long id, boolean withCatalogue, boolean withTeachers) {
-        // 1.查询课程基本信息
-        Course course = baseMapper.selectById(id);
+        CourseFullInfoDTO course = cacheHelper.getOrLoad(
+                CourseCacheKeys.courseInfo(id),
+                new TypeReference<CourseFullInfoDTO>() {
+                },
+                COURSE_INFO_TTL,
+                NULL_TTL,
+                () -> {
+                    Course entity = baseMapper.selectById(id);
+                    return entity == null ? null : BeanUtils.toBean(entity, CourseFullInfoDTO.class);
+                });
         if (course == null) {
             throw new BadRequestException(CourseErrorInfo.Msg.COURSE_CHECK_NOT_EXISTS);
         }
-        // 2.转换vo
-        CourseFullInfoDTO courseFullInfoDTO = BeanUtils.toBean(course, CourseFullInfoDTO.class);
 
-        // 3.查询目录信息
         if (withCatalogue) {
-            courseFullInfoDTO.setChapters(courseCatalogueService.queryCourseCatalogues(id, true));
+            List<CatalogueDTO> chapters = cacheHelper.getOrLoad(
+                    CourseCacheKeys.courseCatalogue(id, true),
+                    new TypeReference<List<CatalogueDTO>>() {
+                    },
+                    COURSE_CATALOGUE_TTL,
+                    NULL_TTL,
+                    () -> courseCatalogueService.queryCourseCatalogues(id, true));
+            course.setChapters(chapters);
         }
-        // 4.查询教师信息
         if (withTeachers) {
-            courseFullInfoDTO.setTeacherIds(courseTeacherService.getTeacherIdOfCourse(id));
+            List<Long> teacherIds = cacheHelper.getOrLoad(
+                    CourseCacheKeys.courseTeacherIds(id),
+                    new TypeReference<List<Long>>() {
+                    },
+                    COURSE_TEACHER_TTL,
+                    NULL_TTL,
+                    () -> courseTeacherService.getTeacherIdOfCourse(id));
+            course.setTeacherIds(teacherIds);
         }
-        return courseFullInfoDTO;
+        return course;
     }
 
     @Override
@@ -547,6 +580,12 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course> impleme
             cateIdAndNumMap.compute(course.getThirdCateId(), (k, thirdCateNum) -> thirdCateNum == null ? 1 : thirdCateNum + 1);
         }
         return cateIdAndNumMap;
+    }
+
+    private void invalidateCourseCaches(Long courseId) {
+        List<String> keys = new ArrayList<>(CourseCacheKeys.allOfCourse(courseId));
+        keys.addAll(CourseCacheKeys.categoryAggregates());
+        cacheHelper.evictAllAfterCommit(keys);
     }
 }
 

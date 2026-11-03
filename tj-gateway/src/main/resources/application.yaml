@@ -65,6 +65,13 @@ spring:
       discovery: { namespace: public, group: DEFAULT_GROUP }
       config: { namespace: public, group: DEFAULT_GROUP, file-extension: yaml }
 
+gw:
+  upstream-tls:
+    enabled: ${TJ_GATEWAY_UPSTREAM_MTLS:false}
+    ca: ${TJ_TLS_CA:file:./keys/internal-ca.crt}
+    client-certificate: ${TJ_TLS_CERT:file:./keys/gateway-service.crt}
+    client-key: ${TJ_TLS_KEY:file:./keys/gateway-service.key}
+
 # ==================== 网关鉴权配置 ====================
 # ⚠️ 本节是 docker/nacos/gateway-service.yaml 里同一节配置的**本地副本**：
 #    有 Nacos 时 Nacos 那份生效，没有 Nacos（单机本地起网关）时用这里这份。

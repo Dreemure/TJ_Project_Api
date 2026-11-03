@@ -36,7 +36,7 @@ public class LoginRecordServiceImpl
                 save(record);
             } catch (Exception e) {
                 // 记录失败不影响主流程，仅打日志
-                log.error("写入登录记录失败: {}", record, e);
+                log.error("写入登录记录失败：userId={}", record.getUserId(), e);
             }
         });
     }
