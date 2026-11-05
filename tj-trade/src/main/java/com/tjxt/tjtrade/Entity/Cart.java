@@ -59,20 +59,7 @@ public class Cart implements Serializable {
     private Integer price;
 
     /**
-     * 创建时间
-     *
-     * <p><b>为什么没有 {@code @TableField(fill = FieldFill.INSERT)}</b>：本表
-     * （{@code db/schema.sql} 的 {@code tj_trade.cart}）<b>没有</b>
-     * {@code creater/updater} 审计列，时间列又有 {@code DEFAULT CURRENT_TIMESTAMP}
-     * 兜底，所以这里不需要注解。</p>
-     *
-     * <p><b>但不要从这里得出"tj-common 的填充器不需要注解"的结论</b>：MyBatis-Plus 3.5.x
-     * 只在实体存在 {@code @TableField(fill = ...)} 时才会调用 {@code MetaObjectHandler}
-     * （门是 {@code TableInfo.isWithInsertFill()/isWithUpdateFill()}，由注解纯推导）。
-     * 也就是说没有注解时填充器<b>根本不会执行</b>，{@code MyBatisAutoFillHandler} 里那些
-     * 按字段名（{@code hasSetter}）做的判断一次都不会跑到——这里的 {@code createTime}
-     * 是靠数据库默认值，而不是靠填充器写进去的。旧注释写的"由 MyBatisAutoFillHandler
-     * 自动填充，无需 FieldFill 注解"是错的。</p>
+     * 创建时间由数据库 DEFAULT CURRENT_TIMESTAMP 生成，无需自动填充。
      */
     @TableField
     private LocalDateTime createTime;

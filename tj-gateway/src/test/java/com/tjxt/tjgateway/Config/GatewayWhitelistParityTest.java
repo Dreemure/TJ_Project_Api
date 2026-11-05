@@ -21,20 +21,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * 网关免认证白名单的**两份副本必须逐条一致**。
- *
- * <p>背景：这份白名单存在两份 —— {@code tj-gateway/src/main/resources/application.yaml}（本地单机用）
- * 与 {@code docker/nacos/gateway-service.yaml}（有 Nacos 时生效）。</p>
- *
- * <p>⚠️ 为什么这值得一条测试：集合属性在 Spring Boot 里**不做跨来源合并**，
- * 绑定集合时只会用"优先级最高、且定义了该集合的那个来源"，另一份里的额外条目**不会被追加进来**
- * （已实测：高优先级 2 条 + 低优先级 4 条 → 绑定结果就是那 2 条）。
- * 也就是说两份不一致时**不报错、不告警**，只会在某一种环境下静默地少放行几条路径。
- * 这个文件历史上就漏过 6 条（验证码登录、注册、改密、支付回调），
- * 后果是"用户付了钱但订单一直待支付"（渠道回调被 401 挡掉）—— 排查起来完全不指向这里。</p>
- *
- * <p>顺带也把两份 YAML 的语法解析覆盖了（用的是 Spring Boot 自己的
- * {@link YamlPropertySourceLoader}，与运行时同一个解析器）。</p>
+ * 校验本地与 Nacos 两份网关白名单一致，并验证 YAML 能被实际配置解析器读取。
+ * <p>集合配置按来源优先级覆盖，不能依赖两份 YAML 自动合并。
  */
 class GatewayWhitelistParityTest {
 

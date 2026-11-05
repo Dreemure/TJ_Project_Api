@@ -170,7 +170,8 @@ $services = @(
     'trade-service',
     'search-service',
     'remark-service',
-    'promotion-service'
+    'promotion-service',
+    'aigc-service'
 )
 
 # ---------------------------------------------------------------------------

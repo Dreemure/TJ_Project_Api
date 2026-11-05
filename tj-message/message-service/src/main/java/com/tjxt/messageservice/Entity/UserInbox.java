@@ -57,23 +57,8 @@ public class UserInbox implements Serializable {
     private String content;
 
     /**
-     * 跳转目标的业务id（例如问答id / 笔记id）；系统通知为空。
-     *
-     * <p><b>为什么加这两个字段</b>：前端点开一条通知后，除了"标记已读"什么也做不了 ——
-     * 表里没有任何信息能告诉它"这条通知对应哪个业务对象"。补上 biz_id + biz_type 之后，
-     * 前端才能做"点击跳转到对应问答/笔记"。</p>
-     *
-     * <p><b>两列都必须可空</b>：存量数据（加列之前写入的通知）没有目标；
-     * 系统通知/公告本来也没有具体业务对象。用 NOT NULL + 默认值会逼着写入方编一个假 id，
-     * 那是比 null 更坏的数据。</p>
-     *
-     * <p><b>★ 当前写入现状</b>：私信链路（{@code UserInboxServiceImpl#sentMessageToUser}）
-     * 会写入发送方在 {@code UserInboxFormDTO} 里传的值；模板通知链路
-     * （{@code saveNoticeToInbox} 四参重载）写入 {@code notice_task.biz_id / biz_type}；
-     * 「通知所有人」的公告链路（{@code saveNoticeListToInbox}）写入
-     * {@code public_notice.biz_id / biz_type}；事件驱动通知
-     * （{@code createInboxNotice}，如"有人赞了你的内容"）由事件方直接给出目标。
-     * 仍为 null 的只有"建任务时就没填目标"的推送与加列之前的存量数据。</p>
+     * 通知的跳转目标业务 ID；系统通知可为空。
+     * <p>与 bizType、bizExt 一起解释，不能直接当作所有页面的路由 ID。
      */
     @TableField
     private Long bizId;

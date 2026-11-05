@@ -58,15 +58,8 @@ public class UserContextAutoConfiguration {
     }
 
     /**
-     * 默认 Security 过滤器链。
-     * <p>行为：
-     *   - 关闭 CSRF / formLogin / httpBasic / logout（前后端分离）
-     *   - 无状态会话（STATELESS，不创建 HttpSession）
-     *   - 白名单放行（含 OPTIONS 预检请求）
-     *   - 其他请求需认证
-     *   - UserContextFilter 挂在 UsernamePasswordAuthenticationFilter 之前
-     *   - 401/403 返回 JSON 而非重定向
-     * <p>说明：若业务服务自定义 SecurityFilterChain Bean，本配置自动失效。
+     * 默认无状态 Security 过滤链：白名单放行，其余请求需认证。
+     * <p>业务服务可声明自己的 SecurityFilterChain 覆盖；401/403 返回统一 JSON。
      *
      * @param http          Security 的 HTTP 配置入口
      * @param authProperties 白名单配置（来自 tj.auth.exclude-path）

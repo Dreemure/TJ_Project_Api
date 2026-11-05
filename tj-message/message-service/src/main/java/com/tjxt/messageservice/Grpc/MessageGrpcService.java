@@ -18,26 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 消息服务 gRPC 服务端实现（MessageService）。
- *
- * <p><b>注册方式</b>：继承生成类的 {@code MessageServiceImplBase}（它实现了 {@code BindableService}），
- * 加 Spring 的 {@code @Service} 让组件扫描收进来即可 —— Spring gRPC 会把容器里所有
- * {@code BindableService} Bean 绑定到 gRPC 服务端，不需要额外注册代码。</p>
- *
- * <p><b>与客户端的分工</b>：{@code SyncSmsClient} 负责业务 DTO → proto 的转换，
- * 本类负责反向的 proto → 业务 DTO，**不做降级**（失败就返回 gRPC 错误码，由调用方决定怎么兜底）。</p>
- *
- * <p><b>包名与其它服务不同</b>：本契约的 {@code java_package} 是 {@code com.tjxt.messageapi.proto}，
- * 而不是其它服务共用的 {@code com.tjxt.tjmicroservice.proto}，所以这里 import 的 proto 类
- * 全部来自 {@code message-api} 模块自己的生成源码，不要照抄 {@code LearningGrpcService} 的 import。</p>
- *
- * <p><b>为什么只做转发</b>：短信模板查询、平台优先级排序、失败重试都在 {@code SmsServiceImpl#sendMessage}
- * 里，gRPC 侧再写一遍就会和 REST 侧（{@code SmsController}）跑出两套逻辑，所以这里只做协议转换后调用它。
- * 同理 {@code createInboxNotice} 只做 proto → Service 的转换，落库口径统一在
- * {@code UserInboxServiceImpl#createInboxNotice} 一处维护。</p>
- *
- * <p><b>本类承载两个方向的 RPC</b>：{@code sendMessage}（消息<b>出去</b>：站内信/短信）
- * 与 {@code createInboxNotice}（消息<b>进来</b>：别的服务在业务事件发生时写入一条站内通知）。</p>
+ * 消息 gRPC 入口，复用短信发送和站内通知业务层。
  */
 @Slf4j
 @Service
@@ -65,20 +46,8 @@ public class MessageGrpcService extends MessageServiceGrpc.MessageServiceImplBas
     }
 
     /**
-     * 写入一条站内通知（事件驱动型：别的服务在业务事件发生时调用，例如"有人赞了你的笔记"）。
-     *
-     * <p><b>★ 只落 user_inbox，不发送任何外部通道消息</b>：它和 {@code sendMessage}（发短信）
-     * 是两件事。事件方只负责"发生了一件事"，要不要顺便发短信是通知策略，不该由事件方决定，
-     * 所以这里不触发短信。</p>
-     *
-     * <p><b>0 / "" 到 NULL 的翻译为什么放在 gRPC 这一层</b>：proto3 的标量字段没有 null 的概念，
-     * 契约只能用 0 与 "" 表达"没有跳转目标"；而数据库里"没有目标"就是 NULL
-     * （见 {@code user_inbox.biz_id / biz_type} 都可空）。转换放在协议边界上，
-     * 下游的 Service 与前端就只需要理解一种表示法（null = 无目标），不必到处判 0/""。</p>
-     *
-     * <p><b>为什么收件人非法不返回错误码</b>：{@code IUserInboxService#createInboxNotice}
-     * 对 userId 非法只记 warn 后就返回，本方法照常回 Empty（成功）。调用方是 best-effort 的事件链路，
-     * 让它为一个"本来就该丢掉"的通知去处理错误分支没有意义。</p>
+     * 仅写入 user_inbox，不发送短信等外部通道消息。
+     * <p>收件人无效时跳过；空跳转参数由协议默认值还原为 NULL。
      */
     @Override
     public void createInboxNotice(CreateInboxNoticeRequest request,

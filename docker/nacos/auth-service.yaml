@@ -69,11 +69,11 @@ tj:
   # 认证/鉴权详细说明见 docs/authentication.md
   # 注意：下面的 exclude-path 是 auth 服务自身的白名单，写"后端路径"（不带网关的 /auth 前缀）
   auth:
-    jwt: # 部署使用 Docker Compose挂载密钥
-      # 私钥路径（classpath 或绝对路径）
-      private-key-path: classpath:keys/private_key.pem
-      # 公钥路径（可选，从私钥推导也行）
-      public-key-path: classpath:keys/public_key.pem
+    jwt: # 部署必须通过环境变量或挂载文件提供密钥
+      # 私钥路径和公钥路径为空时，auth 服务会直接拒绝启动。
+      private-key-path: ${TJ_JWT_PRIVATE_KEY:}
+      public-key-path: ${TJ_JWT_PUBLIC_KEY:}
+      allow-default-key: ${TJ_JWT_ALLOW_DEFAULT_KEY:false}
       # 签名算法固定为 RS256（auth 服务 JwtIssuer 与网关验签均使用 java-jwt 的 RSA256，不通过配置切换）
       # 签发者
       issuer: tj-auth
@@ -109,6 +109,7 @@ tj:
   #      jwt:
   #        private-key-path: ${TJ_JWT_PRIVATE_KEY:file:/app/keys/private_key.pem}
   #        public-key-path: ${TJ_JWT_PUBLIC_KEY:file:/app/keys/public_key.pem}
+  #        allow-default-key: false
   #
   #  docker compose内： (关联secret)
   # services:

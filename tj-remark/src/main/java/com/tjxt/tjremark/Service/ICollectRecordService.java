@@ -11,24 +11,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * <p>
- * 收藏记录表 服务类
- * </p>
+ * 当前用户收藏服务，提供幂等写入和分页查询。
  *
- * <p>与 {@link ILikedRecordService} 一一对称：写（收藏/取消）、读"我收藏了哪些"、
- * 读"我的收藏分页"。区别只有两点，且都是业务差异而不是写法差异：</p>
- * <ul>
- *   <li>收藏是**强一致**的诉求（用户点开"我的收藏"必须看到刚收藏的课程），
- *       所以直接落库，不像点赞那样走 Redis + 定时任务聚合；</li>
- *   <li>收藏列表要展示标题与封面，需要跨服务查课程（gRPC），点赞不需要。</li>
- * </ul>
- *
- * <p><b>为什么 extends {@code IService<CollectRecord>}</b>：与点赞一致，便于实现类直接复用
- * MyBatis-Plus 的 {@code lambdaQuery()/save()/remove()}。注意包名是
- * {@code com.baomidou.mybatisplus.spring.service.IService}（spring-boot4 starter 的新包），
- * **不是**老项目的 {@code com.baomidou.mybatisplus.extension.service.IService}。</p>
- *
- * @author 虎哥
  */
 public interface ICollectRecordService extends IService<CollectRecord> {
 

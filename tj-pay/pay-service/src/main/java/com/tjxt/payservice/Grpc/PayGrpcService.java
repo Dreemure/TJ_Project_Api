@@ -26,37 +26,8 @@ import java.time.ZoneId;
 import java.util.List;
 
 /**
- * 支付服务 gRPC 服务端实现（{@code PayService}）。
- *
- * <p><b>注册方式</b>：继承生成类的 {@code PayServiceImplBase}（它实现了 {@code BindableService}），
- * 加 Spring 的 {@code @Service} 让组件扫描收进来即可 —— Spring gRPC 会把容器里所有
- * {@code BindableService} Bean 绑定到 gRPC 服务端，不需要额外注册代码。
- * 端口见 {@code docker/nacos/pay-service.yaml} 的 {@code spring.grpc.server.port}
- * （本项目约定 = HTTP 端口 + 1000，即 11019）。</p>
- *
- * <p><b>与客户端的分工</b>：{@code PayGrpcClient}（pay-api）负责 proto → 业务 DTO 的转换与降级；
- * 本类负责业务 DTO → proto，<b>不做降级</b>（失败返回 {@code Status.INTERNAL}，由调用方决定兜底）。
- * 这与 tj-user 的 {@code Grpc/UserGrpcService} 写法一致。</p>
- *
- * <p><b>本类只做协议转换</b>：5 个 RPC 与老项目 Feign 接口
- * {@code com.tianji.pay.sdk.client.PayClient} 的 5 个方法一一对应，业务逻辑一律下沉到
- * {@link IPayOrderService}/{@link IRefundOrderService}/{@link IPayChannelService}，
- * 这样 REST 入口与 gRPC 入口共用同一套逻辑，不会跑出两套口径。</p>
- *
- * <h3>两个必须遵守的约定</h3>
- * <ol>
- *   <li><b>{@code status} 不写 0</b>：proto3 的 int32 没有 presence，客户端把
- *       {@code status == 0} 当成"服务端没有返回有效结果"并降级返回 null，
- *       因此业务 DTO 的状态只允许 1/2/3（业务层已在 {@code queryPayResult}/
- *       {@code applyRefund}/{@code queryRefundResult} 里保证）。
- *       唯一"故意"出现 0 的地方是"查不到退款单"：业务层用 {@code null} 表达该语义，
- *       本类转成 {@code getDefaultInstance()}（status=0），正是客户端期望的降级信号。</li>
- *   <li><b>时间按本机时区（{@code ZoneId.systemDefault()}）转 {@code Timestamp}</b>：
- *       {@code pay_order.pay_success_time} 等列存的是北京时间，
- *       {@code PayGrpcClient} 侧同样按 {@code systemDefault()} 还原
- *       （它原来按 UTC 解释，会把 trade 的 {@code order.pay_time} 记早 8 小时，已修正）。
- *       两端必须使用同一时区口径，否则会出现 8 小时偏移。</li>
- * </ol>
+ * 支付 gRPC 入口，负责 DTO 与协议对象转换。
+ * <p>业务失败返回 RPC 错误，查询降级由客户端决定。
  */
 @Slf4j
 @Service

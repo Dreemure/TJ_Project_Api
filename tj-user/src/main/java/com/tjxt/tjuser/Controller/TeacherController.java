@@ -19,7 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
  * 只提供教师（{@code UserType.TEACHER}）维度的分页查询，用户的增删改走 UserController。
  * </p>
  *
- * @author 虎哥
  * @since 2022-07-12
  */
 @Tag(name = "教师管理接口", description = "教师管理相关接口")

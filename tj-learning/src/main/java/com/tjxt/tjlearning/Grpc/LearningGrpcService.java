@@ -93,19 +93,8 @@ public class LearningGrpcService extends LearningServiceGrpc.LearningServiceImpl
     }
 
     /**
-     * 查询业务对象（笔记 / 回答）的作者，以及内容所属课程（笔记才有）。
-     *
-     * <p><b>为什么"查不到"也返回 OK + userId=0，而不是返回 gRPC 错误码</b>：
-     * 调用方是 tj-remark 的点赞链路，它对"查不到作者"要做的事就是跳过通知 ——
-     * 这是正常的业务结果（内容被删、id 不存在），不是故障。若这里返回 NOT_FOUND，
-     * 调用方就没法把"正常查不到"和"learning 服务真的挂了"区分开：前者应该安静跳过，
-     * 后者才值得告警。所以 0 = "没有作者"，错误码只留给真正的异常（本方法的 catch 分支）。</p>
-     *
-     * <p><b>为什么要把 courseId 一起返回</b>：笔记没有独立的前端路由（{@code /learning?id=}
-     * 读的是<b>课程 id</b>），"笔记被赞"的通知必须由服务端把落点翻译成笔记所属的课程，
-     * 调用方才知道该跳去哪 —— 而这个信息只有 learning 的 {@code note.course_id} 有。
-     * {@code courseId=0} = 未知/不适用（QA 的回答/提问没有课程归属），
-     * 调用方据此<b>不设置跳转目标</b>，宁可只展示一条纯信息通知，也不拿错误的 id 去跳错页。</p>
+     * 查询笔记或回答的作者及课程归属。
+     * <p>正常查不到时返回 userId=0，courseId=0 表示无可用课程落点；真实故障返回 RPC 错误。
      */
     @Override
     public void getBizOwner(GetBizOwnerRequest request, StreamObserver<GetBizOwnerResponse> responseObserver) {

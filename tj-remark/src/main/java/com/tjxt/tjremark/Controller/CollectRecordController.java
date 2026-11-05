@@ -21,25 +21,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * <p>
- * 收藏记录表 控制器
- * </p>
+ * 当前用户收藏接口，提供收藏、取消和分页查询。
+ * <p>用户身份从上下文获取，查询与写入沿用相同业务类型。
  *
- * <p><b>路径为什么是 {@code /v2/collects}</b>：与点赞 {@code /v2/likes} 同一套约定 ——
- * 业务接口统一加 {@code /v2} 前缀，网关侧 {@code StripPrefix=1}（路由 id=remark，
- * 见 gateway-service.yaml），所以对外访问是
- * {@code http://网关:10010/remark/v2/collects}。</p>
- *
- * <p><b>返回值为什么是裸类型（{@code void} / {@code Set<Long>} / {@code PageDTO<...>}）</b>：
- * tj-common 的 {@code WrapperResponseBodyAdvice} 会在网关请求上自动把非 {@code R} 的返回体
- * 包成 {@code R<T>}，Controller 里再手写 {@code R.ok(...)} 会变成 {@code R<R<T>>}。
- * 与 {@code LikedRecordController} 保持同一写法。</p>
- *
- * <p><b>三个接口对应三条链路</b>：写收藏状态（POST）、列表页回显（GET /list）、
- * 我的收藏页（GET /page）。身份一律从 {@code UserContext.getUser()} 取，
- * 三个接口都不接收 userId 参数。</p>
- *
- * @author 虎哥
  */
 @Tag(name = "收藏业务相关接口", description = "收藏、取消收藏、收藏状态查询与我的收藏分页")
 @RestController

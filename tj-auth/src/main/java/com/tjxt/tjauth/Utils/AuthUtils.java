@@ -35,24 +35,8 @@ import static com.tjxt.tjauth.Constants.AuthErrorInfo.Code.INVALID_TOKEN_CODE;
 import static com.tjxt.tjauth.Constants.AuthErrorInfo.Msg.*;
 
 /**
- * 认证与权限校验工具（与 Spring Security 互补）。
- *
- * ==================== 职责 ====================
- *   1. 解析 JWT，返回登录用户信息（RS256 + 公钥验签）
- *   2. 基于"路径 → 角色"的权限模型，校验当前用户是否有权访问
- *   3. 定时从 Redis 拉取权限数据，缓存到本地
- *
- * ==================== 与 Spring Security 的关系 ====================
- *   - Spring Security 负责：禁用默认登录页、CSRF、Session 管理、白名单放行
- *   - 本类负责：动态路径级权限（权限数据存 DB，运营可配，无需重新部署）
- *   - 两者协作：Security 放行 → AuthUtils 校验路径权限 → 业务执行
- *
- * ==================== 说明 ====================
- *   - JWT 由 auth 服务的 JwtIssuer 用私钥签发，本类用公钥验签
- *   - 权限数据来源于 auth 库，由业务写入 Redis Hash
- *   - 本类不适合网关层使用（网关已排除 Redis 依赖），仅在 auth 服务内生效
- *   - 启动时通过 @PostConstruct 同步加载一次权限缓存，保证服务就绪前数据已加载
- *   - 之后由 @Scheduled 定时刷新（默认 20 秒一次）
+ * 认证服务内部的 JWT 与路径权限校验工具。
+ * <p>权限从 Redis 初始化并定时刷新；网关使用自己的响应式鉴权链路。
  */
 @Slf4j
 @Component

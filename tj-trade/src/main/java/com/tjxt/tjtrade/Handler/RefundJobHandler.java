@@ -13,22 +13,8 @@ import tech.powerjob.worker.log.OmsLogger;
 import java.util.List;
 
 /**
- * 退款请求定时任务（PowerJob 版）。
- *
- * <p>移植自老项目 {@code com.tianji.trade.handler.RefundJobHandler}
- * （xxl-job 的 {@code @XxlJob("refundRequestJobHandler")}）。</p>
- *
- * <p><b>分片方式的差异（必须知情）</b>：老项目用 {@code XxlJobHelper.getShardIndex()} 取分片号当页码，
- * 每页只取 2 条以避免退款请求过于频繁。PowerJob 的 {@code BasicProcessor} <b>没有</b>
- * 等价的"分片索引" API（它的分片对应 Map / MapReduce 处理器）。
- * 因此这里退化为：</p>
- * <ul>
- *     <li>页码由任务参数 {@code jobParams} 指定（不填默认第 1 页），需要多页并发时，
- *         在 PowerJob 控制台配"多实例 + 不同 jobParams"即可达到与老项目分片相同的效果；</li>
- *     <li>每页条数固定 2（与老项目 {@code size = 2} 一致）。</li>
- * </ul>
- * <p>若后续希望完全用 PowerJob 原生分片，可改实现 {@code MapProcessor}
- * （参考 tj-message 的 {@code NoticeJobProcessor}：根任务按页码 map 出子任务）。</p>
+ * 退款请求任务，每次处理 2 条；jobParams 指定页码，默认第 1 页。
+ * <p>使用 BasicProcessor，不会自动拆页；多页调度需配置不同页码或另改 MapProcessor。
  */
 @Slf4j
 @Component

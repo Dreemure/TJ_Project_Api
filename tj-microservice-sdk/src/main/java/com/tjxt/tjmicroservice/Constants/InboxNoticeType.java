@@ -1,20 +1,8 @@
 package com.tjxt.tjmicroservice.Constants;
 
 /**
- * 站内通知类型（跨服务契约值）。
- *
- * <p><b>为什么放在 SDK</b>：取值必须与 tj-message 的 {@code NoticeType} 枚举
- * （{@code com.tjxt.messageservice.Enums.NoticeType}）逐字一致 —— 它决定
- * {@code user_inbox.type} 落什么值，以及前端 {@code myMessage.vue} 的标签页怎么归类。
- * 但 {@code NoticeType} 在 {@code message-service} 模块里，其它服务（如 tj-remark）
- * 引用不到，所以这里放一份**编译期常量**作为跨服务的契约面。</p>
- *
- * <p><b>★ 改动必须同步 {@code NoticeType}</b>：两边漂移不会报错，
- * 只会让通知落到错误的分类里（前端标签页看不到、或归类错）。</p>
- *
- * <p>与 {@link LikeBizType} 的关系：{@code LikeBizType} 是"点赞的业务对象类型"
- * （NOTE/QA/COURSE，用于 Redis key 分桶）；本类是"通知的分类"（落 {@code user_inbox.type}）。
- * 两者数值上对 NOTE/QA 恰好一致，但**语义不同、不要互相替换**。</p>
+ * 跨服务的站内通知分类，取值须与 message-service 的 NoticeType 及前端一致。
+ * <p>它决定消息分类，不等同于点赞的对象类型。
  */
 public final class InboxNoticeType {
 

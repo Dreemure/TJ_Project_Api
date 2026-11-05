@@ -58,29 +58,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * <p>
- * 考试/练习记录 服务实现类
- * </p>
- *
- * <p><b>判分规则</b>（全部集中在 {@link #isCorrect}，改规则只改这一处）：</p>
- * <ul>
- *   <li><b>单选 / 多选 / 不定向</b>：用户答案与 {@code question_detail.answer} 都是
- *       「1 起始的选项序号串」。多选按逗号拆开、排序后比较，<b>顺序无关</b>
- *       （"2,1" 与 "1,2" 等价）；全对才得分，不设部分分。</li>
- *   <li><b>判断题</b>：DB 约定 {@code 1}=正确、其它=错误；前端把「正确/错误」做成了布尔
- *       单选框，序列化后到后端是 "true"/"false"，所以 "1" 与 "true" 都认成正确。</li>
- *   <li><b>主观题</b>：没有标准答案可比对，自动判分一律记 0 分、{@code isCorrect=false}，
- *       但明细照常落库（题干/作答/解析都在），等人工批阅；后续接入人工批阅时只需回填
- *       {@code exam_record_detail.score} 与 {@code exam_record.score}，不用改表结构。</li>
- * </ul>
- *
- * <p><b>passed 阈值</b>：得分率 &gt;= {@link ExamConstants#PASS_RATE_PERCENT}%（用整数比较
- * {@code score*100 >= totalScore*60}，避免浮点边界误差）；<b>总分为 0 时一律不通过</b> ——
- * 0/0 不能算「全对」，否则一张没配到题的卷子会凭空变成「已通过」。</p>
- *
- * <p><b>总分口径</b>：{@code total_score} = 小节当前配置的全部题目分值之和（<b>含主观题</b>）。
- * 这样它与批阅详情里各题分值之和一致，也就与前端自己按明细累加出来的总分一致；
- * 代价是含主观题的卷子在自动判分阶段通过率偏低，这是没有人工批阅前的已知取舍。</p>
+ * 考试与练习记录的组卷、提交和判分。
+ * <p>客观题全对得分，多选忽略顺序；判断题兼容 1/true，主观题自动计 0 分待人工批阅。
+ * <p>总分包含主观题，零总分不通过；通过率按常量中的百分比计算。
  */
 @Slf4j
 @Service
@@ -284,21 +264,8 @@ public class ExamRecordServiceImpl extends ServiceImpl<ExamRecordMapper, ExamRec
     }
 
     /**
-     * 取本次作答的记录：<b>复用</b>同一用户在同一个小节、同一类型下尚未交卷的记录。
-     *
-     * <p><b>为什么选复用而不是每次新建</b>：学员在练习页反复进出（看视频、刷新、切小节再切回来）
-     * 很常见，每次新建都会留下一条 {@code commit_time} 为空的记录 —— 它们既不出现在「我的考试」里，
-     * 也永远不会被交卷，纯粹是垃圾数据。复用的代价是 duration 变成「首次进入 -&gt; 交卷」的总时长，
-     * 对「本次作答花了多久」来说这反而更接近真实（中途离开的时间也算在作答里）。</p>
-     *
-     * <p><b>并发下的正确性</b>：本方法的"先查后插"在并发进入时仍会同时查不到、同时去插，
-     * 这是 {@code getExam} 里 catch {@link DuplicateKeyException} 的原因；
-     * 数据库侧由 {@code exam_record} 的唯一索引 {@code uk_active_record} 兜底
-     * （未交卷记录的生成列 {@code active_flag} 恒为 0，已交卷的为 NULL 不参与判重）。</p>
-     *
-     * <p>用 {@code orderByDesc(id) + limit 1} 而不是 {@code one()}：加了唯一索引之后同一条件下
-     * 最多只会有一条，但索引万一被人工删除，{@code one()} 会直接抛 TooManyResultsException，
-     * 而取最后一条（最新创建的那条）在语义上仍然正确，所以这里保持防御性写法。</p>
+     * 复用同一用户、小节、类型下的未交卷记录。
+     * <p>并发插入由 uk_active_record 兜底，冲突后查询已有记录；取最新记录避免多条结果异常。
      */
     private ExamRecord findUncommittedRecord(Long userId, Long sectionId, int examType) {
         return findUncommittedRecord(userId, sectionId, examType, false);

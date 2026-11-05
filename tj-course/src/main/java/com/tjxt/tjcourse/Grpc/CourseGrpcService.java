@@ -39,25 +39,8 @@ import java.time.ZoneId;
 import java.util.List;
 
 /**
- * 课程服务 gRPC 服务端实现（CourseService）。
- *
- * <p><b>注册方式</b>：继承生成类的 {@code CourseServiceImplBase}（它实现了 {@code BindableService}），
- * 加 Spring 的 {@code @Service} 让组件扫描收进来即可 —— Spring gRPC 会把容器里所有
- * {@code BindableService} Bean 绑定到 gRPC 服务端，不需要额外注册代码。
- * 端口在 {@code course-service.yaml} 的 {@code spring.grpc.server.port}（约定 = HTTP 端口 + 1000）。</p>
- *
- * <p><b>与客户端的分工</b>：{@code CourseGrpcClient} 负责 proto → 业务 DTO 的转换与降级，
- * 本类负责业务 DTO → proto，**不做降级**（失败就返回 gRPC 错误码，由调用方决定怎么兜底）。
- * 转换的字段口径与客户端逐字段对齐（同一份 proto 契约的两侧），例如时间戳统一用
- * {@link ZoneId#systemDefault()}，与客户端 {@code convertTimestamp} 的时区保持一致。</p>
- *
- * <p><b>空参数说明</b>：proto3 的 {@code repeated} 字段在 Java 侧永远不会是 null（缺省即空列表），
- * 但"空列表"传给某些业务方法会退化成语义错误的查询（见各方法注释），这类场景在 RPC 入口做短路，
- * 与既有的 HTTP 入口 {@code CourseInfoController} 保持同样的行为。</p>
- *
- * <p><b>没有"题目查询"：</b>本契约原先的 {@code rpc QueryByIds}（按题目id查询题目）已删除 ——
- * 它与 tj-exam 的 {@code ExamService.QueryQuestionByIds} 完全重复，且题目数据归属 tj-exam，
- * 而 tj-course 的 Service 层从来没有对应业务方法（全项目也没有调用方）。</p>
+ * 课程 gRPC 入口，复用业务层并转换 DTO。
+ * <p>空集合按业务契约短路，时间转换与客户端保持相同时区；题目查询归考试服务。
  */
 @Slf4j
 @Service

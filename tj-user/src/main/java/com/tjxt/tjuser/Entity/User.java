@@ -22,8 +22,10 @@ import java.time.LocalDateTime;
  * </p>
  * <p>
  * 表结构依据 {@code db/schema.sql} 的 {@code tj_user.user}：
- * id / username / cell_phone / password / type / status / 审计四字段。
+ * id / username / cell_phone / wx_openid / wx_unionid / password / type / status / 审计四字段。
  * </p>
+ *
+ * @author Dream
  */
 @Data
 @EqualsAndHashCode(callSuper = false)
@@ -57,6 +59,14 @@ public class User implements Serializable {
     /** 手机号的 HMAC-SHA256 盲索引，用于精确查询且不暴露明文。 */
     @TableField("cell_phone_hash")
     private String cellPhoneHash;
+
+    /** 微信小程序用户标识，同一个小程序内唯一。 */
+    @TableField("wx_openid")
+    private String wxOpenid;
+
+    /** 微信开放平台标识，未绑定开放平台时为空。 */
+    @TableField("wx_unionid")
+    private String wxUnionid;
 
     /**
      * 密码（BCrypt 加密后的密文，永远不存明文）

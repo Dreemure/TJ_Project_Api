@@ -3,6 +3,7 @@ package com.tjxt.tjremark.Service.Impl;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
 import com.tjxt.tjcommon.Constants.MqConstants;
+import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Utils.CollUtils;
 import com.tjxt.tjcommon.Utils.UserContext;
 import com.tjxt.tjremark.Constants.RedisConstants;
@@ -22,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -33,62 +35,34 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * <p>
- * 点赞记录表 服务实现类（Redis 版，**当前生效的主实现**）
- * </p>
+ * Redis 点赞实现，Set 保存各类型点赞关系，SCARD 提供实时计数。
+ * <p>仅为有消费端的 QA 写入 ZSet 通知队列；不同业务类型分桶存储。
  *
- * <p><b>两个实现类怎么二选一（照老代码的结论）</b>：老项目<b>没有</b>用
- * {@code @ConditionalOnProperty} / {@code @Primary} 来切换，而是直接在
- * {@code LikedRecordServiceImpl}（DB 版）上把 {@code @Service} <b>注释掉</b>，
- * 只给本类加 {@code @Service}。也就是说：<b>运行时只有一个 {@code ILikedRecordService} Bean，
- * 就是本类</b>；DB 版是"备胎源码"，保留是为了对照学习与将来切换。
- * 新项目完全照搬这个选择（把注释也一并保留），不做现代化改造 ——
- * 一旦改成条件装配，就同时出现了"两个实现"和"开关配置"，比注释更容易出错。</p>
- *
- * <p><b>为什么生产环境选 Redis 版</b>：点赞是典型的"写多读多、可容忍极小概率不一致"的场景。
- * 每次点赞写 DB 会带来行锁与写放大（热门回答会被高频点赞），而 Redis 用
- * {@code SADD/SREM} 天然幂等，再靠定时任务把点赞数批量落库/通知，主流程只有一个 Redis 命令。</p>
- *
- * <p><b>★ 两个 Redis 结构、两种用途，别混</b>：{@code likes:set:biz:type:{bizType}:{bizId}}（Set）
- * 是<b>点赞事实本身</b>，所有 bizType 都写，{@code SCARD} 就是当前点赞数（查询源）；
- * {@code likes:times:type:{bizType}}（ZSet）是<b>待通知的增量队列</b>，只对
- * {@link LikeBizType#NOTIFIABLE}（当前只有 QA）写入，由定时任务 ZPOPMIN 取走并发 MQ。
- * 没有消费端的类型（NOTE）不写队列：写了没人取，key 只会无界增长。</p>
- *
- * <h3>★ 点赞集合按 bizType 隔离（唯一结构，无兼容分支、无迁移）</h3>
- * <p><b>key 长什么样</b>：{@code likes:set:biz:type:{bizType}:{bizId}}
- * （见 {@link RedisConstants#bizLikedKey}）。写入路径（{@code SADD/SREM}，即 {@link #like} /
- * {@link #unlike}）与读取路径（{@code SISMEMBER} / {@code SCARD}，即 {@link #isBizLiked(List, String)} /
- * {@link #getLikedTimes}）共用同一个拼法，任何一边把格式改漂了，立刻表现为
- * "写进去 3 个、查出来 0 个"（或"取消点赞删不掉"）。</p>
- *
- * <p><b>为什么 key 里必须有 bizType</b>：{@code bizId} 由各业务自己发号，QA 的 id 与 NOTE 的 id
- * 完全可能相等。集合若不含类型，两者就会共用同一个 Set，查"我点过赞吗"必然误判 ——
- * 这正是 {@code GET /v2/likes/list} 的原始 bug。类型进了 key 之后，同号不同类的记录落在
- * 两个互不相干的集合里，从数据结构上根除误判。</p>
- *
- * <p><b>没有旧结构，所以既无降级、也无迁移</b>：本项目是全新环境，Redis 里从来没有过不含 bizType 的
- * {@code likes:set:biz:{bizId}}，因此本类<b>不做双读</b>（读新 key 失败再读旧 key）、
- * 也没有任何降级路径。双读会让服务长期背着两套 key 结构，而且合并出来的结果依旧是错的
- * （不含类型的集合无法按类型过滤）；既然没有存量数据要照顾，就没有任何理由保留它，
- * 更不需要迁移脚本。key 结构的完整说明见 {@link RedisConstants} 的类注释。</p>
- *
- * <p><b>★ bizType 缺失时返回空结果，而不是"不分类查"</b>：{@link #isBizLiked(List, String)} 与
- * {@link #getLikedTimes(Collection, String)} 在 bizType 为 null/空白时直接返回空集合 / 空 Map
- * 并打一条 warn，理由见各自方法的注释：宁可"图标不亮"，也不返回别人的点赞数据。</p>
- *
- * <p><b>gRPC 与 HTTP 两个入口读同一套 key</b>：{@code RemarkService.proto} 的
- * {@code IsBizLikedRequest} / {@code GetLikedTimesRequest} 都带 {@code bizType}（字段号 2），
- * tj-learning 在笔记 / 回答列表里分别传 {@code NOTE} / {@code QA}，
- * 所以不存在"某个入口拿不到业务类型"的情况。</p>
- *
- * @author 虎哥
+ * @author Dream
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, LikedRecord>
         implements ILikedRecordService {
+
+    /**
+     * 原子完成一次点赞变更：修改用户集合、重新计算点赞数，并在 QA 类型上更新待通知队列。
+     * 并发请求不会把较旧的数量最后写回队列。
+     */
+    private static final DefaultRedisScript<Long> LIKE_MUTATION_SCRIPT = new DefaultRedisScript<>("""
+            local changed
+            if ARGV[1] == '1' then
+              changed = redis.call('SADD', KEYS[1], ARGV[2])
+            else
+              changed = redis.call('SREM', KEYS[1], ARGV[2])
+            end
+            if changed == 1 and ARGV[3] == '1' then
+              local count = redis.call('SCARD', KEYS[1])
+              redis.call('ZADD', KEYS[2], count, ARGV[4])
+            end
+            return changed
+            """, Long.class);
 
     /** 消息发送助手（SCSt 版，Bean 由 tj-common 的 MqConfig 自动装配；老项目是 RabbitMqHelper） */
     private final StreamMqHelper mqHelper;
@@ -103,10 +77,14 @@ public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, 
 
     @Override
     public void addLikeRecord(LikeRecordFormDTO recordDTO) {
-        // 1.基于前端的参数，判断是执行点赞还是取消点赞
-        boolean success = recordDTO.getLiked() ? like(recordDTO) : unlike(recordDTO);
+        if (recordDTO.getBizType() == null || !LikeBizType.ALL.contains(recordDTO.getBizType().trim())) {
+            throw new BadRequestException("不支持的点赞业务类型");
+        }
+        recordDTO.setBizType(recordDTO.getBizType().trim());
+        // 1.基于前端的参数，判断是执行点赞还是取消点赞。
+        //    Lua 同时维护集合和 QA 的待通知计数，重复点赞、重复取消都返回 false。
+        boolean success = mutateLike(recordDTO);
         // 2.判断是否执行成功，如果失败，则直接结束
-        //    （SADD/SREM 的返回值就是"是否真的改变了集合"，因此重复点赞、重复取消都不会走到下面）
         if (!success) {
             return;
         }
@@ -117,75 +95,11 @@ public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, 
         if (Boolean.TRUE.equals(recordDTO.getLiked())) {
             notifyContentOwner(recordDTO);
         }
-        // 4.★ 只有"存在消费端"的业务类型才需要算点赞数并写待通知队列（见 LikeBizType.NOTIFIABLE）。
-        //   不在其中的类型（如 NOTE）**必须在这里就返回**，理由是那个 ZSet 的语义：
-        //   likes:times:type:{bizType} 是要被 LikedTimesCheckJob 用 ZPOPMIN 取走（取走即删）的队列，
-        //   没人取走的类型写进去就是只增不减、无界增长；而且 NOTE 即使被取走也发不到对应消费端
-        //   （一个 SCSt 绑定名只能有一个 routingKey，NOTE 只能借 QA 的 key，
-        //   被 tj-learning 当作 interaction_reply.id 匹配 → 0 行更新）。NOTE 的点赞数走
-        //   GetLikedTimes 的 SCARD 实时查，不需要、也不经过这里。
-        //   注意：这里只跳过"写待通知队列"，上面的 SADD/SREM（点赞集合）对所有类型照常执行 ——
-        //   它才是 SCARD 计数与 isBizLiked 的数据源，绝不能跟着一起跳过。
-        //   判空前置于 contains：List.of 的不可变集合 contains(null) 会抛 NPE。
-        String bizType = recordDTO.getBizType();
-        if (bizType == null || !LikeBizType.NOTIFIABLE.contains(bizType)) {
-            return;
-        }
-        // 5.统计点赞总数（Set 的基数就是点赞人数）
-        //    统计的也必须是"带类型的集合"：计数与第 2 步写入的是同一个 key，否则会把
-        //    另一个业务类型的同名 id 的赞也算进来，点赞数直接虚高。
-        Long likedTimes = redisTemplate.opsForSet()
-                .size(RedisConstants.bizLikedKey(bizType, recordDTO.getBizId()));
-        if (likedTimes == null) {
-            return;
-        }
-        // 6.把点赞总数写进 Redis 的 ZSet（score = 点赞数）。
-        //    注意这里是"写**待通知的增量队列**"，不是发消息：发消息由 readLikedTimesAndSendMessage
-        //    批量做（ZPOPMIN 取走即删），这样一次点赞不会产生一条 MQ 消息
-        //    （热门对象每秒可能几十次点赞）。
-        //    ★ 这个 ZSet **不是查询用的点赞数存储**：查点赞数走的是点赞集合的 SCARD
-        //    （见 getLikedTimes）。它只是"还没有通知给业务方"的对象的暂存队列，
-        //    被消费掉的对象从里面消失属于正常现象，不能被当成"点赞数变成 0"。
-        redisTemplate.opsForZSet().add(
-                RedisConstants.LIKES_TIMES_KEY_PREFIX + bizType,
-                recordDTO.getBizId().toString(),
-                likedTimes
-        );
     }
 
     /**
-     * 把"有人赞了你的内容"投递成一条站内通知（best-effort）。
-     *
-     * <p><b>链路</b>：{@code tj-remark} 点赞成功 → gRPC 问 {@code tj-learning} 要内容归属
-     * （{@code LearningService.GetBizOwner}，返回作者id + 所属课程id）→ 再 gRPC 让 {@code tj-message}
-     * 落一条带 {@code bizId}/{@code bizType} 的站内通知（{@code MessageService.CreateInboxNotice}）。
-     * 前端点这条消息时就能直接跳到对应的课程 / 问题（跳转逻辑见 {@code myMessage.vue}）。</p>
-     *
-     * <p><b>★ 跳转目标为什么要翻译（笔记 → 课程）</b>：前端只认两种落点 ——
-     * {@code QA → /ask/askDetails?id=<问题id>}、{@code COURSE → /classDetails?id=<课程id>}。
-     * 笔记<b>没有独立路由</b>（只能在课程学习页里看），而那条路由读的参数是<b>课程 id</b>；
-     * 若把笔记通知的目标写成 {@code (笔记id, "NOTE")}，要么前端不认识 NOTE 而不跳，
-     * 要么将来有人给 NOTE 加上映射后拿笔记 id 当课程 id 跳 —— 落到一个完全不相干的课程页，
-     * 比不跳更糟。所以这里把落点在<b>写入通知时</b>就翻译成笔记所属的课程
-     * （{@code (note.course_id, "COURSE")}），前端不需要知道笔记的存在。</p>
-     *
-     * <p><b>★ courseId 缺失（&le;0）时宁可不给目标</b>：{@code bizId}/{@code bizType} 两个都不传，
-     * 通知退化成纯信息（点进去只标记已读）。历史笔记可能没有 course_id，这时任何"猜一个 id"
-     * 的做法都会跳错页；而"少一次跳转"只是体验损失，能被用户理解。</p>
-     *
-     * <p><b>通知分类与跳转目标是两件事</b>：分类（{@code InboxNoticeType.fromLikeBizType}）
-     * 按<b>内容类型</b>给（NOTE→1 / QA→2），决定这条消息归到前端哪个标签页；
-     * 跳转目标（{@code (bizId, bizType)}）只决定点进去去哪。把分类跟着跳转目标改成 COURSE，
-     * 会让"笔记被赞"凭空跑到别的标签页里去。</p>
-     *
-     * <p><b>★ 为什么整段 try/catch 且只打 warn</b>：点赞是主流程（用户点一下必须成功），
-     * 通知是附加价值。跨服务调用会因为网络抖动、目标服务未起、Nacos 解析失败等各种原因失败，
-     * 任何一个失败都不该让"点赞"这个动作报错 —— 否则就是把一个附加功能变成了点赞的单点故障。
-     * 失败只记 warn，靠日志发现问题，不回滚点赞。</p>
-     *
-     * <p><b>为什么自己赞自己要跳过</b>：给自己发"有人赞了你"是骚扰。
-     * 作者查不到时也必须跳过 —— {@code getBizOwner} 用 {@code userId=0} 表示"查不到"（约定见
-     * {@code GetBizOwnerResponse} 的注释），{@code 0} 不是合法用户 id，不能拿去发通知。</p>
+     * 查询内容归属后发送站内点赞通知，跳过本人点赞及无效作者。
+     * <p>NOTE 使用课程学习落点；通知失败记录日志，不回滚已完成的点赞。
      */
     private void notifyContentOwner(LikeRecordFormDTO recordDTO) {
         try {
@@ -411,43 +325,26 @@ public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, 
     }
 
     /**
-     * 取消点赞：把当前用户从该业务对象的点赞集合里移除。
+     * 通过 Lua 原子修改点赞集合，并按需更新 QA 待通知队列。
      *
-     * <p><b>key 必须与 {@link #like} 完全一致（带 bizType）</b>：点赞与取消点赞操作的是同一个集合上的
-     * {@code SADD} / {@code SREM}，两边拼 key 的方式一旦漂移（比如少一段 bizType），
-     * 就会出现"点赞加进了 A 集合、取消点赞去删 B 集合"：取消失败（返回 false → 不统计、不发通知），
-     * 而且 A 集合里的那个赞永远删不掉。</p>
-     *
-     * @return true 表示确实移除了一条（即本次调用真的取消了点赞）
+     * @return true 表示集合确实发生变化；重复点赞或重复取消返回 false
      */
-    private boolean unlike(LikeRecordFormDTO recordDTO) {
-        // 1.获取用户id
+    private boolean mutateLike(LikeRecordFormDTO recordDTO) {
         Long userId = UserContext.getUser();
         if (userId == null) {
             return false;
         }
-        // 2.获取Key（bizType 由 LikeRecordFormDTO 的 @NotNull 保证非空，正常永远落类型化 key）
-        String key = RedisConstants.bizLikedKey(recordDTO.getBizType(), recordDTO.getBizId());
-        // 3.执行SREM命令
-        Long result = redisTemplate.opsForSet().remove(key, userId.toString());
-        return result != null && result > 0;
-    }
-
-    /**
-     * 点赞：把当前用户加入该业务对象的点赞集合。
-     *
-     * @return true 表示新增了一条（即本次调用真的点了赞；重复点赞返回 false）
-     */
-    private boolean like(LikeRecordFormDTO recordDTO) {
-        // 1.获取用户id
-        Long userId = UserContext.getUser();
-        if (userId == null) {
-            return false;
-        }
-        // 2.获取Key（带 bizType：QA 与 NOTE 的赞从此互不干扰）
-        String key = RedisConstants.bizLikedKey(recordDTO.getBizType(), recordDTO.getBizId());
-        // 3.执行SADD命令（Set 天然去重，返回值就是"新增了几个"，所以重复点赞返回 0）
-        Long result = redisTemplate.opsForSet().add(key, userId.toString());
-        return result != null && result > 0;
+        String bizType = recordDTO.getBizType();
+        boolean queueCount = LikeBizType.NOTIFIABLE.contains(bizType);
+        Long changed = redisTemplate.execute(
+                LIKE_MUTATION_SCRIPT,
+                List.of(
+                        RedisConstants.bizLikedKey(bizType, recordDTO.getBizId()),
+                        RedisConstants.LIKES_TIMES_KEY_PREFIX + bizType),
+                Boolean.TRUE.equals(recordDTO.getLiked()) ? "1" : "0",
+                userId.toString(),
+                queueCount ? "1" : "0",
+                recordDTO.getBizId().toString());
+        return changed != null && changed == 1L;
     }
 }

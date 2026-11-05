@@ -11,19 +11,7 @@ import org.springframework.context.annotation.Configuration;
 import java.util.function.Consumer;
 
 /**
- * 订单事件消费者（纯 Spring Cloud Stream 函数式）。
- *
- * <p><b>与老项目的对应关系</b>：老 {@code OrderEventListener} 监听 {@code order.topic} 的
- * {@code order.pay}/{@code order.refund}，分别把课程的 sold +1/-1；新项目改成 {@code @Bean Consumer<OrderBasicDTO>}：</p>
- * <ul>
- *     <li>{@code listenOrderPay-in-0} → {@code order.topic} / {@code order.pay}</li>
- *     <li>{@code listenOrderRefund-in-0} → {@code order.topic} / {@code order.refund}</li>
- * </ul>
- *
- * <p><b>载荷类型</b>：{@code com.tjxt.tjmicroservice.Model.Dto.Trade.OrderBasicDTO}（老项目的
- * {@code com.tianji.api.dto.trade.OrderBasicDTO} 在新项目里的对应物），
- * 与 tj-learning 的 {@code LessonChangeListener} 用的是同一个类、同一套编解码，
- * 且同样做"空消息 + 空字段"三道判空（MQ 载荷是外部输入，不能信任）。</p>
+ * 消费支付与退款事件，分别增加或扣减课程销量；两类事件使用独立消费绑定。
  */
 @Slf4j
 @Configuration

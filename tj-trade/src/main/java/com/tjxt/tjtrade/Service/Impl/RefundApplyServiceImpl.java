@@ -67,21 +67,8 @@ import static com.tjxt.tjtrade.Enums.RefundStatus.AGREE;
 import static com.tjxt.tjtrade.Enums.RefundStatus.REJECT;
 
 /**
- * <p>
- * 退款申请 服务实现类
- * </p>
- *
- * <p>移植自老项目 {@code com.tianji.trade.service.impl.RefundApplyServiceImpl}。主要替换点：</p>
- * <ul>
- *     <li>{@code UserClient}/{@code PayClient}（Feign）→ {@link UserGrpcClient}
- *         与 {@link PayGrpcClient}（同步 gRPC，客户端失败降级返回 null/空集合，调用点必须判空）；</li>
- *     <li>{@code RabbitMqHelper.send(exchange, key, payload)} →
- *         {@code StreamMqHelper.send(MqConstants.Binding.ORDER_REFUND_OUT, payload)}；</li>
- *     <li>退款结果 DTO、支付/退款渠道枚举直接使用 pay-domain 的类型（与 pay-service 同一套契约）。</li>
- * </ul>
- *
- * <p><b>只读查询降级、写操作严格</b>：用户信息取不到时只告警并按空处理（不把用户服务的抖动
- * 变成整页 500）；而"无权退款""退款次数太多"等业务校验保持原样。</p>
+ * 校验并提交退款申请。
+ * <p>跨服务只读查询可按约定降级，退款写操作失败须向上抛出。
  */
 @Slf4j
 @Service

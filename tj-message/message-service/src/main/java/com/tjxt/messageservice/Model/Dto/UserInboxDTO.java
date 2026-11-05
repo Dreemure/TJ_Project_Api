@@ -6,30 +6,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * <p>
- * 用户通知记录（收件箱列表项）
- * </p>
- *
- * <p><b>字段名为什么和实体不一样</b>：表 / 实体里是 {@code is_read}（tinyint）与 {@code push_time}，
- * 但前端「消息中心」的契约字段是 {@code read} 与 {@code createTime}。DTO 是给前端看的，
- * 所以这里按契约命名，转换在 {@code UserInboxServiceImpl#toDtoList} 里显式完成
- * （用 {@code BeanUtils.copyBean} 按名字拷贝对不上，不能省这层映射）。</p>
- *
- * <p><b>★ 关于 {@code bizId} / {@code bizType} 的现状（前端必读）</b>：
- * 这两列是可空的跳转目标。<b>写入方能力已具备</b>，有值的链路是：
- * <ul>
- *   <li>私信（{@code sentMessageToUser}）：照抄发送方在 {@code UserInboxFormDTO} 里传的
- *       {@code bizId}/{@code bizType}，不传则为 null；</li>
- *   <li>定时推送的通知任务（{@code NoticeTaskServiceImpl#handleTask} → {@code saveNoticeToInbox}
- *       四参重载）：目标取自任务上的 {@code notice_task.biz_id / biz_type}；</li>
- *   <li>「通知所有人」的公告（同一条链路，{@code partial=false} 分支）：目标先落到
- *       {@code public_notice.biz_id / biz_type}，用户拉取公告时再复制进收件箱；</li>
- *   <li>事件驱动通知（gRPC {@code MessageService.CreateInboxNotice} →
- *       {@code createInboxNotice}，如「有人赞了你的笔记/回答」）：目标由事件方直接给出。</li>
- * </ul>
- * 仍为 null 的只有两种：建通知任务时<b>没填目标</b>的推送，以及加列之前写入的存量数据。
- * <p>前端请一律按"有值才跳转"处理：{@code bizId} 与 {@code bizType} 同时有值才渲染成可点击的跳转，
- * 否则保持"只标已读"的行为。</p>
+ * 收件箱列表项，包含通知内容、已读状态和可选跳转目标。
  */
 @Data
 @Schema(description = "用户收件箱消息")

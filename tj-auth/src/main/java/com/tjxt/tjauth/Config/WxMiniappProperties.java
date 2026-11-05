@@ -5,21 +5,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * 微信小程序配置属性。
+ * 微信小程序配置，绑定 tj.wx.miniapp。
+ * <p>凭据由部署环境提供，未配置时拒绝调用微信接口。
  *
- * <p>绑定 Nacos 中 {@code auth-service.yaml} 的 {@code tj.wx.miniapp.*}。
- * 之所以单独一个类而不是塞进 {@link AuthProperties}：这是**对接第三方平台**的凭据，
- * 与本站的认证策略（JWT、白名单）不是一类东西；混在一起会让"哪些配置来自微信、
- * 哪些是我们自己的"分不清，换 appid 时也容易漏改。
- *
- * <h3>⚠️ 关于 appSecret 的存放</h3>
- * <p>这里**不在代码或配置文件里写死** appid/appSecret —— 它们由部署环境通过
- * Nacos 下发（或环境变量注入）。本类只声明字段，{@link #isConfigured()}
- * 用来在未配置时给出**明确报错**，而不是让请求带着空 appid 去调微信、
- * 拿到一个看不懂的 {@code errcode 40013}。
- *
- * <p>生产环境建议把 appSecret 放密钥管理服务（Vault/KMS）并只在部署时下发，
- * 与 {@code docker/tls} 下的私钥同一处理原则。
+ * @author Dream
  */
 @Data
 @Component
@@ -31,7 +20,7 @@ public class WxMiniappProperties {
 
     /**
      * 小程序 AppSecret。
-     * <p>⚠️ 只应通过环境/Nacos 下发，不要提交进版本库。
+     * <p> 只应通过环境/Nacos 下发，不要提交进版本库。
      */
     private String appSecret;
 
@@ -40,6 +29,12 @@ public class WxMiniappProperties {
      * <p>做成可配是为了**可在测试环境指向 mock**，不必为了联调改代码。
      */
     private String code2SessionUrl = "https://api.weixin.qq.com/sns/jscode2session";
+
+    /** 获取小程序 access_token 的接口地址。 */
+    private String accessTokenUrl = "https://api.weixin.qq.com/cgi-bin/token";
+
+    /** 获取用户手机号的接口地址。 */
+    private String phoneNumberUrl = "https://api.weixin.qq.com/wxa/business/getuserphonenumber";
 
     /**
      * 是否已配置好凭据。

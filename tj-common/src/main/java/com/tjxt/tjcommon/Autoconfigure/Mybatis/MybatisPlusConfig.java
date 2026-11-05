@@ -19,19 +19,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
 
 /**
- * MyBatis-Plus 公共配置。
- * 职责：
- *   1. 注册 MybatisPlusInterceptor：动态表名（可选）、数据变更记录、分页、乐观锁、非法 SQL 拦截
- *   2. 注册审计字段自动填充（MetaObjectHandler）：create_time/creater/update_time/updater
- *      ⚠ 这个填充器<b>不是</b>"注册了就一定生效"：MP 3.5.x 只在实体字段带
- *      @TableField(fill = ...) 时才会调用它（详见 MyBatisAutoFillHandler 的踩坑记录）；
- *      没有注解的实体，本 Bean 一次都不会被触发。
- * 说明：
- *   - 动态表名默认**关闭**，由 tj.mybatis.dynamic-table.enabled=true 显式开启；开启后用
- *     TableNameContext 中的年份，取不到时用配置的 default-suffix（不再随机，避免写错表）
- *   - 需要自定义分表策略的服务，可直接声明自己的 DynamicTableNameInnerInterceptor Bean，
- *     并通过 @ConditionalOnMissingBean 的 mybatisPlusInterceptor 覆盖整体配置
- *   - 老项目由各模块提供 DynamicTableNameInnerInterceptor Bean，并在 MybatisConfig 中组装字段填充
+ * 注册 MyBatis-Plus 插件与审计字段填充器。
+ * <p>动态分表默认关闭，启用后按 TableNameContext 或配置后缀选表。
  */
 @Slf4j
 @Configuration

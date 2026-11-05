@@ -41,41 +41,9 @@ import static com.tjxt.paydomain.Constants.PayErrorInfo.PAY_ORDER_ALREADY_PAY_CO
 import static com.tjxt.paydomain.Constants.PayErrorInfo.PAY_ORDER_NOT_FOUND;
 
 /**
- * <p>
- * 支付订单 服务实现类
- * </p>
- *
- * <p>迁移自老项目 {@code com.tianji.pay.service.impl.PayOrderServiceImpl}。
- * <b>事务、幂等、状态机语义 1:1 保留</b>，逐条对照如下：</p>
- * <ul>
- *   <li><b>无 {@code @Transactional}</b>（老代码也没有）：先落支付单再调第三方，
- *       第三方调用一旦失败不能回滚已落库的支付单 —— 那条单子后续要被对账任务复用，
- *       所以这里刻意不引入事务。</li>
- *   <li><b>幂等</b>：{@code checkIdempotent} 按 {@code biz_order_no}（DDL 唯一键）查旧单，
- *       已支付/已关闭直接抛业务异常；渠道变更则原 id 覆盖更新并复用原 {@code payOrderNo}。</li>
- *   <li><b>状态机</b>：{@code 0 待提交 → 1 待支付}（下单成功）→ {@code 3 支付成功}；
- *       超时/渠道异常走 {@code 2 已关闭}。所有扭转都带条件（见
- *       {@link #markPayOrderSuccess}、{@link #closeOrder}），不做无保护的全量更新。</li>
- *   <li><b>分布式锁</b>：{@code applyPayOrder} 与 {@code checkPayOrder} 两个方法都是
- *       <b>public 且被外部 Bean 调用</b>，{@code @Lock} 切面能正常生效（这一点很关键，
- *       详见 {@code RefundOrderServiceImpl} 里对老代码"私有方法上的锁失效"的说明）。</li>
- * </ul>
- *
- * <h3>相对老代码的修正（均已在代码处注明）</h3>
- * <ol>
- *   <li>{@link #queryPayResult}：支付成功分支老代码漏了 {@code .status(...)}，
- *       返回的 {@code status=0}；而 0 在 proto/gRPC 契约里是保留值
- *       （客户端据此判定"无有效结果"并降级为 null），因此补为 {@link PayResultDTO#SUCCESS}。</li>
- *   <li>{@link #checkPayOrder}：老代码在渠道返回 null 状态时会 NPE，补了判空。</li>
- *   <li>{@link #queryPayingOrderByPage}：MyBatis-Plus 3.5.17 移除了
- *       {@code new OrderItem(column, asc)} 构造器，改用 {@code OrderItem.asc(...)}。</li>
- *   <li>MQ 发送从「交换机+路由键」改为 SCSt 绑定名
- *       {@link MqConstants.Binding#PAY_SUCCESS_OUT}，并补上 {@code status}，
- *       与「status=0 保留」的统一约定对齐。</li>
- *   <li>{@code payType} 必须是扫码（NATIVE）的校验，从 Controller 下沉到
- *       {@link #applyPayOrder}：新增的 gRPC 入口不经过 Controller，校验留在那里会被绕过。
- *       对 HTTP 入口而言异常类型与文案不变，行为与老代码一致。</li>
- * </ol>
+ * 管理支付单申请、查询与关闭，按业务单号检查幂等。
+ * <p>先落单再调用渠道，保留失败记录供对账补偿；状态变更使用条件更新。
+ * <p>支付类型校验放在业务入口，HTTP 与 gRPC 调用均须执行。
  */
 @Slf4j
 @Service
@@ -137,23 +105,8 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
     }
 
     /**
-     * 申请小程序支付（JSAPI）。
-     *
-     * <h3>为什么单独一个方法而不是复用 {@link #applyPayOrder}</h3>
-     * {@code applyPayOrder} 里有一道硬校验"支付方式必须是 NATIVE"，
-     * 且它的返回值是**支付链接字符串**（供生成二维码）。
-     * 小程序支付的返回值是二次签名后的 5 个参数，类型都不同 ——
-     * 硬塞进同一个方法就要改它的签名，而那个方法被管理端/用户端与 gRPC 入口共用，
-     * **不能动**。所以这里按"只加不改"另开一条路径，两者互不影响。
-     *
-     * <h3>与扫码支付的行为差异</h3>
-     * <ul>
-     *   <li>不复用 {@code qr_code_url} 做幂等短路：小程序支付没有二维码，
-     *       而且 {@code prepay_id} 有效期只有 2 小时，缓存它没有意义，
-     *       每次调用都重新下单换新的 {@code prepay_id}；</li>
-     *   <li>落库只更新状态与失败原因，**不写** {@code qr_code_url}（保持为空）；
-     *       支付结果仍由既有的回调与对账任务处理（{@code queryByPayOrderNo} 那套逻辑不变）。</li>
-     * </ul>
+     * 申请微信小程序 JSAPI 支付，必须提供 openid。
+     * <p>返回预支付单和客户端二次签名参数，不能复用扫码支付的链接结果。
      */
     @Override
     @Lock(name = PayConstants.RedisKeyFormatter.PAY_APPLY, leaseTime = 3, autoUnlock = false)

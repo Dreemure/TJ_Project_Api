@@ -76,6 +76,11 @@ tj-data/*
 !tj-data/target/
 tj-data/target/*
 !tj-data/target/tj-data-0.0.1-SNAPSHOT.jar
+!tj-aigc/
+tj-aigc/*
+!tj-aigc/target/
+tj-aigc/target/*
+!tj-aigc/target/tj-aigc-0.0.1-SNAPSHOT.jar
 !docker/
 docker/*
 !docker/aot-entrypoint.sh

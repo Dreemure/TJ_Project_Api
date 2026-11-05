@@ -31,20 +31,7 @@ public interface CourseRepository{
     String SOLD = "sold";
 
     /**
-     * <h1>更新sold的脚本</h1>
-     * <pre>
-     * {
-     *   "script": {
-     *     "lang": "painless",
-     *     "source": "ctx._source.sold += params.count"
-     *   }
-     * }
-     * </pre>
-     * <p>老项目用"已存储脚本"（STored script，id = {@link #INCREMENT_SOLD_SCRIPT_ID}）执行这段逻辑。
-     * 仓库里<b>没有任何地方注册这个脚本</b>（全仓库搜索 {@code increment_sold} 只有这里一处声明），
-     * 也就是说老实现依赖人工在 ES 上创建脚本，缺了就 404。新实现改用<b>等价的内联脚本</b>
-     * （painless 源码与上面完全一致、参数名也一致），语义不变但不再依赖外部前置条件；
-     * 常量保留下来是为了保留"脚本 id / 参数名"这一约定，便于后续真要用存储脚本时对照。</p>
+     * 历史存储脚本名称；当前销量更新使用内联 Painless，无需预装存储脚本。
      */
     String INCREMENT_SOLD_SCRIPT_ID = "increment_sold";
     String INCREMENT_SOLD_SCRIPT_PARAM = "count";

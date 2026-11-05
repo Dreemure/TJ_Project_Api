@@ -2607,6 +2607,8 @@ CREATE TABLE IF NOT EXISTS `user` (
   `username` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '用户名',
   `cell_phone` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '手机号密文',
   `cell_phone_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '手机号 HMAC 盲索引',
+  `wx_openid` varchar(128) DEFAULT NULL COMMENT '微信小程序 openid',
+  `wx_unionid` varchar(128) DEFAULT NULL COMMENT '微信开放平台 unionid',
   `password` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '密码',
   `type` tinyint NOT NULL DEFAULT '0' COMMENT '用户类型：1-员工, 2-普通学员，3-老师',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '账户状态：0-禁用 1-正常',
@@ -2617,6 +2619,8 @@ CREATE TABLE IF NOT EXISTS `user` (
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE KEY `username_idx` (`username`) USING BTREE,
   UNIQUE KEY `cell_idx` (`cell_phone_hash`,`type`) USING BTREE,
+  UNIQUE KEY `uk_wx_openid` (`wx_openid`),
+  KEY `idx_wx_unionid` (`wx_unionid`),
   KEY `type_idx` (`type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学员用户表';
 
@@ -2975,12 +2979,14 @@ USE `tj_remark`;
 DROP TABLE IF EXISTS `liked_record`;
 CREATE TABLE IF NOT EXISTS `liked_record` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键id',
-  `user_id` bigint DEFAULT NULL COMMENT '用户id',
-  `biz_id` bigint DEFAULT NULL COMMENT '点赞的业务id',
-  `biz_type` varchar(32) DEFAULT NULL COMMENT '点赞的业务类型',
+  `user_id` bigint NOT NULL COMMENT '用户id',
+  `biz_id` bigint NOT NULL COMMENT '点赞的业务id',
+  `biz_type` varchar(32) NOT NULL COMMENT '点赞的业务类型',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  PRIMARY KEY (`id`) USING BTREE
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_user_biz_type` (`user_id`,`biz_id`,`biz_type`) USING BTREE,
+  KEY `idx_biz_type` (`biz_type`,`biz_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='点赞记录表';
 
 -- 导出  表 tj_remark.collect_record 结构

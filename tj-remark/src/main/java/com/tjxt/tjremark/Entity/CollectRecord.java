@@ -13,28 +13,9 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * <p>
- * 收藏记录表
- * </p>
+ * 收藏记录，唯一键约束用户、业务 ID 与类型，保证重复收藏幂等。
+ * <p>时间字段使用数据库默认值。
  *
- * <p><b>为什么和 {@link LikedRecord} 长成一个样子</b>：点赞与收藏在领域上都是
- * 「用户对某个业务对象的标记关系」—— 都是 {@code user_id + biz_id + biz_type}
- * 三元组，都只需要"有没有"这一个事实（不需要数量、不需要状态机）。
- * 因此这里**沿用同一套结构**，而不是另起一套（比如做成"收藏夹"表）。
- * 好处是：前端的收藏/取消收藏与点赞/取消点赞可以共用一套请求与回显逻辑，
- * 后端两个 Service 的写法也完全对称。</p>
- *
- * <p><b>表结构依据</b>：{@code db/schema.sql} 的 {@code tj_remark.collect_record}：
- * {@code id / user_id / biz_id / biz_type(默认 'COURSE') / create_time / update_time}，
- * 唯一键 {@code uk_user_biz(user_id, biz_id, biz_type)}。
- * 列名与属性名交给 MyBatis-Plus 的驼峰映射处理，不额外写 {@code @TableField("user_id")}。</p>
- *
- * <p><b>与 liked_record 的一处关键差异</b>：collect_record 上**有唯一键**
- * （liked_record 没有）。所以这里的"重复收藏"可以被数据库兜住，
- * 实现里"先查后插 + 捕获唯一键冲突"是真正幂等的（详见
- * {@code CollectRecordServiceImpl#collect}）。</p>
- *
- * @author 虎哥
  */
 @Data
 @EqualsAndHashCode(callSuper = false)

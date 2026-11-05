@@ -5,38 +5,9 @@ import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjpromotion.Constants.PromotionErrorInfo;
 
 /**
- * <h1 style='font-weight:500'>1.兑换码算法说明：</h1>
- * <p>兑换码分为明文和密文，明文是50位二进制数，密文是长度为10的Base32编码的字符串 </p>
- * <h1 style='font-weight:500'>2.兑换码的明文结构：</h1>
- * <p style='padding: 0 15px'>14(校验码) + 4 (新鲜值) + 32(序列号) </p>
- *   <ul style='padding: 0 15px'>
- *       <li>序列号：一个单调递增的数字，可以通过Redis来生成</li>
- *       <li>新鲜值：可以是优惠券id的最后4位，同一张优惠券的兑换码就会有一个相同标记</li>
- *       <li>载荷：将新鲜值（4位）拼接序列号（32位）得到载荷</li>
- *       <li>校验码：将载荷4位一组，每组乘以加权数，最后累加求和，然后对2^14求余得到</li>
- *   </ul>
- *  <h1 style='font-weight:500'>3.兑换码的加密过程：</h1>
- *     <ol type='a' style='padding: 0 15px'>
- *         <li>首先利用优惠券id计算新鲜值 f</li>
- *         <li>将f和序列号s拼接，得到载荷payload</li>
- *         <li>然后以f为角标，从提前准备好的16组加权码表中选一组</li>
- *         <li>对payload做加权计算，得到校验码 c  </li>
- *         <li>利用c的后4位做角标，从提前准备好的异或密钥表中选择一个密钥：key</li>
- *         <li>将payload与key做异或，作为新payload2</li>
- *         <li>然后拼接兑换码明文：f (4位) + payload2（36位）</li>
- *         <li>利用Base32对密文转码，生成兑换码</li>
- *     </ol>
- * <h1 style='font-weight:500'>4.兑换码的解密过程：</h1>
- * <ol type='a' style='padding: 0 15px'>
- *      <li>首先利用Base32解码兑换码，得到明文数值num</li>
- *      <li>取num的高14位得到c1，取num低36位得payload </li>
- *      <li>利用c1的后4位做角标，从提前准备好的异或密钥表中选择一个密钥：key</li>
- *      <li>将payload与key做异或，作为新payload2</li>
- *      <li>利用加密时的算法，用payload2和s1计算出新校验码c2，把c1和c2比较，一致则通过 </li>
- * </ol>
- * <p>移植说明：算法与常量表逐行照搬老项目，只换了工具类包名
- * （{@code com.tianji.common.constants.RegexConstants} → {@code com.tjxt.tjcommon.Constants.RegexConstants}）。
- * <b>密钥表、加权表、字符表一律不可改</b>，改了库里的存量兑换码就全废。</p>
+ * 生成和校验 10 位 Base32 兑换码，编码包含序列号、新鲜值和校验码。
+ * <p>字符表、加权表和异或表影响存量兑换码，不能随意改动。
+ * <p>位布局与处理流程见 docs/promotion.md。
  */
 public class CodeUtil {
 

@@ -18,6 +18,7 @@ import com.tjxt.tjlearning.Model.Vo.LearningLessonVO;
 import com.tjxt.tjlearning.Model.Vo.LearningPlanPageVO;
 import com.tjxt.tjlearning.Model.Vo.LearningPlanVO;
 import com.tjxt.tjlearning.Service.ILearningLessonService;
+import com.tjxt.tjlearning.Service.IPointsRecordService;
 import com.tjxt.tjmicroservice.Client.CourseGrpcClient;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CataSimpleInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseFullInfoDTO;
@@ -49,6 +50,7 @@ public class LearningLessonServiceImpl extends ServiceImpl<LearningLessonMapper,
 
     private final CourseGrpcClient courseClient;
     private final LearningRecordMapper recordMapper;
+    private final IPointsRecordService pointsRecordService;
 
     @Override
     @Transactional
@@ -304,7 +306,8 @@ public class LearningLessonServiceImpl extends ServiceImpl<LearningLessonMapper,
         // 3.2.本周总的计划学习小节数量
         Integer weekTotalPlan = getBaseMapper().queryTotalPlan(userId);
         result.setWeekTotalPlan(weekTotalPlan);
-        // TODO 3.3.本周学习积分
+        // 汇总本周各类积分，空记录返回 0。
+        result.setWeekPoints(pointsRecordService.queryPoints(userId, begin, begin.plusWeeks(1)));
 
         // 4.查询分页数据
         // 4.1.分页查询课表信息以及学习计划信息

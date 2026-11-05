@@ -9,33 +9,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 消息服务 gRPC 客户端封装（<b>写入方向</b>：别的服务 → tj-message）。
- *
- * <p><b>职责</b>：把业务参数转成 {@code CreateInboxNoticeRequest} 并调用 {@code MessageService}，
- * 供其它微服务在<b>业务事件发生时</b>写入一条站内通知（例如 tj-remark 的「有人赞了你的内容」）。
- * 与它并列的 {@link SyncSmsClient} 是反方向（tj-message → 外部通道，发短信）。</p>
- *
- * <p><b>Stub 从哪来</b>：本模块的 {@code MessageClientConfiguration} 用
- * {@code @ImportGrpcClients(target = "message-service", ...)} 把
- * {@code MessageServiceBlockingV2Stub} 注册成 Bean（通道名 = 目标服务名，
- * 地址在 Nacos 的 {@code spring.grpc.client.channel.message-service.target}），
- * 本类只负责包一层，不做任何连接管理。</p>
- *
- * <p><b>★ 为什么失败要抛异常，而不是像 {@code RemarkGrpcClient} 那样降级成默认值</b>：
- * 这是一个<b>写</b>操作。查询类接口失败返回"空/0"最多让页面少显示一个数字，
- * 而写操作静默失败会让调用方<b>以为通知已经发出去了</b> —— 那正好是本类要避免的事。
- * 调用方（事件链路）本来就应该按 best-effort 处理：自己 try/catch 后记 warn，
- * 这样"通知没写成功"在调用方的日志里是可见的，而不是被客户端吞掉。
- * 这与 {@link SyncSmsClient#sendMessage} 的选择一致（同步短信同样抛 {@link CommonException}）。</p>
- *
- * <p><b>用法</b>（调用方需自行保证 best-effort，不要让它影响主流程）：
- * <pre>{@code
- * try {
- *     messageGrpcClient.createInboxNotice(authorId, 1, "收到新的点赞", "有人赞了你的笔记", noteId, "NOTE");
- * } catch (Exception e) {
- *     log.warn("发送点赞通知失败，已忽略", e);
- * }
- * }</pre>
+ * 发送站内通知的 gRPC 客户端。
+ * <p>写入失败会抛异常，调用方按业务需要记录并忽略，不能将失败当成发送成功。
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -47,20 +22,9 @@ public class MessageGrpcClient {
     private final MessageServiceGrpc.MessageServiceBlockingV2Stub stub;
 
     /**
-     * 写入一条站内通知（含可空的跳转目标）。
-     *
-     * <p><b>契约</b>：</p>
-     * <ul>
-     *   <li>{@code userId} 是<b>收件人</b>（被通知的人），不是触发事件的人；为空或 &le; 0 时
-     *       服务端只记一条 warn 后安静返回（不写库、也不报错）—— 调用方无需为它做特殊处理。</li>
-     *   <li>{@code bizId} / {@code bizType} 是<b>可空的跳转目标</b>（前端点开这条消息跳到哪）。
-     *       只给其中一个没有意义：前端按「两个都有值才跳转」处理。这里的 {@code null}
-     *       在协议层会被翻译成 0 / ""（proto3 的标量没有 null），服务端再写回数据库的 NULL。</li>
-     *   <li>{@code type} 取值同 tj-message 的 {@code NoticeType}：
-     *       {@code 0}系统 / {@code 1}笔记 / {@code 2}问答 / {@code 3}其它 / {@code 4}私信；
-     *       传 {@code null} 时服务端按系统通知(0)处理（注意 user_inbox.type 的库默认值是 4=私信，
-     *       不显式给值会被当成私信，所以这里不要依赖数据库默认值）。</li>
-     * </ul>
+     * 写入单个收件人的站内通知。
+     * <p>收件人无效时跳过；type 为空按系统通知处理。
+     * <p>bizId/bizType 共同决定跳转目标，bizExt 携带小节等附加定位参数。
      *
      * @param userId  收件人用户id（必填，&le;0 时服务端跳过）
      * @param type    通知类型，取值同 {@code NoticeType}；为 null 时服务端按 0（系统通知）处理

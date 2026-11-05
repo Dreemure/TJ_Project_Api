@@ -19,7 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
  * 只提供员工（{@code UserType.STAFF}）维度的分页查询，用户的增删改走 UserController。
  * </p>
  *
- * @author 虎哥
  * @since 2022-07-12
  */
 @Tag(name = "员工管理接口", description = "员工管理相关接口")

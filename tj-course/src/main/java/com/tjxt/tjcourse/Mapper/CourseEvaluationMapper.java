@@ -10,7 +10,6 @@ import com.tjxt.tjcourse.Entity.CourseEvaluation;
  * 所以这里不写自定义 SQL —— 需要统计的地方用 {@code QueryWrapper.select("avg(score) ...")}
  * 交给数据库算，别把整表拉回内存再求平均。</p>
  *
- * @author 虎哥
  */
 public interface CourseEvaluationMapper extends BaseMapper<CourseEvaluation> {
 }

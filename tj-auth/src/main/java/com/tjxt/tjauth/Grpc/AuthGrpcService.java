@@ -15,20 +15,8 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 /**
- * 认证服务 gRPC 服务端实现（AuthService）。
- *
- * <p><b>注册方式</b>：继承生成类的 {@code AuthServiceImplBase}（它实现了 {@code BindableService}），
- * 加 Spring 的 {@code @Service} 让组件扫描收进来即可 —— Spring gRPC 会把容器里所有
- * {@code BindableService} Bean 绑定到 gRPC 服务端，不需要额外注册代码。
- * 端口在 {@code auth-service.yaml} 的 {@code spring.grpc.server.port}（约定 = HTTP 端口 + 1000）。</p>
- *
- * <p><b>与客户端的分工</b>：{@code AuthGrpcClient} 负责 proto → 业务 DTO 的转换与降级，
- * 本类负责业务 DTO/model → proto，**不做降级**（失败就返回 gRPC 错误码，由调用方决定怎么兜底）。
- * 因此这里直接复用 {@code RoleController} 用的同一套业务方法，避免 gRPC 与 REST 两套查询逻辑跑偏。</p>
- *
- * <p><b>权限上下文</b>：REST 侧的 {@code RoleController} 依赖 Spring Security 的 {@code @PreAuthorize}，
- * 那是 Servlet 过滤器链上的能力；gRPC 走的是另一条链路，本类不加方法级鉴权注解，
- * 内部调用的服务调用方之间的可信通道，鉴权由调用方或网关负责。</p>
+ * 认证服务 gRPC 入口，复用角色业务层并转换协议对象。
+ * <p>失败返回 gRPC 错误，由调用方处理；服务身份由内部调用链校验。
  */
 @Slf4j
 @Service

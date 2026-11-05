@@ -15,19 +15,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 
 
 /**
- * 响应体统一包装增强器（仅网关请求生效）。
- * <p>
- * 职责：将 Controller 返回的非 {@code R} 类型响应体，自动包装为 {@code R<T>} 统一格式，并注入链路追踪 ID。
- * <p>
- * 行为：若返回类型已是 {@code R} 或 {@code /v2/api-docs} 路径，则直接放行；否则包装为 {@code R.ok(body)} 并设置 requestId。
- * <p>
- * 使用：通过 {@link RestControllerAdvice} 全局生效，仅在 {@code WebUtils.isGatewayRequest()} 为 true 时触发。
- * <p>
- * 说明：{@code @RestControllerAdvice} 是 Spring MVC 提供的全局增强注解，是 {@code @ControllerAdvice}
- * 与 {@code @ResponseBody} 的组合，核心作用是提供统一异常处理（配合 {@code @ExceptionHandler}）、
- * 统一数据格式（配合 {@code ResponseBodyAdvice}，如本类）以及数据绑定预处理（配合
- * {@code @InitBinder} / {@code @ModelAttribute}）。生效范围默认是所有标注 {@code @RestController}
- * 的类，也可通过 {@code basePackages}、{@code assignableTypes} 等属性限定。
+ * 仅对网关请求包装统一响应并附带 requestId。
+ * <p>已有 R、文档接口及流式事件、音频响应直接输出。
  */
 @RestControllerAdvice
 public class WrapperResponseBodyAdvice implements ResponseBodyAdvice<Object> {
@@ -41,6 +30,9 @@ public class WrapperResponseBodyAdvice implements ResponseBodyAdvice<Object> {
             Object body, @NonNull @org.jspecify.annotations.NonNull MethodParameter returnType, @NonNull @org.jspecify.annotations.NonNull MediaType selectedContentType,
             @NonNull @org.jspecify.annotations.NonNull Class<? extends HttpMessageConverter<?>> selectedConverterType,
             @NonNull ServerHttpRequest request, @NonNull @org.jspecify.annotations.NonNull ServerHttpResponse response) {
+        // 流式事件和音频直接输出，不能套 JSON 信封。
+        if (MediaType.TEXT_EVENT_STREAM.isCompatibleWith(selectedContentType)
+                || "audio".equals(selectedContentType.getType())) return body;
         if (request.getURI().getPath().equals("/v2/api-docs")) return body;
         if (body == null) return R.ok().requestId(MDC.get(Constant.REQUEST_ID_HEADER));
         if(body instanceof R) return body;

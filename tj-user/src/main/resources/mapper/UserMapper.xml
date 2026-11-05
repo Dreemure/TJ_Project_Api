@@ -9,6 +9,8 @@
         <result column="cell_phone" property="cellPhone"
                 typeHandler="com.tjxt.tjcommon.Security.EncryptedStringTypeHandler" />
         <result column="cell_phone_hash" property="cellPhoneHash" />
+        <result column="wx_openid" property="wxOpenid" />
+        <result column="wx_unionid" property="wxUnionid" />
         <result column="password" property="password" />
         <result column="status" property="status" />
         <result column="create_time" property="createTime" />

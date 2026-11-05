@@ -11,7 +11,9 @@ import com.tjxt.tjcommon.Utils.CollUtils;
 import com.tjxt.tjcommon.Utils.UserContext;
 import com.tjxt.tjcourse.Constants.CourseCacheKeys;
 import com.tjxt.tjcourse.Entity.CourseEvaluation;
+import com.tjxt.tjcourse.Entity.Course;
 import com.tjxt.tjcourse.Mapper.CourseEvaluationMapper;
+import com.tjxt.tjcourse.Mapper.CourseMapper;
 import com.tjxt.tjcourse.Model.Dto.CourseEvaluationFormDTO;
 import com.tjxt.tjcourse.Model.Dto.CourseEvaluationPageQuery;
 import com.tjxt.tjcourse.Model.Vo.CourseEvaluationSummaryVO;
@@ -35,7 +37,7 @@ import java.util.stream.Collectors;
 /**
  * 课程评价服务实现。
  *
- * @author 虎哥
+ * @author Dream
  */
 @Slf4j
 @Service
@@ -53,6 +55,7 @@ public class CourseEvaluationServiceImpl extends ServiceImpl<CourseEvaluationMap
     private final UserGrpcClient userClient;
 
     private final RedisCacheHelper cacheHelper;
+    private final CourseMapper courseMapper;
 
     @Override
     @Transactional
@@ -76,6 +79,7 @@ public class CourseEvaluationServiceImpl extends ServiceImpl<CourseEvaluationMap
                     // anonymous 是 Boolean 包装类型：前端不传时按"实名"处理，别让它落成 null
                     .setAnonymous(Boolean.TRUE.equals(form.getAnonymous()));
             save(record);
+            refreshCourseScore(form.getCourseId());
             evictSummaryAfterCommit(form.getCourseId());
             return;
         }
@@ -84,7 +88,17 @@ public class CourseEvaluationServiceImpl extends ServiceImpl<CourseEvaluationMap
                 .setContent(form.getContent())
                 .setAnonymous(Boolean.TRUE.equals(form.getAnonymous()));
         updateById(exists);
+        refreshCourseScore(form.getCourseId());
         evictSummaryAfterCommit(form.getCourseId());
+    }
+
+    /** 将课程表中的展示分同步为评价明细的平均分，单位为十分制整数。 */
+    private void refreshCourseScore(Long courseId) {
+        QueryWrapper<CourseEvaluation> wrapper = new QueryWrapper<>();
+        wrapper.select("AVG(score) AS avg_score").eq("course_id", courseId);
+        Map<String, Object> row = getBaseMapper().selectMaps(wrapper).stream().findFirst().orElse(null);
+        double average = row == null ? 0D : toDouble(row, "avg_score");
+        courseMapper.updateById(new Course().setId(courseId).setScore((int) Math.round(average * 10)));
     }
 
     @Override

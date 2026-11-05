@@ -1,0 +1,42 @@
+spring:
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+  application:
+    name: aigc-service
+  grpc:
+    server:
+      port: 11024
+  threads:
+    virtual:
+      enabled: true
+  config:
+    import:
+      [
+        'optional:nacos:shared-spring.yaml',
+        'optional:nacos:shared-redis.yaml',
+        'optional:nacos:shared-logs.yaml',
+        'optional:nacos:${spring.application.name}.yaml',
+      ]
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER:127.0.0.1:8848}
+      username: nacos
+      password: nacos
+      discovery: { namespace: public, group: DEFAULT_GROUP }
+      config: { namespace: public, group: DEFAULT_GROUP, file-extension: yaml }
+
+server:
+  port: 10024
+tj:
+  ai:
+    api-key: ${TJ_AI_API_KEY:}
+    base-url: ${TJ_AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+    model: ${TJ_AI_MODEL:qwen-plus}
+    audio-base-url: ${TJ_AI_AUDIO_BASE_URL:}
+    audio-api-key: ${TJ_AI_AUDIO_API_KEY:}
+    embedding-model: ${TJ_AI_EMBEDDING_MODEL:text-embedding-v3}
+    speech-model: ${TJ_AI_SPEECH_MODEL:tts-1}
+    transcription-model: ${TJ_AI_TRANSCRIPTION_MODEL:whisper-1}
+    voice: ${TJ_AI_VOICE:alloy}

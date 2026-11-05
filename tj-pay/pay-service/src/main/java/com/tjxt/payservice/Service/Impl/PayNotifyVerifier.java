@@ -22,32 +22,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 第三方回调验签/解析的实现（IJPay 2.8.4，微信走 V2、支付宝走 RsaCheckV1）。
- *
- * <p><b>为什么放在业务模块而不是 {@code Third/}</b>：它是 {@link INotifyService} 的依赖端口，
- * 与第三方渠道实现解耦（渠道实现只关心"下单/查单/退款"）；放这里也避免与第三方层并行开发时改同一批文件。
- * 用到的凭据一律从 {@link PayProperties} 取，不硬编码。</p>
- *
- * <h3>安全立场：fail-closed</h3>
- * <p>验签缺失/失败/报文无法解析，一律<b>抛异常</b>（由 Controller 应答"失败"，渠道会按自己的策略重推），
- * <b>绝不</b>返回一个"看起来正常"的结果。资金链路上"宁可不处理，也不能处理伪造请求"。</p>
- *
- * <h3>三个实现细节（都是踩过坑的地方）</h3>
- * <ol>
- *   <li>IJPay 的 {@code WxPayKit.verifyNotify} 内部会 {@code params.get("sign").equals(...)}，
- *       <b>通知里没有 sign 时会 NPE</b>，所以先判空再验签。</li>
- *   <li>{@code WxPayKit.createSign} 会<b>就地删除</b>入参 Map 里的 {@code sign} 键，
- *       因此验签传副本，保留原始报文用于日志。</li>
- *   <li>微信 V2 的<b>退款通知</b>明细在加密字段 {@code req_info} 里：
- *       用 {@code WxPayKit.decryptData(reqInfo, apiKey)}（= AES-256-ECB，密钥为
- *       {@code md5(apiKey).toLowerCase()}）解出内层 XML，再取 {@code out_refund_no}/{@code refund_status}。
- *       支付通知则没有这一层。</li>
- * </ol>
- *
- * <h3>时间格式</h3>
- * <p>支付通知的 {@code time_end} 是 {@code yyyyMMddHHmmss}，退款通知解密后的 {@code success_time}
- * 是 {@code yyyy-MM-dd HH:mm:ss}；两者都做兼容解析，解析不出来交给业务层兜底为当前时间
- * （该字段只用于回填 {@code pay_success_time}，不参与幂等或金额判定）。</p>
+ * 使用 IJPay 校验并解析微信 V2、支付宝回调，凭据来自 PayProperties。
+ * <p>签名缺失、验签失败或解析失败抛异常；验签传 Map 副本，避免 SDK 修改原报文。
+ * <p>微信退款明细从 req_info 解密；时间解析失败由业务层兜底，不参与金额或幂等判断。
  */
 @Slf4j
 @Service
@@ -150,7 +127,7 @@ public class PayNotifyVerifier implements IPayNotifyVerifier {
     public boolean verifyAliPayNotify(Map<String, String> params) {
         String publicKey = payProperties.getAlipayPublicKey();
         if (StringUtils.isBlank(publicKey)) {
-            // 没配公钥就无法验签：宁可不处理（fail-closed），也绝不能把未验签的通知当成功
+            // 没配公钥就无法验签：宁可不处理（故障时拒绝），也绝不能把未验签的通知当成功
             throw new CommonException("未配置 tj.pay.alipay-public-key，无法校验支付宝通知签名");
         }
         // 通知里会带 sign_type，优先用它（防止与本服务配置不一致时验签行为跑偏）

@@ -14,19 +14,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 
 /**
- * gRPC 用户信息透传自动配置。
- * 职责：把"用户信息透传"拦截器注册为全局 gRPC 拦截器（客户端 + 服务端各一个），
- *      并注册服务端链路追踪拦截器（requestId → MDC）。
- * 说明：
- *   - 客户端拦截器：把当前线程 UserContext 里的登录用户放进 gRPC Metadata（明文 JSON 的 user-info）
- *   - 服务端拦截器：从 Metadata 取出用户信息放入 UserContext，请求结束清理（防止线程池污染）
- *   - 服务端链路拦截器：从 Metadata 取出 requestId 放入 MDC，请求结束清理
- *     （客户端发送 requestId 见 RequestIdRelayConfiguration；以前只有发送方没有接收方，
- *      导致 gRPC 线程 MDC 为空、链路在 gRPC 这一段断掉）
- *   - 拦截器类上分别标注了 @GlobalClientInterceptor / @GlobalServerInterceptor，
- *     Spring gRPC 会把它们应用到所有 gRPC 客户端/服务端
- *   - 用 @ConditionalOnClass 守卫：未引入对应 gRPC starter 的服务自动跳过
- * 使用：业务服务无需任何配置，服务间调用会自动携带登录用户信息与链路追踪ID。
+ * 注册全局用户透传与 requestId 拦截器。
+ * <p>客户端写 Metadata，服务端恢复上下文并在调用结束时清理。
  */
 @AutoConfiguration(afterName =
         "com.tjxt.tjcommon.Autoconfigure.Security.MtlsSecurityAutoConfiguration")

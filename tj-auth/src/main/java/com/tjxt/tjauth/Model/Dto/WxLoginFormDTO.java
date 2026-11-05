@@ -3,21 +3,8 @@ package com.tjxt.tjauth.Model.Dto;
 import lombok.Data;
 
 /**
- * 小程序登录请求。
- *
- * <p>支持两种登录方式，由 {@link #type} 区分：
- * <ul>
- *   <li>{@code type = 3} —— **微信一键登录**：只传 {@code code}（来自 {@code wx.login()}）。
- *       服务端拿 code 换 openid，用于识别"这是同一个微信用户"。</li>
- *   <li>{@code type = 4} —— **手机号一键登录**：传 {@code code} + {@code phoneCode}
- *       （来自 {@code <button open-type="getPhoneNumber">} 的回调）。
- *       服务端换出手机号，再按手机号找/建账号。</li>
- * </ul>
- *
- * <h3>为什么把 phoneCode 与 code 分开</h3>
- * <p>它们是**两次不同的微信调用**：{@code code} 换 openid（标识"哪个微信用户"），
- * {@code phoneCode} 换手机号（标识"哪个手机号"）。前端一次可能只拿到其中一个，
- * 所以分开传，服务端按 type 决定要不要用 phoneCode。
+ * 微信登录表单：type=3 使用 code，type=4 使用 phoneCode。
+ * <p>两个 code 来自不同授权接口，不能混用；Java 侧限制见 docs/miniapp-login.md。
  */
 @Data
 public class WxLoginFormDTO {

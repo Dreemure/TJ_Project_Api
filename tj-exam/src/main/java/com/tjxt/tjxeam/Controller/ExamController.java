@@ -22,22 +22,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * <p>
- * 练习与考试 前端控制器
- * </p>
- *
- * <p><b>路径为什么是 {@code /v2/exams}</b>：网关路由 id=exam（{@code Path=/exam/**}，
- * 见 docker/nacos/gateway-service.yaml）配了 {@code StripPrefix=1}，所以对外访问是
- * {@code http://网关:10010/exam/v2/exams}，Controller 里写 {@code /v2/exams}。
- * 与 tj-remark 的 {@code /v2/likes} 同一套约定。</p>
- *
- * <p><b>返回值为什么是裸类型（{@code ExamVO} / {@code PageDTO<...>}）</b>：tj-common 的
- * {@code WrapperResponseBodyAdvice} 会在网关请求上自动把非 {@code R} 的返回体包成
- * {@code R<T>}，Controller 里再手写 {@code R.ok(...)} 会变成 {@code R<R<T>>}。</p>
- *
- * <p><b>身份为什么不出现在参数里</b>：当前登录用户由网关透传的 user-info 解析后写入
- * {@code UserContext}，Service 侧统一取 {@code UserContext.getUser()}；接口接收 userId
- * 就等于允许查询、提交别人的试卷。</p>
+ * 练习与考试接口，经网关路径 /exam/v2/exams 访问。
+ * <p>用户身份从上下文读取，不能由请求参数指定；响应由公共组件统一包装。
  */
 @Tag(name = "练习与考试相关接口", description = "取题作答、交卷判分、我的考试记录与批阅详情")
 @RestController

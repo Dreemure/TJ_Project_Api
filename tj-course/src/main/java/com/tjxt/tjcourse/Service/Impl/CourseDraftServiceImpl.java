@@ -361,8 +361,8 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
         int publishTimes = (course == null) ?
                 1 : NumberUtils.null2Zero(course.getPublishTimes()) + 1;
         courseToShelf.setPublishTimes(publishTimes);
-        // 4.4.6.评分
-        courseToShelf.setScore((int)(Math.random() * 10) + 40);
+         // 4.4.6.新课程暂无评价，评分由评价服务按真实数据维护。
+         courseToShelf.setScore(0);
 
         //4.5.首次上架
         if (isFirstUpShelf) {

@@ -15,21 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 /**
- * {@code tj.sign.enabled} 开关的条件装配测试。
- *
- * <p>钉住两件事 —— 都属于"注释/日志写的是 A、实际行为是 B"这一类问题：</p>
- * <ol>
- *   <li>关闭时 {@link SignKeyResolver} 与 {@link RequestSignFilter} **都不创建**
- *       （两者的 {@code @ConditionalOnProperty} 条件必须一致：本类只被过滤器注入，
- *        条件不同才会出现"过滤器建了、解析器没建"的启动失败）；</li>
- *   <li>关闭时启动日志里**不再出现**"请求签名验签已启用"。</li>
- * </ol>
- *
- * <p>⚠️ 第 2 条必须配一个"开启时这行日志确实会出现"的用例。否则一旦 logger 名写错、
- * 或者日志级别把 INFO 关掉了，"断言没有这行日志"会**永远通过** —— 等于什么都没测。
- * 这是本项目在别处已经踩过的坑（"永远返回 true 的授权组件，所有用例都能过"）。</p>
- *
- * <p>只装配这三个类：不碰 Nacos、不连 Redis，也不需要把整个网关上下文拉起来。</p>
+ * 验证签名开关同时控制过滤器和公钥解析器，关闭时不输出启用日志。
+ * <p>保留开启时的日志正例，避免负向断言因日志配置错误而失效。
  */
 class SignEnableConditionTest {
 

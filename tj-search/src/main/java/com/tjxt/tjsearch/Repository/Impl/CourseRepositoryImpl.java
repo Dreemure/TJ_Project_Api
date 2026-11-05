@@ -22,28 +22,8 @@ import java.util.Optional;
 import static com.tjxt.tjsearch.Constants.SearchErrorInfo.*;
 
 /**
- * 课程索引读写实现（ES 官方 Java API 客户端）。
- *
- * <p><b>与老实现的对应关系</b>：老项目用 ES 7 的 {@code RestHighLevelClient}
- * （{@code IndexRequest}/{@code GetRequest}/{@code UpdateRequest}/{@code BulkRequest} + {@code XContentType.JSON}），
- * 新项目只有 ES 8 官方客户端 {@code co.elastic.clients:elasticsearch-java}，因此逐个方法改写为
- * 等价的强类型 DSL，<b>索引名、文档 id、脚本语义、批量行为、异常文案全部保持原样</b>：</p>
- * <ul>
- *     <li>{@code index(...)} ↔ 老 {@code save}</li>
- *     <li>{@code delete(...)} ↔ 老 {@code deleteById}</li>
- *     <li>{@code get(..., Course.class)} ↔ 老 {@code findById}（老代码手写 JSON 反序列化，
- *         这里交给 {@code JacksonJsonpMapper}，并用 {@code found()} 判空，避免老代码
- *         {@code response.getSourceAsString()} 为 null 时静默返回 empty 之外的歧义）</li>
- *     <li>{@code update(...).doc(map)} ↔ 老 {@code updateById}（老代码把 {@code Object...} 直接丢给
- *         {@code UpdateRequest.doc}，这里显式支持"成对的字段-值"或"一个 Map"两种传法）</li>
- *     <li>内联 painless 脚本 ↔ 老 {@code increment}；{@code incrementSold} 老代码用的是存储脚本
- *         {@code increment_sold}，仓库里没有任何地方注册它，这里改为<b>源码完全一致的内联脚本</b>
- *         （原因见 {@code CourseRepository#INCREMENT_SOLD_SCRIPT_ID}）</li>
- * </ul>
- *
- * <p><b>为什么不需要索引结构初始化</b>：{@code course} 索引的 mapping/settings 由 Canal 侧
- * （{@code docker/canal-adapter/es7/course.yml}）与老项目落库的数据共同决定，老实现同样没有创建索引的代码，
- * 因此这里保持"只读写、不建索引"。</p>
+ * 使用 Elasticsearch 8 客户端维护课程索引及销量。
+ * <p>索引 mapping 由初始化脚本创建，销量通过内联 Painless 更新。
  */
 @Slf4j
 @Component

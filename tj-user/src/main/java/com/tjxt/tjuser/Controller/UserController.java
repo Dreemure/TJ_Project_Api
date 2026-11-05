@@ -37,7 +37,6 @@ import java.util.List;
  * 以及供其它微服务内部调用（gRPC 之外的 HTTP 兜底）的若干查询接口。
  * </p>
  *
- * @author 虎哥
  * @since 2022-07-12
  */
 @Tag(name = "用户管理接口", description = "用户管理相关接口")

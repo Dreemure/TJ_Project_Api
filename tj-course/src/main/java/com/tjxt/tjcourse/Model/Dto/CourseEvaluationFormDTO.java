@@ -13,7 +13,6 @@ import lombok.Data;
  * <p><b>为什么没有 userId</b>：评价人从 {@code UserContext} 取（网关透传的 {@code user-info}），
  * 从请求体里收 userId 等于允许替别人评价。</p>
  *
- * @author 虎哥
  */
 @Data
 @Schema(description = "提交课程评价的表单实体")

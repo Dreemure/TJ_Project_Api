@@ -6,6 +6,10 @@ import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
 import com.tjxt.tjuser.Service.IUserService;
 import com.tjxt.tjmicroservice.proto.ExchangeUserIdWithPhoneRequest;
 import com.tjxt.tjmicroservice.proto.ExchangeUserIdWithPhoneResponse;
+import com.tjxt.tjmicroservice.proto.ExchangeUserIdWithWxOpenidRequest;
+import com.tjxt.tjmicroservice.proto.ExchangeUserIdWithWxOpenidResponse;
+import com.tjxt.tjmicroservice.proto.BindWxOpenidRequest;
+import com.tjxt.tjmicroservice.proto.BindWxOpenidResponse;
 import com.tjxt.tjmicroservice.proto.QueryUserByIdRequest;
 import com.tjxt.tjmicroservice.proto.QueryUserByIdsRequest;
 import com.tjxt.tjmicroservice.proto.QueryUserDetailRequest;
@@ -21,24 +25,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-/**
- * 用户服务 gRPC 服务端实现（UserService）。
- *
- * <p><b>注册方式</b>：继承生成类的 {@code UserServiceImplBase}（它实现了 {@code BindableService}），
- * 加 Spring 的 {@code @Service} 让组件扫描收进来即可 —— Spring gRPC 会把容器里所有
- * {@code BindableService} Bean 绑定到 gRPC 服务端，不需要额外注册代码。
- * 端口在 {@code user-service.yaml} 的 {@code spring.grpc.server.port}（约定 = HTTP 端口 + 1000，默认 11012）。</p>
- *
- * <p><b>与客户端的分工</b>：{@code UserGrpcClient} 负责 proto → 业务 DTO 的转换与降级，
- * 本类负责业务 DTO → proto，**不做降级**（失败就返回 gRPC 错误码，由调用方决定怎么兜底）。</p>
- *
- * <p><b>这 5 个 RPC 是老项目 tj-user 的 5 个 Feign 接口（{@code UserClient}）的等价物</b>，
- * 业务逻辑一律下沉到 {@link IUserService}，本类只做协议转换：
- * 这样 REST 入口与 gRPC 入口共用同一套逻辑，不会跑出两套口径。</p>
- *
- * <p><b>下游调用方</b>：{@code queryUserDetail} 是**登录链路**（tj-auth 的 AccountServiceImpl 调它校验账号），
- * {@code queryUserByIds}/{@code queryUserById} 被 course/learning/exam/media/message 用来回显用户名与头像。</p>
- */
+/** 用户 gRPC 接口：委托业务层查询并转换协议对象。 */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -60,6 +47,33 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
             responseObserver.onCompleted();
         } catch (Exception e) {
             onError(responseObserver, "exchangeUserIdWithPhone", phone, e);
+        }
+    }
+
+    /** 根据微信 openid 查询用户id，查不到时返回 0。 */
+    @Override
+    public void exchangeUserIdWithWxOpenid(ExchangeUserIdWithWxOpenidRequest request,
+                                           StreamObserver<ExchangeUserIdWithWxOpenidResponse> responseObserver) {
+        try {
+            Long userId = userService.exchangeUserIdWithWxOpenid(request.getOpenid());
+            responseObserver.onNext(ExchangeUserIdWithWxOpenidResponse.newBuilder()
+                    .setUserId(userId == null ? 0L : userId)
+                    .build());
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            onError(responseObserver, "exchangeUserIdWithWxOpenid", "openid", e);
+        }
+    }
+
+    /** 将微信 openid 绑定到学生账号。 */
+    @Override
+    public void bindWxOpenid(BindWxOpenidRequest request, StreamObserver<BindWxOpenidResponse> responseObserver) {
+        try {
+            userService.bindWxOpenid(request.getUserId(), request.getOpenid(), request.getUnionid());
+            responseObserver.onNext(BindWxOpenidResponse.newBuilder().setBound(true).build());
+            responseObserver.onCompleted();
+        } catch (Exception e) {
+            onError(responseObserver, "bindWxOpenid", request.getUserId(), e);
         }
     }
 
@@ -131,9 +145,7 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
         }
     }
 
-    /* ==================== 协议转换 ==================== */
-    /* proto 与业务层有两个同名不同包的类（LoginUserDTO / LoginFormDTO / UserDTO），
-       沿用 UserGrpcClient 的约定：业务版用 import，proto 版一律用全限定名引用，避免混淆。 */
+    // 同名 DTO：业务类使用 import，proto 类使用全限定名。
 
     /**
      * proto 版 LoginFormDTO → 业务版 LoginFormDTO。
@@ -165,12 +177,7 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
                 .build();
     }
 
-    /**
-     * 业务版 UserDTO → proto 版 UserDTO。
-     * <p>proto3 的标量字段不接受 null（setter 传 null 会拆箱 NPE），所以逐个兜底：
-     * 数值型给 0、字符串给空串。调用方（course/learning/exam/media/message）只关心
-     * id/name/icon/type 这几个字段，其余留空不影响回显。</p>
-     */
+    /** 转换用户信息，空字段使用 proto 默认值。 */
     private com.tjxt.tjmicroservice.proto.UserDTO toProtoUser(UserDTO dto) {
         if (dto == null) {
             return com.tjxt.tjmicroservice.proto.UserDTO.getDefaultInstance();
@@ -195,15 +202,7 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
                 .build();
     }
 
-    /**
-     * 统一的失败处理：记录日志并把异常转成 gRPC 的 INTERNAL 状态返回。
-     * <p>注意：登录失败（密码错误、用户不存在、端不匹配等）在业务层抛的是
-     * {@code BadRequestException} / {@code ForbiddenException} / {@code UnauthorizedException}，
-     * 这里统一转成 INTERNAL —— 客户端 {@code UserGrpcClient} 对任何 gRPC 异常都降级返回 null，
-     * 由 tj-auth 抛出"登录信息有误"，语义不会丢失。</p>
-     *
-     * @param bizKey 仅用于日志定位（手机号/id/id 列表/isStaff 等）
-     */
+    /** 记录失败并返回 gRPC 错误，由客户端处理降级。 */
     private void onError(StreamObserver<?> responseObserver, String method, Object bizKey, Exception e) {
         log.error("gRPC 服务端处理失败：{}, bizKey={}", method, maskSensitive(String.valueOf(bizKey)), e);
         responseObserver.onError(Status.INTERNAL

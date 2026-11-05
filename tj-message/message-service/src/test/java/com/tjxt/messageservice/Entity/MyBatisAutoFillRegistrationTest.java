@@ -15,33 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 审计字段自动填充的「注册」回归测试：断言危险实体上确实有能让 MP 调用
- * {@code MyBatisAutoFillHandler} 的 {@code @TableField(fill = ...)}。
- *
- * <p><b>为什么需要这个测试</b>：MyBatis-Plus 3.5.x 的 {@code MybatisParameterHandler} 只在
- * {@code TableInfo.isWithInsertFill()/isWithUpdateFill()} 为 true 时才调用
- * {@code MetaObjectHandler}，而这个标志<b>完全由字段上的 {@code @TableField(fill = ...)} 推导</b>
- * （见 {@code TableInfo#setFieldList} / {@code TableFieldInfo}）。所以"忘了写注解"这种看起来
- * 只影响文档的疏忽，真实后果是：填充器一次都不执行 → {@code creater/updater} 为 null →
- * MP 默认的 {@code FieldStrategy.NOT_NULL} 把这两列从 INSERT 里省掉 →
- * MySQL 严格模式报 {@code 1364 Field 'creater' doesn't have a default value} → 接口 500。
- * 这个测试把"忘了注解"从运行期 500 提前到构建期失败。</p>
- *
- * <p><b>本文件替换了原先的临时探针 {@code AutoFillProbeTest}</b>：那个探针只 println、
- * 永远不会失败（{@code NoticeTask} 当时 {@code isWithInsertFill=false} 也照跑不误）。</p>
- *
- * <p><b>覆盖面</b>：本测试只能看到 message-service 自己的实体（测试类路径不跨模块，
- * 也不去改 pom 加跨模块依赖）。本模块覆盖 {@link MessageTemplate}、{@link NoticeTask}、
- * {@link NoticeTemplate}、{@link SmsThirdPlatform} —— 这四张表的 {@code creater/updater}
- * 在 {@code db/schema.sql} 里都是 {@code bigint NOT NULL} 且无 {@code DEFAULT}。
- * 其它模块由各自的 {@code MyBatisAutoFillRegistrationTest} 覆盖：
- * tj-course（10 个）、tj-trade（3 个）、pay-service（3 个）、tj-auth（3 个）、
- * tj-media（2 个）、tj-exam（1 个）、tj-user（2 个）、tj-promotion（1 个）。</p>
- *
- * <p><b>关于 {@code TableInfoHelper} 的缓存</b>：同一个 JVM 里对同一个类重复调用
- * {@code initTableInfo} 是安全的——命中 {@code TABLE_INFO_CACHE} 时直接返回缓存（标志是首次
- * 按注解算好的），配置不是同一个实例时会重新初始化并重算标志。本类所有断言共用一个
- * {@code Configuration}，所以不会出现"上一次的结果串到下一个实体"的情况。</p>
+ * 验证本模块实体的 fill 注解能触发 MyBatis-Plus 审计字段填充。
+ * <p>仅初始化实体元数据，不连接数据库；真实 INSERT 往返由 tj-common 的相关测试覆盖。
  */
 class MyBatisAutoFillRegistrationTest {
 

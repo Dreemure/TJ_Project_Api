@@ -30,49 +30,9 @@ import java.time.format.DateTimeParseException;
 import java.util.Map;
 
 /**
- * 第三方支付/退款回调的处理实现。
- *
- * <p>迁移自老项目 {@code com.tianji.pay.service.impl.NotifyServiceImpl}，
- * <b>业务校验、幂等、状态机与 MQ 投递时机 1:1 保留</b>：</p>
- * <ol>
- *   <li>支付宝先判 {@code trade_status=TRADE_SUCCESS} 再验签（与老代码顺序一致）；</li>
- *   <li>微信先验签再看事件类型；</li>
- *   <li>金额与支付单金额必须一致，否则抛业务异常（让渠道重推，人工介入）；</li>
- *   <li>幂等：支付单已成功/已关闭直接返回；最终靠 {@code markPayOrderSuccess} 的
- *       <b>状态条件更新</b>（乐观锁）保证"重复通知只处理一次"；退款单同理，
- *       用 {@code eq(status, 旧状态)} 做条件更新；</li>
- *   <li>只有真正完成状态扭转的那一次通知才发 MQ。</li>
- * </ol>
- *
- * <h3>相对老代码的结构性变化（有意为之）</h3>
- * <ul>
- *   <li><b>不再依赖第三方 SDK</b>：老代码在这里直接用
- *       {@code wechatpay-apache-httpclient}（{@code CertificatesManager}/
- *       {@code NotificationHandler}）与 {@code alipay-easysdk}（{@code Factory}）做验签解密，
- *       而本项目这两个 SDK 都不在 pay-service 依赖里（第三方层已改用 IJPay、微信走 V2）。
- *       因此验签/解密被抽到端口 {@link IPayNotifyVerifier}，实现是
- *       {@code Service/Impl/PayNotifyVerifier}（IJPay 2.8.4 + 微信 V2），
- *       本类只消费归一化后的 {@link WxNotifyData}。</li>
- *   <li><b>入参不含 Web/SDK 类型</b>：方法入参是 {@code String}/{@code Map}，
- *       由 Controller 负责"读请求体/表单"，Service 层不出现 servlet 或渠道 SDK 类型。</li>
- * </ul>
- *
- * <h3>老代码里的真 bug（已修，均在此注明）</h3>
- * <ol>
- *   <li><b>{@code @Lock(PAY_NOTIFY)} 从未生效</b>：老代码把它注在 <b>private 且被
- *       this 自调用</b>的 {@code checkNotifyData} 上，Spring AOP（切面用的是
- *       {@code @Around("@annotation(...)")}）既代理不了 private 方法、也拦不住自调用。
- *       这里<b>不迁移这个无效注解</b>：它要防的"重复通知并发处理"已经由
- *       {@code markPayOrderSuccess} 的乐观锁（{@code in(status, 0, 1)}）与
- *       {@code checkRefundData} 的条件更新兜住，语义与老代码的实际行为一致；
- *       若迁成一把全局锁反而会把所有回调串行化。</li>
- *   <li>金额校验失败时老代码在<b>支付宝分支</b>也抛"微信通知的金额有误"（复制粘贴残留），
- *       这里改成与渠道无关的文案。</li>
- *   <li>支付宝时间解析改用显式 {@code DateTimeFormatter} 并在格式非法时兜底为当前时间
- *       （老代码依赖 {@code DateUtils.parse}，格式非法会直接抛异常）。</li>
- *   <li>MQ 消息体补 {@code status=SUCCESS}：0 是 DTO/proto 层的保留值（"无有效结果"），
- *       而这条消息的语义就是"支付成功"。</li>
- * </ol>
+ * 处理验签后的支付与退款通知，校验金额并更新状态。
+ * <p>状态条件更新保证重复通知幂等，仅更新成功的调用投递 MQ；失败交由渠道重试。
+ * <p>验签和报文解析由 IPayNotifyVerifier 完成。
  */
 @Slf4j
 @Service
@@ -98,7 +58,7 @@ public class NotifyServiceImpl implements INotifyService {
     /**
      * 验签/解析端口（实现：{@code Service/Impl/PayNotifyVerifier}）。
      * <p>用 {@link ObjectProvider} 注入：万一实现 Bean 缺失（例如被条件装配排除），
-     * 服务仍能启动，但<b>回调会被安全地拒绝</b>（fail-closed）并打出明确错误，
+     * 服务仍能启动，但<b>回调会被安全地拒绝</b>（故障时拒绝）并打出明确错误，
      * 绝不"跳过验签继续处理"。</p>
      */
     private final ObjectProvider<IPayNotifyVerifier> notifyVerifierProvider;
@@ -306,7 +266,7 @@ public class NotifyServiceImpl implements INotifyService {
     }
 
     /**
-     * 取验签端口；未装配时 fail-closed（拒绝处理），绝不"跳过验签继续放款"。
+     * 取验签端口；未装配时 故障时拒绝（拒绝处理），绝不"跳过验签继续放款"。
      */
     private IPayNotifyVerifier requireVerifier() {
         IPayNotifyVerifier verifier = notifyVerifierProvider.getIfAvailable();

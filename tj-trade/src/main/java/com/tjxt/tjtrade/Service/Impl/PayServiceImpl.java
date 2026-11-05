@@ -39,30 +39,9 @@ import static com.tjxt.tjtrade.Constants.TradeErrorInfo.ORDER_NOT_EXISTS;
 import static com.tjxt.tjtrade.Constants.TradeErrorInfo.ORDER_OVER_TIME;
 
 /**
- * 支付相关服务实现。
- *
- * <p>移植自老项目 {@code com.tianji.trade.service.impl.PayServiceImpl}。三处关键替换：</p>
- * <ol>
- *     <li>{@code PayClient}（Feign）→ {@link PayGrpcClient}（pay-api 的同步 gRPC 客户端，
- *         Bean 由 {@code PayClientConfiguration} 自动装配，通道名 {@code pay-service}）；</li>
- *     <li>延迟消息：老的 {@code mqHelper.sendDelayMessage(exchange, key, payload, duration)} →
- *         新 {@code StreamMqHelper.sendDelayMessage(绑定名, payload, duration)}，
- *         绑定名 {@code orderDelay-out-0}（→ {@code trade.delay.topic} / {@code delay.order.query}，
- *         {@code delayed-exchange: true}）；</li>
- *     <li>{@code PayType} / 支付 DTO 全部改用 pay-domain 的类型（{@code PayApplyDTO} 只有
- *         {@code @Builder}，必须用 builder 构造）。</li>
- * </ol>
- *
- * <p><b>降级策略（业务侧选择）</b>：{@link PayGrpcClient} 自身已经收敛了异常，
- * 调用失败返回 {@code null}/空集合——所以 <b>null 是正常路径，不是异常</b>：</p>
- * <ul>
- *     <li>渠道列表：返回空列表（页面照常渲染，只是没有渠道可选）；</li>
- *     <li>发起支付：拿不到支付链接 → 抛"支付服务暂不可用，请稍后重试"（下单不能假装成功）；</li>
- *     <li>查询支付结果：拿不到结果<b>不判定为未支付、更不取消订单</b>，有剩余档位就重投，用尽则告警留单人工核对。</li>
- * </ul>
- *
- * <p><b>状态值约定</b>：{@code PayResultDTO.status} 合法值只有 1(支付中)/2(失败)/3(成功)，
- * <b>0 是保留值</b>（proto3 无 presence，客户端把 0 归一成 null），业务判断一律按 1/2/3 写。</p>
+ * 交易侧支付协调，渠道列表查询失败返回空列表，申请支付失败则中止。
+ * <p>查单失败或状态 0 均视为未知，按剩余档位重试，用尽后留单人工核对。
+ * <p>有效支付状态为 1 处理中、2 失败、3 成功，未知结果不能用于取消订单。
  */
 @Slf4j
 @Service

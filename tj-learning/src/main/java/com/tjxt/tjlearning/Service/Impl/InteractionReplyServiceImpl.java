@@ -315,21 +315,7 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
     }
 
     /**
-     * 点赞数兜底：{@code null → 0}。
-     *
-     * <p><b>★ 它兜的"来源"变了（本次改造），但语义没变</b>：
-     * 以前入参是 {@code interaction_reply.liked_times}（可空列，由 MQ 异步回写，
-     * 于是"没人赞过""刚发布还没收到通知""remark 侧定时任务没配"三种情况都是 NULL）；
-     * 现在入参是 {@code RemarkGrpcClient#getLikedTimes} 的取值（{@code Map} 里取不到该 id
-     * 就是 null）。两者都会给出 null，因此这个兜底照旧必须留：
-     * - RPC 失败时客户端返回空 Map → 取到的都是 null；
-     * - 该回答从未被赞过 → remark 侧的点赞集合不存在、{@code SCARD} 为 0，
-     *   服务端按"基数为 0 不放进结果"的口径返回，于是这里是 null。</p>
-     *
-     * <p><b>为什么坚持在出参处兜成 0 而不是返回 null</b>：前端 {@code askDetails.vue}
-     * 用的是 {@code {{ item.likedTimes }}}（没有 {@code ?? 0}），NULL 会渲染成空括号 ——
-     * 这是本次要修的表象。把兜底放在后端出参处只需一处，前端每个渲染点都写 {@code ?? 0}
-     * 是兜不住的。数字在降级时可能偏低，但界面不破。</p>
+     * 将缺失或降级后的点赞数统一转换为 0，供前端直接展示。
      *
      * @param likedTimes remark 返回的点赞数，可为 null（查不到 / RPC 降级）
      * @return 非空的点赞数（null 视为 0）

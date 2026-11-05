@@ -33,45 +33,9 @@ import java.util.Map;
 import static com.tjxt.paydomain.Constants.PayErrorInfo.INVALID_PAY_CHANNEL;
 
 /**
- * <p>
- * 退款订单 服务实现类
- * </p>
- *
- * <p>迁移自老项目 {@code com.tianji.pay.service.impl.RefundOrderServiceImpl}，
- * 事务/幂等/状态机语义按老代码保留（老代码同样没有 {@code @Transactional}：退款是
- * "先落单 → 调渠道 → 回写结果"的异步长流程，中途失败要靠对账任务补偿，
- * 用事务包住反而会把已提交给渠道的请求回滚掉）。</p>
- *
- * <h3>相对老代码的修正（均为真 bug，已在代码处注明）</h3>
- * <ol>
- *   <li><b>把 {@code @Lock} 从私有方法挪到 public 的 {@link #applyRefund}</b>。
- *       老代码把 {@code @Lock(REFUND_APPLY)} 注在 <b>private 且被 this 自调用</b>的
- *       {@code checkIdempotent} 上，而 Spring AOP（{@link com.tjxt.tjcommon.Autoconfigure.Redisson.Aspect.LockAspect}
- *       用的是 {@code @Around("@annotation(...)")}）既不能代理 private 方法、也拦不住自调用，
- *       所以那把锁<b>从未生效</b>；而 {@code refund_order.biz_refund_order_no} 上只有普通索引、
- *       没有唯一约束，并发重复退款请求会真的插出两条退款单并重复退款。
- *       挪到入口方法后锁才真正生效（锁名 SpEL {@code #{refundApplyDTO.bizOrderNo}} 依赖的参数名
- *       与老方法一致，因此钥匙不变）。<b>行为差异</b>：并发场景下后来者会拿到
- *       "请求超时"（{@code LockStrategy.FAIL_AFTER_RETRY_TIMEOUT} 的默认行为），
- *       而不是像以前那样两条都放行。</li>
- *   <li>{@link #updateRefundStatus}：老代码直接 {@code .set(refundResponse.getSuccess(), ...)}
- *       对 {@code Boolean} 拆箱，渠道实现漏设 success 时会 NPE；改为 {@code Boolean.TRUE.equals(...)}，
- *       非空时行为完全一致。</li>
- *   <li>{@link #checkRefundOrder}：老代码 {@code refundResponse.getStatus().equals(...)} 会 NPE，
- *       且状态变化后<b>不管变成成功还是失败都发"退款成功"消息</b>，会让业务端把失败退款当成功。
- *       这里补判空，并按真实状态投递（与 {@code NotifyServiceImpl} 的回调路径保持一致）。</li>
- *   <li>{@link #queryRefundDetail}：0 是 DTO/proto 层的保留值，映射为「退款中」后再返回。</li>
- * </ol>
- *
- * <h3>⚠ {@code refund_order.status} 的取值口径（后人请勿照 DDL 注释改回去）</h3>
- * <p>{@code db/schema.sql} 对该列的注释是「0：未提交，1：退款中，2：退款失败，3：退款成功」，
- * 而代码实际使用的是 {@link RefundStatus}「0:未提交, 1:未知/进行中, <b>2:退款成功</b>, <b>3:退款失败</b>」
- * —— <b>2 与 3 的含义正好相反，DDL 注释是错的</b>。已核实的两条证据：
- * ① 全链路（{@code RefundOrder#success()/failed()}、本类、定时对账、
- * {@code RefundResponse#refundSuccess()}）都按枚举判定；
- * ② 线上 {@code refund_order} 存量数据中 {@code status=2} 的记录，其 {@code result_msg}
- * 是 'Business Failed'、'订单金额或退款金额与之前请求不一致' 这类失败文案。
- * 因此本类严格跟随枚举，**不要**按 DDL 注释把 2/3 调换。</p>
+ * 管理退款申请及对账，先落单再调渠道，失败记录留作补偿。
+ * <p>申请入口使用分布式锁，状态更新带旧状态条件；未知渠道结果保持待确认。
+ * <p>退款状态以 RefundStatus 为准：2 为成功、3 为失败，DDL 的旧注释不适用。
  */
 @Slf4j
 @Service

@@ -41,20 +41,8 @@ public class NoticeTask implements Serializable {
     private Long templateId;
 
     /**
-     * 通知点击后的跳转目标业务id（如课程id），可为空
-     * <p>为什么放在「任务」上而不是「模板」上：同一条模板会被多个任务复用
-     * （例如"新课上线"模板分别推给不同的课程），跳转目标只有任务这一层才知道。
-     * 为空表示这条推送不可跳转，前端按「有值才跳」处理。</p>
-     *
-     * <p><b>★ 为什么是 {@code updateStrategy = ALWAYS}</b>：MP 默认的更新策略是
-     * {@code NOT_NULL}，{@code updateById} 会把值为 null 的字段从 SET 子句里省掉。
-     * 而"清空跳转目标"恰恰就是要把这一列写成 null —— 用默认策略时这个操作**永远不生效**
-     * （管理端以为清掉了，库里还留着旧值，用户点通知仍会跳到旧目标）。
-     * 这一列与 {@link #bizType} 都是"空 = 不跳转"的业务语义字段，必须能真正写回 null。</p>
-     *
-     * <p>影响面已核对：{@code updateById} 只在 {@code updateNoticeTask} 一处调用；
-     * 定时推送链路（{@code handleTask}）用的是显式 {@code lambdaUpdate().set(...)}，
-     * 只 set finished/pushTime，不会被这里影响。</p>
+     * 任务级跳转目标，可为空。
+     * <p>使用 ALWAYS 更新策略，允许把目标真正清空为 NULL。
      */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long bizId;

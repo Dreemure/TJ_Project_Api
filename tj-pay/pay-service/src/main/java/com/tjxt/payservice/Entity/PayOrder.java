@@ -16,29 +16,8 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * <p>
- * 支付订单（表 {@code tj_pay.pay_order}）
- * </p>
- *
- * <p>字段与类型依据 {@code db/schema.sql} 的 DDL，列与属性一一对应
- * （{@code biz_order_no → bizOrderNo} 等由 MyBatis-Plus 的下划线转驼峰自动完成）。</p>
- *
- * <p><b>为什么主键用 {@link IdType#ASSIGN_ID} 而不是 DDL 的 AUTO_INCREMENT</b>：
- * DDL 上 {@code id} 确实是 {@code AUTO_INCREMENT}，但 DDL 里
- * {@code AUTO_INCREMENT=1585168008500764674} 这个值本身证明线上一直是
- * <b>应用侧（雪花算法）显式赋值</b>插入的，自增列只是"陪跑"。
- * 老项目 {@code PayOrder} 用的就是 {@code ASSIGN_ID}，切换成 AUTO 会让新建支付单的 id
- * 从当前自增值开始，与历史 id 形态不一致（排障、对账脚本按 id 段筛选时会出错）。
- * 因此保持 1:1，只在此说明差异。</p>
- *
- * <p><b>审计字段</b>：{@code creater → @TableField(fill = FieldFill.INSERT)}、
- * {@code updater → @TableField(fill = FieldFill.INSERT_UPDATE)} 已补齐
- * （原先是"已知缺口"）。{@code pay_order} 的 {@code creater/updater} 是
- * {@code bigint NOT NULL DEFAULT '0'}，缺注解不会像 {@code pay_channel} 那样报 1364，
- * 但代价是审计列<b>静默落成 0</b>而不是当前用户——支付单"谁建的/谁改的"完全丢失，
- * 所以这里同样必须带注解（MP 3.5.x 只在字段带 fill 注解时才调用 tj-common 的
- * {@code MyBatisAutoFillHandler}，门是 {@code TableInfo.isWithInsertFill()}，由注解纯推导）。
- * {@code create_time/update_time} 有 {@code DEFAULT CURRENT_TIMESTAMP}，不写注解也不会报错。</p>
+ * 支付订单，主键使用应用分配的雪花 ID。
+ * <p>操作人字段通过 fill 注解自动填充；时间字段由数据库默认值兜底。
  */
 @Data
 @EqualsAndHashCode(callSuper = false)

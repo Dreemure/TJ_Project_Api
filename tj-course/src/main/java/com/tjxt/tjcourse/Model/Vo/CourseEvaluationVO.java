@@ -16,7 +16,6 @@ import java.time.LocalDateTime;
  * <p>注意 {@code userId} <b>也不返回</b>：匿名评价连"是谁"都不该给前端，
  * 否则前端能拿 id 反查用户，匿名就形同虚设。</p>
  *
- * @author 虎哥
  */
 @Data
 @Schema(description = "课程评价")

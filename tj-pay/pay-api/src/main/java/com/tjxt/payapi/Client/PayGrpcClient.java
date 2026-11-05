@@ -18,25 +18,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 支付服务 gRPC 客户端封装。
- *
- * <p>职责：注入 {@link PayServiceGrpc.PayServiceBlockingV2Stub}，调用 PayService，
- * 把 proto 对象转换成 {@code pay-domain} 的业务 DTO，并把降级逻辑内聚在这里
- * ——业务方只关心"支付成功没有"，不该被迫 try/catch gRPC 传输异常。</p>
- *
- * <p><b>为什么 Stub 类型是 BlockingV2Stub</b>：它是 grpc-java 生成的新阻塞式 Stub，
- * 四种 RPC 形态都支持；老的 {@code BlockingStub} 只支持 unary/server-streaming。
- * 本项目 proto 全是 unary，两者方法签名一致，但新代码统一用 V2（与 message-api、
- * tj-microservice-sdk 保持一致）。</p>
- *
- * <p><b>为什么要 catch 两种异常</b>：V2 Stub 抛的是 <b>checked 的
- * {@link StatusException}</b>，而底层 Channel 在部分路径上仍会冒
- * {@link StatusRuntimeException}（unchecked）。只 catch 前者会让 unchecked 异常穿透到
- * 业务代码，降级形同虚设，所以两个都兜住。</p>
- *
- * <p><b>降级语义（照 UserGrpcClient 的风格）</b>：调用失败不抛异常，
- * 查询类返回 null / 空集合，申请支付单返回 null。支付是同步链路，
- * 让调用方拿到"没有结果"比让整条链路抛异常更容易做统一兜底（例如走本地补单/重试）。</p>
+ * 支付服务的 gRPC 客户端，完成协议转换并统一处理查询降级。
+ * <p>调用失败返回 null 或空集合；支付状态 0 按未知处理，不当作业务终态。
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -259,16 +242,8 @@ public class PayGrpcClient {
     }
 
     /**
-     * proto 的 Timestamp → 业务 DTO 的 LocalDateTime。
-     *
-     * <p>为什么用 {@code ofEpochSecond} 而不是引入 {@code com.google.protobuf.util.Timestamps}：
-     * 少一个依赖面，避免 helper jar 的运行时缺失。</p>
-     *
-     * <p><b>时区口径用 {@link ZoneId#systemDefault()}，与项目其它模块保持一致</b>：
-     * 本项目其它服务端（course/user/exam 的 GrpcService）产出 Timestamp 时用的就是系统默认时区，
-     * 客户端必须用同一个偏移解释 —— 否则消费方会整体偏移 8 小时。这不是假设：
-     * tj-trade 会把 {@code queryPayResult} 返回的这个值直接写进 {@code order.pay_time}，
-     * 再 {@code plusMonths} 算出课程有效期，偏 8 小时会直接体现在用户看到的订单时间上。</p>
+     * 将 proto Timestamp 转为本地时间；不额外引入 protobuf-util。
+     * <p>缺省时间按调用方约定处理，时区与服务端保持一致。
      *
      * @param timestamp proto 时间戳，可为 null（未支付成功）
      * @return 对应的 LocalDateTime；入参为 null 时返回 null

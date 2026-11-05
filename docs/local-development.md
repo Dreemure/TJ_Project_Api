@@ -80,9 +80,8 @@ auth-service → gateway-service → 其它业务服务
 ```
 
 - `tj-nacos-init` 与 `tj-es-init` 都是**一次性任务**（`restart: 'no'`），跑完即退出，`ps -a` 里看到 `Exited (0)` 是正常的。
-- **hand-made 的例外**：compose 里 `tj-canal-adapter` 的 `depends_on` 只写了 `tj-canal`，
-  **没有等 `tj-es-init`**。也就是说 canal-adapter 可能在 `course` 索引还不存在时就开始推送。
-  手工启动时请确认 `tj-es-init` 已经退出（见 §6 的验证）。
+- Canal Adapter 等待 Canal 健康且 `tj-es-init` 成功退出后才启动。初始化失败时，先查看 `docker compose logs tj-es-init`，修复 mapping 后再启动。
+- TSDB 在 Compose、实例文件和 K8s 中统一为 `false`，保留本地学习环境的既有设置。它保存表结构历史，不负责清理消费位点；需要回放历史 DDL 时应配置并开启，见 [Canal 官方说明](https://github.com/alibaba/canal/wiki/tablemetatsdb)。
 
 ---
 
@@ -181,9 +180,9 @@ services:
 1. **用 compose 服务名，不要用 `container_name`**：`tj-user` 是网络 DNS 别名，改容器名不影响它。
 2. **两类 gRPC 变量别混**：`_PORT` 是我监听哪个端口，`_TARGET` 是我连谁。
 3. **端口映射**：同网络内互调**不需要** `ports`；只有宿主机或外部要访问时才映射。
-4. **密钥不用塞环境变量**：`TJ_JWT_PRIVATE_KEY` / `TJ_JWT_PUBLIC_KEY` 只出现在
-   `auth-service.yaml` 注释掉的"生产挂载密钥"写法里；容器里挂文件 + `file:/app/keys/private_key.pem`
-   即可，或者继续用 classpath 内置的开发密钥。
+4. **生产密钥必须由环境提供**：`TJ_JWT_PRIVATE_KEY` / `TJ_JWT_PUBLIC_KEY` 指向容器里的挂载文件，
+   并保持 `allow-default-key: false`。本地直接运行 auth 服务时使用 `local` profile，才会加载
+   `classpath:keys/` 下的开发密钥。
 5. **优先级**：命令行 `--xxx` / `-D` > **环境变量** > Nacos 配置 > 本地 `application.yaml`。
 6. **公共变量只写一处**：用 compose 的 YAML 锚点或 `.env` / `env_file`：
 
@@ -254,9 +253,6 @@ pwsh -File docker/elasticsearch/init-course-index.ps1 -EsUri http://127.0.0.1:92
 
 | 位置 | 现象 |
 | :--- | :--- |
-| `docker-compose.yaml` 里 canal-adapter 的 `depends_on` | 只等 `tj-canal`，**没等 `tj-es-init`**；索引未建好就可能开始推数据（见 §2 末尾） |
-| canal 的 `tsdb.enable` | compose 里设 `true`，但挂载的 `docker/canal/example/instance.properties` 里写 `false` 并论证"必须关"；`canal.instance.*` 以环境变量为准，所以**实际生效的是 `true`**，与该文件注释的意图相反 |
-| canal 的 `filter.regex` | 值为 `tj_course\..*`（只同步 `tj_course`），但上一行注释在解释"用 `.*`、不含反斜杠" |
 | `docker-compose.yaml` 中"PowerJob 任务初始化"注释块 | 指向的初始化服务已被删除（`docker/powerjob/README.md` 有说明），注释是残留 |
 | `docker/seata/application.yml` | 用了 Nacos 注册中心，却仍硬编码 `default.grouplist: 127.0.0.1:8091`（大概是惰性残留，未证实有实际影响） |
 | `tj-powerjob` 服务 | 没有数据库相关环境变量与挂载，只有 `JVMOPTIONS`；它连 `powerjob-daily` 靠镜像内建默认值，**未在仓库里显式声明** |

@@ -13,19 +13,8 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 /**
- * 虚拟线程配置类（自动配置，见 META-INF/spring/...AutoConfiguration.imports）。
- * 职责：
- *   1. 注册虚拟线程执行器 Bean（名称固定 virtualThreadExecutor，供 StreamMqHelper 等按名称注入），
- *      并用 ThreadContextExecutor 包装，保证线程上下文（MDC/requestId + UserContext）跨虚拟线程传递
- *   2. 注册上下文传递装饰器 ThreadContextTaskDecorator —— @Async 的上下文传递靠它
- *   3. 兜底注册 @Async 用的 applicationTaskExecutor（仅当容器里没有同名 Bean 时）
- *
- * 使用：
- *   - 注入 Executor（@Qualifier("virtualThreadExecutor")）后 execute(...)，上下文自动传递
- *   - 或直接用 @Async（执行器已由 Boot 装配虚拟线程，并应用本类的上下文装饰器）
- *   - 自行 new 执行器 / CompletableFuture 未指定执行器时，用 ThreadContextSnapshot.wrap(task) 显式搬运
- * 注意：MDC 与 UserContext 底层都是普通 ThreadLocal，虚拟线程不继承父线程上下文，
- *      "传递"只能显式做，不会自动发生。
+ * 提供虚拟线程执行器及 @Async 上下文装饰器，传递 MDC 和用户信息。
+ * <p>自行创建线程或执行器时，需使用 ThreadContextSnapshot 显式包装任务。
  */
 @EnableAsync
 @Configuration

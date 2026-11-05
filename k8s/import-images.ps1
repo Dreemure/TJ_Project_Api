@@ -20,6 +20,7 @@ $images = @(
     'tj/tj-search:dev',
     'tj/tj-remark:dev',
     'tj/tj-promotion:dev',
+    'tj/tj-aigc:dev',
     'tj/tj-elasticsearch:dev',
     'tj/tj-mp-api:dev',
     'tj/tj-portal:dev',

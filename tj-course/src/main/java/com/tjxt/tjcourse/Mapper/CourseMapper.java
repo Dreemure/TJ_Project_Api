@@ -15,7 +15,6 @@ import java.util.List;
  * 草稿课程 Mapper 接口
  * </p>
  *
- * @author wusongsong
  * @since 2022-07-22
  */
 public interface CourseMapper extends BaseMapper<Course> {

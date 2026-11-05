@@ -26,7 +26,6 @@ import org.springframework.web.bind.annotation.*;
  * 所以两个查询接口不校验身份（网关白名单里没有它们，但网关只做认证拦截，
  * 业务侧的"谁在评价"由 {@code UserContext} 决定 —— 提交时取不到用户会直接 400）。</p>
  *
- * @author 虎哥
  */
 @Tag(name = "课程评价接口", description = "课程评价相关接口")
 @RestController

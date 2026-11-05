@@ -14,26 +14,8 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * <p>
- * 支付渠道（表 {@code tj_pay.pay_channel}）
- * </p>
- *
- * <p>字段与类型依据 {@code db/schema.sql} 的 DDL：
- * id / name / channel_code / channel_priority / channel_icon / status /
- * creater / updater / create_time / update_time。该表<b>没有</b> {@code deleted} 列，
- * 所以不声明逻辑删除字段。</p>
- *
- * <p><b>主键策略</b>：DDL 是 {@code bigint NOT NULL AUTO_INCREMENT}，
- * 老项目也用 {@link IdType#AUTO}，这里的口径一致（对照 {@code PayOrder} 的主键说明）。</p>
- *
- * <p><b>审计字段</b>：{@code creater/updater} <b>必须</b>带 {@code @TableField(fill = ...)}——
- * MyBatis-Plus 3.5.x 只在字段上有 {@code fill} 注解时才调用 tj-common 的
- * {@code MyBatisAutoFillHandler}（门是 {@code TableInfo.isWithInsertFill()}，由注解推导），
- * 而本表的 {@code creater/updater} 是 {@code bigint NOT NULL} 且<b>没有</b>默认值，
- * 漏注解时 {@code PayChannelServiceImpl#addPayChannel} 会报
- * {@code 1364 Field 'creater' doesn't have a default value}。
- * {@code create_time/update_time} 有 {@code DEFAULT CURRENT_TIMESTAMP}，不写注解也不会报错，
- * 但填充器一旦执行同样会把它们一起填上。</p>
+ * 支付渠道配置，主键由应用分配。
+ * <p>保留列名转义和审计字段填充注解；无默认值的操作人字段不能漏填。
  */
 @Data
 @EqualsAndHashCode(callSuper = false)

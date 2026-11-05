@@ -30,6 +30,8 @@ import static org.yaml.snakeyaml.util.UriEncoder.decode;
  * 说明：
  *   - access token 通过响应体返回，前端存入 localStorage 并放入 Authorization 头
  *   - refresh token 通过 HttpOnly Cookie 保存，前端无法通过 JS 读取（防 XSS）
+ *
+ * @author Dream
  */
 @RestController
 @RequestMapping("/v2/accounts")
@@ -59,24 +61,25 @@ public class AccountController {
     }
 
     /**
-     * 小程序登录（微信一键登录 / 手机号一键登录）。
-     *
-     * <p>ticket 说明：
-     * <ul>
-     *   <li>{@code type=3} 微信一键登录（只传 code）—— 目前会返回明确的业务错误，
-     *       原因见 {@code AccountServiceImpl#loginByWxCode}：user 表还缺 openid 字段；</li>
-     *   <li>{@code type=4} 手机号一键登录（code + phoneCode）。</li>
-     * </ul>
-     *
-     * <p>返回体与前台登录一致（access token 字符串）。
-     * <b>refresh token 走 Cookie</b>，而小程序端不自动带 Cookie ——
-     * 所以小程序需要自己在请求里带上 refresh，或后续为小程序单独提供一个
-     * 放在响应体里的 refresh token（见 docs/miniapp-login.md 的"待办"）。
+     * Java 侧微信登录入口，保留作学习参考。
+     * <p>code 登录要求先绑定 openid，手机号登录由服务端获取 access_token 换取手机号；刷新令牌走 Cookie。
+     * <p>当前小程序登录使用 BFF，详见 docs/miniapp-login.md。
      */
     @Operation(summary = "小程序登录并获取token")
     @PostMapping("/wx/login")
     public String wxLogin(@RequestBody WxLoginFormDTO form) {
         return accountService.wxLogin(form);
+    }
+
+    /** 已登录学生绑定微信，之后可直接使用 code 登录。 */
+    @Operation(summary = "绑定微信小程序账号")
+    @PostMapping("/wx/bind")
+    public void bindWx(@RequestBody WxLoginFormDTO form,
+                       @AuthenticationPrincipal LoginUserDTO user) {
+        if (user == null || user.getUserId() == null) {
+            throw new BadRequestException("请先登录后再绑定微信");
+        }
+        accountService.bindWxOpenid(form, user.getUserId());
     }
 
     /**

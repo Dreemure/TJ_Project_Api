@@ -19,30 +19,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * <p>
- * 用户通知记录 前端控制器（消息中心）
- * </p>
- *
- * <p><b>对外路径</b>：网关路由 id=message 是 {@code Path=/message/**} + {@code StripPrefix=1}
- * （见 docker/nacos/gateway-service.yaml），所以本类写 {@code /v2/inboxes}，
- * 前端访问 {@code http://网关:10010/message/v2/inboxes}（与 tj-remark 的 {@code /v2/likes} 同一套约定）。</p>
- *
- * <p><b>返回值为什么是裸类型</b>：tj-common 的 {@code WrapperResponseBodyAdvice} 会把非 {@code R} 的响应体
- * 自动包成 {@code R<T>}，Controller 里再手写 {@code R.ok(...)} 就会变成 {@code R<R<T>>}。</p>
- *
- * <p><b>路由顺序确认（无歧义）</b>：本类一共 5 个映射，按"路径段数"就能区分开：
- * <ul>
- *   <li>{@code POST /v2/inboxes}（2 段）</li>
- *   <li>{@code GET /v2/inboxes}（2 段）</li>
- *   <li>{@code GET /v2/inboxes/unread-count}（3 段，字面量）</li>
- *   <li>{@code PUT /v2/inboxes/read-all}（3 段，字面量）</li>
- *   <li>{@code PUT /v2/inboxes/{id}/read}（4 段）</li>
- * </ul>
- * {@code read-all} 与 {@code {id}/read} 段数不同（3 段 vs 4 段），Spring 的 PathPattern 不会互相匹配，
- * 因此 {@code read-all} 不会被 {@code {id}} 吃掉；{@code unread-count} 同理不会碰 {@code {id}/read}。
- * <b>但这层安全是脆弱的</b>：本类目前没有 {@code PUT /v2/inboxes/{id}} 这样的"3 段且末段是变量"的映射，
- * 一旦以后有人加了，{@code read-all} 与它同形（3 段），就会按"字面量优先于变量"的规则由 Spring 选字面量
- * —— 只要不写 {@code /{id}} 的单段变量映射，顺序怎么写都不会有问题；若非要加，请把字面量映射写在前面并补测试。</p>
+ * 当前用户消息中心接口，提供列表、未读数和标记已读操作。
+ * <p>经网关路径 /message/v2/inboxes 访问，响应由公共组件包装。
  */
 @Tag(name = "用户收件箱接口", description = "消息中心：收件箱列表、标记已读、未读数、发送私信")
 @RestController

@@ -22,25 +22,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * <p>
- * 点赞记录表 服务实现类（DB 版，**当前不是 Spring Bean**）
- * </p>
+ * 基于数据库的点赞示例，未注册为 Spring Bean；运行时使用 Redis 实现。
  *
- * <p><b>为什么没有 {@code @Service}</b>：老项目就是把这里的 {@code @Service} 注释掉、
- * 只让 {@link LikedRecordServiceRedisImpl} 生效的（详见那个类的类注释）。
- * 新项目原样保留这个"注释即开关"的选择：两个实现类同时在源码里，
- * 但容器里只有一个 {@code ILikedRecordService} Bean，不存在歧义。</p>
- *
- * <p><b>它现在还编译得过吗</b>：会 —— 它依赖的注解、基类、工具类都在，
- * 只是没人实例化它。要切回 DB 版，把 {@code @Service} 打开、
- * 同时注释掉 Redis 版上的 {@code @Service} 即可（两者**不能同时**打开）。</p>
- *
- * <p><b>DB 版与 Redis 版的语义差异</b>：DB 版每次点赞都实时 {@code count(*)} 出总数并立刻发 MQ，
- * 好处是数据强一致；代价是热门内容点赞会打出大量 {@code count} 查询与 MQ 消息。
- * 另外 DB 版没有 {@code readLikedTimesAndSendMessage} 的实现（DB 里没有"待通知的增量"这一概念），
- * 所以它下面那个方法是空实现 —— 定时任务在 DB 版下等于空转，这是老代码的既有事实。</p>
- *
- * @author 虎哥
  */
 @Slf4j
 // @Service  ← 与老项目一致：故意注释掉，让 Redis 版成为唯一实现

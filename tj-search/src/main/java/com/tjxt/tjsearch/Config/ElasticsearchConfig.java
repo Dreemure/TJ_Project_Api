@@ -17,30 +17,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
 
 /**
- * Elasticsearch 客户端装配（ES 官方 Java API 客户端 8.11.4）。
- *
- * <p><b>为什么这里要手写 Bean，而不是注入现成的 {@code ElasticsearchClient}</b>：
- * Spring Boot 4 把 ES 自动配置挪到了独立模块 {@code spring-boot-elasticsearch}，
- * 而本模块的依赖里只有 {@code co.elastic.clients:elasticsearch-java}（见 {@code tj-search/pom.xml}），
- * <b>没有</b> {@code spring-boot-starter-elasticsearch}，因此容器里不会有自动配置的
- * {@code RestClient}/{@code ElasticsearchClient}——直接注入会在启动时
- * {@code NoSuchBeanDefinitionException}。这里显式装配这几层，行为与自动配置等价：
- * {@code spring.elasticsearch.uris} → {@code RestClient} → {@code RestClientTransport} → {@code ElasticsearchClient}。
- * （若后续把 starter 加进来，删掉本类即可，两者不会同时生效 —— Boot 的自动配置带
- * {@code @ConditionalOnMissingBean}，用户配置优先。）</p>
- *
- * <p><b>为什么 {@link JsonpMapper} 要自定义 ObjectMapper</b>：{@code JacksonJsonpMapper} 的无参构造
- * 只创建一个裸 {@code ObjectMapper}，<b>不注册</b> {@code JavaTimeModule}；而索引文档
- * {@code Course.publishTime} 是 {@code LocalDateTime}，裸 mapper 序列化时会直接抛
- * {@code InvalidDefinitionException}。注册 {@code JavaTimeModule} 并关掉
- * {@code WRITE_DATES_AS_TIMESTAMPS} 后写成 ISO-8601 字符串（{@code 2022-07-18T19:52:36}），
- * 与老项目 Spring Data Elasticsearch 的默认写法一致，也能被 ES 的 {@code date} 动态映射识别
- * （Canal 同步那条链路写入的也是同样格式）。</p>
- *
- * <p><b>为什么 {@code JacksonJsonpMapper} 需要补 Jackson 2 依赖</b>：ES 官方客户端 8.x 的
- * {@code JacksonJsonpMapper} 是基于 Jackson 2（{@code com.fasterxml.jackson.databind}）实现的，
- * 但 {@code elasticsearch-java} 的 pom 并没有把它作为依赖带进来。所以 pom 里显式补了
- * {@code jackson-databind} 与 {@code jackson-datatype-jsr310}（版本由 Boot 的 jackson-2-bom 管理）。</p>
+ * 显式创建 Elasticsearch 8 客户端，按配置设置地址及可选认证。
  */
 @Slf4j
 @Configuration

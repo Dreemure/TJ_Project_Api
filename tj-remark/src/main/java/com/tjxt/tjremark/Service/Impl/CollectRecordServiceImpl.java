@@ -31,23 +31,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * <p>
- * 收藏记录表 服务实现类
- * </p>
+ * 收藏服务，通过唯一键及重复键处理保证重复收藏幂等。
  *
- * <p><b>为什么收藏不像点赞那样提供 DB 版 / Redis 版两个实现</b>：点赞是"写多读多、
- * 可容忍最终一致"的场景，所以老项目给了 Redis 版 + 定时任务聚合；收藏是"用户点开
- * 我的收藏必须看到刚收藏的课程"的强一致诉求，且数据量小得多，直接落库最简单也最不容易错。
- * 两者用同一个表结构，但实现策略不同是**业务决定的**，不是写法不一致。</p>
- *
- * <p><b>为什么直接注入 {@link CourseGrpcClient} 而不用 HTTP 调课程服务</b>：
- * 项目内部的服务间调用统一走 gRPC（SDK 的 {@code *GrpcClient}），
- * 客户端内部已经把 proto → DTO 的转换和**异常降级**（失败返回空列表）做完了，
- * 这里只要再兜一层"结果为空"即可。SDK 的 {@code GrpcClientRegistrationAutoConfiguration}
- * 已为 course-service 注册 Stub（通道地址在 Nacos 的 shared-spring.yaml），
- * 所以这个 Bean 在本服务里一定存在，不需要额外配置。</p>
- *
- * @author 虎哥
  */
 @Slf4j
 @Service
@@ -159,18 +144,7 @@ public class CollectRecordServiceImpl extends ServiceImpl<CollectRecordMapper, C
     }
 
     /**
-     * 收藏（写库）。
-     *
-     * <p><b>为什么要"先查后插"而不是直接 insert 靠唯一键报错来控制流程</b>：
-     * 唯一键 {@code uk_user_biz} 是并发安全的最后一道防线，但正常情况下（顺序重复点击）
-     * 走"先查"就能直接返回，不必让数据库抛异常 —— 异常在 MySQL 里是昂贵操作，
-     * 也会在日志里留下误导性的错误堆栈。两者结合才是完整方案：</p>
-     * <ol>
-     *   <li>先查：顺序重复收藏 → 直接结束（幂等，无副作用）；</li>
-     *   <li>插入时兜住 {@link DuplicateKeyException}：并发下两个请求同时通过"先查"，
-     *       后一条会被唯一键挡下。收藏本身是幂等的，被唯一键挡下等价于"已经收藏过了"，
-     *       不是错误，所以这里吞掉并记 debug 日志。</li>
-     * </ol>
+     * 新增收藏，唯一键冲突视为已收藏。
      *
      * @return true 表示本次确实新增了一条收藏
      */

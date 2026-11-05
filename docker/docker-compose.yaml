@@ -190,12 +190,9 @@ services:
       canal.instance.dbUsername: root
       canal.instance.dbPassword: root
       canal.instance.connectionCharset: UTF-8
-      canal.instance.tsdb.enable: true
+      canal.instance.tsdb.enable: false
       canal.instance.gtidon: false
-      # 【已实测】env 里的 canal.instance.* 会覆盖 conf/example/instance.properties 里的同名 key
-      # （env 里有的 key env 赢；env 里没有的 key 才用文件的值）。
-      # 所以这里必须写成"最终想要的 Java 正则"本身，写文件是没用的。
-      # .* 是 canal 官方文档里"所有库所有表"的写法，且不含反斜杠 → 不存在转义歧义。
+      # 同名环境变量优先于实例文件；只同步 tj_course 库。
       canal.instance.filter.regex: "tj_course\\..*"
       canal.destinations: example
     ports:
@@ -254,6 +251,8 @@ services:
     depends_on:
       tj-canal:
         condition: service_healthy
+      tj-es-init:
+        condition: service_completed_successfully
     networks:
       - tj-spring
     restart: on-failure
@@ -551,6 +550,11 @@ services:
       TJ_MYSQL_PASSWORD: root
       TJ_REDIS_HOST: tj-redis
       TJ_REDIS_PORT: '6379'
+      # 本地 Compose 明确启用 local profile，使用仓库内开发密钥；生产部署必须改成挂载文件并保持 false。
+      SPRING_PROFILES_ACTIVE: local
+      TJ_JWT_PRIVATE_KEY: classpath:keys/private_key.pem
+      TJ_JWT_PUBLIC_KEY: classpath:keys/public_key.pem
+      TJ_JWT_ALLOW_DEFAULT_KEY: 'true'
       # 关键：shared-spring.yaml 默认 static://127.0.0.1:11012（宿主机），容器里必须指到容器名
       TJ_GRPC_USER_TARGET: static://tj-user:11012
     ports:
@@ -1457,6 +1461,69 @@ services:
         reservations:
           memory: 32m
     restart: on-failure
+
+  tj-aigc:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.service
+      args:
+        JAR_FILE: tj-aigc/target/tj-aigc-0.0.1-SNAPSHOT.jar
+    image: tj/tj-aigc:dev
+    container_name: TJ-aigc
+    environment:
+      JAVA_TOOL_OPTIONS: '-XX:MaxRAMPercentage=60.0 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true -XX:AOTCache=/app/aot/app.aot'
+      NACOS_SERVER: tj-nacos:8848
+      TJ_REDIS_HOST: tj-redis
+      TJ_REDIS_PORT: '6379'
+      TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
+      # gRPC 通道：默认是 127.0.0.1，容器里必须指向容器名，否则服务间 gRPC 全不通
+      TJ_GRPC_AUTH_TARGET: static://tj-auth:11011
+      TJ_GRPC_USER_TARGET: static://tj-user:11012
+      TJ_GRPC_COURSE_TARGET: static://tj-course:11013
+      TJ_GRPC_LEARNING_TARGET: static://tj-learning:11016
+      TJ_GRPC_EXAM_TARGET: static://tj-exam:11015
+      TJ_GRPC_PROMOTION_TARGET: static://tj-promotion:11023
+      TJ_GRPC_REMARK_TARGET: static://tj-remark:11022
+      TJ_GRPC_SEARCH_TARGET: static://tj-search:11021
+      TJ_GRPC_TRADE_TARGET: static://tj-trade:11020
+      TJ_GRPC_MESSAGE_TARGET: static://tj-message:11018
+      TJ_GRPC_PAY_TARGET: static://tj-pay:11019
+      TJ_AI_API_KEY: ${TJ_AI_API_KEY:-}
+      TJ_AI_BASE_URL: ${TJ_AI_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      TJ_AI_MODEL: ${TJ_AI_MODEL:-qwen-plus}
+      TJ_AI_EMBEDDING_MODEL: ${TJ_AI_EMBEDDING_MODEL:-text-embedding-v3}
+      TJ_AI_SPEECH_MODEL: ${TJ_AI_SPEECH_MODEL:-tts-1}
+      TJ_AI_TRANSCRIPTION_MODEL: ${TJ_AI_TRANSCRIPTION_MODEL:-whisper-1}
+      TJ_AI_VOICE: ${TJ_AI_VOICE:-alloy}
+      TJ_AI_AUDIO_BASE_URL: ${TJ_AI_AUDIO_BASE_URL:-}
+      TJ_AI_AUDIO_API_KEY: ${TJ_AI_AUDIO_API_KEY:-}
+    ports:
+      - '10024:10024'
+    depends_on:
+      tj-nacos:
+        condition: service_healthy
+      tj-redis:
+        condition: service_started
+    healthcheck:
+      test: ['CMD-SHELL', "bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/10024' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    networks:
+      - tj-spring
+    # ---- 资源限制（JVM 的 MaxRAMPercentage 按这个内存上限换算堆大小）----
+    # 没有它时容器能看到宿主机全部内存：实测 64GB 宿主机上 MaxRAMPercentage=60
+    # 会算出约 39GB 堆，直接把机器拖垮。所以「先给上限、再按比例要堆」。
+    deploy:
+      resources:
+        limits:
+          memory: 640m
+        reservations:
+          memory: 320m
+    restart: on-failure
+
+  # ---------- learning ----------
 
 volumes:
   TJ-mysql-data:

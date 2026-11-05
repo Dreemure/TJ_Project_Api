@@ -87,6 +87,10 @@ spring:
           #   http://127.0.0.1:10013/v2/courses   ← 直达 course-service，只适合调试公开接口
           # ====================================================================================
           routes:
+            - id: aigc
+              uri: lb://aigc-service
+              predicates: [Path=/aigc/**]
+              metadata: { response-timeout: 180000 }
             - id: media # 路由的唯一标识，随便起，不重复即可
               uri: lb://media-service # 目标地址。lb://服务名 表示通过负载均衡转发到注册中心里的对应服务
               predicates: [Path=/media/**] # 匹配条件。Path=/xxx/** 表示路径以 /xxx/ 开头才匹配

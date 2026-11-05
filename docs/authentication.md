@@ -94,7 +94,8 @@ auth-service: AccountServiceImpl
 
 ## 4. 配置项
 
-> Nacos 配置优先级高于各模块 `src/main/resources/application.yaml`（后者是本地可运行默认值）。
+> Nacos 配置优先级高于各模块 `src/main/resources/application.yaml`。本地直接运行 auth 服务时请使用
+> `--spring.profiles.active=local`，只有这个 profile 才会加载仓库内的开发密钥。
 
 ### 4.1 网关（`docker/nacos/gateway-service.yaml` + `tj-gateway/application.yaml`）
 
@@ -117,10 +118,13 @@ auth-service: AccountServiceImpl
 | 配置                                                        | 说明                                                         |
 | ----------------------------------------------------------- | ------------------------------------------------------------ |
 | `tj.auth.exclude-path`                                      | auth 自身的安全白名单（登录、刷新、`/jwks`、文档、actuator） |
-| `tj.auth.jwt.private-key-path`                              | PKCS#8 私钥（签发）。默认 `classpath:keys/private_key.pem`   |
-| `tj.auth.jwt.public-key-path`                               | X.509 公钥（`/jwks` 暴露、验签 refresh token）               |
+| `tj.auth.jwt.private-key-path`                              | PKCS#8 私钥（签发）。生产环境必须由环境变量或挂载文件提供 |
+| `tj.auth.jwt.public-key-path`                               | X.509 公钥（`/jwks` 暴露、验签 refresh token）。生产环境必须由环境变量或挂载文件提供 |
+| `tj.auth.jwt.allow-default-key`                              | 是否允许缺少路径时加载 classpath 开发密钥，默认 `false`；仅 `local` profile 可开启 |
 | `tj.auth.jwt.issuer`                                        | 签发者，需与网关一致                                         |
 | `tj.auth.jwt.token-ttl` / `refresh-ttl` / `remember-me-ttl` | 有效期（默认 30m / 7d / 7d）                                 |
+
+auth 启动时会用一次签名和验签确认公钥、私钥匹配，并在日志中输出公钥指纹前 16 位。缺少密钥、密钥格式错误或两把钥匙不匹配时，服务直接启动失败。
 
 > 签名算法固定 RS256（`java-jwt` 的 `Algorithm.RSA256`），不通过配置切换。
 
@@ -260,7 +264,7 @@ curl http://localhost:10010/auth/jwks
 ## 10. 已知限制 / 后续可做
 
 1. 权限表按"角色ID"授权，还没有"角色代号"或"用户级"规则；`internal` 字段目前不参与网关校验（与 auth 的 `AuthUtils` 行为一致）。
-2. 网关鉴权依赖 Redis 可用；权限表在失败时保留旧快照，管理端会话校验则 fail-closed。
+2. 网关鉴权依赖 Redis 可用；权限表在失败时保留旧快照，管理端会话校验则 故障时拒绝。
 3. `tj.auth.jwt.algorithm` 这类"看起来可配"的配置项已移除，算法固定 RS256；如需 RS512，需同时改 `JwtIssuer` 与网关 `JwtTokenVerifier`。
 4. 下游若直连服务端口（绕过网关），`user-info` 缺失即视为未登录——请把业务端口限制在内网。
 5. 服务端会话目前只覆盖管理端；门户/小程序 access token 仍是自然过期的无状态 JWT。

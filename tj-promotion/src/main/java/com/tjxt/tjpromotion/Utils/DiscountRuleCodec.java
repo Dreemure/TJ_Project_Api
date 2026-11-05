@@ -13,36 +13,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 优惠券"规则串"编解码器。
- *
- * <p><b>为什么需要它</b>：新契约 {@code PromotionService} 的 {@code FindDiscountSolution} /
- * {@code QueryDiscountDetailByOrder} 请求里带的是 {@code repeated string rules}
- * （老 {@code Discount#getRule} 生成的规则描述），而不是优惠券实体。服务端要把这份规则串
- * "翻译"回折扣参数（类型/门槛/折扣值/上限）才能算优惠，本类就是那层翻译。</p>
- *
- * <p><b>支持的两种写法</b>（解析时都认，{@link #render} 统一输出第 1 种，与老项目展示文案一致）：</p>
- * <ol>
- *   <li>老项目的展示文案（精确来源见 {@code Strategy/Discount/*} 的 RULE_TEMPLATE）：
- *     <ul>
- *       <li>{@code 满100.00减10.00} → 满减（4）：门槛100元、减10元</li>
- *       <li>{@code 每满100.00减10.00，上限30.00} → 每满减（1）</li>
- *       <li>{@code 满100.00打8.0折，上限50.00元} → 折扣（2），折扣率 80</li>
- *       <li>{@code 无门槛抵5.00元} → 无门槛（3）</li>
- *     </ul>
- *   </li>
- *   <li>结构化写法（无精度损失，推荐机器间传递）：
- *     <ul>
- *       <li>{@code 4:10000:1000:0} —— {@code 折扣类型:门槛:折扣值:上限}，单位分；</li>
- *       <li>{@code type=4,threshold=10000,value=1000,max=0} —— 同上，带字段名。</li>
- *     </ul>
- *   </li>
- * </ol>
- *
- * <p><b>为什么保留展示文案解析</b>：展示文案里的金额是"元 + 两位小数"，而老项目的
- * {@code NumberUtils.scaleToStr} 在小数部分不补前导零（10005 分会渲染成 {@code 100.5}），
- * 靠文案回推有丢精度的风险（上面例子会回到 10050）。所以：<b>展示文案仅作兜底</b>，
- * 服务端算折扣优先用数据库里的 {@code coupon} 记录（精确），规则串解析结果只在
- * "某张券的记录查不到"或"调用方只给了规则串"时参与计算。跨服务传递规则时建议用结构化写法。</p>
+ * 优惠规则串编解码，兼容展示文案及结构化参数。
+ * <p>机器传输优先使用 type:threshold:value:max，金额单位为分。
+ * <p>展示文案可能丢失金额精度，仅作兜底；计算优先读取优惠券记录。
  */
 public class DiscountRuleCodec {
 

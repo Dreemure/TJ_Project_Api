@@ -19,22 +19,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * <p>
- * 支付订单 前端控制器
- * </p>
- *
- * <p>迁移自老项目 {@code com.tianji.pay.controller.PayOrderController}。
- * 路径加 {@code /v2} 前缀（本项目约定：网关 {@code Path=/pay/**} 且全局 {@code StripPrefix=1}，
- * 因此外部访问 {@code /pay/v2/pay-orders} 会落到本类的 {@code /v2/pay-orders}）；
- * springfox {@code @Api/@ApiOperation/@ApiParam} 换成 springdoc {@code @Tag/@Operation/@Parameter}。</p>
- *
- * <p><b>返回裸类型</b>：项目里的 {@code WrapperResponseBodyAdvice} 会在"请求来自网关"时
- * 自动包成 {@code R<T>}，所以这里不手写 {@code R}，保持与老接口的 JSON 结构一致。</p>
- *
- * <p><b>入参用 pay-service 自己的 {@code PayApplyFormDTO}</b>（而不是 pay-domain 的
- * {@code PayApplyDTO}）：后者只有 Lombok {@code @Builder}（仅全参构造、无无参构造），
- * 作为 {@code @RequestBody} 绑定依赖消息转换器的实现细节；按 tj-user/tj-message 的
- * 既有约定在本模块声明 HTTP 表单，再显式转换成 domain DTO，稳定且可加校验。</p>
+ * 支付单 HTTP 接口，提供扫码支付、小程序支付及查询。
+ * <p>用户身份取自网关上下文，支付凭据不写入日志。
  */
 @Tag(name = "支付相关接口")
 @RestController

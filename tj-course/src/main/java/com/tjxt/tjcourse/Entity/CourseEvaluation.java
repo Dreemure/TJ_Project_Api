@@ -13,19 +13,9 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 课程评价（对应 {@code tj_course.course_evaluation}）。
+ * 课程评价，同一用户与课程由唯一键约束重复提交。
+ * <p>匿名只影响展示，不抹除 userId，保留归属与幂等约束。
  *
- * <p><b>为什么"一个用户对一门课只有一条评价"</b>：表上有唯一键
- * {@code uk_user_course(user_id, course_id)}。所以重复提交可以被数据库兜住，
- * Service 里"先查后插 + 捕获唯一键冲突"是真正幂等的
- * （与 {@code CollectRecord} 的思路一致；{@code liked_record} 没有唯一键，那里只能先查后插）。</p>
- *
- * <p><b>为什么匿名要单独存一列而不是"提交时把 userId 抹掉"</b>：匿名只影响<b>展示</b>，
- * 不影响数据归属 —— 抹掉 userId 就再也做不了"同一用户只能评价一次"的约束，
- * 也没法追溯刷评。所以 user_id 一律照存，匿名与否交给出参层决定（见
- * {@code CourseEvaluationServiceImpl#toVoList}）。</p>
- *
- * @author 虎哥
  */
 @Data
 @EqualsAndHashCode(callSuper = false)

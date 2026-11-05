@@ -23,40 +23,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 第三方支付/退款回调入口。
- *
- * <p>迁移自老项目 {@code com.tianji.pay.controller.NotifyController}。
- * <b>这是资金链路的唯一外部入口，改动需极度谨慎</b>。</p>
- *
- * <h3>1. 路径（同时挂两套，避免与第三方层已写好的回调地址不一致）</h3>
- * <ul>
- *   <li>{@code /notify/**}：<b>老协议路径</b>。Third 层的
- *       {@code AliPayService}/{@code WxPayService} 是按
- *       {@code payProperties.getNotifyHost() + "/notify/" + 渠道码} 拼回调地址的
- *       （与老项目同规则），微信/支付宝会把通知 POST 到这个地址，
- *       所以这条路径<b>必须保留</b>。</li>
- *   <li>{@code /v2/notify/**}：本项目 {@code /v2} 前缀约定下的等价路径，
- *       便于网关侧统一规则与后续收敛。</li>
- * </ul>
- * 两条路径指向同一份实现，不存在行为差异。后续若要只留一条，删掉
- * {@code @RequestMapping} 里的对应值即可（第三方侧拼的地址以 {@code notify-host} 配置为准）。</p>
- *
- * <h3>2. 应答格式（必须与渠道协议一致）</h3>
- * <ul>
- *   <li><b>支付宝</b>：成功必须应答纯文本 {@code success}（其它内容会被判为失败并重推）。</li>
- *   <li><b>微信</b>：本项目 Third 层选的是 <b>V2</b>（见 {@code Third/Config/PayConfig}），
- *       成功必须应答 XML {@code <xml><return_code><![CDATA[SUCCESS]]></return_code>...}。
- *       老项目用的是 V3（应答 HTTP 200 + 空体），与 V2 不兼容，因此这里按 V2 输出 XML ——
- *       这是本次迁移里唯一一处"有意与老代码不同"的应答格式。</li>
- * </ul>
- *
- * <h3>3. 不把 Web 类型往下传</h3>
- * <p>Controller 只负责"把请求体读成 String / 表单读成 Map"，Service 层入参是纯
- * {@code String}/{@code Map}（老代码直接把 {@code NotificationRequest} 传进了 Service）。</p>
- *
- * <h3>4. 异常处理</h3>
- * <p>处理失败一律应答"失败"（微信 {@code return_code=FAIL}；支付宝异常交给全局异常处理器返回 5xx），
- * 让渠道按自己的策略重推 —— <b>不要</b>在这里吞异常并回"成功"，那会让一笔真实支付永久丢失重试机会。</p>
+ * 第三方支付与退款回调入口，同时保留 /notify 和 /v2/notify 路径。
+ * <p>微信 V2 成功返回 XML，支付宝返回纯文本 success；处理失败不能应答成功。
+ * <p>Controller 读取报文，业务层负责验签、幂等和状态更新。
  */
 @Slf4j
 @Hidden

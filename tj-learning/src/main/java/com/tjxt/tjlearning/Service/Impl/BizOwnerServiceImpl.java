@@ -23,7 +23,6 @@ import org.springframework.stereotype.Service;
  * 却会把三个服务的全部依赖（它们各自还注入着 gRPC 客户端、缓存、MQ 助手）拖进本类的
  * Bean 图里，徒增启动期依赖与将来产生循环依赖的风险。查询本身是只读的，用最窄的依赖即可。</p>
  *
- * @author 虎哥
  */
 @Slf4j
 @Service

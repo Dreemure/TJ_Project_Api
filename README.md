@@ -3,8 +3,8 @@
 黑马天机学堂的后端微服务实现，基于 **Spring Boot 4.1.1 + Spring Cloud 2025.1.3 + Spring Cloud Alibaba 2025.1.0.0 + Java 25**。
 
 - **统一包名**：`com.tjxt.*`（Maven groupId 同为 `com.tjxt`）
-- **模块规模**：根 pom 下 **16 个顶层模块**，其中 `tj-message` / `tj-pay` 是聚合模块
-  （各含 `*-api` / `*-domain` / `*-service` 三个子模块），合计 **22 个 Maven 模块 / 14 个可部署服务**
+- **模块规模**：根 pom 下 **17 个顶层模块**，其中 `tj-message` / `tj-pay` 是聚合模块
+  （各含 `*-api` / `*-domain` / `*-service` 三个子模块），合计 **23 个 Maven 模块 / 15 个可部署服务**
 - **服务间调用**：gRPC（`spring-boot-starter-grpc-client/server` + protobuf 代码生成）
 - **认证鉴权**：Spring Security 7 + JWT（RS256，java-jwt）
 - **网关**：Spring Cloud Gateway（WebFlux）+ 响应式 Security
@@ -122,6 +122,7 @@ Nacos、RabbitMQ、Seata、PowerJob、Elasticsearch、Canal、Sentinel、SkyWalk
 | `search-service`    | **10021**  | 11021      | `tj_search`    |
 | `remark-service`    | **10022**  | 11022      | `tj_remark`    |
 | `promotion-service` | **10023**  | 11023      | `tj_promotion` |
+| `aigc-service`      | **10024**  | 11024      | Redis 会话与知识库 |
 
 端口由 Nacos 的 `*-service.yaml` 下发（`server.port` 与 `spring.grpc.server.port`），
 也可用环境变量覆盖（`TJ_GRPC_<服务名>_PORT` 等）。
@@ -168,6 +169,10 @@ mvn -pl tj-search -am test -DexcludedGroups= -Dgroups=integration
 ```
 
 ---
+
+## 学习助手
+
+`tj-aigc` 提供对话、课程推荐、预下单和知识库。前端入口与配置见 [接入说明](docs/aigc-integration.md)。
 
 ## 文档索引
 

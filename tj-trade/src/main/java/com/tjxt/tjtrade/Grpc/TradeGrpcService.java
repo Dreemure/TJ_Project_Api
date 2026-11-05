@@ -19,41 +19,32 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 交易服务 gRPC 服务端实现（{@code TradeService}，契约见
- * {@code tj-microservice-sdk/src/main/proto/TradeService.proto}）。
- *
- * <p><b>注册方式</b>：继承生成类的 {@code TradeServiceGrpc.TradeServiceImplBase}
- * （它实现了 {@code BindableService}），加 Spring 的 {@code @Service} 让组件扫描收进来即可 ——
- * Spring gRPC 会把容器里所有 {@code BindableService} Bean 绑定到 gRPC 服务端，不需要额外的注册代码。
- * 端口在 {@code trade-service.yaml} 的 {@code spring.grpc.server.port}（约定 = HTTP 端口 + 1000，默认 11020）。</p>
- *
- * <p><b>与客户端的分工</b>：{@code TradeGrpcClient} 负责 proto → 业务 DTO 的转换与降级，
- * 本类负责业务 DTO → proto，<b>不做降级</b>（失败返回 gRPC 错误码，由调用方决定怎么兜底）。</p>
- *
- * <p><b>这 4 个 RPC 是老项目 {@code TradeClient}（Feign）4 个方法的等价物</b>，
- * 业务逻辑一律下沉到 {@link IOrderDetailService}，本类只做协议转换：</p>
- * <table border="1">
- *     <caption>RPC 与老接口的对应关系</caption>
- *     <tr><th>RPC</th><th>老 Feign 接口</th><th>业务方法</th></tr>
- *     <tr><td>CountEnrollNumOfCourse</td><td>GET /order-details/enrollNum</td><td>countEnrollNumOfCourse</td></tr>
- *     <tr><td>CountEnrollCourseOfStudent</td><td>GET /order-details/enrollCourse</td><td>countEnrollCourseOfStudent</td></tr>
- *     <tr><td>CheckMyLesson</td><td>GET /order-details/course/{id}</td><td>checkCourseOrderInfo</td></tr>
- *     <tr><td>GetPurchaseInfoOfCourse</td><td>GET /order-details/purchaseInfo</td><td>getPurchaseInfoOfCourse</td></tr>
- * </table>
- *
- * <p><b>调用方</b>：{@code CountEnrollCourseOfStudent} 已被 <b>tj-user 的学员分页</b>使用
- * （{@code StudentServiceImpl#queryStudentPage}，已上线）；{@code CountEnrollNumOfCourse}
- * 与 {@code GetPurchaseInfoOfCourse} 由 tj-course 的课程列表/详情使用；
- * {@code CheckMyLesson} 由 tj-learning 的"能否播放"校验使用 —— 它依赖 gRPC 透传的
- * 登录用户（{@code UserRelayServerInterceptor} 写入 {@code UserContext}）。</p>
- */
+/** 交易 gRPC 接口，复用业务层并转换协议对象。 */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class TradeGrpcService extends TradeServiceGrpc.TradeServiceImplBase {
 
     private final IOrderDetailService detailService;
+    private final com.tjxt.tjtrade.Service.IOrderService orderService;
+
+    @Override
+    public void prePlaceOrder(com.tjxt.tjmicroservice.proto.PrePlaceOrderRequest request,
+            StreamObserver<com.tjxt.tjmicroservice.proto.PrePlaceOrderResponse> observer) {
+        if (request.getCourseIdsCount() == 0 || request.getCourseIdsCount() > 10) {
+            observer.onError(Status.INVALID_ARGUMENT.withDescription("请选择 1 至 10 门课程").asRuntimeException());
+            return;
+        }
+        try {
+            var confirmation = orderService.prePlaceOrder(request.getCourseIdsList());
+            observer.onNext(com.tjxt.tjmicroservice.proto.PrePlaceOrderResponse.newBuilder()
+                    .setConfirmationJson(com.alibaba.fastjson2.JSON.toJSONString(confirmation,
+                            com.alibaba.fastjson2.JSONWriter.Feature.BrowserCompatible)).build());
+            observer.onCompleted();
+        } catch (Exception e) {
+            onError(observer, "prePlaceOrder", request.getCourseIdsList(), e);
+        }
+    }
 
     /**
      * 批量统计课程的报名人数。

@@ -13,22 +13,8 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * <p>
- * 考试/练习记录：一次作答 = 一条记录
- * </p>
- *
- * <p><b>为什么课程名/小节名/试卷名要冗余在这里</b>：表注释（db/schema.sql）写明了是
- * 「避免列表页回查课程」。「我的考试」是个人中心的高频页，如果每翻一页都去调课程服务
- * gRPC，列表延迟就绑死在课程服务上；代价是课程改名后历史记录里仍是旧名 —— 而成绩单要的
- * 恰恰是「当时」的名字，所以这个冗余是业务上正确的，不只是性能妥协。</p>
- *
- * <p><b>表里的 {@code active_flag} 刻意不映射到本实体</b>：它是 MySQL 生成列
- * （{@code IF(commit_time IS NULL, 0, NULL)}），存在的唯一目的是支撑唯一索引
- * {@code uk_active_record}（同一用户同一小节同一类型最多一条未交卷记录：
- * 未交卷时为 0，已交卷时为 NULL，而 NULL 在唯一索引里互不相等，所以历史记录不限条数）。
- * 映射进来只会让 MyBatis-Plus 把它拼进 INSERT/UPDATE 的列清单，而生成列不允许被写入，
- * 每次插入都会报 "The value specified for generated column ... is not allowed"。
- * 所以这里没有该字段：读的时候它不参与映射（MyBatis 会忽略未映射的列），写的时候也不在列清单里。</p>
+ * 考试记录，课程名等展示字段保存作答时的快照。
+ * <p>active_flag 为支撑未交卷唯一约束的生成列，不映射到实体，避免写入失败。
  */
 @Data
 @EqualsAndHashCode(callSuper = false)

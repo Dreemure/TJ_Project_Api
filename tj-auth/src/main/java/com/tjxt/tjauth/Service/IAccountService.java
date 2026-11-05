@@ -19,6 +19,15 @@ public interface IAccountService {
      */
     String wxLogin(WxLoginFormDTO form);
 
+    /**
+     * 将微信登录凭证绑定到当前学生账号。
+     *
+     * @param form   包含 {@code wx.login()} code 的表单
+     * @param userId 当前已登录学生账号
+     * @throws com.tjxt.tjcommon.Exceptions.BadRequestException code 无效或账号已被其他微信绑定
+     */
+    void bindWxOpenid(WxLoginFormDTO form, Long userId);
+
     void logout();
 
     String refreshToken(String refreshToken, boolean adminSessionRequired);

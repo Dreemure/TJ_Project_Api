@@ -11,7 +11,6 @@ import java.util.stream.Collectors;
 
 /**
  * id和nun模型，一个id对应的数量可以用与查询id和num的关系
- * @author Dream
  * @since 2026/09/06 13:20
  * @version 1.0.0
  **/

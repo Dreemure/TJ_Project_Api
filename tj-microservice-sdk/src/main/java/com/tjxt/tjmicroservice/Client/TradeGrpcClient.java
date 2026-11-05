@@ -32,6 +32,17 @@ public class TradeGrpcClient {
      */
     private final TradeServiceGrpc.TradeServiceBlockingV2Stub stub;
 
+    /** 预下单失败必须显式报错，避免展示伪造的确认信息。 */
+    public com.alibaba.fastjson2.JSONObject prePlaceOrder(List<Long> courseIds) {
+        try {
+            var response = stub.withDeadlineAfter(15, java.util.concurrent.TimeUnit.SECONDS).prePlaceOrder(
+                    com.tjxt.tjmicroservice.proto.PrePlaceOrderRequest.newBuilder().addAllCourseIds(courseIds).build());
+            return com.alibaba.fastjson2.JSON.parseObject(response.getConfirmationJson());
+        } catch (StatusException | StatusRuntimeException e) {
+            throw new com.tjxt.tjcommon.Exceptions.BadRequestException("暂时无法确认订单，请稍后重试");
+        }
+    }
+
     // ==================== 业务方法 ====================
 
     /**

@@ -75,7 +75,7 @@ stringData:
 $serviceNames = @(
     'gateway-service', 'auth-service', 'user-service', 'course-service', 'data-service',
     'exam-service', 'learning-service', 'media-service', 'message-service', 'pay-service',
-    'trade-service', 'search-service', 'remark-service', 'promotion-service'
+    'trade-service', 'search-service', 'remark-service', 'promotion-service', 'aigc-service'
 )
 $tlsDocuments = New-Object System.Collections.Generic.List[string]
 foreach ($service in $serviceNames) {

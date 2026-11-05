@@ -17,7 +17,6 @@ import java.time.LocalDateTime;
  * <p><b>取不到时是 null 而不是报错</b>：课程服务不可用时，收藏列表依然要能展示
  * （至少给出 bizId/bizType，前端可自行降级），不能因为下游挂了就让整个分页失败。</p>
  *
- * @author 虎哥
  */
 @Data
 @Schema(description = "收藏信息")

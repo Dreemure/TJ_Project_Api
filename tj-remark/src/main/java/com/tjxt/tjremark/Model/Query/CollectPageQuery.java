@@ -18,7 +18,6 @@ import lombok.EqualsAndHashCode;
  * （收藏时间倒序，正好走 {@code idx_user_create}），所以 Service 里显式写死排序，
  * 不把排序列暴露给前端。</p>
  *
- * @author 虎哥
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

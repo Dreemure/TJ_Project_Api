@@ -8,29 +8,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 请求签名工具（协议见 {@code docs/request-signing.md}）。
- *
- * <p>本类只做**纯计算**：规范字符串、摘要、P1363↔DER 转换、验签。
- * 不碰 Redis、不碰数据库 —— 防重放与密钥查询由调用方（网关过滤器）负责，
- * 这样本类可以被单元测试完全覆盖，也能被 auth 服务复用。</p>
- *
- * <h3>为什么签名编码要在 DER 与 P1363 之间转换</h3>
- * <p>JDK 的 {@code SHA256withECDSA} **只接受/产出 DER 编码**（ASN.1 SEQUENCE of two INTEGER），
- * 而协议规定传 P1363（raw r‖s，定长 64 字节）—— 因为 P1363 无编码歧义，
- * JS / Java / 各家小程序实现最容易对齐。所以：
- * <ul>
- *   <li>客户端（JS）产出 P1363；</li>
- *   <li>服务端验签前把 P1363 转成 DER 再交给 JDK。</li>
- * </ul>
- * 不转的话签名永远验不过，而错误信息只是笼统的 {@code SignatureException}，很难定位。</p>
- *
- * <p><b>DER 的两个坑</b>（本类已处理）：
- * <ol>
- *   <li>{@code r}/{@code s} 是**有符号大整数**：若最高位为 1，DER 会在前面补一个 {@code 0x00}，
- *       所以长度可能是 33 字节而不是 32；解析时必须**靠长度字段**而不是固定偏移；</li>
- *   <li>反过来，P1363 转 DER 时要去掉前导零、必要时补 {@code 0x00}，
- *       并且长度不足 32 字节时要**左补零**。</li>
- * </ol>
+ * 请求签名的纯计算工具，不负责密钥查询或防重放存储。
+ * <p>协议传输 P1363，调用 JDK 验签前转换为 DER；保留整数符号与前导零处理。
+ * <p>协议详见 docs/request-signing.md。
  */
 public final class RequestSignUtils {
 
@@ -98,30 +78,8 @@ public final class RequestSignUtils {
     }
 
     /**
-     * 查询串规范化（**原始串**版本）。
-     *
-     * <p>⚠️ 验签必须用这个重载，不要用下面那个收 {@code Map} 的 —— 两者结果不同，
-     * 而差异只在"值里有没有需要百分号编码的字符"时才暴露，非常难查。</p>
-     *
-     * <h4>为什么必须是原始串</h4>
-     * <p>客户端的签名与它**实际发出去的字节**用的是同一份序列化（浏览器侧
-     * 干脆把同一个函数同时用作签名与 `paramsSerializer`），所以它签的是
-     * <b>百分号编码后</b>的形态：</p>
-     * <pre>
-     * 发出：?keyword=Java%E5%9F%BA%E7%A1%80&amp;pageNo=1
-     * 客户端签名里的 QUERY：keyword=Java%E5%9F%BA%E7%A1%80&amp;pageNo=1
-     * </pre>
-     * <p>而 Spring 的 {@code ServerHttpRequest.getQueryParams()} 返回的是
-     * <b>已经 URLDecoder 解码过</b>的值（见 {@code AbstractServerHttpRequest#initQueryParams}），
-     * 用它签名会得到 {@code keyword=Java基础&amp;pageNo=1} —— 与客户端<b>必然不一致</b>，
-     * 于是所有带中文 / 逗号 / 空格的查询参数都会 401。</p>
-     *
-     * <p>受影响面比"中文"更广：浏览器侧 {@code encodeURIComponent} 会把逗号编成 {@code %2C}，
-     * 而本项目大量查询参数是 {@code join(',')} 拼出来的（纯 ASCII），同样会验不过。</p>
-     *
-     * <p>所以这里直接取 {@code getURI().getRawQuery()}（原始、未解码），
-     * 只做"按 {@code &} 切开 → 字典序排序 → 拼回"这一件事 ——
-     * 与浏览器侧的 {@code pairs.sort()} 口径一致（两边都是 UTF-16 码元序）。</p>
+     * 按原始查询串排序，不进行 URL 解码。
+     * <p>验签应传 getRawQuery()，避免中文、逗号等编码变化造成签名不一致。
      *
      * @param rawQuery 原始查询串（不含前导 {@code ?}；可为 null）
      */

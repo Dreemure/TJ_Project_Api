@@ -59,19 +59,8 @@ import static com.tjxt.tjtrade.Enums.OrderStatus.PAYED;
 import static com.tjxt.tjtrade.Enums.OrderStatus.REFUNDED;
 
 /**
- * <p>
- * 订单明细 服务实现类
- * </p>
- *
- * <p>移植自老项目 {@code com.tianji.trade.service.impl.OrderDetailServiceImpl}。主要替换点：</p>
- * <ul>
- *     <li>{@code UserClient}（Feign）→ {@link UserGrpcClient}（同步 gRPC，失败降级返回 null/空集合）；</li>
- *     <li>{@code ServiceImpl} 基类换成 {@code com.baomidou.mybatisplus.spring.service.impl.ServiceImpl}；</li>
- *     <li>{@code com.tianji.common.utils.*} → {@code com.tjxt.tjcommon.Utils.*}；</li>
- *     <li>支付渠道/退款渠道描述改用本地枚举（pay SDK 在新项目尚未提供）。</li>
- * </ul>
- *
- * <p><b>本类的 4 个方法就是 gRPC TradeService 的业务落点</b>（见 {@code Grpc/TradeGrpcService}）。</p>
+ * 订单明细查询与更新，为交易 gRPC 接口提供业务数据。
+ * <p>用户展示信息查询允许降级，不影响订单事实数据。
  */
 @Slf4j
 @Service

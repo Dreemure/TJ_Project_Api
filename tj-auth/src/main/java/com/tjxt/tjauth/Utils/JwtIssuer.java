@@ -18,8 +18,12 @@ import org.springframework.util.StringUtils;
 
 import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.security.Signature;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.Date;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -31,6 +35,8 @@ import java.util.concurrent.TimeUnit;
  *   2. 用公钥校验 refresh token
  *   3. 把 refresh token 的 JTI 存 Redis（用于登出、单点控制）
  * 说明：与 AuthUtils 互补——本类签发 + 校验 refresh，AuthUtils 校验 access。
+ *
+ * @author Dream
  */
 @Slf4j
 @Component
@@ -52,11 +58,44 @@ public class JwtIssuer {
         PublicKey publicKey = rsaKeyLoader.loadPublicKey(
                 authProperties.getJwt().getPublicKeyPath());
 
+        verifyKeyPair(privateKey, publicKey);
+
         this.algorithm = Algorithm.RSA256((RSAPublicKey) publicKey, (RSAPrivateKey) privateKey);
         this.verifier = JWT.require(algorithm)
                 .withIssuer(authProperties.getJwt().getIssuer())
                 .build();
-        log.info("JWT 签发器初始化完成，算法：RS256");
+        log.info("JWT 签发器初始化完成，算法：RS256，公钥指纹：{}",
+                fingerprint(publicKey));
+    }
+
+    /** 启动时确认公钥和私钥确实是一对，避免配置写错后运行到登录才暴露问题。 */
+    private void verifyKeyPair(PrivateKey privateKey, PublicKey publicKey) {
+        try {
+            byte[] challenge = "tj-auth-jwt-key-check".getBytes(StandardCharsets.UTF_8);
+            Signature signature = Signature.getInstance("SHA256withRSA");
+            signature.initSign((RSAPrivateKey) privateKey);
+            signature.update(challenge);
+            byte[] signed = signature.sign();
+            signature.initVerify((RSAPublicKey) publicKey);
+            signature.update(challenge);
+            if (!signature.verify(signed)) {
+                throw new IllegalStateException("JWT 公钥与私钥不匹配");
+            }
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("JWT 公钥与私钥校验失败", e);
+        }
+    }
+
+    /** 只记录公钥指纹前 16 个十六进制字符，便于核对且不暴露密钥内容。 */
+    private String fingerprint(PublicKey publicKey) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(publicKey.getEncoded());
+            return HexFormat.of().formatHex(digest).substring(0, 16);
+        } catch (Exception e) {
+            return "unknown";
+        }
     }
 
     // ==================== 签发 ====================

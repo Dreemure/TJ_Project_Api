@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.*;
  * 提供学员（{@code UserType.STUDENT}）的注册、自助改密与分页查询。
  * </p>
  *
- * @author 虎哥
  * @since 2022-07-12
  */
 @Tag(name = "学员管理接口", description = "学员管理相关接口")

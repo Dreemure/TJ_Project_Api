@@ -53,7 +53,8 @@ $services = @(
     'tj-trade',
     'tj-search',
     'tj-remark',
-    'tj-promotion'
+    'tj-promotion',
+    'tj-aigc'
 )
 
 if ([string]::IsNullOrWhiteSpace($AdminProject)) {

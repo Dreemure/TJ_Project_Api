@@ -158,23 +158,8 @@ public class WxPayService implements IPayService {
     // ==================== 小程序支付（JSAPI） ====================
 
     /**
-     * 小程序预下单 + 二次签名。
-     *
-     * <h3>为什么不能复用 {@link #createPrepayOrder}</h3>
-     * 那个方法走的是 {@code trade_type=NATIVE}（扫码），返回 {@code code_url} 给前端生成二维码；
-     * 小程序要的是 {@code trade_type=JSAPI}，返回 {@code prepay_id}，而且**必须带 openid** ——
-     * 微信靠它确定付给哪个用户。两者是同一接口的不同分支，不能互相替代。
-     *
-     * <h3>两步走：先统一下单，再二次签名</h3>
-     * <ol>
-     *   <li>统一下单拿到 {@code prepay_id}（这一步用商户 API 密钥签一次）；</li>
-     *   <li>把 {@code appId + timeStamp + nonceStr + package=prepay_id=xxx + signType}
-     *       再签一次，得到 {@code paySign} —— 这组参数才是小程序端
-     *       {@code uni.requestPayment} 的入参。</li>
-     * </ol>
-     * 第二次签名用 IJPay 的 {@code miniAppPrepayIdCreateSign}，不手写拼接：
-     * V2 的签名规则（字典序、剔除空值与 sign 字段、追加 {@code &key=}）细节多，
-     * 手写极易漏掉某一条，而签名错误在微信侧只回一个笼统的 {@code SIGNERROR}，很难定位。
+     * 调用微信 V2 统一下单，再生成小程序支付所需的二次签名。
+     * <p>openid 必填，不能使用 NATIVE 的扫码链接代替 JSAPI 参数。
      */
     @Override
     public PrepayResponse createMiniAppPrepayOrder(String title, String orderNo, Integer amount, String openId) {

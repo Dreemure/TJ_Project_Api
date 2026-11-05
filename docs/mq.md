@@ -344,11 +344,8 @@ docker exec TJ-rabbitmq rabbitmqctl list_queues -p / name durable messages consu
 - `interaction_reply.liked_times` 列与 `listenReplyLikedTimesChange` 消费端**保留**
   （DB 里仍有这份冗余），但它不再是出参来源。
 
-**仍然存在的唯一缺口**：`LikedTimesCheckJob` 每轮仍会把 NOTE 的增量借 `QA.times.changed` 发出去，
-消费端按 `interaction_reply.id` 匹配不到笔记 id → 空转（无害）。
-要彻底干净，需给 tj-remark 加一个独立的 producer 绑定（如 `likeRecordNote-out-0` → `NOTE.times.changed`）
-并在 `MqConstants.Binding` 加常量；或者干脆让 job 只遍历 `QA`（NOTE 已不依赖 MQ）。
-**这属于清理，不影响功能。**
+`LikedTimesCheckJob` 当前只遍历 `LikeBizType.NOTIFIABLE` 中的 QA；NOTE 不写待通知队列，
+也不会再借 QA 的消息通道发送。NOTE 的点赞数始终直接读取点赞集合的 `SCARD`。
 
 > ⚠️ **查点赞数一律走 `GetLikedTimes`（SCARD），不要读 `likes:times:type:*` 这个 ZSet** ——
 > 那是"待通知队列"而不是"点赞数存储"。若定时任务长期不调度，它会持续增长

@@ -5,6 +5,9 @@ import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
 import com.tjxt.tjmicroservice.proto.ExchangeUserIdWithPhoneRequest;
 import com.tjxt.tjmicroservice.proto.ExchangeUserIdWithPhoneResponse;
+import com.tjxt.tjmicroservice.proto.ExchangeUserIdWithWxOpenidRequest;
+import com.tjxt.tjmicroservice.proto.ExchangeUserIdWithWxOpenidResponse;
+import com.tjxt.tjmicroservice.proto.BindWxOpenidRequest;
 import com.tjxt.tjmicroservice.proto.QueryUserByIdRequest;
 import com.tjxt.tjmicroservice.proto.QueryUserByIdsRequest;
 import com.tjxt.tjmicroservice.proto.QueryUserDetailRequest;
@@ -52,6 +55,32 @@ public class UserGrpcClient {
         } catch (StatusException | StatusRuntimeException e) {
             log.error("查询用户服务异常：exchangeUserIdWithPhone, phone={}", phone, e);
             return null;
+        }
+    }
+
+    /** 根据微信 openid 查询用户id，查不到或调用失败时返回 null。 */
+    public Long exchangeUserIdWithWxOpenid(String openid) {
+        try {
+            ExchangeUserIdWithWxOpenidResponse response = stub.exchangeUserIdWithWxOpenid(
+                    ExchangeUserIdWithWxOpenidRequest.newBuilder().setOpenid(openid).build());
+            return response.getUserId() == 0L ? null : response.getUserId();
+        } catch (StatusException | StatusRuntimeException e) {
+            log.error("查询用户服务异常：exchangeUserIdWithWxOpenid", e);
+            return null;
+        }
+    }
+
+    /** 将微信 openid 绑定到学生账号，失败时抛出 RPC 异常给调用方处理。 */
+    public void bindWxOpenid(Long userId, String openid, String unionid) {
+        try {
+            stub.bindWxOpenid(BindWxOpenidRequest.newBuilder()
+                    .setUserId(userId == null ? 0L : userId)
+                    .setOpenid(openid == null ? "" : openid)
+                    .setUnionid(unionid == null ? "" : unionid)
+                    .build());
+        } catch (StatusException | StatusRuntimeException e) {
+            log.error("绑定微信 openid 失败：userId={}", userId, e);
+            throw e;
         }
     }
 

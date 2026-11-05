@@ -8,27 +8,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.util.Map;
+
 /**
- * 微信小程序服务端接口调用（code2session 系列）。
+ * 调用微信 code2session 和手机号接口，解析 HTTP 200 响应中的业务错误码。
+ * <p>code 只能使用一次；session_key 仅留在服务端。
  *
- * <h3>为什么用 RestClient 而不是引 SDK</h3>
- * <p>需要调的只有两个 GET 接口，返回体是扁平的 JSON，引一个 SDK 只为两行请求不划算；
- * {@code RestClient} 是 Spring 6 起的同步客户端，与项目已有的 Spring 栈天然一致
- * （项目其它地方用的是 {@code RestClient}/{@code RestTemplate} 风格，没有额外 WebClient 栈）。
- *
- * <h3>⚠️ 三个容易踩的点</h3>
- * <ol>
- *   <li><b>微信的错误用 HTTP 200 + {@code errcode} 表达</b>，不是 HTTP 4xx/5xx。
- *       所以不能只看状态码，必须解析 {@code errcode} —— 否则会把
- *       "invalid code" 当成成功、拿到 null openid 继续往下走。</li>
- *   <li><b>{@code code} 是一次性的</b>：同一个 code 第二次调用必然失败
- *       （{@code errcode 40163}）。前端重试时要重新 {@code wx.login()}，
- *       这一点要在错误信息里说清楚，否则前端会以为是网络问题一直重试同一个 code。</li>
- *   <li><b>{@code session_key} 不要外传</b>：它是解密敏感数据的密钥。
- *       本类只把它留在服务端（当前流程用不到解密，故只记录不返回）。</li>
- * </ol>
- *
- * <p>参考：<a href="https://developers.weixin.qq.com/miniprogram/dev/OpenApiDoc/user-login/code2Session.html">code2Session</a>
+ * @author Dream
  */
 @Slf4j
 @Component
@@ -38,6 +24,9 @@ public class WxMiniappClient {
     private final WxMiniappProperties properties;
 
     private final RestClient restClient = RestClient.create();
+
+    private volatile String accessToken;
+    private volatile long accessTokenExpiresAt;
 
     /**
      * code2session：用登录 code 换 openid。
@@ -63,22 +52,70 @@ public class WxMiniappClient {
     /**
      * 用手机号 code 换取手机号。
      *
-     * <p>注意：新版接口（{@code /wxa/business/getuserphonenumber}）是 **POST + access_token**，
-     * 与 code2session 的 GET 不同。access_token 需要另行获取与缓存，
-     * 本方法目前**只做参数校验并给出明确提示**，等接入 access_token 缓存后再补全实现 ——
-     * 不写一个"看起来能用但实际必失败"的实现。
+     * <p>新版接口是 POST + access_token。access_token 在服务端按过期时间缓存，
+     * 不把凭证返回给客户端，也不把手机号授权 code 写入日志。
      *
      * @param phoneCode {@code getPhoneNumber} 回调返回的 code
-     * @throws BadRequestException 未配置凭据或尚未接入
+     * @throws BadRequestException 未配置凭据、微信返回错误或网络请求失败
      */
     public String exchangePhone(String phoneCode) {
         requireConfigured();
         if (phoneCode == null || phoneCode.isBlank()) {
             throw new BadRequestException("缺少手机号授权 code");
         }
-        throw new BadRequestException(
-                "手机号解密尚未接入：需要先实现 access_token 获取与缓存"
-                        + "（POST /wxa/business/getuserphonenumber），详见 docs/miniapp-login.md");
+        String token = getAccessToken();
+        try {
+            WxPhoneResponse response = restClient.post()
+                    .uri(properties.getPhoneNumberUrl() + "?access_token={token}", token)
+                    .body(Map.of("code", phoneCode))
+                    .retrieve()
+                    .body(WxPhoneResponse.class);
+            if (response == null) {
+                throw new BadRequestException("微信未返回手机号信息，请稍后重试");
+            }
+            response.throwIfFailed();
+            if (response.getPhoneInfo() == null
+                    || response.getPhoneInfo().getPhoneNumber() == null
+                    || response.getPhoneInfo().getPhoneNumber().isBlank()) {
+                throw new BadRequestException("微信未返回手机号，请重新授权");
+            }
+            return response.getPhoneInfo().getPhoneNumber();
+        } catch (BadRequestException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BadRequestException("微信手机号接口暂时不可用，请稍后重试");
+        }
+    }
+
+    /** 获取并缓存微信 access_token，提前 60 秒刷新避免边界过期。 */
+    private synchronized String getAccessToken() {
+        long now = System.currentTimeMillis();
+        if (accessToken != null && now < accessTokenExpiresAt) {
+            return accessToken;
+        }
+        try {
+            WxAccessTokenResponse response = restClient.get()
+                    .uri(properties.getAccessTokenUrl()
+                            + "?grant_type=client_credential&appid={appid}&secret={secret}",
+                            properties.getAppid(), properties.getAppSecret())
+                    .retrieve()
+                    .body(WxAccessTokenResponse.class);
+            if (response == null) {
+                throw new BadRequestException("微信未返回 access_token");
+            }
+            response.throwIfFailed();
+            if (response.getAccessToken() == null || response.getAccessToken().isBlank()) {
+                throw new BadRequestException("微信未返回 access_token");
+            }
+            accessToken = response.getAccessToken();
+            long expiresIn = Math.max(120, response.getExpiresIn());
+            accessTokenExpiresAt = now + (expiresIn - 60) * 1000L;
+            return accessToken;
+        } catch (BadRequestException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BadRequestException("微信 access_token 获取失败，请稍后重试");
+        }
     }
 
     /**
@@ -158,5 +195,51 @@ public class WxMiniappClient {
         private String session_key;
         /** 开放平台唯一标识（小程序已绑定开放平台时才有） */
         private String unionid;
+    }
+
+    @Data
+    public static class WxAccessTokenResponse {
+        private String access_token;
+        private int expires_in;
+        private Integer errcode;
+        private String errmsg;
+
+        public String getAccessToken() {
+            return access_token;
+        }
+
+        public int getExpiresIn() {
+            return expires_in;
+        }
+
+        void throwIfFailed() {
+            if (errcode != null && errcode != 0) {
+                throw new BadRequestException("微信 access_token 获取失败：" + errcode);
+            }
+        }
+    }
+
+    @Data
+    public static class WxPhoneResponse {
+        private Integer errcode;
+        private String errmsg;
+        private PhoneInfo phone_info;
+
+        public PhoneInfo getPhoneInfo() {
+            return phone_info;
+        }
+
+        void throwIfFailed() {
+            if (errcode != null && errcode != 0) {
+                throw new BadRequestException("微信手机号获取失败：" + errcode);
+            }
+        }
+    }
+
+    @Data
+    public static class PhoneInfo {
+        private String phoneNumber;
+        private String purePhoneNumber;
+        private String countryCode;
     }
 }

@@ -7,20 +7,8 @@ import lombok.Builder;
 import lombok.Data;
 
 /**
- * 支付申请参数（申请支付单的入参）。
- *
- * <p>迁移自老项目 {@code com.tianji.pay.sdk.dto.PayApplyDTO}，字段与语义 1:1：
- * 这是 pay 对外的核心契约，业务服务（trade 等）与 pay-service 都依赖它，
- * 因此只做技术栈替换——springfox {@code @ApiModel/@ApiModelProperty} → springdoc
- * {@code @Schema}，{@code javax.validation} → {@code jakarta.validation}。</p>
- *
- * <p>为什么保留校验注解：老的 Feign 调用方在 Controller 上用 {@code @Valid} 触发过这些
- * 约束（金额必须为正、渠道码不能为空），迁移后业务层同样靠它们做参数兜底，
- * 去掉等于把脏数据放进支付链路。</p>
- *
- * <p>注意 {@code @Builder} 通过全参构造实现，所以本类**没有无参构造**；
- * 这是老类就有的形状，为保证 1:1 未做调整（如业务层需要反序列化，再单独加
- * {@code @NoArgsConstructor} + {@code @Jacksonized}）。</p>
+ * 支付申请参数，供业务服务与支付服务共用。
+ * <p>金额须为正、渠道不能为空；当前使用 Builder 构造，没有无参构造器。
  */
 @Data
 @Builder

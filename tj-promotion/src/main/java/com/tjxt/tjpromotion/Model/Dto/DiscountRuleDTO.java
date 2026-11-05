@@ -7,19 +7,7 @@ import lombok.Data;
 import lombok.experimental.Accessors;
 
 /**
- * 一条"优惠券折扣规则"的业务载体（与表无关的中间模型）。
- *
- * <p><b>为什么需要它</b>：老项目的折扣计算（{@code DiscountStrategy}）直接吃 {@code Coupon} 实体，
- * 但新契约 {@code PromotionService} 的两个计算 RPC 只给 {@code userCouponIds} + {@code rules}
- * （规则串），拿不到实体。于是把"算折扣真正需要的 4 个字段"抽成这个 DTO：
- * <ul>
- *   <li>来自数据库：{@link #from(Coupon)}；</li>
- *   <li>来自规则串：{@code DiscountRuleCodec.parseRule(String)}。</li>
- * </ul>
- * 两条来源汇成同一种输入，折扣算法与规则描述就都只有一份实现。</p>
- *
- * <p>金额单位统一为<b>分</b>（与 {@code coupon} 表的 discount_value/threshold_amount/max_discount_amount 一致）；
- * {@code discountValue} 在"折扣"类型下是折扣率（8折 = 80）。</p>
+ * 优惠计算所需的规则参数，不直接依赖优惠券数据库实体。
  */
 @Data
 @Accessors(chain = true)

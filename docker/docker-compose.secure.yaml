@@ -105,6 +105,10 @@ services:
       TJ_MYSQL_PASSWORD: ${TJ_AUTH_DB_PASSWORD:?先运行 docker/generate-local-security.ps1}
       TJ_TLS_CERT: file:/app/keys/auth-service.crt
       TJ_TLS_KEY: file:/app/keys/auth-service.key
+      SPRING_PROFILES_ACTIVE: ''
+      TJ_JWT_PRIVATE_KEY: file:/app/keys/private_key.pem
+      TJ_JWT_PUBLIC_KEY: file:/app/keys/public_key.pem
+      TJ_JWT_ALLOW_DEFAULT_KEY: 'false'
     volumes:
       - ./tls/runtime/auth-service:/app/keys:ro
   tj-user:
@@ -217,6 +221,14 @@ services:
       TJ_TLS_KEY: file:/app/keys/remark-service.key
     volumes:
       - ./tls/runtime/remark-service:/app/keys:ro
+  tj-aigc:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_TLS_CERT: file:/app/keys/aigc-service.crt
+      TJ_TLS_KEY: file:/app/keys/aigc-service.key
+    volumes:
+      - ./tls/runtime/aigc-service:/app/keys:ro
   tj-promotion:
     ports: !reset []
     environment:

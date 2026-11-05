@@ -93,6 +93,16 @@ public class PointsRecordServiceImpl extends ServiceImpl<PointsRecordMapper, Poi
         return vos;
     }
 
+    @Override
+    public int queryPoints(Long userId, LocalDateTime begin, LocalDateTime end) {
+        QueryWrapper<PointsRecord> wrapper = new QueryWrapper<>();
+        wrapper.lambda().eq(PointsRecord::getUserId, userId)
+                .ge(PointsRecord::getCreateTime, begin)
+                .lt(PointsRecord::getCreateTime, end);
+        Integer points = getBaseMapper().queryUserPointsByTypeAndDate(wrapper);
+        return points == null ? 0 : points;
+    }
+
     private int queryUserPointsByTypeAndDate(
             Long userId, PointsRecordType type, LocalDateTime begin, LocalDateTime end) {
         // 1.查询条件

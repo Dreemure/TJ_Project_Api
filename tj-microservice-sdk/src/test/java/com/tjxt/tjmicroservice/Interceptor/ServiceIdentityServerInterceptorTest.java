@@ -29,23 +29,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 调用方身份授权拦截器的单元测试。
- *
- * <h3>为什么必须成对测"允许"与"拒绝"</h3>
- * <p>这个拦截器的价值全部体现在"该拒的时候拒掉"。如果它一路放行，表面上任何测试都能过
- * （调用照常成功），但防护等于不存在 —— "永远返回 true 的授权组件"是最危险的形态：
- * 它给人安全感，却不提供保护。所以每条拒绝用例都断言三件事：
- * close 被调用、状态码是 {@code PERMISSION_DENIED}、**业务处理器一次都没被进入**。</p>
- *
- * <h3>为什么用 mock 的 SSLSession 而不是真实 TLS</h3>
- * <p>拦截器从 {@code ServerCall.getAttributes()} 读对端证书，而 in-process gRPC 没有 TLS 会话。
- * 起真实 mTLS 服务再伪造"别的服务的证书"很重，且测的是 Netty 而非本类逻辑。
- * 这里 mock 掉 {@code SSLSession} 与证书，关注点正好落在
- * "拿到 CN 之后怎么判断"与"拿不到 CN 时怎么办"。</p>
- *
- * <p>真实 TLS 链路已在容器里用 openssl 实测：不带客户端证书时服务端回
- * {@code tlsv13 alert certificate required}（alert 116），带证书时握手正常完成 ——
- * 即"服务端确实强制要求客户端证书"这一点已被实证，本测试不重复覆盖它。</p>
+ * 验证服务证书授权的允许与拒绝分支。
+ * <p>正例确保拦截器实际执行，反例覆盖无证书、错误身份及不在允许列表中的调用。
  */
 class ServiceIdentityServerInterceptorTest {
 
@@ -133,7 +118,7 @@ class ServiceIdentityServerInterceptorTest {
     void rejectsWhenNoRuleConfigured() {
         RecordingCall call = run(props(Map.of()), "gateway-service");
 
-        assertNotNull(call.closedStatus, "没配规则时必须拒绝（fail-closed）");
+        assertNotNull(call.closedStatus, "没配规则时必须拒绝（故障时拒绝）");
         assertEquals(0, call.started);
     }
 

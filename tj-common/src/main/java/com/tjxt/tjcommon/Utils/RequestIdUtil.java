@@ -8,30 +8,8 @@ import java.util.concurrent.Callable;
 import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
 
 /**
- * 请求ID（链路追踪ID）工具类 —— 全项目 requestId 的唯一来源（读取 / 生成 / 跨线程传递都走这里）。
- *
- * 职责：
- *   1. 读取 / 生成 requestId（格式统一：32 位无横线 UUID，与网关 RequestIdRelayFilter 一致）
- *   2. 保证当前线程 MDC 中存在 requestId（markRequest / mark）
- *   3. 跨线程传递上下文（wrap）—— 虚拟线程不会继承父线程的 MDC，必须显式传递
- *
- * 【MDC 与虚拟线程的三个事实，决定了这套工具的设计】
- *   1. MDC 底层是普通 ThreadLocal（不是 InheritableThreadLocal）：
- *      任何新建线程（包括虚拟线程）里 MDC 都是空的，"父线程有子线程就有"是错的。
- *   2. 虚拟线程不池化、不继承：不存在"上一条任务残留"的串号问题，
- *      但每一次异步跳转（@Async、CompletableFuture、MQ 异步发送）都会丢失 MDC。
- *   3. 平台线程池（Tomcat、Rabbit 消费线程）会复用线程：
- *      必须在 finally 里 clear()，否则下一条任务会读到上一个请求的 requestId（串号）。
- *
- * 使用约定（谁写 MDC、谁清理，取决于"谁拥有这条线程"）：
- *   上下文边界（HTTP 的 RequestIdFilter / MQ 消费端拦截器 / gRPC 服务端拦截器 / 定时任务包装）
- *     → markRequest() 或 mark(id)：在这里"重置"当前线程的上下文。所谓边界，指的是
- *       拥有该线程完整生命周期、因而有资格写、也有时机清理的那段代码；
- *       "数据的起点"（发送端/生产者）不算边界，它只做「导出」（写消息头，见 TraceIdChannelInterceptor）
- *   边界结束（请求 / 任务的 finally）
- *     → clear()：写 MDC 的人负责清理，否则平台线程池复用线程时会串号
- *   跨线程跳转（@Async / CompletableFuture / 线程池）
- *     → wrap(task)，或注入 virtualThreadExecutor（已内建传递）
+ * 统一生成、读取和传递 requestId，格式为无横线 UUID。
+ * <p>HTTP、MQ、gRPC 等入口设置 MDC，并在 finally 清理；跨线程使用 wrap。
  */
 public final class RequestIdUtil {
 

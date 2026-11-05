@@ -15,37 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 审计字段自动填充的「注册」回归测试：断言危险实体上确实有能让 MP 调用
- * {@code MyBatisAutoFillHandler} 的 {@code @TableField(fill = ...)}。
- *
- * <p><b>为什么需要这个测试</b>：MyBatis-Plus 3.5.x 的 {@code MybatisParameterHandler} 只在
- * {@code TableInfo.isWithInsertFill()/isWithUpdateFill()} 为 true 时才调用
- * {@code MetaObjectHandler}，而这个标志<b>完全由字段上的 {@code @TableField(fill = ...)} 推导</b>
- * （见 {@code TableInfo#setFieldList} / {@code TableFieldInfo}）。所以"忘了写注解"这种看起来
- * 只影响文档的疏忽，真实后果分两档，tj-course 里<b>两档都有</b>：</p>
- * <ul>
- *   <li>{@link Course}/{@link CourseContent}/{@link CourseTeacher}/{@link Subject}：
- *       {@code creater/updater} 是 {@code bigint NOT NULL} 且<b>没有</b> {@code DEFAULT}，
- *       漏注解 → 填充器不执行 → MP 默认的 {@code FieldStrategy.NOT_NULL} 把 null 列从 INSERT
- *       里省掉 → MySQL 严格模式报 {@code 1364 Field 'creater' doesn't have a default value} → 接口 500；</li>
- *   <li>{@link Category}/{@link CourseCatalogue}/{@link CourseCatalogueDraft}/
- *       {@link CourseContentDraft}/{@link CourseDraft}/{@link CourseTeacherDraft}：
- *       {@code creater/updater} 是 {@code bigint NOT NULL DEFAULT '0'}，漏注解<b>不报错</b>，
- *       代价是审计列<b>静默落成 0</b>——分类、目录、课程草稿"谁建的、谁改的"彻底丢失。
- *       这一档更危险：没有异常、没有日志，只有事后追责时才发现查不出操作人。</li>
- * </ul>
- *
- * <p><b>覆盖面</b>：本测试只能看到 tj-course 模块自己的实体（测试类路径不跨模块，
- * 也刻意不去改 pom 加依赖）。本模块带 {@code creater/updater} 的实体共 10 个，全部覆盖。
- * 其它模块由各自模块的 {@code MyBatisAutoFillRegistrationTest} 覆盖：message-service（4 个）、
- * tj-trade（3 个）、pay-service（3 个）、tj-auth（3 个）、tj-media（2 个）、
- * tj-exam（1 个）、tj-user（2 个）、tj-promotion（1 个）。</p>
- *
- * <p><b>为什么不用 Spring 容器</b>：{@code TableInfoHelper.initTableInfo} 是纯反射的元数据初始化，
- * 不连库、不起容器，{@code mvn test} 秒级可跑。同一个 JVM 里对同一个类重复调用是安全的：
- * {@code initTableInfo} 命中 {@code TABLE_INFO_CACHE} 后会直接返回缓存，缓存里的标志也是
- * 首次初始化时按注解算好的；若传入的 {@code Configuration} 与缓存里的不是同一个实例，
- * 它会用新配置重新初始化并重算标志，不会把旧结果串给新配置。</p>
+ * 验证本模块实体的 fill 注解能触发 MyBatis-Plus 审计字段填充。
+ * <p>仅初始化实体元数据，不连接数据库；真实 INSERT 往返由 tj-common 的相关测试覆盖。
  */
 class MyBatisAutoFillRegistrationTest {
 

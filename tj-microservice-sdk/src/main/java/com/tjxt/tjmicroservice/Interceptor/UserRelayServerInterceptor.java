@@ -12,21 +12,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.grpc.server.GlobalServerInterceptor;
 
 /**
- * gRPC 服务端用户信息接收拦截器。
- * 职责：从 Metadata 取出 user-info，放入 UserContext。
- * 说明：请求结束后清理 ThreadLocal，防止线程复用污染。
- *       @GlobalServerInterceptor 由 Spring gRPC 识别，注册为 Bean 后对全部 gRPC 服务端生效
- *       （注册见 GrpcRelayAutoConfiguration）。
- *
- * 【为什么在每个回调里 set 一次，而不是在 interceptCall 里 set 一次】
- *   grpc-java 会把业务回调从传输线程「跳」到应用线程执行（ServerImpl 的
- *   JumpToApplicationThreadServerStreamListener，应用线程池或虚拟线程都可能换线程）。
- *   interceptCall 跑在传输线程上，而业务方法在 onHalfClose / onMessage 里执行，
- *   两者常常不是同一个线程 —— ThreadLocal 跟线程走，在 interceptCall 里 set 会被丢掉
- *   （表现为业务里 UserContext.getUser() / getUserId() 为 null）。
- *   本拦截器原来就是在 interceptCall 里设置的，存在这个隐患；现在改为每个回调入口重新 set，
- *   在同线程与换线程两种模型下都正确。
- * 注意：JSON 解析仍只在 interceptCall 里做一次，回调里只是把解析结果 set 进 ThreadLocal。
+ * 从 gRPC Metadata 恢复两套用户上下文，并在调用结束时清理。
+ * <p>Metadata 使用明文 JSON，与 HTTP 的 Base64 用户头不同。
  */
 @Slf4j
 @GlobalServerInterceptor

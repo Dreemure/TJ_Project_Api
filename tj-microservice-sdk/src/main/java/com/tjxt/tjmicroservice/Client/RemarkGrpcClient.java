@@ -74,26 +74,8 @@ public class RemarkGrpcClient {
     }
 
     /**
-     * 批量查询业务对象的点赞数（<b>总数</b>，与"谁点的赞"无关）。
-     *
-     * <p><b>为什么返回 {@code Map<Long, Integer>} 而不是 {@code List<LikedTimesDTO>}</b>：
-     * 调用方的用法固定是"拿着一屏记录逐条填充 VO"，即按 bizId 取值 ——
-     * Map 让这一步是 O(1)，且"缺失的键 = 查不到"与 proto 的契约（查不到的 bizId 不出现在结果里）
-     * 天然对齐，调用方写 {@code map.getOrDefault(id, 0)} 就是兜底。
-     * 若返回 List，每个调用方都要自己再转一次 Map（或写成 O(n²) 的 contains 查找），
-     * 把这段转换放在客户端里只做一次。</p>
-     *
-     * <p><b>降级语义</b>：rpc 失败 / bizType 为空（记一条 warn）/ 入参为空 都返回空 Map，
-     * 调用方按 0 兜底（与 {@code isBizLiked} 缺 bizType 或失败时返回空 Set 是同一套设计：
-     * 点赞数显示 0 只是数字不准，抛异常会让整页列表查询失败）。</p>
-     *
-     * <p><b>★ 数据来源与时效性</b>：服务端返回的是 remark 侧<b>点赞集合</b>
-     * {@code likes:set:biz:type:{bizType}:{bizId}} 的基数（{@code SCARD}），
-     * 即"当前有多少人赞过"—— 精确的实时值，不受 remark 的
-     * {@code LikedTimesCheckJob} / 定时通知链路影响。
-     * 特别说明：它<b>不是</b>读 {@code likes:times:type:{bizType}} 那个 ZSet ——
-     * 那个 ZSet 是定时任务用 {@code ZPOPMIN} 取走即删的"待通知增量队列"（不是点赞数存储），
-     * 谁拿它当查询源，谁就会在定时任务真正被调度之后把点赞数整片显示成 0。</p>
+     * 批量读取点赞集合的实时基数，按业务 ID 返回 Map。
+     * <p>类型为空、空入参或 RPC 失败时返回空 Map，调用方按 0 兜底。
      *
      * @param bizIds  待查询的业务id列表（如笔记id、回答/评论id）
      * @param bizType 业务类型（{@code LikeBizType.QA} / {@code LikeBizType.NOTE}），<b>必传</b>；

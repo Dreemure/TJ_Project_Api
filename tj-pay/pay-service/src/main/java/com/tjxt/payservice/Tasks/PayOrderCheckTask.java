@@ -15,25 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 支付单对账任务：扫描"待支付"的支付单，逐个向渠道查询真实状态并回写。
- *
- * <p>迁移自老项目 xxl-job 的 {@code PayOrderCheckTask#checkPayOrderStatus}
- * （{@code @XxlJob("payOrderCheckHandler")}）。<b>Bean 名沿用老 handler 名</b>
- * {@code payOrderCheckHandler}：PowerJob 的 BUILT_IN 处理器就是按 Bean 名查找的，
- * 这样运维在 PowerJob 控制台配置的任务标识与老项目一致，排障话术不用改。</p>
- *
- * <h3>分片/分页语义如何平移</h3>
- * <p>老代码：{@code index = XxlJobHelper.getShardIndex() + 1} 作为页码、
- * {@code jobParam} 作为每页条数，也就是"<b>一个分片处理一页</b>"，
- * 分片数 = 执行器数量，靠调度中心配置保证不重不漏。</p>
- * <p>PowerJob 的等价物是 {@link MapProcessor} 的"根任务拆子任务"模型：
- * 根任务先查一次总数算出总页数，再按页 {@code map(...)} 成子任务，
- * 由 PowerJob 自己分发到各 worker 执行（见 tj-message 的 {@code NoticeJobProcessor}，
- * 本项目既有的 PowerJob 分页写法）。相比老实现，这个模型<b>不依赖"分片数恰好等于页数"</b>，
- * 少配一个执行器就不会漏页，语义更稳。</p>
- *
- * <h3>参数</h3>
- * <p>{@code jobParams} 仍是每页条数（与老代码同义）；非数字时默认 10。</p>
+ * 支付单对账任务，Bean 名为 payOrderCheckHandler。
+ * <p>根任务按页拆分 Map 子任务；jobParams 为每页条数，非法时默认 10。
  */
 @Slf4j
 @Component("payOrderCheckHandler")

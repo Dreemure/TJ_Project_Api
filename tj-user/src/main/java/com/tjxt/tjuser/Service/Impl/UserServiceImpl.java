@@ -60,6 +60,8 @@ import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.USER_ID_NOT_EXISTS;
  * <p>
  * 依赖说明：{@code AuthGrpcClient} 只用于 {@link #myInfo()} 反查员工角色名，
  * 底层失败会降级返回 null，因此这里必须对 null 做兜底，不能直接取字段。</p>
+ *
+ * @author Dream
  */
 @Service
 @RequiredArgsConstructor
@@ -446,6 +448,34 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             throw new BadRequestException(USER_ID_NOT_EXISTS);
         }
         return user.getId();
+    }
+
+    @Override
+    public Long exchangeUserIdWithWxOpenid(String openid) {
+        if (StringUtils.isBlank(openid)) {
+            return null;
+        }
+        User user = lambdaQuery().eq(User::getWxOpenid, openid.trim()).one();
+        return user == null ? null : user.getId();
+    }
+
+    @Override
+    @Transactional
+    public void bindWxOpenid(Long userId, String openid, String unionid) {
+        if (userId == null || StringUtils.isBlank(openid)) {
+            throw new BadRequestException("微信绑定参数不完整");
+        }
+        User current = getById(userId);
+        if (current == null || current.getType() != UserType.STUDENT) {
+            throw new BadRequestException("学生账号不存在");
+        }
+        User owner = lambdaQuery().eq(User::getWxOpenid, openid.trim()).one();
+        if (owner != null && !userId.equals(owner.getId())) {
+            throw new BadRequestException("该微信账号已经绑定其他学生账号");
+        }
+        current.setWxOpenid(openid.trim())
+                .setWxUnionid(StringUtils.hasText(unionid) ? unionid.trim() : null);
+        updateById(current);
     }
 
     @Override

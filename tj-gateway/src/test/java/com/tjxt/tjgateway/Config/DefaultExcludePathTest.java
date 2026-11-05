@@ -9,22 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 锁住"代码级兜底白名单必须能匹配真实路由"这个约束。
- *
- * <h3>为什么值得为它单独写一个测试</h3>
- * 这份兜底的作用是"某环境 Nacos 配置没同步时，登录/公钥这些必须公开的路径不会 401"。
- * 它曾经写的是 `/auth/jwks`、`/auth/accounts/login` —— **少了 `/v2`**，而控制器实际是
- * {@code @RequestMapping("/v2/accounts")}、{@code @RequestMapping("/v2/jwks")}，
- * 网关看到的是带 `/auth` 前缀的 `/auth/v2/**`。
- *
- * <p>于是 {@code AntPathMatcher} 一条都匹配不上 —— 这份兜底**完全失效**，而且：
- * 它不报错、不告警，跟配置项取并集之后看起来"白名单更长了"，
- * 单测里也从来没人断言过"它到底能不能匹配上真实路径"。
- * 这正是本项目里最该警惕的一类缺陷：**配错了不报错、只是静默不生效**。</p>
- *
- * <p>所以这里用**与运行时同一个匹配器**（{@link ExcludePathMatcher}，内部就是
- * Spring 的 {@code AntPathMatcher}）去断言真实路由确实被放行 —— 而不是去比对字符串字面量，
- * 那样改个写法就测不出来了。</p>
+ * 使用运行时匹配器验证代码级白名单能够匹配真实路由。
  */
 class DefaultExcludePathTest {
 

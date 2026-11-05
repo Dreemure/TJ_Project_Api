@@ -35,6 +35,8 @@ public class AuthProperties {
         private String privateKeyPath;
         /** 公钥路径 */
         private String publicKeyPath;
+        /** 允许使用 classpath 内置开发密钥，生产环境必须保持 false。 */
+        private boolean allowDefaultKey = false;
         /** 算法（默认 RS256） */
         private String algorithm = "RS256";
         /** 签发者 */

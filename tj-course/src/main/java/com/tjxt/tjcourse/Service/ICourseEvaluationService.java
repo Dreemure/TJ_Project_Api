@@ -11,7 +11,6 @@ import com.tjxt.tjcourse.Model.Vo.CourseEvaluationVO;
 /**
  * 课程评价服务。
  *
- * @author 虎哥
  */
 public interface ICourseEvaluationService extends IService<CourseEvaluation> {
 

@@ -24,30 +24,7 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 促销服务 gRPC 服务端实现（PromotionService，5 个 RPC）。
- *
- * <p><b>注册方式</b>：继承生成类的 {@code PromotionServiceImplBase}（它实现了 {@code BindableService}），
- * 加 Spring 的 {@code @Service} 让组件扫描收进来即可 —— Spring gRPC 会把容器里所有
- * {@code BindableService} Bean 绑定到 gRPC 服务端，不需要额外注册代码。
- * 端口在 {@code promotion-service.yaml} 的 {@code spring.grpc.server.port}（约定 = HTTP 端口 + 1000，默认 11023）。</p>
- *
- * <p><b>与客户端的分工</b>：{@code PromotionGrpcClient} 负责 proto → 业务 DTO 的转换与降级
- * （失败返回空集合/null），本类负责业务 DTO → proto，<b>不做降级</b>（失败就返回 gRPC 错误码，
- * 由调用方决定怎么兜底）。业务逻辑一律下沉到 {@link IDiscountService}/{@link IUserCouponService}，
- * 与 REST 入口（{@code UserCouponController}）共用同一套口径。</p>
- *
- * <p><b>5 个 RPC 与老项目的对应关系</b>：
- * <ol>
- *   <li>{@code FindDiscountSolution} → 老 {@code IDiscountService.findDiscountSolution(orderCourses)}
- *       （老的入参只有课程，用户券从 UserContext 取；新契约显式给 userCouponIds + rules + courses）；</li>
- *   <li>{@code QueryDiscountDetailByOrder} → 老 {@code IDiscountService.queryDiscountDetailByOrder(OrderCouponDTO)}；</li>
- *   <li>{@code WriteOffCoupon} → 老 {@code IUserCouponService.writeOffCoupon(userCouponIds)}；</li>
- *   <li>{@code RefundCoupon} → 老 {@code IUserCouponService.refundCoupon(userCouponIds)}；</li>
- *   <li>{@code QueryDiscountRules} → 老 {@code IUserCouponService.queryDiscountRules(userCouponIds)}。</li>
- * </ol>
- * </p>
- */
+/** 优惠券 gRPC 接口，复用业务层并转换协议对象。 */
 @Slf4j
 @Service
 @RequiredArgsConstructor

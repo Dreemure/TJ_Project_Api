@@ -11,24 +11,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * IJPay 的初始化配置。
- *
- * <p><b>为什么需要这个类</b>：IJPay 有两种取凭据的方式 ——
- * <ul>
- *   <li>支付宝：{@code AliPayApi.xxxToResponse(AlipayClient, ...)} 这组重载可以**显式传客户端**，
- *       所以本项目把 {@link AliPayApiConfig} 做成 Bean 注入到 {@code AliPayService}，
- *       全程不依赖静态全局状态（多商户/多线程下更安全）。</li>
- *   <li>微信 V2：{@code WxPayApi.pushOrder(...)} 只接收参数 Map，签名用的商户密钥是从
- *       {@link WxPayApiConfigKit} 的全局配置里取的 —— 这是 IJPay 的设计，
- *       所以这里在启动时注册一次。</li>
- * </ul>
- * </p>
- *
- * <p><b>为什么微信选 V2 而不是 V3</b>：老项目是手写 V3 HTTP（wechatpay-apache-httpclient），
- * 而 IJPay 的 V3 低层方法（{@code v3/v3Execution}）参数多且顺序无法从 jar 里稳定确认；
- * V2 的 {@code pushOrder(boolean, Map)} 入参是纯 Map、响应是 XML（{@code WxPayKit.xmlToMap} 解析），
- * 语义明确且本项目 {@code SignUtils} 已支持 V2 验签。V2 仍被微信支持，扫码支付/查单/退款能力完整；
- * 若将来要升 V3，只需替换本类的 wx 配置与 {@code WxPayService} 的内部实现，接口不变。</p>
+ * 初始化 IJPay：支付宝客户端以 Bean 显式注入，微信 V2 配置注册到 WxPayApiConfigKit。
+ * <p>微信配置为进程级全局状态，当前按单商户使用。
  */
 @Slf4j
 @Configuration

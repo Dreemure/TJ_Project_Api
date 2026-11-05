@@ -56,9 +56,10 @@ tj:
     jwt:
       # 签发者：网关、下游服务校验 token 时会比对（网关留空即不校验）
       issuer: tj-auth
-      # 密钥位置（PKCS#8 私钥 / X.509 公钥）；与 docker/nacos/auth-service.yaml 保持一致
-      private-key-path: classpath:keys/private_key.pem
-      public-key-path: classpath:keys/public_key.pem
+      # 生产密钥必须由环境变量或挂载文件提供；没有配置时 auth 服务拒绝启动。
+      private-key-path: ${TJ_JWT_PRIVATE_KEY:}
+      public-key-path: ${TJ_JWT_PUBLIC_KEY:}
+      allow-default-key: ${TJ_JWT_ALLOW_DEFAULT_KEY:false}
       # 有效期
       token-ttl: 30m
       refresh-ttl: 7d
@@ -77,3 +78,5 @@ tj:
       app-secret: ${TJ_WX_SECRET:}
       # 可指向 mock 服务，便于在没有真实小程序凭据时联调
       code2-session-url: ${TJ_WX_CODE2SESSION_URL:https://api.weixin.qq.com/sns/jscode2session}
+      access-token-url: ${TJ_WX_ACCESS_TOKEN_URL:https://api.weixin.qq.com/cgi-bin/token}
+      phone-number-url: ${TJ_WX_PHONE_NUMBER_URL:https://api.weixin.qq.com/wxa/business/getuserphonenumber}

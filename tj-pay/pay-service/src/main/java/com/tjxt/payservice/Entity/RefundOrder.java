@@ -16,33 +16,8 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * <p>
- * 退款订单（表 {@code tj_pay.refund_order}）
- * </p>
- *
- * <p>字段与类型依据 {@code db/schema.sql} 的 DDL。</p>
- *
- * <p><b>主键策略与审计字段</b>：同 {@code PayOrder} —— {@code id} 保持
- * {@link IdType#ASSIGN_ID}（DDL 的 {@code AUTO_INCREMENT=1588164197026390019} 同样说明
- * 线上是应用侧赋雪花 id）。审计字段原先的"已知缺口"已补齐：
- * {@code creater → @TableField(fill = FieldFill.INSERT)}、
- * {@code updater → @TableField(fill = FieldFill.INSERT_UPDATE)}。
- * {@code refund_order} 的 {@code creater/updater} 是
- * {@code bigint NOT NULL DEFAULT '0'}，缺注解不报 1364，但审计列会<b>静默落 0</b>
- * ——退款单的"谁建的/谁改的"（例如手工对账补单是谁操作的）会查不出来。</p>
- *
- * <p><b>⚠ status 语义存在"DDL 注释 vs 代码枚举"冲突，本类以代码枚举为准</b>：
- * DDL 注释写的是「0：未提交，1：退款中，2：退款失败，3：退款成功」，
- * 而老代码实际使用的 {@link RefundStatus} 是「0:未提交, 1:未知/进行中, 2:退款成功, 3:退款失败」
- * —— 2 与 3 的含义正好相反。老代码全链路（{@code RefundOrder.success()/failed()}、
- * 定时对账、第三方层 {@code RefundResponse.refundSuccess()}）走的都是枚举，且线上
- * {@code refund_order} 存量数据里 status=2 的记录 result_msg 是 'Business Failed'
- * 这类失败文案，说明 DDL 注释才是错的。
- * 为避免"改了行为"，本类严格跟随枚举，并在报告里把这个不一致单独提出，交由上游确认。</p>
- *
- * <p>另注：{@code biz_refund_order_no} 上只有普通索引（{@code KEY index_biz_order_id}）
- * <b>没有唯一约束</b>，所以"同一子订单不能被重复退款"只能靠分布式锁 + 状态机保证，
- * 见 {@code RefundOrderServiceImpl#applyRefund}。</p>
+ * 退款订单，主键由应用分配；操作人字段声明自动填充。
+ * <p>状态以 RefundStatus 为准，不依据 DDL 中的旧注释调整取值。
  */
 @Data
 @EqualsAndHashCode(callSuper = false)

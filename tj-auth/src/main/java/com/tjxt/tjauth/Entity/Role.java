@@ -17,19 +17,8 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 角色实体。
- * 职责：映射 role 表，定义角色基础信息（代号、名称、类型）。
- * 说明：
- *   - code 为角色代号（如 admin、teacher），JWT 中的 roleName 用的就是它
- *   - type 分为固定角色（不可删）和自定义角色
- *   - 审计字段由 MyBatis-Plus 自动填充：本表（{@code db/schema.sql} 的
- *     {@code tj_auth.role}，第 220 行）的 {@code creater/updater} 是
- *     {@code bigint NOT NULL DEFAULT '0'}（第 227-228 行），漏注解不会报 1364，
- *     而是<b>静默落成 0</b>——记不住这个角色是谁建的、谁改的。
- *     注解是填充器的开关：MP 3.5.x 只在字段带 {@code @TableField(fill = ...)} 时
- *     才调用 {@code MetaObjectHandler}（门是 {@code TableInfo.isWithInsertFill()}，
- *     由注解纯推导），没有注解时填充器一次都不执行
- *   - deleted 为逻辑删除标识
+ * 角色实体，code 用作 JWT 中的角色代号。
+ * <p>固定角色与自定义角色按 type 区分；审计字段须声明填充注解。
  */
 @Data
 @EqualsAndHashCode(callSuper = false)

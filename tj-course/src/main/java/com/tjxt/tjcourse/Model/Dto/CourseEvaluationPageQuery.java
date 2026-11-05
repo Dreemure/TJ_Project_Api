@@ -16,7 +16,6 @@ import lombok.EqualsAndHashCode;
  * order by 列名且没有白名单校验。评价列表只有一个合理排序（时间倒序，正好走
  * {@code idx_course_time}），所以排序在 Service 里写死，不暴露给前端。</p>
  *
- * @author 虎哥
  */
 @EqualsAndHashCode(callSuper = true)
 @Data

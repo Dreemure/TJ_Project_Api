@@ -17,32 +17,8 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * <p>
- * 优惠券的规则信息（表 {@code coupon}）
- * </p>
- * <p>
- * 表结构依据 {@code db/schema.sql} 的 {@code tj_promotion.coupon}：
- * id / name / type / discount_type / specific / discount_value / threshold_amount /
- * max_discount_amount / obtain_way / issue_begin_time / issue_end_time / term_days /
- * term_begin_time / term_end_time / status / total_num / issue_num / used_num / user_limit /
- * ext_param / 审计四字段。
- * </p>
- * <p>
- * 两处与旧项目一致的细节：
- * <ul>
- *   <li>{@code name} 与 {@code specific} 是 MySQL 关键字，必须用反引号转义；</li>
- *   <li>主键在 schema 里没有 AUTO_INCREMENT，所以用 {@link IdType#ASSIGN_ID}（雪花）由应用侧生成。</li>
- * </ul>
- * 审计字段（create_time/update_time/creater/updater）：本表（{@code db/schema.sql} 的
- * {@code tj_promotion.coupon}，第 2815 行）<b>确实有</b> {@code creater/updater} 列
- * （第 2838-2839 行，都是 {@code bigint DEFAULT NULL}），所以 {@code creater} 加了
- * {@code @TableField(fill = FieldFill.INSERT)}、{@code updater} 加了
- * {@code @TableField(fill = FieldFill.INSERT_UPDATE)}——<b>不是</b>"不用加注解"。
- * MP 3.5.x 只在字段带 {@code fill} 注解时才调用 tj-common 的
- * {@code MyBatisAutoFillHandler}（门是 {@code TableInfo.isWithInsertFill()}，
- * 由注解纯推导），没有注解时填充器一次都不执行：插入不报错，但审计列静默变 NULL，
- * 优惠券"谁建的/谁改的"（谁发的券、谁改的库存）就查不出来了。
- * {@code create_time/update_time} 有 {@code DEFAULT CURRENT_TIMESTAMP} 兜底。</p>
+ * 优惠券实体，使用应用分配的主键；name、specific 列保留转义。
+ * <p>审计字段由 MyBatis-Plus 按 fill 注解填充。
  */
 @Data
 @EqualsAndHashCode(callSuper = false)

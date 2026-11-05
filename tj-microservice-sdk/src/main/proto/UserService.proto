@@ -10,6 +10,12 @@ service UserService {
   // 根据手机号查询用户id
   rpc ExchangeUserIdWithPhone (ExchangeUserIdWithPhoneRequest) returns (ExchangeUserIdWithPhoneResponse);
 
+  // 根据微信小程序 openid 查询用户id
+  rpc ExchangeUserIdWithWxOpenid (ExchangeUserIdWithWxOpenidRequest) returns (ExchangeUserIdWithWxOpenidResponse);
+
+  // 将微信 openid 绑定到当前学生账号
+  rpc BindWxOpenid (BindWxOpenidRequest) returns (BindWxOpenidResponse);
+
   // 登录接口
   rpc QueryUserDetail (QueryUserDetailRequest) returns (LoginUserDTO);
 
@@ -48,6 +54,24 @@ message QueryUserByIdRequest {
 // ==================== 响应体 ====================
 message ExchangeUserIdWithPhoneResponse {
   int64 userId = 1;                  // 用户id
+}
+
+message ExchangeUserIdWithWxOpenidRequest {
+  string openid = 1;                 // 微信小程序 openid
+}
+
+message ExchangeUserIdWithWxOpenidResponse {
+  int64 userId = 1;                  // 用户id，查不到时为 0
+}
+
+message BindWxOpenidRequest {
+  int64 userId = 1;
+  string openid = 2;
+  string unionid = 3;
+}
+
+message BindWxOpenidResponse {
+  bool bound = 1;
 }
 
 message QueryUserTypeResponse {

@@ -23,27 +23,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 请求签名验证过滤器（协议见 {@code docs/request-signing.md}）。
- *
- * <h3>默认关闭，按路径启用</h3>
- * <p>{@code tj.sign.enabled=false} 时本过滤器**完全不生效**（连 Bean 都不创建）——
- * 这是刻意的默认值：客户端还在逐步接入签名，一上来就强制会让未接入的客户端直接不可用，
- * 也就是"不能影响既有功能"。启用后也支持按路径**白名单/黑名单**细调。</p>
- *
- * <h3>DPoP 风格：不读请求体（这是本实现的简化关键）</h3>
- * <p>规范串只含 {@code METHOD / PATH / QUERY / TIMESTAMP / NONCE}，**不含 body 摘要**。
- * 依据是 RFC 9449 的立场 —— 报文完整性由 TLS 层负责，应用层签名只做
- * "绑定发送者 + 防重放"。详见 {@code docs/request-signing.md} §3。</p>
- *
- * <p><b>这个选择省掉了两个真实的坑</b>（初版设计签 body 时都踩到了）：
- * <ol>
- *   <li><b>响应式请求体是一次性流</b>：读完必须重新包装成
- *       {@code ServerHttpRequestDecorator} 才能让下游 Controller 读到参数，
- *       否则表现为"接口突然收不到参数"而日志一片空白；</li>
- *   <li><b>全量缓存大 body 有 OOM 风险</b>：只能设上限，超限就得"跳过校验"，
- *       从而留下一个说不清的安全缺口。</li>
- * </ol>
- * 不签 body 之后，网关对请求体是**完全透明的**，既不消费也不缓存。</p>
+ * 按配置路径验证请求签名，默认关闭。
+ * <p>只签 METHOD、PATH、QUERY、TIMESTAMP、NONCE，不读取请求体；正文完整性依赖 TLS。
+ * <p>协议与适用范围见 docs/request-signing.md。
  */
 @Slf4j
 @Component
@@ -166,24 +148,8 @@ public class RequestSignFilter implements WebFilter, Ordered {
     }
 
     /**
-     * 算 nonce 的 Redis TTL：以"这条请求按自己的时间戳什么时候失效"为准，而不是"从现在起一个时间窗"。
-     *
-     * <h3>为什么不能用固定 window（这是一个真实的重放窗口）</h3>
-     * <p>时间窗判定是 {@code |now - ts| <= window}（两侧各放宽 window），而 TTL 是从**收到请求的时刻**
-     * 起算的。客户端时钟快时 {@code ts > now}，该请求直到 {@code ts + window} 仍算合法 ——
-     * 也就是比"收到时刻"还晚最多 window 秒。若 TTL 只给 window，
-     * nonce key 会在该请求**自己的时间戳**那一刻就过期，于是被截获的同一个请求
-     * 可以在 {@code [t0+window, t0+2*window]} 里重放成功（防重放形同虚设，最长多留 300s）。</p>
-     * <p>取 {@code ts + window - now} 后，key 的存活时间恰好覆盖到该请求自身失效的那一刻，
-     * 重放窗口归零；对时钟慢的请求（{@code ts < now}）TTL 自然变短，也不浪费 Redis 内存。</p>
-     *
-     * <h3>为什么必须 clamp 到 &ge; 1s</h3>
-     * <p>时间窗用的是 {@code >}（{@code |Δ| = window} 放行），所以走到这里时 {@code ts + window - now >= 0}，
-     * 边界上会等于 <b>0</b>。而 {@code SET ... EX 0} 在 Redis 里是"立即过期"（等于没做防重放），
-     * 负数更是直接报错让整条验签链路 500。所以统一 clamp 到 1s ——
-     * 防重放至少要挡住"同一秒内重放两次"这个最基本的场景。</p>
-     *
-     * <p>包级可见是为了单测能直接钉住这段边界计算（不必为它起 Redis）。</p>
+     * nonce 存活至请求时间戳加允许时间窗，覆盖客户端时钟超前的情况。
+     * <p>TTL 最小为 1 秒，避免边界请求使用零过期时间。
      */
     static Duration nonceTtl(long now, long ts, long windowSeconds) {
         long ttlSeconds = ts + windowSeconds - now;

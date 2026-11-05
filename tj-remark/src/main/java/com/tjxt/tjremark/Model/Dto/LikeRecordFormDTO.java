@@ -2,6 +2,7 @@ package com.tjxt.tjremark.Model.Dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
 /**
@@ -15,7 +16,6 @@ import lombok.Data;
  * 若前端不传而代码直接取值参与三元表达式，会拆箱 NPE；在入口处拦住它，
  * 比在业务分支里到处判空更省事。</p>
  *
- * @author 虎哥
  */
 @Data
 @Schema(description = "点赞记录表单实体")
@@ -26,7 +26,7 @@ public class LikeRecordFormDTO {
     private Long bizId;
 
     @Schema(description = "点赞业务类型")
-    @NotNull(message = "业务类型不能为空")
+    @NotBlank(message = "业务类型不能为空")
     private String bizType;
 
     @Schema(description = "是否点赞，true：点赞；false：取消点赞")

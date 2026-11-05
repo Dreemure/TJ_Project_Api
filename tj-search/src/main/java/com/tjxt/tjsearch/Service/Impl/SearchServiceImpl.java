@@ -48,25 +48,8 @@ import java.util.stream.Collectors;
 import static com.tjxt.tjsearch.Repository.CourseRepository.PUBLISH_TIME;
 
 /**
- * 课程搜索实现（ES 官方 Java API 客户端）。
- *
- * <p><b>与老项目的差异（客户端替换）</b>：老项目用 ES 7 的 {@code RestHighLevelClient} +
- * {@code QueryBuilders}/{@code SearchRequest}；新项目 pom 里只有 ES 8 官方客户端
- * {@code co.elastic.clients:elasticsearch-java}，因此每个查询改写为等价的强类型 DSL。
- * <b>查询语义（match_phrase / term / terms / range / sort / from-size / highlighter / _source excludes）
- * 与返回结构保持不变</b>。三处实现层面的等价替换：</p>
- * <ol>
- *     <li>老代码用 {@code JsonUtils.toBean(hit.getSourceAsString(), Xxx.class)} 手工反序列化，
- *         这里直接以 {@code Course}/{@code CourseVO} 作为 search 的文档类型，由
- *         {@code JacksonJsonpMapper} 完成映射（字段名不变，结果一致）；</li>
- *     <li>高亮结果：老代码 {@code HighlightField#getFragments()} 是 {@code Object[]}，
- *         新客户端是 {@code Map<String, List<String>>}，用 {@code String.join("")} 合并；</li>
- *     <li>教师姓名：Feign {@code UserClient#queryUserByIds} → gRPC {@code UserGrpcClient#queryUserByIds}
- *         （失败降级返回 null/空集合，见下面各处的判空）。</li>
- * </ol>
- *
- * <p><b>关于 {@code categoryCache}</b>：老项目本类注入了它但方法体里从未使用（真正用的是
- * {@code interestsService}），这里保留同名字段是为了与老代码可对照，不改变行为。</p>
+ * 课程搜索、推荐及热榜查询，包含高亮和结果转换。
+ * <p>用户信息查询失败按客户端约定降级。
  */
 @Slf4j
 @Service
@@ -273,22 +256,7 @@ public class SearchServiceImpl implements ISearchService {
     }
 
     /**
-     * 首页搜索框的"热门搜索"。
-     *
-     * <p><b>数据从哪来</b>：直接查 {@code course} 索引里销量最高的若干门课，把课程名当搜索词。
-     * 不单独维护热搜词表 —— 用课程名的好处是"点了一定搜得到"，
-     * 而运营维护的词表最容易出的问题就是站内根本没有对应的课。</p>
-     *
-     * <p><b>为什么用 {@code Course} 而不是 {@code CourseVO} 做映射类型</b>：
-     * 这里只要 id / name / publishTime / sold 四个字段，用 {@code Course} 最直接。
-     * 更重要的是 —— {@code CourseVO} 是**搜索接口的对外契约**，它的 {@code EXCLUDE_FIELDS}
-     * 会过滤 {@code _source}；用它会让"过滤规则"和"这个接口要的字段"耦在一起，
-     * 将来改搜索的字段过滤就会莫名其妙影响热搜。</p>
-     *
-     * <p><b>为什么 {@code name} 必须是纯文本</b>：搜索接口会把 ES 高亮标签（{@code <em>}）拼进课程名。
-     * 热搜这边**没有请求高亮**，所以 {@code _source} 里的 {@code name} 本来就是原文；
-     * 但为了不依赖"恰好没开高亮"这一点，这里额外做了一次标签剥离 ——
-     * 这个字段最终会渲染在用户的搜索框里，宁可多一步清洗也不要显示成字面量尖括号。</p>
+     * 返回畅销课程名作为热搜词，输出纯文本，不包含高亮标签。
      */
     @Override
     public List<TrendingItemVO> queryTrendingItems() {

@@ -1,6 +1,7 @@
 package com.tjxt.tjauth.Utils;
 
 
+import com.tjxt.tjauth.Config.AuthProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
@@ -19,23 +20,27 @@ import java.util.Base64;
  * RSA 密钥加载工具。
  * 职责：从 PEM 文件读取公钥/私钥，支持 classpath: 和 file: 两种前缀（也支持裸文件路径）。
  * 说明：
- *   - 未配置密钥路径、或配置的路径不可用时，回退到内置默认密钥（classpath:keys/*.pem）并打印告警，
- *     保证本地开发开箱可用；生产环境请通过 tj.auth.jwt.private-key-path / public-key-path 显式配置
+ *   - 只有显式开启 tj.auth.jwt.allow-default-key 时才允许使用 classpath 内置开发密钥，
+ *     生产环境密钥缺失或不可读时直接启动失败
  *   - 私钥为 PKCS#8（BEGIN PRIVATE KEY），公钥为 X.509（BEGIN PUBLIC KEY）
+ *
+ * @author Dream
  */
 @Slf4j
 @Component
 public class RsaKeyLoader {
 
-    /** 内置默认私钥（仅供开发环境使用，与 docker/nacos/auth-service.yaml 的路径保持一致） */
+    /** 内置默认私钥（仅供 local profile 开发环境使用） */
     private static final String DEFAULT_PRIVATE_KEY_LOCATION = "classpath:keys/private_key.pem";
-    /** 内置默认公钥（仅供开发环境使用，与 docker/nacos/auth-service.yaml 的路径保持一致） */
+    /** 内置默认公钥（仅供 local profile 开发环境使用） */
     private static final String DEFAULT_PUBLIC_KEY_LOCATION = "classpath:keys/public_key.pem";
 
     private final ResourceLoader resourceLoader;
+    private final AuthProperties authProperties;
 
-    public RsaKeyLoader(ResourceLoader resourceLoader) {
+    public RsaKeyLoader(ResourceLoader resourceLoader, AuthProperties authProperties) {
         this.resourceLoader = resourceLoader;
+        this.authProperties = authProperties;
     }
 
     /** 加载私钥（PKCS#8 PEM） */
@@ -69,26 +74,26 @@ public class RsaKeyLoader {
      * @param configKey       tj.auth.jwt 下的配置项名（仅用于日志）
      */
     private byte[] readDer(String location, String defaultLocation, String type, String configKey) {
-        Exception failure = null;
         if (StringUtils.hasText(location)) {
+            if (defaultLocation.equals(location) && !authProperties.getJwt().isAllowDefaultKey()) {
+                throw new IllegalStateException("当前环境禁止使用 classpath 内置" + type
+                        + "，请改用 tj.auth.jwt." + configKey + " 指向挂载文件");
+            }
             try {
                 return decodePem(location);
             } catch (Exception e) {
-                failure = e;
-                log.warn("加载{}失败：{}（{}），尝试回退到内置默认密钥 {}",
-                        type, location, e.getMessage(), defaultLocation);
+                throw new IllegalStateException("加载" + type + "失败：" + location, e);
             }
-        } else {
-            log.warn("未配置 tj.auth.jwt.{}，使用内置默认{}：{}", configKey, type, defaultLocation);
         }
+        if (!authProperties.getJwt().isAllowDefaultKey()) {
+            throw new IllegalStateException("未配置 tj.auth.jwt." + configKey
+                    + "，且当前环境禁止使用内置" + type);
+        }
+        log.warn("使用 classpath 内置开发{}：{}", type, defaultLocation);
         try {
             return decodePem(defaultLocation);
         } catch (Exception e) {
-            if (failure != null) {
-                e.addSuppressed(failure);
-            }
-            throw new IllegalStateException(
-                    "加载%s失败：%s，且内置默认密钥不可用：%s".formatted(type, location, defaultLocation), e);
+            throw new IllegalStateException("加载内置" + type + "失败：" + defaultLocation, e);
         }
     }
 

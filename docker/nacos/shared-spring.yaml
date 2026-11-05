@@ -172,6 +172,7 @@ tj:
         - search-service
         - trade-service
       CourseService:
+        - aigc-service
         - user-service
         - learning-service
         - media-service
@@ -191,8 +192,10 @@ tj:
       RemarkService:
         - learning-service
       SearchService:
+        - aigc-service
         - learning-service
       TradeService:
+        - aigc-service
         - user-service
         - course-service
       MessageService:

@@ -6,6 +6,8 @@ option java_outer_classname = "TradeProto";
 
 // ==================== 服务定义 ====================
 service TradeService {
+  // 预下单只生成确认信息，不创建支付订单。
+  rpc PrePlaceOrder (PrePlaceOrderRequest) returns (PrePlaceOrderResponse);
 
   // 批量统计课程的报名人数
   rpc CountEnrollNumOfCourse (CountEnrollNumOfCourseRequest) returns (CountEnrollNumOfCourseResponse);
@@ -55,3 +57,5 @@ message CoursePurchaseInfoDTO {
   int32 refundNum = 2;               // 退款人数
   int32 realPayAmount = 3;           // 实付总金额
 }
+message PrePlaceOrderRequest { repeated int64 courseIds = 1; }
+message PrePlaceOrderResponse { string confirmationJson = 1; }

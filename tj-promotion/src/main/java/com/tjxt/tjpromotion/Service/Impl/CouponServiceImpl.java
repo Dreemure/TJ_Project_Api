@@ -50,21 +50,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * <p>
- * 优惠券的规则信息 服务实现类
- * </p>
- *
- * <p><b>发放的两条路</b>：
- * <ol>
- *   <li>立刻发放（{@link #beginIssue}）：状态置"发放中" + 券的库存/时间写进 Redis Hash
- *       （领券 Lua 脚本读的就是这几个字段），若券是"兑换码"类型还要生成兑换码；</li>
- *   <li>预约发放：状态置"未开始"，等到发放时间由 PowerJob 任务（{@link #beginIssueByTask}）
- *       批量改成"发放中"并补缓存。</li>
- * </ol></p>
- *
- * <p><b>批量写缓存的写法</b>：老项目用 {@code redisTemplate.executePipelined + StringRedisConnection.hMSet}
- * 做管道批处理，新项目这层 Redis 连接 API 已标记为过时，且单批最多 20 条券，收益极小，
- * 这里改成等价的 {@code opsForHash().putAll} 循环（语义一致，去掉一处过时 API 风险）。</p>
+ * 优惠券查询与优惠方案计算，跨服务规则先转换为统一规则参数。
  */
 @Slf4j
 @Service
@@ -195,29 +181,9 @@ public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> impleme
     }
 
     /**
-     * 券的缓存字段。
-     * <p><b>时间单位约定</b>：两个时间都写入【毫秒】时间戳，Lua 脚本（{@code lua/*.lua}）里
-     * 同样把 {@code redis.call('time')} 的 [秒, 微秒] 换算成毫秒后比较 —— 两边单位必须一致，
-     * 改这里就要同步改那两个脚本。</p>
-     *
-     * <p><b>为什么四个字段都要兜底（相对老项目的有意增强）</b>：{@code db/schema.sql} 的
-     * {@code coupon} 表里 {@code issue_begin_time / issue_end_time / total_num / user_limit}
-     * 全部是 {@code DEFAULT NULL}（第 2762~2771 行），而老项目直接取值，会写出两种"坏值"：
-     * <ul>
-     *   <li>{@code String.valueOf((Object) null)} → 字符串 {@code "null"}，
-     *       脚本里 {@code tonumber("null")} 得 nil，再拿 nil 做比较/算术 → 脚本直接报错，领券接口 500；</li>
-     *   <li>{@code DateUtils.toEpochMilli(null)}：hutool 的实现是
-     *       {@code toInstant(null).toEpochMilli()}，对 null 会 NPE，连脚本都执行不到。</li>
-     * </ul>
-     * 因此这里统一改写"哨兵值"，并同步改了两个 Lua 脚本按同一口径解析：
-     * <ul>
-     *   <li>{@code issueEndTime = 0} → 不限制结束时间（脚本跳过"活动已结束"判断）；</li>
-     *   <li>{@code totalNum = -1}（{@link #NO_LIMIT}）→ 总量不限（跳过库存判断，也不做扣减）；</li>
-     *   <li>{@code userLimit = -1}（{@link #NO_LIMIT}）→ 不限领（用户领券次数照旧累加，只跳过次数判断）；</li>
-     *   <li>{@code issueBeginTime = 0} → 脚本本来就不读该字段，写 0 只是为了避免 NPE。</li>
-     * </ul>
-     * <b>正常路径行为不变</b>：四个字段都有值时，写出的字符串与改动前逐字相同
-     * （{@code String.valueOf(long)} 与 {@code String.valueOf(Integer)} 对非 null 值的十进制表示一致）。</p>
+     * 优惠券缓存字段：时间使用毫秒，issueEndTime=0 表示无截止时间。
+     * <p>totalNum、userLimit=-1 表示不限；issueBeginTime 缺失写 0，避免缓存构造失败。
+     * <p>这些哨兵值须与领取脚本保持一致。
      */
     private Map<String, String> couponCacheMap(Coupon coupon) {
         Map<String, String> map = new HashMap<>(4);

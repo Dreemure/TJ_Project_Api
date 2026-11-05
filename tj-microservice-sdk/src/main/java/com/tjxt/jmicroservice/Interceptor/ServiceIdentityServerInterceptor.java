@@ -17,27 +17,8 @@ import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 
 /**
- * 调用方身份授权拦截器（mTLS 的"授权"那一半）。
- *
- * <h3>解决什么问题</h3>
- * <p>启用 mTLS 后，服务间通信会校验对端证书 —— 但它只校验<b>证书是否由内部 CA 签发</b>。
- * 于是任何<b>合法</b>服务都能调任何其他服务：被攻破的 {@code remark-service}
- * 可以拿自己的真证书去调 {@code auth-service}。mTLS 全程放行，因为它问的问题
- * 只是"你是不是我们自己人"，不是"你有没有权调这个接口"。</p>
- *
- * <p>本拦截器补上后者：从 TLS 会话里取调用方证书的 <b>CN</b>（服务身份），
- * 查 {@link CallerAuthorizationProperties} 里的允许列表，不在列表就拒绝。</p>
- *
- * <h3>为什么从 TLS 会话取，而不是从 Metadata 取</h3>
- * <p>因为 Metadata 是<b>调用方自己写的</b>。如果从 Metadata 读"我是谁"，
- * 攻击者只要填一个 {@code caller=gateway-service} 就绕过了 —— 那正是我们要防的事。
- * TLS 会话里的对端证书由握手过程产生，<b>调用方无法伪造</b>（它必须持有对应私钥）。</p>
- *
- * <h3>与既有拦截器的关系</h3>
- * <p>本拦截器只做"调用方是否有权调本服务"，与
- * {@code RequestIdServerInterceptor}（链路追踪）、{@code UserRelayServerInterceptor}（登录用户透传）
- * 职责独立。它必须<b>早于业务逻辑</b>生效，所以判断放在 {@code interceptCall} 里 ——
- * 那里是唯一能在调用真正开始前拒绝的位置（用 {@code call.close} 直接结束调用）。</p>
+ * 从 TLS 会话证书读取调用方 CN，按允许列表决定是否放行 RPC。
+ * <p>不信任调用方自填的 Metadata 身份；授权检查在业务执行前完成。
  */
 @Slf4j
 @GlobalServerInterceptor

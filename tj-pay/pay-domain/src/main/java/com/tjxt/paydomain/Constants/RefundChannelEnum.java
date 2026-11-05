@@ -45,16 +45,7 @@ public enum RefundChannelEnum {
     }
 
     /**
-     * 按退款渠道码取描述。
-     *
-     * <p><b>相对老项目的有意增强（老行为是 500）</b>：老实现直接
-     * {@code RefundChannelEnum.valueOf(value).getDesc()}。退款渠道码是第三方（支付宝/微信）
-     * 回传的，枚举不可能穷举全部取值（第三方会新增资金渠道），遇到"非空但不认识"的码就抛
-     * {@link IllegalArgumentException}，会让 <b>订单分页 / 退款单查询整页 500</b>。</p>
-     *
-     * <p>这里只对"非空但非法"兜底为<b>原样返回码值</b>：既保证页面能出来，也把第三方的原始渠道码
-     * 透出给排查用。<b>已知码的映射语义完全不变</b>（例如 {@code ALIPAYACCOUNT} 仍返回"支付宝账户"，
-     * 空白值仍返回空串）。</p>
+     * 返回退款渠道展示名；空值返回空串，未知编码原样返回。
      *
      * @param value 退款渠道码（枚举名，例如 ALIPAYACCOUNT）
      * @return 渠道中文描述；value 为空白时返回空串；value 非空但枚举不认识时原样返回 value

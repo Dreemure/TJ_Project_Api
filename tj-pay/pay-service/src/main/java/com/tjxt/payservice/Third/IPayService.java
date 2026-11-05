@@ -29,21 +29,8 @@ public interface IPayService {
     PrepayResponse createPrepayOrder(String title, String orderNo, Integer amount);
 
     /**
-     * 创建小程序预支付订单（JSAPI）。
-     *
-     * <p>与 {@link #createPrepayOrder} 的差别有两处，都是渠道侧的硬要求：
-     * <ol>
-     *   <li>{@code trade_type} 必须是 {@code JSAPI} 而不是 {@code NATIVE}；</li>
-     *   <li>必须带 {@code openid} —— 微信靠它确定"付给哪个用户"，
-     *       缺失时统一下单会直接返回 {@code trade_type=JSAPI 时必传 openid}。</li>
-     * </ol>
-     * 成功时 {@link PrepayResponse} 里带的是二次签名后的五个参数
-     * （{@code prepayId/nonceStr/timeStamp/signType/paySign}），**不是**支付链接。</p>
-     *
-     * <p><b>为什么用 default 方法而不是新增抽象方法</b>：
-     * 这个接口的既有方法签名必须与老项目保持一致（见类注释），而且 {@code AliPayService}
-     * 等其它渠道不需要小程序支付。用 default 让"不支持的渠道"自动获得一个
-     * **说清原因**的异常，既不破坏已有实现类，也不强求它们写一个空实现。</p>
+     * 申请小程序 JSAPI 预支付单，openid 必填。
+     * <p>结果包含小程序支付参数及二次签名；不支持的渠道默认抛异常。
      *
      * @param title   订单标题
      * @param orderNo 支付单号

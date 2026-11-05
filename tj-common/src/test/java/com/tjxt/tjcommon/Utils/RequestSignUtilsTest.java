@@ -23,23 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link RequestSignUtils} 的往返测试（协议见 {@code docs/request-signing.md}）。
- *
- * <h3>为什么这个测试必须有</h3>
- * <p>P1363 ↔ DER 的转换有两个**只在特定随机值下才触发**的分支：
- * <ol>
- *   <li>{@code r} 或 {@code s} 的最高位为 1 → DER 必须补 {@code 0x00}（长度变 33）；</li>
- *   <li>{@code r} 或 {@code s} 的高位字节为 0 → DER 要去掉前导零，转回 P1363 时要**左补零**。</li>
- * </ol>
- * 这两个分支在单次签名里出现的概率不高，手工测几次很可能一次都不碰到 ——
- * 于是"本地测通过、上线偶发验签失败"就成了经典事故。
- * 所以 {@link #randomSignaturesRoundTripAllBranches()} 跑多轮随机签名，
- * 用数量把这两个分支覆盖到。</p>
- *
- * <h3>测试策略：不 mock，用真密钥真签名</h3>
- * <p>本测试直接用 JDK 生成 P-256 密钥并签名（JDK 产出 DER），
- * 再走"DER → P1363 → Base64url → 解码 → P1363 → DER → verify"这条与服务端完全一致的链路。
- * 这样测的是真实密码学行为，而不是我对自己实现的假设。</p>
+ * 用真实 P-256 密钥验证 DER 与 P1363 往返及验签。
+ * <p>多轮随机签名覆盖补符号位、裁剪和恢复前导零等边界。
  */
 class RequestSignUtilsTest {
 

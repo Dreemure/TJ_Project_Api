@@ -108,17 +108,12 @@ spring:
 
 可照抄的参考实现：`tj-learning/.../Grpc/LearningGrpcService.java`。
 
-### 当前实现进度（按 RPC 数）
+### 实现状态
 
-| 档位 | 服务 | 说明 |
-| :--- | :--- | :--- |
-| **已真实实现** | `AuthService`(2) / `CourseService`(9) / `LearningService`(3) / `ExamService`(6) / `MessageService`(1) | 都转调已有业务层，不重复实现业务逻辑 |
-| **只有骨架** | `UserService`(5) | `tj-user` 模块的 gRPC 骨架对这 5 个 RPC 统一返回 `UNIMPLEMENTED`；业务层就绪后注入 Service、替换方法体即可（`@RequiredArgsConstructor` 已加） |
-| **未实现** | `PromotionService` / `RemarkService` / `SearchService` / `TradeService` | 对应模块的 gRPC 服务端尚未补齐，调用方会收到生成类的默认 `UNIMPLEMENTED` |
+SDK 的九组 RPC 均有服务端实现：Auth、User、Course、Learning、Exam、Promotion、Remark、Search、Trade。
+Message 和 Pay 的契约分别放在各自的 api 模块。各入口调用业务层，协议转换留在 gRPC 类中。
 
-> 注意：上表说的是 **gRPC 服务端**的实现进度。
-> 这些模块的**业务代码**（HTTP Controller / Service / Mapper）都已经实现，
-> 见各服务模块；`remark` 侧已有 `RemarkService.GetLikedTimes`。
+收到 `UNIMPLEMENTED` 时，检查部署版本、目标端口和组件扫描；不要根据旧进度表重复补写接口。
 
 ---
 

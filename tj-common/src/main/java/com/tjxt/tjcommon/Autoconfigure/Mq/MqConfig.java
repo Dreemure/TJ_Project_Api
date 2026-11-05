@@ -32,33 +32,8 @@ import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
 public class MqConfig {
 
     /**
-     * 消费端拦截器：从消息头中提取 TraceId(requestId) 并放入 MDC，用于日志链路追踪。
-     *
-     * MDC（Mapped Diagnostic Context）是日志框架提供的线程本地容器，底层为 ThreadLocal<Map<String, String>>，
-     * 它本身不是链路追踪，而是实现日志链路追踪的手段：把 traceId 放进当前线程的 MDC 后，
-     * 日志配置中的 %X{requestId} 就会自动输出该 traceId，从而让同一线程内的所有日志都带上链路标识。
-     *
-     * 本拦截器与发送端 TraceIdChannelInterceptor 对称：发送端负责「MDC → 消息头」，
-     * 消费端负责「消息头 → MDC」。由于 MDC 是线程本地的，发送端和消费端通常不是同一个线程，
-     * 因此必须在消费端重新 put 一次，消费线程的日志才能与发送端日志通过同一个 traceId 关联起来。
-     *
-     * 【为什么 patterns 是 "*-in-*" 而不是 "*"】
-     *   patterns 匹配的是 channel 的 Bean 名。SCSt 的命名约定是
-     *   「<functionName>-in-<index>」为输入通道、「<functionName>-out-<index>」为输出通道，
-     *   本项目的绑定名同样遵循该约定（见 MqConstants.Binding 注释）。
-     *   本拦截器是「往当前线程 MDC 里写值」的：如果它也作用在发送端通道上，
-     *   就会在业务线程（Tomcat / 定时任务）里凭空塞进一个 requestId —— 那不是这次请求的 id，
-     *   却会挂到该线程后续的所有日志上，比留空更糟。限定到输入通道即可避免。
-     *   风险提示：以后若自定义了不遵循 -in-/-out 命名的通道，需同步调整这里的 patterns，
-     *   否则消费端不会写入 MDC（表现为消费日志没有 requestId）。
-     *
-     * 【为什么消息头没有 requestId 也要生成一个】
-     *   消费线程通常来自线程池、会被复用。若采用「没有就不覆盖」的策略，
-     *   消费线程会沿用上一条消息残留的 requestId（串号），比没有 id 更危险。
-     *   所以这里的策略是「一定设置」：有就用上游的，没有就生成。
-     *
-     * 注意：业务消费方法仍建议在 finally 中清理（RequestIdUtil.clear()），
-     *      避免消费线程被复用、或在同一线程里转发消息时沿用这次的 id。
+     * 将输入消息的 requestId 写入消费线程 MDC；缺失时生成新值。
+     * <p>仅匹配 *-in-* 通道，消费边界结束时需清理 MDC，避免线程复用串号。
      */
     @Bean
     @GlobalChannelInterceptor(patterns = "*-in-*")
@@ -80,33 +55,7 @@ public class MqConfig {
         };
 
         /**
-         * 进入 preSend 前的 Message 示例：
-         *
-         * Message<Order> {
-         *     headers: {
-         *         "requestId": "abc-123",           // 发送端塞进来的 traceId
-         *         "contentType": "application/json" // Spring Cloud Stream 自动加的内容类型
-         *     },
-         *     payload: Order { orderId: 1001, amount: 99.9 }
-         * }
-         *
-         * 执行 preSend 后，当前消费线程的 MDC：
-         *
-         * MDC = { "requestId" -> "abc-123" }
-         *
-         * 业务消费方法里打印日志时，会自动带上 traceId：
-         *
-         * log.info("收到订单消息");
-         * // 输出类似：14:30:05 [rabbit-ack-1] INFO [abc-123] - 收到订单消息
-         *
-         * 业务方法 finally 中清理：
-         *
-         * try {
-         *     log.info("处理订单，requestId={}", RequestIdUtil.get());
-         *     // 业务逻辑...
-         * } finally {
-         *     RequestIdUtil.clear();
-         * }
+         * 消费线程沿用消息头中的 requestId；业务处理结束后清理 MDC。
          */
     }
 

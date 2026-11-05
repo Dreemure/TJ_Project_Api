@@ -1,25 +1,9 @@
 package com.tjxt.tjmicroservice.Constants;
 
 /**
- * 站内通知的**跳转目标类型**（{@code user_inbox.biz_type} 的取值）。
- *
- * <p><b>与 {@link LikeBizType} 的区别</b>：{@code LikeBizType} 是"点赞这个动作作用在什么对象上"
- * （用于 Redis 的点赞集合分桶）；本类是"点开这条通知要跳到哪一页"。
- * 两者有重合的取值（{@code QA} / {@code COURSE}），但**语义不同、不要互相替换** ——
- * 例如"笔记被赞"的点赞类型是 {@code NOTE}，而跳转类型是 {@code LEARNING}
- * （笔记没有独立路由，只能落到它所属课程的学习页）。</p>
- *
- * <p><b>★ 前端是这份契约的镜像</b>：{@code src/pages/personal/myMessage.vue} 的 {@code BIZ_ROUTE}
- * 按这里的取值决定跳到哪个路由，改一处必须同步另一处 —— 拼错不会报错，只会静默地不跳转。</p>
- *
- * <p><b>各取值前端怎么用</b>：
- * <ul>
- *   <li>{@link #QA} → {@code /ask/askDetails?id=<bizId>}（bizId = 问题 id）；</li>
- *   <li>{@link #COURSE} → {@code /classDetails?id=<bizId>}（bizId = 课程 id）；</li>
- *   <li>{@link #LEARNING} → {@code /learning?id=<bizId>&sectionId=<bizExt>}
- *       （bizId = 课程 id，bizExt = 小节 id，可空）。</li>
- * </ul>
- * {@link #LEARNING} 是 {@code bizExt} 存在的理由：它需要**两个**值才定位得准。</p>
+ * 站内通知的跳转类型，须与前端 BIZ_ROUTE 同步。
+ * <p>NOTE 点赞可跳到 LEARNING；学习落点以 bizId 表示课程、bizExt 表示可选小节。
+ * <p>跳转类型与点赞业务类型语义不同，不能互换。
  */
 public final class InboxJumpType {
 

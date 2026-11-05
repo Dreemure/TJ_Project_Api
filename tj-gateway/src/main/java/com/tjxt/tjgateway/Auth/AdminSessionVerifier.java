@@ -28,7 +28,7 @@ public class AdminSessionVerifier {
         }
         return redisTemplate.hasKey(AUTH_ADMIN_SESSION_KEY_PREFIX + sessionId)
                 .onErrorResume(error -> {
-                    // 会话存储不可用时 fail-closed；不能把已撤销的管理员会话重新放行。
+                    // 会话存储不可用时 故障时拒绝；不能把已撤销的管理员会话重新放行。
                     log.error("管理端会话校验失败，sessionId={}", sessionId, error);
                     return Mono.just(false);
                 });

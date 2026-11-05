@@ -60,24 +60,8 @@ import static com.tjxt.tjtrade.Constants.TradeErrorInfo.ORDER_NOT_EXISTS;
 import static com.tjxt.tjtrade.Constants.TradeErrorInfo.PLACE_ORDER_FAILED;
 
 /**
- * <p>
- * 订单 服务实现类
- * </p>
- *
- * <p>移植自老项目 {@code com.tianji.trade.service.impl.OrderServiceImpl}。主要替换点：</p>
- * <ul>
- *     <li>{@code CourseClient}/{@code PromotionClient}（Feign）→
- *         {@link CourseGrpcClient}/{@link PromotionGrpcClient}（同步 gRPC）；</li>
- *     <li>{@code RabbitMqHelper.send(exchange, key, payload)} →
- *         {@code StreamMqHelper.send(绑定名, payload)}（纯 SCSt，routingKey 只在 yaml 里）；</li>
- *     <li>{@code CourseStatus} 从 {@code com.tianji.api.constants} 换成
- *         {@code com.tjxt.tjmicroservice.Constants.CourseStatus}；</li>
- *     <li>{@code OrderCourseDTO} 换成 {@code com.tjxt.tjmicroservice.Model.Dto.Promotion.OrderCourseDTO}；</li>
- *     <li>促销 SDK 签名已变更为 {@code (userCouponIds, rules, courses)}，见 {@code queryDiscountRules} 的用法。</li>
- * </ul>
- *
- * <p><b>降级策略</b>：只读查询（课程信息、优惠方案）在 gRPC 降级后按"查不到"处理并抛出业务异常；
- * 核销/退还优惠券是写操作，失败按 SDK 约定抛 {@code BizIllegalException}，但<b>无券时不发请求</b>。</p>
+ * 校验课程及优惠后创建订单，通过 MQ 推进后续业务。
+ * <p>优惠写操作失败须中止；没有优惠券时跳过优惠调用。
  */
 @Slf4j
 @Service

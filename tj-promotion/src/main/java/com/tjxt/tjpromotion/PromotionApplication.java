@@ -13,25 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 优惠促销服务启动类。
- *
- * <p><b>为什么这里显式声明 {@code @MapperScan}</b>：tj-common 的 {@code MybatisPlusConfig}
- * 本身不做 Mapper 扫描，剩下的就靠 MyBatis-Plus 的自动扫描；而自动扫描的行为在不同版本下有两种
- * ——只扫带 {@code @Mapper} 的接口，或扫启动类包下<b>全部</b>接口。若是后者，
- * {@code Service} 层的 {@code ICouponService}/{@code IUserCouponService} 等也会被注册成
- * Mapper 代理，与 {@code *ServiceImpl} 形成同类型双 Bean，启动直接失败。</p>
- *
- * <p>显式限定到 Mapper 包后，两种行为下都只有 4 个 Mapper 被注册（这与老项目的
- * {@code @MapperScan("com.tianji.promotion.mapper")} 一致），消除了这个不确定性。</p>
- *
- * <p>另外两点不需要在这里声明：
- * <ul>
- *   <li>{@code @EnableAsync}：tj-common 的 {@code VirtualThreadConfig} 已全局开启，
- *       {@code ExchangeCodeServiceImpl#asyncGenerateCode} 的 {@code @Async} 才会生效；</li>
- *   <li>gRPC 服务端：{@code PromotionGrpcService} 是个 {@code BindableService} Bean，
- *       Spring gRPC 自动绑定；端口见 {@code promotion-service.yaml} 的 {@code spring.grpc.server.port}。</li>
- * </ul>
- * </p>
+ * 促销服务入口，显式扫描本模块 Mapper；公共配置不负责扫描业务包。
  */
 @Slf4j
 @MapperScan("com.tjxt.tjpromotion.Mapper")

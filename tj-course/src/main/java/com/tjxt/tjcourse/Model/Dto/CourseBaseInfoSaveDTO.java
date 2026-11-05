@@ -13,29 +13,9 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 课程基本信息保存 DTO
- *
- * 关于 groups = CourseSaveBaseGroup.class 的说明：
- *
- * 1. 没写 groups 的 @NotNull 属于默认组（Default）：
- *    name、thirdCateId、free、purchaseEndTime、validDuration
- *    只要控制器用了 @Valid 或 @Validated，就会校验这些字段。
- *
- * 2. 写了 groups = CourseSaveBaseGroup.class 的 @NotNull 属于 CourseSaveBaseGroup 组：
- *    coverUrl、introduce、usePeople、detail
- *    只有控制器显式指定了这个分组时，才会校验这些字段。
- *
- * 3. 控制器示例：(写参数里)
- *    @Validated(CourseSaveBaseGroup.class)
- *    → 只校验 coverUrl、introduce、usePeople、detail
- *
- *    @Validated({Default.class, CourseSaveBaseGroup.class})
- *    → 默认组和 CourseSaveBaseGroup 组都校验
- *
- *    @Valid
- *    → 只校验默认组，不校验 coverUrl、introduce、usePeople、detail
- *
- * 4. check() 方法是手动调用的业务校验，不受分组影响。
+ * 课程基础信息保存表单。
+ * <p>默认组校验通用字段；CourseSaveBaseGroup 校验封面和介绍等字段。
+ * <p>同时指定 Default 与业务组才会执行两组校验，check() 不受分组影响。
  */
 @Data
 @Schema(description = "课程基本信息保存")

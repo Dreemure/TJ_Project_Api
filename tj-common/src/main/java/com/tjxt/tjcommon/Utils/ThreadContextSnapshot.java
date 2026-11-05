@@ -10,28 +10,8 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * 线程上下文快照 —— 跨线程（虚拟线程 / 线程池 / MQ 异步发送）传递上下文的统一机制。
- *
- * 职责：
- *   1. 捕获当前线程的 MDC + 所有已注册 ThreadLocal 的值
- *   2. 在目标线程恢复、执行完清理
- *   3. 提供 wrap(...) 静态工厂，业务侧一行就能带上下文投递任务
- *
- * 【为什么必须有这个机制】
- *   MDC 与 UserContext 底层都是普通 ThreadLocal（不是 InheritableThreadLocal），
- *   新建线程（包括虚拟线程）里一律是空的。虚拟线程不池化、不复用，
- *   所以问题不是"串号"，而是「每次异步跳转都丢上下文」：@Async 方法里
- *   requestId 为空、UserContext.getUser() 为 null，业务只能自己搬运 —— 这个类就是统一搬运点。
- *
- * 【扩展方式】
- *   其他业务 ThreadLocal（例如 SDK 的 UserContext）通过 register 注册一次访问器即可被自动搬运：
- *     static { ThreadContextSnapshot.register(ThreadLocalAccessor.of(HOLDER)); }
- *   注册是幂等的（同一个访问器实例只注册一次）。
- *
- * 使用：
- *   CompletableFuture.runAsync(ThreadContextSnapshot.wrap(task), executor);
- *   或在注入虚拟线程执行器（VirtualThreadConfig 提供的 virtualThreadExecutor）后直接 execute(...)
- * 注意：捕获发生在 capture()（即 wrap / 提交任务）那一刻，请「先 wrap 再提交」，不要长时间持有。
+ * 提交任务时捕获 MDC 和已注册的 ThreadLocal，在目标线程恢复并清理。
+ * <p>其他上下文通过 register 注册；快照不宜长期持有。
  */
 public final class ThreadContextSnapshot {
 

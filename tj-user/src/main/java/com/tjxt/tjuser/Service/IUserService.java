@@ -116,6 +116,23 @@ public interface IUserService extends IService<User> {
      */
     Long exchangeUserIdWithPhone(String phone);
 
+    /**
+     * 根据微信 openid 查询账号。
+     *
+     * @param openid 微信小程序用户标识
+     * @return 账号 id；查不到时返回 null
+     */
+    Long exchangeUserIdWithWxOpenid(String openid);
+
+    /**
+     * 将微信 openid 绑定到指定学生账号。
+     *
+     * @param userId  学生账号 id
+     * @param openid  微信小程序用户标识
+     * @param unionid 微信开放平台用户标识，可为空
+     */
+    void bindWxOpenid(Long userId, String openid, String unionid);
+
     /** 判断手机号是否已经绑定账号。 */
     Boolean checkCellPhone(String phone);
 

@@ -4,19 +4,8 @@ import java.net.URI;
 import java.net.URISyntaxException;
 
 /**
- * <p>
- * 点播播放地址工具：拼装可播放地址、剥离会过期的鉴权参数。
- * </p>
- * <p>
- * 背景：点播返回的播放地址在域名开启 URL 鉴权时会自带 {@code auth_key}（示例见阿里云
- * <a href="https://developer.aliyun.com/ask/628815">auth_key 说明</a>），该签名<b>会过期</b>。
- * 因此：
- * <ul>
- *     <li>入库的 media_url 必须剥掉鉴权参数，否则等于存了一个定时炸弹；</li>
- *     <li>返回给前端前再用服务端自己算的签名拼一次，且必须先剥旧的，避免出现两个 auth_key。</li>
- * </ul>
- * 这里的逻辑都是纯字符串运算，便于单元测试。
- * </p>
+ * 处理点播地址的签名参数：入库时剥离 auth_key，返回前重新签名。
+ * <p>追加签名前先去掉旧参数，避免重复签名或过期地址。
  */
 public final class PlayUrlUtils {
 
