@@ -241,3 +241,69 @@ jobs:
           docker compose -f docker/docker-compose.yaml logs --tail 200
 
 # 手动触发时可见的开关：是否跑那套又慢又重的集成环境
+
+# ===========================================================================
+# 暂不启用：Kubernetes 自动部署模板
+#
+# 这段故意全部注释掉，原因不是 GitHub Actions 不支持部署，而是当前项目还没有：
+#   1. 可用的生产容器仓库账号和不可变镜像标签；
+#   2. GitHub Environment `production` 中的 KUBE_CONFIG_DATA；
+#   3. 生产 RSA、数据库、Redis、TLS、支付和小程序域名配置；
+#   4. 已确认的生产域名、Ingress TLS 和回滚窗口。
+#
+# 没有这些条件时自动部署会把“构建成功”误当成“可以上线”，可能把开发配置推到生产。
+# 启用前还要把 k8s/apps 中的 `:dev` 镜像改成 `${{ github.sha }}` 对应的不可变标签，
+# 先推镜像，再执行 kubectl apply，并等待所有 Deployment 完成滚动更新。
+# 详细启用步骤见 docs/ci-cd-deployment.md。
+#
+# deploy:
+#   name: Kubernetes 自动部署（当前关闭）
+#   if: ${{ false }}
+#   needs: [build]
+#   runs-on: ubuntu-latest
+#   environment: production
+#   permissions:
+#     contents: read
+#   steps:
+#     - name: Checkout
+#       uses: actions/checkout@v4
+#
+#     - name: 设置 kubectl
+#       uses: azure/setup-kubectl@v4
+#       with:
+#         version: v1.31.0
+#
+#     - name: 配置 Kubernetes 凭据
+#       shell: bash
+#       env:
+#         KUBE_CONFIG_DATA: ${{ secrets.KUBE_CONFIG_DATA }}
+#       run: |
+#         test -n "$KUBE_CONFIG_DATA" || { echo "缺少 KUBE_CONFIG_DATA"; exit 1; }
+#         mkdir -p "$HOME/.kube"
+#         printf '%s' "$KUBE_CONFIG_DATA" | base64 --decode > "$HOME/.kube/config"
+#         kubectl cluster-info
+#
+#     - name: 登录容器仓库
+#       uses: docker/login-action@v3
+#       with:
+#         registry: ${{ vars.CONTAINER_REGISTRY }}
+#         username: ${{ secrets.REGISTRY_USERNAME }}
+#         password: ${{ secrets.REGISTRY_PASSWORD }}
+#
+#     - name: 构建并推送带提交号的镜像
+#       run: |
+#         # 这里应构建 15 个服务和前端镜像，并统一使用 github.sha 作为标签。
+#         # 不要直接复用 :dev，:dev 无法回滚到确定版本。
+#         echo "TODO: build and push immutable images tagged $GITHUB_SHA"
+#         exit 1
+#
+#     - name: 部署基础设施和业务服务
+#       run: |
+#         kubectl apply -f k8s/infra/namespace.yaml
+#         kubectl apply -k k8s/infra
+#         kubectl apply -k k8s/apps
+#
+#     - name: 等待滚动更新完成
+#       run: |
+#         kubectl -n tj rollout status deployment --all --timeout=15m
+#         kubectl -n tj get pods -o wide

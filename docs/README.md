@@ -3,7 +3,7 @@
 | 主题 | 文档 |
 | --- | --- |
 | 架构与配置 | [架构](architecture.md)、[配置](configuration.md)、[数据库](database.md) |
-| 本地与部署 | [本地开发](local-development.md)、[Kubernetes](kubernetes-deployment.md)、[发布顺序](rollout.md)、[CI 存储](github-actions-artifacts.md) |
+| 本地与部署 | [本地开发](local-development.md)、[Kubernetes](kubernetes-deployment.md)、[发布顺序](rollout.md)、[CI 存储](github-actions-artifacts.md)、[自动部署模板](ci-cd-deployment.md) |
 | 学习助手 | [AIGC 接入与配置](aigc-integration.md) |
 | 通信与数据 | [gRPC](grpc.md)、[MQ](mq.md)、[缓存](cache.md)、[搜索](search.md)、[媒资](media.md) |
 | 登录与鉴权 | [认证](authentication.md)、[请求签名](request-signing.md)、[小程序登录](miniapp-login.md) |
