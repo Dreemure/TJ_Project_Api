@@ -172,6 +172,7 @@ Table course [headercolor: #175e7a] {
 	purchase_end_time datetime [ not null, note: '课程购买有效期结束时间' ]
 	step tinyint [ not null, note: '信息填写进度' ]
 	score integer [ not null, default: 0, note: '课程评价得分，45代表4.5星' ]
+	view_count bigint [ not null, default: 0, note: '累计浏览量，由 Redis 定时汇总写入' ]
 	media_duration integer [ default: NULL, note: '课程总时长' ]
 	valid_duration integer [ not null, note: '课程有效期，单位月' ]
 	section_num integer [ not null, note: '课程总节数，包括练习' ]

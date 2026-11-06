@@ -7,6 +7,7 @@ import com.tjxt.tjcourse.Entity.Course;
 import com.tjxt.tjmicroservice.Model.Dto.IdAndNumDTO;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 
@@ -18,6 +19,10 @@ import java.util.List;
  * @since 2022-07-22
  */
 public interface CourseMapper extends BaseMapper<Course> {
+
+    /** 将 Redis 汇总出的浏览量增量累加到课程表。 */
+    @Update("UPDATE course SET view_count = view_count + #{delta} WHERE id = #{courseId} AND deleted = 0")
+    int incrementViewCount(@Param("courseId") Long courseId, @Param("delta") Long delta);
 
     @Select("select count(1) from course where name = #{name}")
     int countSameName(@Param("name") String name);

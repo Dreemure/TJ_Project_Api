@@ -123,6 +123,10 @@ public class Course implements Serializable {
     @TableField
     private Integer score;
 
+    /** 累计浏览量，由 Redis 定时汇总写入。 */
+    @TableField
+    private Long viewCount;
+
     /**
      * 课程总时长
      */

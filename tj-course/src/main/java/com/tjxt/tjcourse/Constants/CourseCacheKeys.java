@@ -19,6 +19,21 @@ public final class CourseCacheKeys {
         return "course:views:" + courseId;
     }
 
+    /** 有浏览量变化的课程 id 集合。 */
+    public static String courseViewDirtySet() {
+        return "course:views:dirty";
+    }
+
+    /** 已从活跃计数中转出、等待写入 MySQL 的增量。 */
+    public static String courseViewPendingHash() {
+        return "course:views:pending";
+    }
+
+    /** 浏览量定时汇总任务的 Redis 锁。 */
+    public static String courseViewFlushLock() {
+        return "course:views:flush:lock";
+    }
+
     public static String courseCatalogue(Long courseId, boolean withPractice) {
         return "course:catalogue:" + courseId + ":" + withPractice;
     }

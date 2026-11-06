@@ -769,6 +769,7 @@ data:
       `purchase_end_time` datetime NOT NULL COMMENT '课程购买有效期结束时间',
       `step` tinyint NOT NULL COMMENT '信息填写进度',
       `score` int DEFAULT '0' COMMENT '课程评价得分，45代表4.5星',
+      `view_count` bigint NOT NULL DEFAULT '0' COMMENT '累计浏览量',
       `media_duration` int(10) unsigned zerofill DEFAULT NULL COMMENT '课程总时长',
       `valid_duration` int NOT NULL COMMENT '课程有效期，单位月',
       `section_num` int DEFAULT NULL COMMENT '课程总节数，包括练习',
