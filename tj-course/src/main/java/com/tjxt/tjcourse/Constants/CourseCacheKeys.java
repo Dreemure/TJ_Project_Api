@@ -14,6 +14,11 @@ public final class CourseCacheKeys {
         return "course:info:" + courseId;
     }
 
+    /** Redis 中的课程累计浏览量，不随课程详情缓存过期。 */
+    public static String courseViewCount(Long courseId) {
+        return "course:views:" + courseId;
+    }
+
     public static String courseCatalogue(Long courseId, boolean withPractice) {
         return "course:catalogue:" + courseId + ":" + withPractice;
     }

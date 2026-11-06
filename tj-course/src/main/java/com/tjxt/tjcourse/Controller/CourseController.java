@@ -8,6 +8,7 @@ import com.tjxt.tjcourse.Model.Dto.*;
 import com.tjxt.tjcourse.Model.Vo.*;
 import com.tjxt.tjcourse.Service.*;
 import com.tjxt.tjcourse.Utils.CourseSaveBaseGroup;
+import com.tjxt.tjcourse.Utils.CourseViewCounter;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseSimpleInfoDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -45,6 +46,9 @@ public class CourseController {
 
     @Autowired
     private ICourseCatalogueService courseCatalogueService;
+
+    @Autowired
+    private CourseViewCounter courseViewCounter;
 
     @GetMapping("baseInfo/{id}")
     @Operation(summary = "获取课程基础信息", description = "是否是用于查看页面查看数据，默认是查看，如果不是界面查看数据就是编辑页面使用")
@@ -216,5 +220,23 @@ public class CourseController {
             @Parameter(name = "id", description = "课程id", required = true, in = ParameterIn.PATH)
             @PathVariable("id") Long courseId) {
         return courseService.queryCourseAndCatalogById(courseId);
+    }
+
+    /**
+     * 记录一次公开课程详情浏览。
+     *
+     * <p>只由用户端详情页调用，管理端课程编辑/查看接口不计入浏览量。</p>
+     *
+     * @param courseId 课程 id
+     * @return Redis 中记录后的累计浏览量
+     */
+    @PostMapping("/{id}/views")
+    @Operation(summary = "记录课程浏览量")
+    public Long recordCourseView(
+            @Parameter(description = "课程id", required = true, in = ParameterIn.PATH)
+            @PathVariable("id") Long courseId) {
+        // 先走已有缓存和布隆过滤器校验，非法课程不会产生计数。
+        courseService.getInfoById(courseId, false, false);
+        return courseViewCounter.increment(courseId);
     }
 }

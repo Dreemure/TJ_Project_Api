@@ -201,6 +201,8 @@ tj:
       - /user/v2/users/checkCellphone # 注册页校验手机号是否已存在
       - /user/v2/students/register # 手机号 + 验证码注册
       - /user/v2/students/password # 手机号 + 验证码重置密码
+      # 课程详情页公开记录浏览量，不要求登录
+      - POST:/course/v2/courses/*/views
       # ---------------- 支付渠道回调（支付宝/微信服务器直接请求，必然没有 token） ----------------
       # 注意 pay-service 的路由前缀是 /pay（StripPrefix=1）；NotifyController 同时挂了
       # /notify/** 与 /v2/notify/**，两者都要放行 —— 否则渠道回调被 401 挡掉，
