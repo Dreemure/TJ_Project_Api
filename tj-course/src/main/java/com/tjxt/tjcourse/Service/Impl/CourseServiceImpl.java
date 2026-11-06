@@ -27,6 +27,7 @@ import com.tjxt.tjcourse.Model.Dto.CoursePageQuery;
 import com.tjxt.tjcourse.Model.Dto.CourseSimpleInfoListDTO;
 import com.tjxt.tjcourse.Model.Vo.*;
 import com.tjxt.tjcourse.Service.*;
+import com.tjxt.tjcourse.Utils.CourseIdBloomFilter;
 import com.tjxt.tjmicroservice.Client.ExamGrpcClient;
 import com.tjxt.tjmicroservice.Client.LearningGrpcClient;
 import com.tjxt.tjmicroservice.Client.TradeGrpcClient;
@@ -37,10 +38,12 @@ import com.tjxt.tjmicroservice.Model.Dto.Leanring.LearningLessonDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Leanring.LearningRecordDTO;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
 import lombok.extern.slf4j.Slf4j;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.scheduling.annotation.Scheduled;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -64,6 +67,9 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course> impleme
 
     @Autowired
     private RedisCacheHelper cacheHelper;
+
+    @Autowired
+    private CourseIdBloomFilter courseIdBloomFilter;
 
     @Autowired
     private CourseTeacherMapper courseTeacherMapper;
@@ -97,6 +103,38 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course> impleme
 
     @Autowired
     private LearningGrpcClient learningClient;
+
+    /**
+     * Redis 重启或首次部署后，用正式课程表重建过滤器，避免把已有课程误判为不存在。
+     */
+    @PostConstruct
+    public void warmCourseIdBloomFilter() {
+        if (courseIdBloomFilter.isReady()) {
+            return;
+        }
+        try {
+            List<Object> ids = baseMapper.selectObjs(Wrappers.<Course>query().select(Course::getId));
+            ids.forEach(value -> {
+                if (value instanceof Number number) {
+                    courseIdBloomFilter.add(number.longValue());
+                }
+            });
+            courseIdBloomFilter.markReady();
+            log.info("课程 ID 布隆过滤器初始化完成，课程数量={}", ids.size());
+        } catch (RuntimeException ex) {
+            log.warn("课程 ID 布隆过滤器初始化失败，本次请求将继续回源查询", ex);
+        }
+    }
+
+    /**
+     * Redis 在服务启动时不可用时，定时重试全量重建。
+     */
+    @Scheduled(fixedDelayString = "${tj.course.bloom.refresh-interval:60s}", initialDelayString = "${tj.course.bloom.initial-delay:60s}")
+    public void refreshCourseIdBloomFilter() {
+        if (!courseIdBloomFilter.isReady()) {
+            warmCourseIdBloomFilter();
+        }
+    }
 
     @Override
     @Transactional(propagation = Propagation.REQUIRED, rollbackFor = {DbException.class, Exception.class})
@@ -436,6 +474,9 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course> impleme
 
     @Override
     public CourseFullInfoDTO getInfoById(Long id, boolean withCatalogue, boolean withTeachers) {
+        if (!courseIdBloomFilter.mightContain(id)) {
+            throw new BadRequestException(CourseErrorInfo.Msg.COURSE_CHECK_NOT_EXISTS);
+        }
         CourseFullInfoDTO course = cacheHelper.getOrLoad(
                 CourseCacheKeys.courseInfo(id),
                 new TypeReference<CourseFullInfoDTO>() {
@@ -444,6 +485,9 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course> impleme
                 NULL_TTL,
                 () -> {
                     Course entity = baseMapper.selectById(id);
+                    if (entity != null) {
+                        courseIdBloomFilter.add(entity.getId());
+                    }
                     return entity == null ? null : BeanUtils.toBean(entity, CourseFullInfoDTO.class);
                 });
         if (course == null) {

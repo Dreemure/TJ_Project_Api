@@ -27,6 +27,7 @@ import com.tjxt.tjcourse.Model.Vo.CoursePageVO;
 import com.tjxt.tjcourse.Model.Vo.CourseSaveVO;
 import com.tjxt.tjcourse.Model.Vo.NameExistVO;
 import com.tjxt.tjcourse.Service.*;
+import com.tjxt.tjcourse.Utils.CourseIdBloomFilter;
 import com.tjxt.tjmicroservice.Client.ExamGrpcClient;
 import com.tjxt.tjmicroservice.Client.LearningGrpcClient;
 import com.tjxt.tjmicroservice.Client.TradeGrpcClient;
@@ -55,6 +56,9 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
 
     @Autowired
     private RedisCacheHelper cacheHelper;
+
+    @Autowired
+    private CourseIdBloomFilter courseIdBloomFilter;
 
     @Autowired
     private CourseMapper courseMapper;
@@ -376,6 +380,7 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
             if (result <= 0) {
                 throw new DbException(ErrorInfo.Msg.DB_UPDATE_EXCEPTION);
             }
+            courseIdBloomFilter.add(courseToShelf.getId());
             //4.5.1.删除课程草稿基本信息
             baseMapper.deleteById(id);
             //4.5.2.删除课程草稿内容信息
@@ -392,6 +397,7 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
             if (result <= 0) {
                 throw new DbException(ErrorInfo.Msg.DB_UPDATE_EXCEPTION);
             }
+            courseIdBloomFilter.add(courseToShelf.getId());
             //4.6.3.删除课程草稿基本信息
             baseMapper.deleteById(id);
             //4.6.4.删除课程草稿内容信息
