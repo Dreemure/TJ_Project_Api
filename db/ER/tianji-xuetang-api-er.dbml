@@ -1,3 +1,12 @@
+// 天机学堂 API 数据库关系图
+// 数据库归属按 db/schema.sql 中的 USE 语句整理。DBML 本身没有数据库命名空间，
+// 因此同名的 Seata undo_log 只绘制一次，并在 tj_course 分组说明其余副本。
+// 跨库关系使用 Ref 表达，实际约束由应用服务维护。
+Project tianji_xuetang_api_er {
+  database_type: 'MySQL'
+  Note: '天机学堂 13 个业务库的表结构与跨服务关系。'
+}
+
 Table account_role [headercolor: #175e7a] {
 	id bigint [ pk, increment, not null, unique, note: '主键' ]
 	account_id bigint [ not null, note: '账户id' ]
@@ -127,6 +136,25 @@ Table user_detail [headercolor: #175e7a] {
 	dep_id bigint [ not null, default: 0, note: '部门id' ]
 }
 
+// tj_auth：客户端请求签名公钥
+Table user_sign_key [headercolor: #175e7a] {
+	id bigint [ pk, increment, not null, unique, note: '主键' ]
+	key_id varchar(64) [ not null, unique, note: '客户端生成的密钥标识' ]
+	user_id bigint [ not null, note: '所属用户id' ]
+	public_key varchar(512) [ not null, note: 'SPKI DER 公钥的 Base64url 编码' ]
+	algorithm varchar(32) [ not null, default: 'ES256', note: '签名算法' ]
+	status tinyint [ not null, default: 1, note: '状态：1启用，0停用' ]
+	last_used_time datetime [ default: NULL, note: '最近一次验签成功时间' ]
+	create_time datetime [ not null, note: '创建时间' ]
+	update_time datetime [ not null, note: '更新时间' ]
+	deleted tinyint [ not null, default: 0, note: '逻辑删除' ]
+
+	indexes {
+		(key_id) [ name: 'uk_key_id', unique ]
+		(user_id) [ name: 'idx_user_id' ]
+	}
+}
+
 Table course [headercolor: #175e7a] {
 	id bigint [ pk, increment, not null, unique, note: '课程草稿id，对应正式草稿id' ]
 	name varchar(80) [ not null, note: '课程名称' ]
@@ -185,6 +213,15 @@ Table course_cata_subject_draft [headercolor: #175e7a] {
 	course_id bigint [ default: NULL, note: '课程Id' ]
 	cata_id bigint [ not null, note: '小节id' ]
 	subject_id bigint [ not null, note: '题目id' ]
+}
+
+// tj_course：正式课程小节与题目关系
+Table course_cata_subject [headercolor: #175e7a] {
+	id bigint [ pk, increment, not null, unique, note: '小节题目关系id' ]
+	course_id bigint [ default: NULL, note: '课程id' ]
+	cata_id bigint [ not null, note: '小节id' ]
+	subject_id bigint [ not null, note: '题目id' ]
+	create_time datetime [ default: NULL, note: '创建时间' ]
 }
 
 Table course_content [headercolor: #175e7a] {
@@ -950,6 +987,10 @@ Ref "用户详情默认角色" {
   user_detail.role_id > role.id
 }
 
+Ref "签名密钥-用户" {
+  user_sign_key.user_id > user.id
+}
+
 Ref "账户角色-账户" {
   account_role.account_id > user.id
 }
@@ -1040,6 +1081,18 @@ Ref "草稿小节题目-目录小节" {
 
 Ref "草稿小节题目-题目" {
   course_cata_subject_draft.subject_id > subject.id
+}
+
+Ref "正式小节题目-课程" {
+  course_cata_subject.course_id > course.id
+}
+
+Ref "正式小节题目-目录小节" {
+  course_cata_subject.cata_id > course_catalogue.id
+}
+
+Ref "正式小节题目-题目" {
+  course_cata_subject.subject_id > subject.id
 }
 
 Ref "课程题目-课程" {
@@ -1256,4 +1309,104 @@ Ref "用户券-优惠券" {
 
 Ref "用户券-用户" {
   user_coupon.user_id > user.id
+}
+
+// 业务库分组。undo_log 在 tj_course、tj_exam、tj_trade 各有一份，图中共用一张结构表。
+TableGroup tj_auth {
+  account_role
+  login_record
+  menu
+  privilege
+  role
+  role_menu
+  role_privilege
+  user_sign_key
+}
+
+TableGroup tj_user {
+  user
+  user_detail
+}
+
+TableGroup tj_course {
+  undo_log
+  category
+  course
+  course_catalogue
+  course_catalogue_draft
+  course_cata_subject
+  course_cata_subject_draft
+  course_content
+  course_content_draft
+  course_draft
+  course_evaluation
+  course_subject
+  course_teacher
+  course_teacher_draft
+  subject
+  subject_category
+}
+
+TableGroup tj_exam {
+  question
+  question_biz
+  question_detail
+  exam_record
+  exam_record_detail
+}
+
+TableGroup tj_media {
+  file
+  media
+}
+
+TableGroup tj_message {
+  message_template
+  notice_task
+  notice_task_target
+  notice_template
+  public_notice
+  sms_third_platform
+  user_inbox
+}
+
+TableGroup tj_pay {
+  pay_channel
+  pay_order
+  refund_order
+}
+
+TableGroup tj_search {
+  interests
+}
+
+TableGroup tj_trade {
+  cart
+  order
+  order_detail
+  refund_apply
+}
+
+TableGroup tj_learning {
+  interaction_question
+  interaction_reply
+  learning_lesson
+  learning_record
+  note
+  note_user
+  points_board
+  points_board_season
+  points_record
+}
+
+TableGroup tj_promotion {
+  coupon
+  coupon_scope
+  exchange_code
+  user_coupon
+}
+
+TableGroup tj_remark {
+  liked_record
+  collect_record
 }

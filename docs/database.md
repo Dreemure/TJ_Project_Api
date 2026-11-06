@@ -11,7 +11,7 @@
 
 | 库 | 表数 | 服务的谁 | 表结构来源 |
 | :--- | ---: | :--- | :--- |
-| `tj_auth` | 7 | auth-service | 课程原始导出（含种子数据） |
+| `tj_auth` | 8 | auth-service | 课程原始导出（含种子数据） |
 | `tj_user` | 2 | user-service | 课程原始导出（含种子数据） |
 | `tj_course` | 16 | course-service | 课程原始导出（含 `undo_log`） |
 | `tj_exam` | 6 | exam-service | 课程原始导出（含 `undo_log`） |
@@ -41,7 +41,7 @@
 | :--- | :--- |
 | `db/schema.sql` | 13 个业务库 / 65 张表（含种子数据）。**结构的唯一事实来源** —— 新表直接加在这里，本项目不维护增量迁移脚本 |
 | `db/nacos-seata.sql` | `nacos` 库（10 张表 + 默认管理员 `nacos/nacos`）与 `seata` 库（4 张事务表） |
-| `db/ER/TJXT_*.dbml` | DBML 模型，用于查看 ER 图 |
+| `db/ER/tianji-xuetang-api-er.dbml` | 天机学堂 API 的 DBML 模型，用于查看 ER 图 |
 
 两个 SQL 通过 compose 的 `docker-entrypoint-initdb.d` 挂载为
 `01-schema.sql` / `02-nacos-seata.sql`，
@@ -60,13 +60,13 @@
 
 ## 3. 查看 ER 图
 
-`db/ER/` 下是本项目的 **DBML** 模型文件。打开 <https://www.drawdb.app/> 或
+`db/ER/tianji-xuetang-api-er.dbml` 是本项目的 **DBML** 模型文件。打开 <https://www.drawdb.app/> 或
 <https://dbdiagram.io/>，导入 DBML 即可查看/编辑 ER 图。
 
 两点说明：
 
 1. **DBML 没有"库"的概念**，所以多个库里的同名表（如 `tj_course` / `tj_exam` / `tj_trade`
-   都有的 `undo_log`）只画一次，文件里用 `// tj_xxx：...` 注释标出归属。
+   都有的 `undo_log`）只画一次，文件里用 `TableGroup` 和注释标出归属。
 2. 仓库里**没有** `ER.json`（历史 README 写错了），请使用上面的 `.dbml` 文件。
 
 ---
