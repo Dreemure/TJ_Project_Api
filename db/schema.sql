@@ -1,5 +1,5 @@
 -- =============================================================================
--- ⚠️⚠️ 危险：这是**整库导出**，不是增量迁移脚本 ⚠️⚠️
+-- ⚠️⚠️ 注意：这是数据库初始化脚本，不是增量变更脚本 ⚠️⚠️
 -- =============================================================================
 -- 本文件包含 10 个 `DROP DATABASE`、64 个 `DROP TABLE`、45 个 `DELETE FROM`，
 -- 用途是「从空库重建一份与当前一致的结构」。
@@ -38,12 +38,17 @@
 
 SET NAMES utf8mb4;
 
--- 导出 tj_auth 的数据库结构
+
+-- ============================================================================
+-- 数据库：tj_auth
+-- 内容：认证、角色、菜单、权限、登录记录与请求签名密钥
+-- ============================================================================
 DROP DATABASE IF EXISTS `tj_auth`;
 CREATE DATABASE IF NOT EXISTS `tj_auth` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 USE `tj_auth`;
 
--- 导出  表 tj_auth.account_role 结构
+-- 表：account_role
+-- 结构：tj_auth.account_role
 DROP TABLE IF EXISTS `account_role`;
 CREATE TABLE IF NOT EXISTS `account_role` (
   `id` bigint NOT NULL AUTO_INCREMENT,
@@ -52,12 +57,13 @@ CREATE TABLE IF NOT EXISTS `account_role` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='账户、角色关联表';
 
--- 正在导出表  tj_auth.account_role 的数据
+-- 初始化数据：tj_auth.account_role
 DELETE FROM `account_role`;
 INSERT INTO `account_role` (`id`, `account_id`, `role_id`) VALUES
 	(1, 1, 1);
 
--- 导出  表 tj_auth.login_record 结构
+-- 表：login_record
+-- 结构：tj_auth.login_record
 DROP TABLE IF EXISTS `login_record`;
 CREATE TABLE IF NOT EXISTS `login_record` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -70,7 +76,7 @@ CREATE TABLE IF NOT EXISTS `login_record` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=349 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='登录信息记录表';
 
--- 正在导出表  tj_auth.login_record 的数据
+-- 初始化数据：tj_auth.login_record
 DELETE FROM `login_record`;
 INSERT INTO `login_record` (`id`, `user_id`, `cell_phone`, `login_time`, `logout_time`, `duration`, `ipv4`) VALUES
 	(1, 1, '', '2022-07-12 16:09:08', NULL, 0, '192.168.150.1'),
@@ -177,7 +183,8 @@ INSERT INTO `login_record` (`id`, `user_id`, `cell_phone`, `login_time`, `logout
 -- 学习项目不保留明文历史数据；登录记录由运行中的应用使用 AES-GCM 写入。
 DELETE FROM `login_record`;
 
--- 导出  表 tj_auth.menu 结构
+-- 表：menu
+-- 结构：tj_auth.menu
 DROP TABLE IF EXISTS `menu`;
 CREATE TABLE IF NOT EXISTS `menu` (
   `id` bigint NOT NULL COMMENT '主键',
@@ -196,7 +203,7 @@ CREATE TABLE IF NOT EXISTS `menu` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='菜单权限表';
 
--- 正在导出表  tj_auth.menu 的数据：
+-- 初始化数据：tj_auth.menu
 DELETE FROM `menu`;
 INSERT INTO `menu` (`id`, `parent_id`, `has_children`, `label`, `path`, `icon`, `priority`, `create_time`, `update_time`, `creater`, `updater`, `dep_id`, `deleted`) VALUES
 	(1556986085563703298, 0, 1, '用户管理', '', 'el-icon-user', 1, '2022-08-09 20:49:44', '2022-08-09 20:52:29', 1, 1, 0, 0),
@@ -210,7 +217,8 @@ INSERT INTO `menu` (`id`, `parent_id`, `has_children`, `label`, `path`, `icon`, 
 	(1557001505213534209, 0, 1, '题目管理', '', 'el-icon-add', 1, '2022-08-09 21:51:01', '2022-08-09 21:51:19', 1, 1, 0, 0),
 	(1557001580157358082, 1557001505213534209, 0, '题目列表', '', 'el-icon-add', 1, '2022-08-09 21:51:19', '2022-08-09 21:51:19', 1, 1, 0, 0);
 
--- 导出  表 tj_auth.privilege 结构
+-- 表：privilege
+-- 结构：tj_auth.privilege
 DROP TABLE IF EXISTS `privilege`;
 CREATE TABLE IF NOT EXISTS `privilege` (
   `id` bigint NOT NULL COMMENT '主键',
@@ -228,7 +236,7 @@ CREATE TABLE IF NOT EXISTS `privilege` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='路径权限表';
 
--- 正在导出表  tj_auth.privilege 的数据：
+-- 初始化数据：tj_auth.privilege
 DELETE FROM `privilege`;
 INSERT INTO `privilege` (`id`, `menu_id`, `intro`, `method`, `uri`, `internal`, `create_time`, `update_time`, `creater`, `updater`, `dep_id`, `deleted`) VALUES
 	(1557005424819982337, 1556987054242406401, '分页员工列表', 'GET', '/staffs', 0, '2022-08-09 22:06:35', '2022-08-09 22:06:35', 1, 1, 0, 0),
@@ -245,7 +253,8 @@ INSERT INTO `privilege` (`id`, `menu_id`, `intro`, `method`, `uri`, `internal`, 
 	(1557010206007828481, 1556987054242406401, '禁用用户', 'PUT', '/users/{id}/status/{status}', 0, '2022-08-09 22:25:35', '2022-08-09 22:25:35', 1, 1, 0, 0),
 	(1646407434288848898, 1556998613249314817, '分页查询课程', 'GET', '/courses/page', 0, '2023-04-13 14:58:15', '2023-04-13 14:58:15', 0, 0, 0, 0);
 
--- 导出  表 tj_auth.role 结构
+-- 表：role
+-- 结构：tj_auth.role
 DROP TABLE IF EXISTS `role`;
 CREATE TABLE IF NOT EXISTS `role` (
   `id` bigint NOT NULL COMMENT '主键',
@@ -261,7 +270,7 @@ CREATE TABLE IF NOT EXISTS `role` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='角色表';
 
--- 正在导出表  tj_auth.role 的数据：
+-- 初始化数据：tj_auth.role
 DELETE FROM `role`;
 INSERT INTO `role` (`id`, `code`, `name`, `type`, `create_time`, `update_time`, `creater`, `updater`, `dep_id`, `deleted`) VALUES
 	(1, 'admin', '超级管理员', 1, '2022-06-16 10:18:12', '2022-09-29 21:13:20', 1, 1, 0, 0),
@@ -272,7 +281,8 @@ INSERT INTO `role` (`id`, `code`, `name`, `type`, `create_time`, `update_time`, 
 	(6, 'course-manager', '课程管理员', 1, '2022-07-12 09:28:27', '2022-07-12 09:28:27', 1, 1, 0, 0),
 	(7, 'customer-service', '客服专员', 1, '2022-07-12 09:29:50', '2022-07-12 09:29:50', 1, 1, 0, 0);
 
--- 导出  表 tj_auth.role_menu 结构
+-- 表：role_menu
+-- 结构：tj_auth.role_menu
 DROP TABLE IF EXISTS `role_menu`;
 CREATE TABLE IF NOT EXISTS `role_menu` (
   `id` bigint NOT NULL AUTO_INCREMENT,
@@ -281,7 +291,7 @@ CREATE TABLE IF NOT EXISTS `role_menu` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='菜单权限、角色关联表';
 
--- 正在导出表  tj_auth.role_menu 的数据：
+-- 初始化数据：tj_auth.role_menu
 DELETE FROM `role_menu`;
 INSERT INTO `role_menu` (`id`, `role_id`, `menu_id`) VALUES
 	(1, 1, 1556986085563703298),
@@ -295,7 +305,8 @@ INSERT INTO `role_menu` (`id`, `role_id`, `menu_id`) VALUES
 	(9, 1, 1557001505213534209),
 	(10, 1, 1557001580157358082);
 
--- 导出  表 tj_auth.role_privilege 结构
+-- 表：role_privilege
+-- 结构：tj_auth.role_privilege
 DROP TABLE IF EXISTS `role_privilege`;
 CREATE TABLE IF NOT EXISTS `role_privilege` (
   `id` bigint NOT NULL AUTO_INCREMENT comment '主键',
@@ -304,7 +315,7 @@ CREATE TABLE IF NOT EXISTS `role_privilege` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=41 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='路径权限、角色关联表';
 
--- 正在导出表  tj_auth.role_privilege
+-- 初始化数据：tj_auth.role_privilege
 DELETE FROM `role_privilege`;
 INSERT INTO `role_privilege` (`id`, `role_id`, `privilege_id`) VALUES
 	(24, 1, 1557005316221063169),
@@ -325,7 +336,8 @@ INSERT INTO `role_privilege` (`id`, `role_id`, `privilege_id`) VALUES
 	(39, 1, 1557010206007828481),
 	(40, 1, 1646407434288848898);
 
--- 导出  表 tj_auth.user_sign_key 结构
+-- 表：user_sign_key
+-- 结构：tj_auth.user_sign_key
 -- 请求签名（DPoP 风格，协议见 docs/request-signing.md）的客户端公钥表。
 -- ⚠️ 为什么必须写在本文件里：本项目**不维护增量迁移脚本**（见本文件头部说明），
 --    docker-compose 也只把 db/schema.sql / db/nacos-seata.sql 挂进
@@ -359,12 +371,17 @@ CREATE TABLE IF NOT EXISTS `user_sign_key` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='请求签名公开密钥表';
 
 
--- 导出 tj_course 的数据库结构
+
+-- ============================================================================
+-- 数据库：tj_course
+-- 内容：课程、课程目录、题目、教师与课程评价
+-- ============================================================================
 DROP DATABASE IF EXISTS `tj_course`;
 CREATE DATABASE IF NOT EXISTS `tj_course` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 USE `tj_course`;
 
-
+-- 表：undo_log
+-- 结构：tj_course.undo_log
 CREATE TABLE IF NOT EXISTS `undo_log` (
    `branch_id` bigint NOT NULL COMMENT 'branch transaction id',
    `xid` varchar(100) CHARACTER SET utf8mb3 COLLATE utf8_general_ci NOT NULL COMMENT 'global transaction id',
@@ -376,7 +393,8 @@ CREATE TABLE IF NOT EXISTS `undo_log` (
    UNIQUE KEY `ux_undo_log` (`xid`,`branch_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 ROW_FORMAT=COMPACT COMMENT='AT transaction mode undo table';
 
--- 导出  表 tj_course.category 结构
+-- 表：category
+-- 结构：tj_course.category
 DROP TABLE IF EXISTS `category`;
 CREATE TABLE IF NOT EXISTS `category` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '课程分类id',
@@ -393,7 +411,7 @@ CREATE TABLE IF NOT EXISTS `category` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=3656 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程分类';
 
--- 正在导出表  tj_course.category 的数据：
+-- 初始化数据：tj_course.category
 DELETE FROM `category`;
 INSERT INTO `category` (`id`, `name`, `parent_id`, `level`, `priority`, `status`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
 	(1001, 'IT·互联网', 0, 1, 1, 1, '2022-07-18 10:03:46', '2022-07-18 10:03:46', 0, 0, 0),
@@ -742,7 +760,8 @@ INSERT INTO `category` (`id`, `name`, `parent_id`, `level`, `priority`, `status`
 	(3654, '人脉社交', 2087, 3, 1, 1, '2022-07-18 10:03:44', '2022-07-18 10:03:44', 0, 0, 0),
 	(3655, '其他', 2087, 3, 1, 1, '2022-07-18 10:03:44', '2022-07-18 10:03:44', 0, 0, 0);
 
--- 导出  表 tj_course.course 结构
+-- 表：course
+-- 结构：tj_course.course
 DROP TABLE IF EXISTS `course`;
 CREATE TABLE IF NOT EXISTS `course` (
   `id` bigint NOT NULL COMMENT '课程草稿id，对应正式草稿id',
@@ -775,7 +794,7 @@ CREATE TABLE IF NOT EXISTS `course` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程表';
 
--- 正在导出表  tj_course.course 的数据：
+-- 初始化数据：tj_course.course
 DELETE FROM `course`;
 INSERT INTO `course` (`id`, `name`, `course_type`, `cover_url`, `first_cate_id`, `second_cate_id`, `third_cate_id`, `free`, `price`, `template_type`, `template_url`, `status`, `purchase_start_time`, `purchase_end_time`, `step`, `score`, `media_duration`, `valid_duration`, `section_num`, `dep_id`, `publish_times`, `publish_time`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
 	(1, '课程1', 2, '/img-tx/default-cover-url.jpg', 1001, 2001, 3003, 0, 100, 1, '', 2, '2022-07-23 16:46:33', '2023-12-23 16:46:38', 5, 0, 0000000000, 12, 12, 0, 1, '2022-07-22 16:47:50', '2022-07-22 16:48:11', '2023-03-21 20:06:59', 1, 1, 0),
@@ -793,7 +812,8 @@ INSERT INTO `course` (`id`, `name`, `course_type`, `cover_url`, `first_cate_id`,
 	(1589888774267072513, 'Java程序员的前端课程', 2, '/img-tx/02161b44d8bb42ab9d39e7a459d2f10b.jpg', 1001, 2004, 3381, 0, 14900, 1, '', 2, NULL, '2024-01-01 00:00:00', 5, 47, 0000003918, 9999, 10, 0, 3, '2023-03-23 08:57:28', '2022-11-08 15:53:17', '2023-03-23 08:56:53', 1, 1, 0),
 	(1589905661084430337, '可能是史上最全的微服务技术栈课程', 2, '/img-tx/dafa5df0b10146a6881d3f26e1d091c4.jpg', 1001, 2054, 3395, 0, 19900, 1, '', 2, NULL, '2025-11-01 00:00:00', 5, 43, 0000001866, 9999, 5, 0, 2, '2023-03-23 08:56:44', '2022-11-08 17:00:23', '2023-03-23 08:53:06', 1, 1, 0);
 
--- 导出  表 tj_course.course_catalogue 结构
+-- 表：course_catalogue
+-- 结构：tj_course.course_catalogue
 DROP TABLE IF EXISTS `course_catalogue`;
 CREATE TABLE IF NOT EXISTS `course_catalogue` (
   `id` bigint NOT NULL COMMENT '课程目录id',
@@ -819,7 +839,7 @@ CREATE TABLE IF NOT EXISTS `course_catalogue` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='目录草稿';
 
--- 正在导出表  tj_course.course_catalogue 的数据：~168 rows (大约)
+-- 初始化数据：tj_course.course_catalogue
 DELETE FROM `course_catalogue`;
 INSERT INTO `course_catalogue` (`id`, `name`, `trailer`, `course_id`, `type`, `parent_catalogue_id`, `media_id`, `video_id`, `video_name`, `living_start_time`, `living_end_time`, `play_back`, `media_duration`, `c_index`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
 	(2, '第一章 带你玩', 1, 1, 1, 0, 1, 1, '17.Redis网络模型-阻塞IO', '2022-07-20 09:26:59', '2022-07-20 09:27:03', 0, 264, 1, 1, '2022-07-20 09:27:15', '2022-07-20 09:27:18', 1, 1, 0),
@@ -991,7 +1011,8 @@ INSERT INTO `course_catalogue` (`id`, `name`, `trailer`, `course_id`, `type`, `p
 	(1646499075013054467, '练胸', 0, 6, 2, 1646499075013054465, 1589902059655745538, NULL, '03-认识微服务-微服务技术对比', NULL, NULL, 0, 752, 2, 0, '2023-04-13 21:04:15', '2023-04-13 21:04:15', 1, 1, 0),
 	(1646499075013054468, '练腿', 0, 6, 2, 1646499075013054465, 1589893843626577922, NULL, '01-今日课程介绍', NULL, NULL, 0, 65, 3, 0, '2023-04-13 21:04:15', '2023-04-13 21:04:15', 1, 1, 0);
 
--- 导出  表 tj_course.course_catalogue_draft 结构
+-- 表：course_catalogue_draft
+-- 结构：tj_course.course_catalogue_draft
 DROP TABLE IF EXISTS `course_catalogue_draft`;
 CREATE TABLE IF NOT EXISTS `course_catalogue_draft` (
   `id` bigint NOT NULL COMMENT '课程目录id',
@@ -1018,7 +1039,7 @@ CREATE TABLE IF NOT EXISTS `course_catalogue_draft` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='目录草稿';
 
--- 正在导出表  tj_course.course_catalogue_draft 的数据：~52 rows (大约)
+-- 初始化数据：tj_course.course_catalogue_draft
 DELETE FROM `course_catalogue_draft`;
 INSERT INTO `course_catalogue_draft` (`id`, `name`, `trailer`, `course_id`, `type`, `parent_catalogue_id`, `media_id`, `video_id`, `video_name`, `living_start_time`, `living_end_time`, `play_back`, `c_index`, `media_duration`, `can_update`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
 	(93, '第一章 带你玩', 1, 8, 1, 0, 1, 1, '1', '2022-07-20 09:26:59', '2022-07-20 09:27:03', 0, 1, 0, 0, 1, '2022-07-20 09:27:15', '2023-04-13 21:00:38', 1, 1, 0),
@@ -1074,7 +1095,8 @@ INSERT INTO `course_catalogue_draft` (`id`, `name`, `trailer`, `course_id`, `typ
 	(1550382258627547162, '4、小程序基础语法与常用API', 1, 1552558707325374469, 2, 1550382258627547158, 0, 0, '', NULL, NULL, 0, 4, 2090, 1, 0, '2022-07-31 21:25:31', '2022-07-31 21:25:31', 0, 0, 0),
 	(1550382258627547163, '5、小程序开发工具的调试办法', 1, 1552558707325374469, 2, 1550382258627547158, 0, 0, '', NULL, NULL, 0, 5, 2484, 1, 0, '2022-07-31 21:25:31', '2022-07-31 21:25:31', 0, 0, 0);
 
--- 导出  表 tj_course.course_cata_subject 结构
+-- 表：course_cata_subject
+-- 结构：tj_course.course_cata_subject
 DROP TABLE IF EXISTS `course_cata_subject`;
 CREATE TABLE IF NOT EXISTS `course_cata_subject` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '小节题目关系id',
@@ -1085,7 +1107,8 @@ CREATE TABLE IF NOT EXISTS `course_cata_subject` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程-题目关系表';
 
--- 导出  表 tj_course.course_cata_subject_draft 结构
+-- 表：course_cata_subject_draft
+-- 结构：tj_course.course_cata_subject_draft
 DROP TABLE IF EXISTS `course_cata_subject_draft`;
 CREATE TABLE IF NOT EXISTS `course_cata_subject_draft` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '小节题目关系id',
@@ -1096,7 +1119,7 @@ CREATE TABLE IF NOT EXISTS `course_cata_subject_draft` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=118 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程-题目关系表草稿';
 
--- 正在导出表  tj_course.course_cata_subject_draft 的数据：
+-- 初始化数据：tj_course.course_cata_subject_draft
 DELETE FROM `course_cata_subject_draft`;
 INSERT INTO `course_cata_subject_draft` (`id`, `course_id`, `cata_id`, `subject_id`) VALUES
 	(90, 9, 118, 1561505580659625985),
@@ -1104,7 +1127,8 @@ INSERT INTO `course_cata_subject_draft` (`id`, `course_id`, `cata_id`, `subject_
 	(92, 8, 105, 1561505580659625985),
 	(93, 8, 105, 1561507025660268546);
 
--- 导出  表 tj_course.course_content 结构
+-- 表：course_content
+-- 结构：tj_course.course_content
 DROP TABLE IF EXISTS `course_content`;
 CREATE TABLE IF NOT EXISTS `course_content` (
   `id` bigint NOT NULL COMMENT '课程内容id',
@@ -1120,7 +1144,7 @@ CREATE TABLE IF NOT EXISTS `course_content` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程内容，主要是一些大文本';
 
--- 正在导出表  tj_course.course_content 的数据：
+-- 初始化数据：tj_course.course_content
 DELETE FROM `course_content`;
 INSERT INTO `course_content` (`id`, `course_introduce`, `use_people`, `course_detail`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
 	(1, '课程1是一个不错的课程', '全部人群', '简单、高效', 0, '2022-07-22 16:58:46', '2022-09-03 17:33:25', 0, 0, 0),
@@ -1138,7 +1162,8 @@ INSERT INTO `course_content` (`id`, `course_introduce`, `use_people`, `course_de
 	(1589888774267072513, '本课程针对有一定后端基础，想快速学习前端知识的同学。内容涉及HTML、CSS、JS、Vue2、Vue3、React、jQuery 等知识，侧重快速掌握 js 和前端框架、更为适合工作重心在后端，需要兼顾前端的开发者，学习者可以根据自己需要灵活选择。课程不仅会涉及框架的使用、还会讲解到框架的原理和相关的 web 知识、能帮助学习者理解的更为透彻。', '有一定后端基础，想快速学习前端知识的同学。', '内容涉及HTML、CSS、JS、Vue2、Vue3、React、jQuery 等知识，侧重快速掌握 js 和前端框架、更为适合工作重心在后端，需要兼顾前端的开发者，学习者可以根据自己需要灵活选择。课程不仅会涉及框架的使用、还会讲解到框架的原理和相关的 web 知识、能帮助学习者理解的更为透彻。', 0, '2022-11-08 15:53:17', '2022-11-08 15:53:17', 1, 1, 0),
 	(1589905661084430337, '可能是史上最全的微服务技术栈课程，由黑马名师授课，你值的拥有', '有一定的Java开发基础，熟练使用了SpringBoot、MyBatis等基础框架', '可能是史上最全的微服务技术栈课程，由黑马名师授课，你值的拥有', 0, '2022-11-08 17:00:23', '2022-11-08 17:00:23', 1, 1, 0);
 
--- 导出  表 tj_course.course_content_draft 结构
+-- 表：course_content_draft
+-- 结构：tj_course.course_content_draft
 DROP TABLE IF EXISTS `course_content_draft`;
 CREATE TABLE IF NOT EXISTS `course_content_draft` (
   `id` bigint NOT NULL COMMENT '课程内容id',
@@ -1154,7 +1179,7 @@ CREATE TABLE IF NOT EXISTS `course_content_draft` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程内容，主要是一些大文本';
 
--- 正在导出表  tj_course.course_content_draft 的数据：~9 rows (大约)
+-- 初始化数据：tj_course.course_content_draft
 DELETE FROM `course_content_draft`;
 INSERT INTO `course_content_draft` (`id`, `course_introduce`, `use_people`, `course_detail`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
 	(8, '课程8不错', '女生', '很亮', 0, '2022-07-22 17:04:11', '2022-07-22 17:04:11', 0, 0, 0),
@@ -1167,7 +1192,8 @@ INSERT INTO `course_content_draft` (`id`, `course_introduce`, `use_people`, `cou
 	(1552558707325374468, '2022全新升级，全面覆盖8大业务方向，16大企业案例针对0基础用户研发，对标大厂用人标准从入门到全栈开发到项目构建，一次性直达就业标准', '', '0基础入行互联网，就选前端,进大厂拿高薪，非IT背景可学，IT背景更要学！,就业方向广,几乎所有行业，都需要前端人才,教育,电商,社交,游戏,旅游,医疗,娱乐,服务,职业前景好,应用场景广阔，在哪都有用武之地,网站开发,移动端网页,小程序,H5页面,支付宝程序,门户网站,手机APP,微信公众号,学习门槛低,无背景要求，无专业限制,在校学生,0基础转行,学历低,文科生,想拿高薪,职业瓶颈,非计算机专业,想进大厂', 0, '2022-07-31 21:25:08', '2022-07-31 21:25:08', 0, 0, 0),
 	(1552558707325374469, '2022全新升级，全面覆盖8大业务方向，16大企业案例针对0基础用户研发，对标大厂用人标准从入门到全栈开发到项目构建，一次性直达就业标准', '', '0基础入行互联网，就选前端,进大厂拿高薪，非IT背景可学，IT背景更要学！,就业方向广,几乎所有行业，都需要前端人才,教育,电商,社交,游戏,旅游,医疗,娱乐,服务,职业前景好,应用场景广阔，在哪都有用武之地,网站开发,移动端网页,小程序,H5页面,支付宝程序,门户网站,手机APP,微信公众号,学习门槛低,无背景要求，无专业限制,在校学生,0基础转行,学历低,文科生,想拿高薪,职业瓶颈,非计算机专业,想进大厂', 0, '2022-07-31 21:25:31', '2022-07-31 21:25:31', 0, 0, 0);
 
--- 导出  表 tj_course.course_draft 结构
+-- 表：course_draft
+-- 结构：tj_course.course_draft
 DROP TABLE IF EXISTS `course_draft`;
 CREATE TABLE IF NOT EXISTS `course_draft` (
   `id` bigint NOT NULL COMMENT '课程草稿id，对应正式草稿id',
@@ -1201,7 +1227,7 @@ CREATE TABLE IF NOT EXISTS `course_draft` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='草稿课程';
 
--- 正在导出表  tj_course.course_draft 的数据：~10 rows (大约)
+-- 初始化数据：tj_course.course_draft
 DELETE FROM `course_draft`;
 INSERT INTO `course_draft` (`id`, `name`, `course_type`, `cover_url`, `first_cate_id`, `second_cate_id`, `third_cate_id`, `free`, `price`, `template_type`, `template_url`, `status`, `purchase_start_time`, `purchase_end_time`, `step`, `score`, `media_duration`, `valid_duration`, `section_num`, `can_update`, `dep_id`, `publish_time`, `create_time`, `update_time`, `creater`, `updater`, `deleted`, `c_version`) VALUES
 	(8, '课程8', 2, '/img-tx/default-cover-url.jpg', 1001, 2001, 3003, 0, 10000, 1, '', 3, '2022-07-23 16:46:33', '2023-12-23 16:46:38', 5, 45, 0, 12, 12, 0, 0, '2022-11-11 17:13:40', '2022-07-22 16:48:11', '2023-03-23 08:53:46', 1, 1, 0, 1),
@@ -1215,7 +1241,8 @@ INSERT INTO `course_draft` (`id`, `name`, `course_type`, `cover_url`, `first_cat
 	(1552558707325374468, '前端工程师2022版', 2, '', 1001, 2001, 3003, 0, 96760, 1, '', 1, '2022-08-03 00:00:00', '2023-08-03 00:00:00', 1, NULL, 0, 34, 0, 1, 0, NULL, '2022-07-31 21:25:08', '2022-11-02 21:12:28', 1, 1, 0, 1),
 	(1552558707325374469, '前端工程师2022版', 2, '', 1001, 2001, 3003, 0, 79781, 1, '', 1, '2022-08-03 00:00:00', '2023-08-03 00:00:00', 1, NULL, 0, 12, 0, 1, 0, NULL, '2022-07-31 21:25:31', '2022-11-02 21:12:30', 1, 1, 0, 1);
 
--- 导出  表 tj_course.course_subject 结构
+-- 表：course_subject
+-- 结构：tj_course.course_subject
 DROP TABLE IF EXISTS `course_subject`;
 CREATE TABLE IF NOT EXISTS `course_subject` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '课程题目关系id',
@@ -1224,13 +1251,14 @@ CREATE TABLE IF NOT EXISTS `course_subject` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程题目关系列表';
 
--- 正在导出表  tj_course.course_subject 的数据：~2 rows (大约)
+-- 初始化数据：tj_course.course_subject
 DELETE FROM `course_subject`;
 INSERT INTO `course_subject` (`id`, `course_id`, `subject_id`) VALUES
 	(5, 1, 16),
 	(6, 2, 16);
 
--- 导出  表 tj_course.course_teacher 结构
+-- 表：course_teacher
+-- 结构：tj_course.course_teacher
 DROP TABLE IF EXISTS `course_teacher`;
 CREATE TABLE IF NOT EXISTS `course_teacher` (
   `id` bigint NOT NULL COMMENT '课程老师关系id',
@@ -1247,7 +1275,8 @@ CREATE TABLE IF NOT EXISTS `course_teacher` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程老师关系表草稿';
 
--- 导出  表 tj_course.course_evaluation 结构
+-- 表：course_evaluation
+-- 结构：tj_course.course_evaluation
 DROP TABLE IF EXISTS `course_evaluation`;
 CREATE TABLE IF NOT EXISTS `course_evaluation` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '评价id',
@@ -1263,7 +1292,7 @@ CREATE TABLE IF NOT EXISTS `course_evaluation` (
   KEY `idx_course_time` (`course_id`,`create_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程评价表';
 
--- 正在导出表  tj_course.course_teacher 的数据：~25 rows (大约)
+-- 初始化数据：tj_course.course_teacher
 DELETE FROM `course_teacher`;
 INSERT INTO `course_teacher` (`id`, `course_id`, `teacher_id`, `is_show`, `c_index`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
 	(123, 123, 123, 1, 123, 1, '2022-07-20 21:59:45', '2022-07-20 21:59:48', 1, 1, 0),
@@ -1292,7 +1321,8 @@ INSERT INTO `course_teacher` (`id`, `course_id`, `teacher_id`, `is_show`, `c_ind
 	(147, 1589905661084430337, 1565891617586503681, 1, 0, 0, '2022-11-08 17:04:36', '2022-11-08 17:04:36', 1, 1, 0),
 	(148, 1589905661084430337, 1548941239125041153, 1, 1, 0, '2022-11-08 17:04:36', '2022-11-08 17:04:36', 1, 1, 0);
 
--- 导出  表 tj_course.course_teacher_draft 结构
+-- 表：course_teacher_draft
+-- 结构：tj_course.course_teacher_draft
 DROP TABLE IF EXISTS `course_teacher_draft`;
 CREATE TABLE IF NOT EXISTS `course_teacher_draft` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '课程老师关系id',
@@ -1309,7 +1339,7 @@ CREATE TABLE IF NOT EXISTS `course_teacher_draft` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=149 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程老师关系表草稿';
 
--- 正在导出表  tj_course.course_teacher_draft 的数据：
+-- 初始化数据：tj_course.course_teacher_draft
 DELETE FROM `course_teacher_draft`;
 INSERT INTO `course_teacher_draft` (`id`, `course_id`, `teacher_id`, `is_show`, `c_index`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
 	(123, 123, 123, 1, 123, 1, '2022-07-20 21:59:45', '2022-07-20 21:59:48', 1, 1, 0),
@@ -1318,7 +1348,8 @@ INSERT INTO `course_teacher_draft` (`id`, `course_id`, `teacher_id`, `is_show`, 
 	(140, 9, 1549358967710371842, 1, 123, 1, '2022-07-20 21:59:45', '2022-07-20 21:59:48', 1, 1, 0),
 	(141, 9, 1549358501685448706, 1, 123, 1, '2022-07-20 21:59:45', '2022-07-20 21:59:48', 1, 1, 0);
 
--- 导出  表 tj_course.subject 结构
+-- 表：subject
+-- 结构：tj_course.subject
 DROP TABLE IF EXISTS `subject`;
 CREATE TABLE IF NOT EXISTS `subject` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '题目id',
@@ -1349,7 +1380,7 @@ CREATE TABLE IF NOT EXISTS `subject` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=70 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='视频课程中题目';
 
--- 正在导出表  tj_course.subject 的数据：~63 rows (大约)
+-- 初始化数据：tj_course.subject
 DELETE FROM `subject`;
 INSERT INTO `subject` (`id`, `name`, `subject_type`, `difficulty`, `option1`, `option2`, `option3`, `option4`, `option5`, `option6`, `option7`, `option8`, `option9`, `option10`, `answer`, `analysis`, `use_times`, `answer_times`, `score`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
 	(6, '<p>上的这首歌</p>', 2, 2, '<p>共三个俺是个</p>', '<p>aas噶时光人撒</p>', '<p>德国人发生过</p>', '<p>是个色鬼是</p>', '', '', '', '', '', '', '1,2,3,4,1', '<p>是个色鬼</p>', 1, 0, 2, NULL, '2022-07-15 17:04:48', '2022-08-01 11:34:35', 0, 1, 0),
@@ -1369,7 +1400,8 @@ INSERT INTO `subject` (`id`, `name`, `subject_type`, `difficulty`, `option1`, `o
 	(20, '<p>下单顺丰单号给是的范冰冰黑色版和肤色和111111</p>', 2, 2, '<p>是对方身上是的分布式的喉舌和222222</p>', '<p>岁的法国士大夫撒旦公司的和肤色还是333333</p>', '<p>士大夫敢死队和的公司都会感受到还是444444</p>', '<p>是法国圣戈班高峰时段规划实施5555555</p>', '', '', '', '', '', '', '2,3,1', '<p>适当方式的改变三国时代给皇上的话收到黑色灰色或所发生的666666</p>', 0, 0, 1, NULL, '2022-07-30 12:33:50', '2022-08-13 10:33:09', 1, 1, 0),
 	(21, '<p>第二道题测试</p>', 2, 2, '<p>第二道题测试</p>', '<p>第二道题测试</p>', '<p>第二道题测试</p>', '<p>第二道题测试</p>', '', '', '', '', '', '', '4,2,3,1', '<p>第二道题测试</p>', 0, 0, 1, NULL, '2022-07-30 12:36:25', '2022-08-05 18:44:05', 1, 0, 0);
 
--- 导出  表 tj_course.subject_category 结构
+-- 表：subject_category
+-- 结构：tj_course.subject_category
 DROP TABLE IF EXISTS `subject_category`;
 CREATE TABLE IF NOT EXISTS `subject_category` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'id',
@@ -1380,7 +1412,7 @@ CREATE TABLE IF NOT EXISTS `subject_category` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=5334 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程分类关系表';
 
--- 正在导出表  tj_course.subject_category 的数据：~315 rows (大约)
+-- 初始化数据：tj_course.subject_category
 DELETE FROM `subject_category`;
 INSERT INTO `subject_category` (`id`, `subject_id`, `first_cate_id`, `second_cate_id`, `third_cate_id`) VALUES
 	(1, 1, 1001, 2001, 1001),
@@ -1699,12 +1731,17 @@ INSERT INTO `subject_category` (`id`, `subject_id`, `first_cate_id`, `second_cat
 	(5332, 68, 1001, 2001, 3003),
 	(5333, 69, 1001, 2001, 3003);
 
--- 导出 tj_exam 的数据库结构
+
+-- ============================================================================
+-- 数据库：tj_exam
+-- 内容：题库、题目详情与考试记录
+-- ============================================================================
 DROP DATABASE IF EXISTS `tj_exam`;
 CREATE DATABASE IF NOT EXISTS `tj_exam` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 USE `tj_exam`;
 
--- 导出  表 tj_exam.question 结构
+-- 表：question
+-- 结构：tj_exam.question
 DROP TABLE IF EXISTS `question`;
 CREATE TABLE IF NOT EXISTS `question` (
   `id` bigint NOT NULL COMMENT '题目id',
@@ -1725,7 +1762,7 @@ CREATE TABLE IF NOT EXISTS `question` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试题目';
 
--- 正在导出表  tj_exam.question 的数据：~6 rows (大约)
+-- 初始化数据：tj_exam.question
 DELETE FROM `question`;
 INSERT INTO `question` (`id`, `name`, `type`, `cate_id1`, `cate_id2`, `cate_id3`, `difficulty`, `answer_times`, `correct_times`, `score`, `dep_id`, `create_time`, `update_time`, `creater`, `updater`) VALUES
 	(1561504460092592130, 'Java的基本数据类型有几种？', 1, 1001, 2002, 3007, 1, 21, 20, 5, NULL, '2022-08-21 02:29:14', '2022-11-03 11:28:37', 1, 1),
@@ -1735,7 +1772,8 @@ INSERT INTO `question` (`id`, `name`, `type`, `cate_id1`, `cate_id2`, `cate_id3`
 	(1587999779978223618, 'Java之父是谁？', 1, 1001, 2002, 3371, 1, 21, 18, 5, NULL, '2022-11-03 10:47:05', '2022-11-03 11:29:06', 1, 1),
 	(1589901500625817602, 'Html的结构类型元素有：head、body、arm、foot', 4, 1001, 2004, 3381, 1, 0, 0, 5, NULL, '2022-11-08 16:43:51', '2023-02-08 10:39:37', 1, 1);
 
--- 导出  表 tj_exam.question_biz 结构
+-- 表：question_biz
+-- 结构：tj_exam.question_biz
 DROP TABLE IF EXISTS `question_biz`;
 CREATE TABLE IF NOT EXISTS `question_biz` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -1745,7 +1783,7 @@ CREATE TABLE IF NOT EXISTS `question_biz` (
   UNIQUE KEY `biz_id` (`biz_id`,`question_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=147 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='问题和业务关联表，例如把小节id和问题id关联，一个小节下可以有多个问题';
 
--- 正在导出表  tj_exam.question_biz 的数据：~45 rows (大约)
+-- 初始化数据：tj_exam.question_biz
 DELETE FROM `question_biz`;
 INSERT INTO `question_biz` (`id`, `biz_id`, `question_id`) VALUES
 	(52, 1, 1561504460092592130),
@@ -1794,7 +1832,8 @@ INSERT INTO `question_biz` (`id`, `biz_id`, `question_id`) VALUES
 	(115, 1589906354734231554, 1566029032905007000),
 	(116, 1589906354734231554, 1587999779978223618);
 
--- 导出  表 tj_exam.question_detail 结构
+-- 表：question_detail
+-- 结构：tj_exam.question_detail
 DROP TABLE IF EXISTS `question_detail`;
 CREATE TABLE IF NOT EXISTS `question_detail` (
   `id` bigint NOT NULL COMMENT '题目id',
@@ -1804,7 +1843,7 @@ CREATE TABLE IF NOT EXISTS `question_detail` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试题目映射表';
 
--- 正在导出表  tj_exam.question_detail 的数据：
+-- 初始化数据：tj_exam.question_detail
 DELETE FROM `question_detail`;
 INSERT INTO `question_detail` (`id`, `options`, `answer`, `analysis`) VALUES
 	(1561504460092592130, '["6", "7", "8", "9"]', '3', '分别是：byte short int long float double char boolean'),
@@ -1814,7 +1853,8 @@ INSERT INTO `question_detail` (`id`, `options`, `answer`, `analysis`) VALUES
 	(1587999779978223618, '["詹姆斯.邦德", "詹姆斯.迪斯林", "詹姆斯.高斯林", "詹姆斯.卢卡斯"]', '3', '众所周知，毋庸置疑'),
 	(1589901500625817602, NULL, '2', '错的很离谱');
 
--- 导出  表 tj_exam.exam_record 结构
+-- 表：exam_record
+-- 结构：tj_exam.exam_record
 -- 考试/练习记录：一次作答 = 一条记录。前端「我的考试」列表与考试详情都读这张表。
 DROP TABLE IF EXISTS `exam_record`;
 CREATE TABLE IF NOT EXISTS `exam_record` (
@@ -1840,7 +1880,8 @@ CREATE TABLE IF NOT EXISTS `exam_record` (
   KEY `idx_section` (`section_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试/练习记录表';
 
--- 导出  表 tj_exam.exam_record_detail 结构
+-- 表：exam_record_detail
+-- 结构：tj_exam.exam_record_detail
 -- 作答明细：一条记录对应多道题的作答，用于「考试详情」回显每题的对错与得分。
 DROP TABLE IF EXISTS `exam_record_detail`;
 CREATE TABLE IF NOT EXISTS `exam_record_detail` (
@@ -1860,7 +1901,8 @@ CREATE TABLE IF NOT EXISTS `exam_record_detail` (
   KEY `idx_record` (`record_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试作答明细表';
 
--- 导出  表 tj_exam.undo_log 结构
+-- 表：undo_log
+-- 结构：tj_exam.undo_log
 DROP TABLE IF EXISTS `undo_log`;
 CREATE TABLE IF NOT EXISTS `undo_log` (
   `branch_id` bigint NOT NULL COMMENT 'branch transaction id',
@@ -1873,16 +1915,21 @@ CREATE TABLE IF NOT EXISTS `undo_log` (
   UNIQUE KEY `ux_undo_log` (`xid`,`branch_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 ROW_FORMAT=COMPACT COMMENT='AT transaction mode undo table';
 
--- 正在导出表  tj_exam.undo_log 的数据：~0 rows (大约)
+-- 初始化数据：tj_exam.undo_log
 DELETE FROM `undo_log`;
 
 
--- 导出 tj_media 的数据库结构
+
+-- ============================================================================
+-- 数据库：tj_media
+-- 内容：文件与媒资
+-- ============================================================================
 DROP DATABASE IF EXISTS `tj_media`;
 CREATE DATABASE IF NOT EXISTS `tj_media` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 USE `tj_media`;
 
--- 导出  表 tj_media.file 结构
+-- 表：file
+-- 结构：tj_media.file
 DROP TABLE IF EXISTS `file`;
 CREATE TABLE IF NOT EXISTS `file` (
   `id` bigint NOT NULL COMMENT '主键，文件id',
@@ -1900,7 +1947,7 @@ CREATE TABLE IF NOT EXISTS `file` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文件表，可以是普通文件、图片等';
 
--- 正在导出表  tj_media.file 的数据：~20 rows (大约)
+-- 初始化数据：tj_media.file
 DELETE FROM `file`;
 INSERT INTO `file` (`id`, `key`, `filename`, `request_id`, `status`, `platform`, `create_time`, `update_time`, `creater`, `updater`, `dep_id`, `deleted`) VALUES
 	(1, 'd80dd5b45ad048fb80b05b3d4d3a4eaa.jpeg', '2.jpeg', 'NjJiZmYxZmVfYjQ5ZjA4MDlfOGVjN180NmRlOWZj', 2, 1, '2022-07-02 05:55:40', '2022-07-29 14:35:49', 0, 0, 0, 0),
@@ -1924,7 +1971,8 @@ INSERT INTO `file` (`id`, `key`, `filename`, `request_id`, `status`, `platform`,
 	(1646493816175226882, 'ecbcbbf1e7124bda98b9a223c3ca5bba.png', '位图(8).png', 'NjQzN2Y4N2FfYmVjZjExMGJfNTBlYl85YjIxYTIw', 2, 1, '2023-04-13 20:41:31', '2023-04-13 20:41:31', 1, 1, 0, 0),
 	(1646500008897310722, '2038c3f18e434710a220d604ae94a5fa.png', '位图(15).png', 'NjQzN2ZlM2VfZDFiNWFmMDlfMTY5NGZfM2EyODE5Zg==', 2, 1, '2023-04-13 21:06:07', '2023-04-13 21:06:07', 1, 1, 0, 0);
 
--- 导出  表 tj_media.media 结构
+-- 表：media
+-- 结构：tj_media.media
 DROP TABLE IF EXISTS `media`;
 CREATE TABLE IF NOT EXISTS `media` (
   `id` bigint NOT NULL COMMENT '主键',
@@ -1945,7 +1993,7 @@ CREATE TABLE IF NOT EXISTS `media` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='媒资表，主要是视频文件';
 
--- 正在导出表  tj_media.media 的数据：
+-- 初始化数据：tj_media.media
 DELETE FROM `media`;
 INSERT INTO `media` (`id`, `file_id`, `filename`, `media_url`, `cover_url`, `duration`, `size`, `request_id`, `status`, `create_time`, `update_time`, `creater`, `updater`, `dep_id`, `deleted`) VALUES
 	(1, '387702303569490399', '17.Redis网络模型-阻塞IO', 'http://1312394356.vod2.myqcloud.com/706ce94evodsh1312394356/61dd2e1c387702303569490399/2nIBvrHaqiQA.mp4', 'http://1312394356.vod2.myqcloud.com/4756d6f6vodtranssh1312394356/61dd2e1c387702303569490399/coverBySnapshot/coverBySnapshot_10_0.jpg', 264.359, 12527353, '', 3, '2022-07-20 22:45:28', '2022-09-03 18:45:05', 1, 0, 0, 0),
@@ -2102,12 +2150,17 @@ INSERT INTO `media` (`id`, `file_id`, `filename`, `media_url`, `cover_url`, `dur
 	(1623611121459597314, '243791579396867557', '格式工厂 屏幕录像20230208_160459', 'http://1312394356.vod2.myqcloud.com/11797287vodcq1312394356/db1d1dec243791579396867557/sfgD4s70KAwA.mp4', 'http://1312394356.vod2.myqcloud.com/e863602fvodtranscq1312394356/db1d1dec243791579396867557/coverBySnapshot/coverBySnapshot_10_0.jpg', 6.084, 3605116, '', 3, '2023-02-09 17:13:51', '2023-02-09 17:13:51', 0, 0, 0, 0);
 
 
--- 导出 tj_message 的数据库结构
+
+-- ============================================================================
+-- 数据库：tj_message
+-- 内容：消息、通知与短信模板
+-- ============================================================================
 DROP DATABASE IF EXISTS `tj_message`;
 CREATE DATABASE IF NOT EXISTS `tj_message` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 USE `tj_message`;
 
--- 导出  表 tj_message.message_template 结构
+-- 表：message_template
+-- 结构：tj_message.message_template
 DROP TABLE IF EXISTS `message_template`;
 CREATE TABLE IF NOT EXISTS `message_template` (
   `id` bigint NOT NULL COMMENT '短信发送模板id',
@@ -2126,13 +2179,14 @@ CREATE TABLE IF NOT EXISTS `message_template` (
   KEY `idx_template_id` (`template_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='第三方短信平台签名和模板信息';
 
--- 正在导出表  tj_message.message_template 的数据：~2 rows (大约)
+-- 初始化数据：tj_message.message_template
 DELETE FROM `message_template`;
 INSERT INTO `message_template` (`id`, `name`, `platform_code`, `sign_name`, `third_template_code`, `content`, `template_id`, `status`, `creater`, `updater`, `create_time`, `update_time`) VALUES
 	(1561895814765240322, '短信验证码', 'aliYun', '天机学堂', 'SMS_251685292', '验证码:{code},您在使用天机学堂短信验证功能，仅限本人使用，请勿向他人泄露验证码信息', 1561895814668771330, 0, 0, 0, '2022-08-23 01:59:16', '2022-09-24 11:23:32'),
 	(1561897355307925505, '短信验证码', 'tencent', '天机学堂', 'SMS_185822702', '您的验证码为xxx,验证码5分钟内有效，请勿泄露给他人！', 1561895814668771330, 0, 0, 0, '2022-08-23 02:05:24', '2022-08-23 02:05:24');
 
--- 导出  表 tj_message.notice_task 结构
+-- 表：notice_task
+-- 结构：tj_message.notice_task
 DROP TABLE IF EXISTS `notice_task`;
 CREATE TABLE IF NOT EXISTS `notice_task` (
   `id` bigint NOT NULL COMMENT '公告任务id',
@@ -2153,10 +2207,11 @@ CREATE TABLE IF NOT EXISTS `notice_task` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='系统通告的任务表，可以延期或定期发送通告';
 
--- 正在导出表  tj_message.notice_task 的数据：
+-- 初始化数据：tj_message.notice_task
 DELETE FROM `notice_task`;
 
--- 导出  表 tj_message.notice_task_target 结构
+-- 表：notice_task_target
+-- 结构：tj_message.notice_task_target
 DROP TABLE IF EXISTS `notice_task_target`;
 CREATE TABLE IF NOT EXISTS `notice_task_target` (
   `task_id` bigint NOT NULL COMMENT '任务id',
@@ -2164,10 +2219,11 @@ CREATE TABLE IF NOT EXISTS `notice_task_target` (
   PRIMARY KEY (`task_id`,`target_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='通知任务的目标用户信息';
 
--- 正在导出表  tj_message.notice_task_target 的数据：
+-- 初始化数据：tj_message.notice_task_target
 DELETE FROM `notice_task_target`;
 
--- 导出  表 tj_message.notice_template 结构
+-- 表：notice_template
+-- 结构：tj_message.notice_template
 DROP TABLE IF EXISTS `notice_template`;
 CREATE TABLE IF NOT EXISTS `notice_template` (
   `id` bigint NOT NULL COMMENT '通知模板id',
@@ -2186,12 +2242,13 @@ CREATE TABLE IF NOT EXISTS `notice_template` (
   KEY `idx_code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='通知模板';
 
--- 正在导出表  tj_message.notice_template 的数据：
+-- 初始化数据：tj_message.notice_template
 DELETE FROM `notice_template`;
 INSERT INTO `notice_template` (`id`, `name`, `code`, `type`, `status`, `title`, `content`, `is_sms_template`, `creater`, `updater`, `create_time`, `update_time`) VALUES
 	(1561895814668771330, '短信验证码', 'VERIFY_CODE', 4, 1, NULL, '您的验证码为xxx,验证码5分钟内有效，请勿泄露给他人！', b'1', 0, 0, '2022-08-23 01:59:16', '2022-09-24 11:31:08');
 
--- 导出  表 tj_message.public_notice 结构
+-- 表：public_notice
+-- 结构：tj_message.public_notice
 DROP TABLE IF EXISTS `public_notice`;
 CREATE TABLE IF NOT EXISTS `public_notice` (
   `id` bigint NOT NULL COMMENT '公告id',
@@ -2205,10 +2262,11 @@ CREATE TABLE IF NOT EXISTS `public_notice` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='公告消息模板';
 
--- 正在导出表  tj_message.public_notice 的数据：
+-- 初始化数据：tj_message.public_notice
 DELETE FROM `public_notice`;
 
--- 导出  表 tj_message.sms_third_platform 结构
+-- 表：sms_third_platform
+-- 结构：tj_message.sms_third_platform
 DROP TABLE IF EXISTS `sms_third_platform`;
 CREATE TABLE IF NOT EXISTS `sms_third_platform` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '短信平台id',
@@ -2223,14 +2281,15 @@ CREATE TABLE IF NOT EXISTS `sms_third_platform` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb3 COMMENT='第三方云通讯平台的短信表';
 
--- 正在导出表  tj_message.sms_third_platform 的数据：~3 rows (大约)
+-- 初始化数据：tj_message.sms_third_platform
 DELETE FROM `sms_third_platform`;
 INSERT INTO `sms_third_platform` (`id`, `name`, `code`, `priority`, `status`, `creater`, `updater`, `create_time`, `update_time`) VALUES
 	(1, '阿里云', 'aliYun', 0, 1, 0, 0, '2022-08-23 01:04:57', '2022-08-23 01:04:57'),
 	(2, '腾讯云', 'tencent', 1, 1, 0, 0, '2022-08-23 01:05:18', '2022-08-23 01:05:18'),
 	(3, '优刻得', 'uCloud', 3, 0, 0, 0, '2022-08-23 01:06:14', '2022-08-23 01:07:19');
 
--- 导出  表 tj_message.user_inbox 结构
+-- 表：user_inbox
+-- 结构：tj_message.user_inbox
 DROP TABLE IF EXISTS `user_inbox`;
 CREATE TABLE IF NOT EXISTS `user_inbox` (
   `id` bigint NOT NULL COMMENT '用户通知id',
@@ -2251,16 +2310,21 @@ CREATE TABLE IF NOT EXISTS `user_inbox` (
   KEY `push_time` (`push_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COMMENT='用户通知记录';
 
--- 正在导出表  tj_message.user_inbox 的数据：
+-- 初始化数据：tj_message.user_inbox
 DELETE FROM `user_inbox`;
 
 
--- 导出 tj_pay 的数据库结构
+
+-- ============================================================================
+-- 数据库：tj_pay
+-- 内容：支付渠道、支付单与退款单
+-- ============================================================================
 DROP DATABASE IF EXISTS `tj_pay`;
 CREATE DATABASE IF NOT EXISTS `tj_pay` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 USE `tj_pay`;
 
--- 导出  表 tj_pay.pay_channel 结构
+-- 表：pay_channel
+-- 结构：tj_pay.pay_channel
 DROP TABLE IF EXISTS `pay_channel`;
 CREATE TABLE IF NOT EXISTS `pay_channel` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '支付渠道id',
@@ -2276,13 +2340,14 @@ CREATE TABLE IF NOT EXISTS `pay_channel` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb3 COMMENT='支付渠道';
 
--- 正在导出表  tj_pay.pay_channel 的数据：
+-- 初始化数据：tj_pay.pay_channel
 DELETE FROM `pay_channel`;
 INSERT INTO `pay_channel` (`id`, `name`, `channel_code`, `channel_priority`, `channel_icon`, `status`, `creater`, `updater`, `create_time`, `update_time`) VALUES
 	(1, '微信', 'wxPay', 0, '/img-tx/icon_weixin.png', 1, 1, 1, '2022-06-30 03:17:30', '2022-09-05 17:59:59'),
 	(2, '支付宝', 'aliPay', 1, '/img-tx/icon_zhifubao.png', 1, 1, 1, '2022-06-30 03:24:07', '2022-09-05 17:53:04');
 
--- 导出  表 tj_pay.pay_order 结构
+-- 表：pay_order
+-- 结构：tj_pay.pay_order
 DROP TABLE IF EXISTS `pay_order`;
 CREATE TABLE IF NOT EXISTS `pay_order` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'id',
@@ -2312,7 +2377,7 @@ CREATE TABLE IF NOT EXISTS `pay_order` (
   UNIQUE KEY `pay_order_no` (`pay_order_no`)
 ) ENGINE=InnoDB AUTO_INCREMENT=1585168008500764674 DEFAULT CHARSET=utf8mb3 COMMENT='支付订单表';
 
--- 正在导出表  tj_pay.pay_order 的数据：~17 rows (大约)
+-- 初始化数据：tj_pay.pay_order
 DELETE FROM `pay_order`;
 INSERT INTO `pay_order` (`id`, `biz_order_no`, `pay_order_no`, `biz_user_id`, `pay_channel_code`, `amount`, `pay_type`, `status`, `expand_json`, `notify_url`, `notify_times`, `notify_status`, `result_code`, `result_msg`, `pay_success_time`, `pay_over_time`, `qr_code_url`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
 	(1, 202208271107001, 1563373004522557442, 2, 'aliPay', 200, 4, 3, '', 'http://order-service/pay/notify', 0, 0, '', '', NULL, '2022-08-27 09:49:05', 'https://qr.alipay.com/bax04360ecww1rnk8guk300f', '2022-08-25 21:10:14', '2022-08-26 08:01:29', 0, 0, b'0'),
@@ -2333,7 +2398,8 @@ INSERT INTO `pay_order` (`id`, `biz_order_no`, `pay_order_no`, `biz_user_id`, `p
 	(1585159465781452802, 1585159419128225794, 1585159465781452801, 5, 'aliPay', 100, 4, 3, '', '', 0, 1, '', '', '2022-10-26 14:41:10', '2022-10-26 16:40:42', 'https://qr.alipay.com/bax09148vf9eowmm158500e1', '2022-10-26 14:40:42', '2022-10-26 14:41:10', 0, 0, b'0'),
 	(1585168008500764673, 1585167979069325314, 1585168008492376066, 5, 'wxPay', 100, 4, 3, '', '', 0, 1, '', '', '2022-10-26 15:14:54', '2022-10-26 17:14:39', 'weixin://wxpay/bizpayurl?pr=A767x91zz', '2022-10-26 15:14:38', '2022-10-26 15:14:54', 0, 0, b'0');
 
--- 导出  表 tj_pay.refund_order 结构
+-- 表：refund_order
+-- 结构：tj_pay.refund_order
 DROP TABLE IF EXISTS `refund_order`;
 CREATE TABLE IF NOT EXISTS `refund_order` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -2362,7 +2428,7 @@ CREATE TABLE IF NOT EXISTS `refund_order` (
   KEY `index_refund_order_id` (`refund_order_no`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=1588164197026390019 DEFAULT CHARSET=utf8mb3 COMMENT='退款订单表';
 
--- 正在导出表  tj_pay.refund_order 的数据：
+-- 初始化数据：tj_pay.refund_order
 DELETE FROM `refund_order`;
 INSERT INTO `refund_order` (`id`, `biz_order_no`, `biz_refund_order_no`, `pay_order_no`, `refund_order_no`, `refund_amount`, `total_amount`, `is_split`, `pay_channel_code`, `result_code`, `result_msg`, `status`, `refund_channel`, `notify_failed_times`, `notify_status`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
 	(1563525304759173121, 202208271107001, 20220827110700101, 1563373004522557442, 1563525304750784514, 200, 200, b'0', 'aliPay', '40004', 'Business Failed', 2, 'ALIPAYACCOUNT', 0, 0, '2022-08-26 08:05:51', '2022-08-26 08:57:58', 0, 0, b'0'),
@@ -2388,12 +2454,17 @@ INSERT INTO `refund_order` (`id`, `biz_order_no`, `biz_refund_order_no`, `pay_or
 	(1588164197026390018, 1577886182488981505, 1588158959359934465, 1577886385287749633, 1588164197009612801, 100, 200, b'0', 'aliPay', '', '', 2, 'ALIPAYACCOUNT', 0, 0, '2022-11-03 20:57:46', '2022-11-03 20:57:47', 0, 0, b'0');
 
 
--- 导出 tj_search 的数据库结构
+
+-- ============================================================================
+-- 数据库：tj_search
+-- 内容：用户兴趣与搜索辅助数据
+-- ============================================================================
 DROP DATABASE IF EXISTS `tj_search`;
 CREATE DATABASE IF NOT EXISTS `tj_search` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 USE `tj_search`;
 
--- 导出  表 tj_search.interests 结构
+-- 表：interests
+-- 结构：tj_search.interests
 DROP TABLE IF EXISTS `interests`;
 CREATE TABLE IF NOT EXISTS `interests` (
   `id` bigint NOT NULL COMMENT '主键，对应用户id',
@@ -2403,18 +2474,24 @@ CREATE TABLE IF NOT EXISTS `interests` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户兴趣表，保存感兴趣的二级分类id';
 
--- 正在导出表  tj_search.interests 的数据：
+-- 初始化数据：tj_search.interests
 DELETE FROM `interests`;
 INSERT INTO `interests` (`id`, `interests`, `create_time`, `update_time`) VALUES
 	(2, '2002,2054,2001', '2022-07-22 16:29:22', '2022-12-10 10:34:47'),
 	(129, '2002,2054,2004', '2022-10-26 10:16:58', '2022-11-29 15:24:25');
 
 
--- 导出 tj_trade 的数据库结构
+
+-- ============================================================================
+-- 数据库：tj_trade
+-- 内容：购物车、订单、订单明细与退款申请
+-- ============================================================================
 DROP DATABASE IF EXISTS `tj_trade`;
 CREATE DATABASE IF NOT EXISTS `tj_trade` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 USE `tj_trade`;
 
+-- 表：undo_log
+-- 结构：tj_trade.undo_log
 DROP TABLE IF EXISTS `undo_log`;
 CREATE TABLE IF NOT EXISTS `undo_log` (
    `branch_id` bigint NOT NULL COMMENT 'branch transaction id',
@@ -2427,10 +2504,11 @@ CREATE TABLE IF NOT EXISTS `undo_log` (
     UNIQUE KEY `ux_undo_log` (`xid`,`branch_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 ROW_FORMAT=COMPACT COMMENT='AT transaction mode undo table';
 
--- 正在导出表  tj_trade.undo_log 的数据：
+-- 初始化数据：tj_trade.undo_log
 DELETE FROM `undo_log`;
 
--- 导出  表 tj_trade.cart 结构
+-- 表：cart
+-- 结构：tj_trade.cart
 DROP TABLE IF EXISTS `cart`;
 CREATE TABLE IF NOT EXISTS `cart` (
   `id` bigint NOT NULL COMMENT '购物车条目id',
@@ -2444,12 +2522,13 @@ CREATE TABLE IF NOT EXISTS `cart` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='购物车条目信息表，也就是购物车中的课程';
 
--- 正在导出表  tj_trade.cart 的数据：
+-- 初始化数据：tj_trade.cart
 DELETE FROM `cart`;
 INSERT INTO `cart` (`id`, `user_id`, `course_id`, `cover_url`, `course_name`, `price`, `create_time`, `update_time`) VALUES
 	(1638714274064904194, 2, 1552558707325374467, '/img-tx/d15c718da3a24343b57b06becd79a032.jpg', '前端工程师2022版12', 32900, '2023-03-23 09:28:25', '2023-03-23 09:28:25');
 
--- 导出  表 tj_trade.order 结构
+-- 表：order
+-- 结构：tj_trade.order
 DROP TABLE IF EXISTS `order`;
 CREATE TABLE IF NOT EXISTS `order` (
   `id` bigint NOT NULL COMMENT '订单id',
@@ -2474,7 +2553,7 @@ CREATE TABLE IF NOT EXISTS `order` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单';
 
--- 正在导出表  tj_trade.order 的数据：~13 rows (大约)
+-- 初始化数据：tj_trade.order
 DELETE FROM `order`;
 INSERT INTO `order` (`id`, `user_id`, `pay_order_no`, `status`, `message`, `total_amount`, `real_amount`, `discount_amount`, `pay_channel`, `coupon_ids`, `create_time`, `pay_time`, `close_time`, `finish_time`, `refund_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
 	(1564802575146967041, 2, NULL, 3, '用户取消订单', 20000, 20000, 0, '', NULL, '2022-08-31 10:29:42', NULL, '2022-08-31 11:00:36', NULL, NULL, '2023-04-13 15:08:44', 2, 2, 0),
@@ -2491,7 +2570,8 @@ INSERT INTO `order` (`id`, `user_id`, `pay_order_no`, `status`, `message`, `tota
 	(1589930049848053761, 129, NULL, 5, '免费报名', 0, 0, 0, '', NULL, '2022-11-08 18:37:18', NULL, NULL, '2022-11-08 18:37:18', NULL, '2023-04-13 15:08:43', 5, 5, 0),
 	(1597502678241378305, 129, NULL, 3, '用户取消订单', 10, 10, 0, '', NULL, '2022-11-29 16:08:16', NULL, '2022-11-29 16:26:50', NULL, NULL, '2022-11-30 16:40:49', 129, 129, 0);
 
--- 导出  表 tj_trade.order_detail 结构
+-- 表：order_detail
+-- 结构：tj_trade.order_detail
 DROP TABLE IF EXISTS `order_detail`;
 CREATE TABLE IF NOT EXISTS `order_detail` (
   `id` bigint NOT NULL COMMENT '订单明细id',
@@ -2519,7 +2599,7 @@ CREATE TABLE IF NOT EXISTS `order_detail` (
   KEY `idx_pay_channel` (`pay_channel`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单明细表';
 
--- 正在导出表  tj_trade.order_detail 的数据：
+-- 初始化数据：tj_trade.order_detail
 DELETE FROM `order_detail`;
 INSERT INTO `order_detail` (`id`, `order_id`, `user_id`, `course_id`, `price`, `name`, `cover_url`, `valid_duration`, `course_expire_time`, `discount_amount`, `real_pay_amount`, `status`, `refund_status`, `pay_channel`, `create_time`, `update_time`, `creater`, `updater`) VALUES
 	(1564802575625117697, 1564802575146967041, 2, 2, 10000, '课程2', '/img-tx/default-cover-url.jpg', 12, '2023-08-31 15:01:46', 0, 10000, 3, 0, '', '2022-08-31 10:29:42', '2023-03-20 23:33:34', 2, 2),
@@ -2543,7 +2623,8 @@ INSERT INTO `order_detail` (`id`, `order_id`, `user_id`, `course_id`, `price`, `
 	(1589930049877413889, 1589930049848053761, 129, 1549025085494521857, 0, 'java泛型', '/img-tx/default-cover-url.jpg', 12, NULL, 0, 0, 5, NULL, '', '2022-11-08 18:37:18', '2023-03-20 23:33:34', 5, 5),
 	(1597502690467774465, 1597502678241378305, 129, 1589905661084430337, 10, '可能是史上最全的微服务技术栈课程', '/img-tx/dafa5df0b10146a6881d3f26e1d091c4.jpg', 9999, NULL, 0, 10, 3, NULL, '', '2022-11-29 16:08:16', '2023-03-20 23:33:34', 129, 129);
 
--- 导出  表 tj_trade.refund_apply 结构
+-- 表：refund_apply
+-- 结构：tj_trade.refund_apply
 DROP TABLE IF EXISTS `refund_apply`;
 CREATE TABLE IF NOT EXISTS `refund_apply` (
   `id` bigint NOT NULL COMMENT '退款id',
@@ -2571,7 +2652,7 @@ CREATE TABLE IF NOT EXISTS `refund_apply` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='退款申请';
 
--- 正在导出表  tj_trade.refund_apply 的数据：
+-- 初始化数据：tj_trade.refund_apply
 DELETE FROM `refund_apply`;
 INSERT INTO `refund_apply` (`id`, `order_detail_id`, `order_id`, `pay_order_no`, `refund_order_no`, `user_id`, `refund_amount`, `status`, `refund_reason`, `message`, `approver`, `approve_opinion`, `remark`, `failed_reason`, `question_desc`, `refund_channel`, `create_time`, `approve_time`, `finish_time`, `update_time`, `creater`, `updater`) VALUES
 	(1564900201800413155, 1564890487339466754, 1564890487310106626, NULL, 1564905916325769217, 2, 100, 5, '不想学了', '退款成功', 1, '同意', '尚未学习', NULL, NULL, 'ALIPAYACCOUNT', '2022-08-31 18:09:44', '2022-08-31 18:12:21', '2022-08-31 18:15:26', '2022-08-31 18:32:52', 2, 1),
@@ -2595,12 +2676,17 @@ INSERT INTO `refund_apply` (`id`, `order_detail_id`, `order_id`, `pay_order_no`,
 	(1585159965629235201, 1585159438023565314, 1585159419128225794, NULL, 1585160031853109250, 129, 100, 5, '个人原因（个人网络原因，计划有变，账号异常等）', '退款成功', 1, '同意', '被你的诚意打动了', NULL, NULL, 'ALIPAYACCOUNT', '2022-10-26 14:42:41', '2022-10-26 14:42:57', '2022-10-26 14:42:58', '2022-11-29 15:23:41', 5, 5),
 	(1588158959359934465, 1577886182530924546, 1577886182488981505, NULL, 1588164197009612801, 2, 100, 5, '课程内容不感兴趣', '退款成功', 1, NULL, '好吧，这是我侄子', NULL, '是的', 'ALIPAYACCOUNT', '2022-11-03 20:35:13', '2022-11-03 21:30:02', '2022-11-03 21:40:28', '2022-11-03 20:57:48', 2, 2);
 
--- 导出 tj_user 的数据库结构
+
+-- ============================================================================
+-- 数据库：tj_user
+-- 内容：用户账号与用户资料
+-- ============================================================================
 DROP DATABASE IF EXISTS `tj_user`;
 CREATE DATABASE IF NOT EXISTS `tj_user` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 USE `tj_user`;
 
--- 导出  表 tj_user.user 结构
+-- 表：user
+-- 结构：tj_user.user
 DROP TABLE IF EXISTS `user`;
 CREATE TABLE IF NOT EXISTS `user` (
   `id` bigint NOT NULL COMMENT '主键',
@@ -2624,7 +2710,7 @@ CREATE TABLE IF NOT EXISTS `user` (
   KEY `type_idx` (`type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学员用户表';
 
--- 正在导出表  tj_user.user 的数据：
+-- 初始化数据：tj_user.user
 DELETE FROM `user`;
 INSERT INTO `user` (`id`, `username`, `cell_phone`, `password`, `type`, `status`, `create_time`, `update_time`, `creater`, `updater`) VALUES
 	(1, 'admin', '13500010002', '$2a$10$4duXTHlB9/jgnaNylGD2rOfwvko/T7fCjqLqpVoqVyRo11GGatyFS', 1, 1, '2022-06-28 08:36:20', '2022-09-03 09:57:29', 1, 1),
@@ -2663,7 +2749,8 @@ INSERT INTO `user` (`id`, `username`, `cell_phone`, `password`, `type`, `status`
 	(1628197520280649730, '13898675619', '13898675619', '$2a$10$bDknZ0nsYysX4cI4jtMe0OkUk33B3MWaYp6lylEmoCi0NxJse1MwS', 2, 1, '2023-02-22 08:58:37', '2023-02-22 08:58:37', NULL, 0),
 	(1630092739039825922, '13950192405', '13950192405', '$2a$10$au6ir4cuhLDzGdY3hRLlO.M42IWbI2tSEL18h0SvlsRKiZiprSwuG', 1, 1, '2023-02-27 14:29:29', '2023-02-27 14:29:29', 1, 1);
 
--- 导出  表 tj_user.user_detail 结构
+-- 表：user_detail
+-- 结构：tj_user.user_detail
 DROP TABLE IF EXISTS `user_detail`;
 CREATE TABLE IF NOT EXISTS `user_detail` (
   `id` bigint NOT NULL COMMENT '关联用户id',
@@ -2691,7 +2778,7 @@ CREATE TABLE IF NOT EXISTS `user_detail` (
   FULLTEXT KEY `name_idx` (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='教师详情表';
 
--- 正在导出表  tj_user.user_detail 的数据：
+-- 初始化数据：tj_user.user_detail
 DELETE FROM `user_detail`;
 INSERT INTO `user_detail` (`id`, `type`, `name`, `gender`, `icon`, `email`, `qq`, `birthday`, `job`, `province`, `city`, `district`, `intro`, `photo`, `role_id`, `course_amount`, `create_time`, `update_time`, `creater`, `updater`, `dep_id`) VALUES
 	(1, 1, '虎哥', 0, '/img-tx/1.jpg', '', '', NULL, '管理员', NULL, NULL, NULL, NULL, NULL, 1, NULL, '2022-07-14 03:19:18', '2022-09-03 09:57:38', 1, 1, 0),
@@ -2735,7 +2822,7 @@ DELETE FROM `user_detail`;
 DELETE FROM `user`;
 
 -- =============================================================================
--- 补充：本项目共 13 个服务需要数据库，原导出文件只含前 9 个库，以下 4 个库为本次补齐
+-- 补充：本项目共 13 个服务需要数据库，原始脚本只含前 9 个库，以下 4 个库为本次补齐
 --   tj_learning（9 张表）/ tj_promotion（4 张表）/ tj_remark（1 张表）/ tj_data（空库）
 --   表结构依据老项目（tianji/）实体类反向重建，字段长度/索引/非空约束可能与官方 DDL 有差异，
 --   且不含种子数据；拿到官方 DDL 可直接替换这一段。下表头有详细说明。
@@ -2745,7 +2832,7 @@ DELETE FROM `user`;
 -- 缺失数据库补充 DDL：tj_learning / tj_promotion / tj_remark / tj_data
 --
 -- 说明：
---   1. 本文件中的表结构不是官方导出文件，而是根据 OLD 项目（tianji/，包名 com.tianji.*）
+--   1. 本文件中的表结构不是官方建库脚本，而是根据 OLD 项目（tianji/，包名 com.tianji.*）
 --      中各微服务 domain/po 目录下的 MyBatis-Plus 实体类（@TableName / @TableId /
 --      @TableField / 字段 JavaDoc）反向重建出来的，因为工作区中找不到这 3 个库的原始 DDL。
 --   2. 字段名由实体字段名 camelCase → snake_case 得到；字段注释取自实体字段 JavaDoc；
@@ -2759,11 +2846,16 @@ DELETE FROM `user`;
 --   5. tj_data 对应旧项目 tj-data 服务（纯 Redis，无 @TableName 实体），因此只建空库、不建表。
 -- =============================================================================
 
--- 导出 tj_learning 的数据库结构（根据旧项目实体类重建）
+
+-- ============================================================================
+-- 数据库：tj_learning
+-- 内容：互动问答、学习记录、笔记、积分与天梯榜
+-- ============================================================================
 CREATE DATABASE IF NOT EXISTS `tj_learning` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 USE `tj_learning`;
 
--- 导出  表 tj_learning.interaction_question 结构
+-- 表：interaction_question
+-- 结构：tj_learning.interaction_question
 DROP TABLE IF EXISTS `interaction_question`;
 CREATE TABLE IF NOT EXISTS `interaction_question` (
   `id` bigint NOT NULL COMMENT '主键，互动问题的id',
@@ -2783,7 +2875,8 @@ CREATE TABLE IF NOT EXISTS `interaction_question` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='互动提问的问题表';
 
--- 导出  表 tj_learning.interaction_reply 结构
+-- 表：interaction_reply
+-- 结构：tj_learning.interaction_reply
 DROP TABLE IF EXISTS `interaction_reply`;
 CREATE TABLE IF NOT EXISTS `interaction_reply` (
   `id` bigint NOT NULL COMMENT '互动问题的回答id',
@@ -2802,7 +2895,8 @@ CREATE TABLE IF NOT EXISTS `interaction_reply` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='互动问题的回答或评论';
 
--- 导出  表 tj_learning.learning_lesson 结构
+-- 表：learning_lesson
+-- 结构：tj_learning.learning_lesson
 DROP TABLE IF EXISTS `learning_lesson`;
 CREATE TABLE IF NOT EXISTS `learning_lesson` (
   `id` bigint NOT NULL COMMENT '主键',
@@ -2820,7 +2914,8 @@ CREATE TABLE IF NOT EXISTS `learning_lesson` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学生课程表';
 
--- 导出  表 tj_learning.learning_record 结构
+-- 表：learning_record
+-- 结构：tj_learning.learning_record
 DROP TABLE IF EXISTS `learning_record`;
 CREATE TABLE IF NOT EXISTS `learning_record` (
   `id` bigint NOT NULL COMMENT '学习记录的id',
@@ -2835,7 +2930,8 @@ CREATE TABLE IF NOT EXISTS `learning_record` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学习记录表';
 
--- 导出  表 tj_learning.note 结构
+-- 表：note
+-- 结构：tj_learning.note
 DROP TABLE IF EXISTS `note`;
 CREATE TABLE IF NOT EXISTS `note` (
   `id` bigint NOT NULL COMMENT '笔记id',
@@ -2856,7 +2952,8 @@ CREATE TABLE IF NOT EXISTS `note` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='笔记表';
 
--- 导出  表 tj_learning.note_user 结构
+-- 表：note_user
+-- 结构：tj_learning.note_user
 DROP TABLE IF EXISTS `note_user`;
 CREATE TABLE IF NOT EXISTS `note_user` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -2867,7 +2964,8 @@ CREATE TABLE IF NOT EXISTS `note_user` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='笔记采集关系表（谁采集了哪篇笔记）';
 
--- 导出  表 tj_learning.points_board 结构
+-- 表：points_board
+-- 结构：tj_learning.points_board
 DROP TABLE IF EXISTS `points_board`;
 CREATE TABLE IF NOT EXISTS `points_board` (
   `id` bigint NOT NULL COMMENT '榜单id',
@@ -2876,7 +2974,8 @@ CREATE TABLE IF NOT EXISTS `points_board` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学霸天梯榜';
 
--- 导出  表 tj_learning.points_board_season 结构
+-- 表：points_board_season
+-- 结构：tj_learning.points_board_season
 DROP TABLE IF EXISTS `points_board_season`;
 CREATE TABLE IF NOT EXISTS `points_board_season` (
   `id` int NOT NULL AUTO_INCREMENT COMMENT '自增长id，season标示',
@@ -2886,7 +2985,8 @@ CREATE TABLE IF NOT EXISTS `points_board_season` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学霸天梯榜赛季表';
 
--- 导出  表 tj_learning.points_record 结构
+-- 表：points_record
+-- 结构：tj_learning.points_record
 DROP TABLE IF EXISTS `points_record`;
 CREATE TABLE IF NOT EXISTS `points_record` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '积分记录表id',
@@ -2897,11 +2997,16 @@ CREATE TABLE IF NOT EXISTS `points_record` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学习积分记录，每个月底清零';
 
--- 导出 tj_promotion 的数据库结构（根据旧项目实体类重建）
+
+-- ============================================================================
+-- 数据库：tj_promotion
+-- 内容：优惠券、优惠券范围、兑换码与用户优惠券
+-- ============================================================================
 CREATE DATABASE IF NOT EXISTS `tj_promotion` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 USE `tj_promotion`;
 
--- 导出  表 tj_promotion.coupon 结构
+-- 表：coupon
+-- 结构：tj_promotion.coupon
 DROP TABLE IF EXISTS `coupon`;
 CREATE TABLE IF NOT EXISTS `coupon` (
   `id` bigint NOT NULL COMMENT '优惠券id',
@@ -2931,7 +3036,8 @@ CREATE TABLE IF NOT EXISTS `coupon` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='优惠券的规则信息';
 
--- 导出  表 tj_promotion.coupon_scope 结构
+-- 表：coupon_scope
+-- 结构：tj_promotion.coupon_scope
 DROP TABLE IF EXISTS `coupon_scope`;
 CREATE TABLE IF NOT EXISTS `coupon_scope` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -2941,7 +3047,8 @@ CREATE TABLE IF NOT EXISTS `coupon_scope` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='优惠券作用范围信息';
 
--- 导出  表 tj_promotion.exchange_code 结构
+-- 表：exchange_code
+-- 结构：tj_promotion.exchange_code
 DROP TABLE IF EXISTS `exchange_code`;
 CREATE TABLE IF NOT EXISTS `exchange_code` (
   `id` int NOT NULL COMMENT '兑换码id',
@@ -2956,7 +3063,8 @@ CREATE TABLE IF NOT EXISTS `exchange_code` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='兑换码';
 
--- 导出  表 tj_promotion.user_coupon 结构
+-- 表：user_coupon
+-- 结构：tj_promotion.user_coupon
 DROP TABLE IF EXISTS `user_coupon`;
 CREATE TABLE IF NOT EXISTS `user_coupon` (
   `id` bigint NOT NULL COMMENT '用户券id',
@@ -2971,11 +3079,16 @@ CREATE TABLE IF NOT EXISTS `user_coupon` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户领取优惠券的记录，是真正使用的优惠券信息';
 
--- 导出 tj_remark 的数据库结构（根据旧项目实体类重建）
+
+-- ============================================================================
+-- 数据库：tj_remark
+-- 内容：点赞与收藏记录
+-- ============================================================================
 CREATE DATABASE IF NOT EXISTS `tj_remark` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 USE `tj_remark`;
 
--- 导出  表 tj_remark.liked_record 结构
+-- 表：liked_record
+-- 结构：tj_remark.liked_record
 DROP TABLE IF EXISTS `liked_record`;
 CREATE TABLE IF NOT EXISTS `liked_record` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键id',
@@ -2989,7 +3102,8 @@ CREATE TABLE IF NOT EXISTS `liked_record` (
   KEY `idx_biz_type` (`biz_type`,`biz_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='点赞记录表';
 
--- 导出  表 tj_remark.collect_record 结构
+-- 表：collect_record
+-- 结构：tj_remark.collect_record
 -- 收藏记录：与 liked_record 同属「用户对某个业务对象的标记关系」，
 -- 所以沿用同样的 biz_id + biz_type 结构（bizType=COURSE 收藏课程）。
 DROP TABLE IF EXISTS `collect_record`;
@@ -3006,6 +3120,10 @@ CREATE TABLE IF NOT EXISTS `collect_record` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='收藏记录表';
 
 
--- 导出 tj_data 的数据库结构（旧项目 tj-data 服务为纯 Redis 实现，无 @TableName 实体，故只建空库、不建表）
+
+-- ============================================================================
+-- 数据库：tj_data
+-- 内容：数据服务预留库，当前没有业务表
+-- ============================================================================
 CREATE DATABASE IF NOT EXISTS `tj_data` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci */ /*!80016 DEFAULT ENCRYPTION='N' */;
 USE `tj_data`;
