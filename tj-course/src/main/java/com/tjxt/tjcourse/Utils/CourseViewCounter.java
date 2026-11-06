@@ -34,7 +34,10 @@ public class CourseViewCounter {
                 redis.call('SREM', KEYS[2], ARGV[1])
                 return 0
             end
-            redis.call('HINCRBY', KEYS[3], ARGV[1], value)
+            -- 每次转移都生成一个不可变批次。不能按 courseId 合并，
+            -- 否则 MySQL 成功后 Redis 确认前的新浏览量会和旧批次混在一起，
+            -- 重试时无法判断哪些数据已经落库。
+            redis.call('HSET', KEYS[3], ARGV[2], ARGV[1] .. '|' .. value)
             redis.call('DEL', KEYS[1])
             redis.call('SREM', KEYS[2], ARGV[1])
             return tonumber(value)
@@ -64,7 +67,7 @@ public class CourseViewCounter {
      * 增加一次课程浏览量。
      *
      * @param courseId 课程 id
-     * @return 增加后的总浏览量；Redis 暂时不可用时返回 0，不影响详情接口
+     * @return 本次 Redis 活跃计数；Redis 暂时不可用时返回 0，详情接口仍可用，但这次浏览不会被虚报为已记录
      */
     public long increment(Long courseId) {
         if (courseId == null) {
@@ -85,7 +88,7 @@ public class CourseViewCounter {
     }
 
     /**
-     * 把活跃计数转移到待落库哈希。该操作和清理动作在 Redis 内一次完成。
+     * 把活跃计数转移成不可变批次。该操作和清理动作在 Redis 内一次完成。
      */
     public void snapshotDirtyCounts() {
         Set<String> ids = redisTemplate.opsForSet().members(CourseCacheKeys.courseViewDirtySet());
@@ -93,28 +96,33 @@ public class CourseViewCounter {
             return;
         }
         for (String courseId : ids) {
-            redisTemplate.execute(
-                    SNAPSHOT_SCRIPT,
-                    List.of(
-                            CourseCacheKeys.courseViewCount(Long.valueOf(courseId)),
-                            CourseCacheKeys.courseViewDirtySet(),
-                            CourseCacheKeys.courseViewPendingHash()),
-                    courseId);
+            try {
+                redisTemplate.execute(
+                        SNAPSHOT_SCRIPT,
+                        List.of(
+                                CourseCacheKeys.courseViewCount(Long.valueOf(courseId)),
+                                CourseCacheKeys.courseViewDirtySet(),
+                                CourseCacheKeys.courseViewPendingHash()),
+                        courseId,
+                        UUID.randomUUID().toString());
+            } catch (NumberFormatException ex) {
+                log.error("课程浏览量脏数据包含非法课程 id，保留在 Redis 等待人工处理，courseId={}", courseId);
+            }
         }
     }
 
-    /** 获取当前待写入 MySQL 的增量。 */
-    public Map<Object, Object> pendingCounts() {
+    /** 获取当前等待写入 MySQL 的不可变批次。 */
+    public Map<Object, Object> pendingBatches() {
         return redisTemplate.opsForHash().entries(CourseCacheKeys.courseViewPendingHash());
     }
 
-    /** 只有数据库更新成功后才确认删除待处理增量。 */
-    public void acknowledge(String courseId, long delta) {
+    /** 只有数据库事务成功后才确认删除待处理批次。 */
+    public void acknowledge(String batchId, String payload) {
         redisTemplate.execute(
                 ACK_SCRIPT,
                 List.of(CourseCacheKeys.courseViewPendingHash()),
-                courseId,
-                String.valueOf(delta));
+                batchId,
+                payload);
     }
 
     /** 获取定时汇总任务的分布式锁令牌。 */

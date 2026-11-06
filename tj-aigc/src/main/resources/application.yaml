@@ -40,3 +40,5 @@ tj:
     speech-model: ${TJ_AI_SPEECH_MODEL:tts-1}
     transcription-model: ${TJ_AI_TRANSCRIPTION_MODEL:whisper-1}
     voice: ${TJ_AI_VOICE:alloy}
+    request-timeout-seconds: ${TJ_AI_REQUEST_TIMEOUT_SECONDS:60}
+    stream-timeout-seconds: ${TJ_AI_STREAM_TIMEOUT_SECONDS:180}

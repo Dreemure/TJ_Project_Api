@@ -7,7 +7,9 @@ function ConvertTo-YamlBlock {
 
     $normalized = $Text -replace "`r`n", "`n"
     $lines = $normalized -split "`n"
-    return (($lines | ForEach-Object { "    $_" }) -join "`n")
+    return (($lines | ForEach-Object {
+        if ($_ -eq '') { '' } else { "    $_" }
+    }) -join "`n")
 }
 
 function New-ConfigMapDocument {

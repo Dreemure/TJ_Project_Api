@@ -228,7 +228,7 @@ public class CourseController {
      * <p>只由用户端详情页调用，管理端课程编辑/查看接口不计入浏览量。</p>
      *
      * @param courseId 课程 id
-     * @return Redis 中记录后的累计浏览量
+     * @return 当前 Redis 活跃批次的累计浏览量；课程总数由定时任务写入 MySQL
      */
     @PostMapping("/{id}/views")
     @Operation(summary = "记录课程浏览量")

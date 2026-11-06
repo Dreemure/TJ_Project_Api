@@ -1,6 +1,6 @@
 package com.tjxt.tjcourse.Handler;
 
-import com.tjxt.tjcourse.Mapper.CourseMapper;
+import com.tjxt.tjcourse.Service.Impl.CourseViewFlushService;
 import com.tjxt.tjcourse.Utils.CourseViewCounter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -14,11 +14,11 @@ import java.util.Map;
 public class CourseViewFlushJob {
 
     private final CourseViewCounter counter;
-    private final CourseMapper courseMapper;
+    private final CourseViewFlushService flushService;
 
-    public CourseViewFlushJob(CourseViewCounter counter, CourseMapper courseMapper) {
+    public CourseViewFlushJob(CourseViewCounter counter, CourseViewFlushService flushService) {
         this.counter = counter;
-        this.courseMapper = courseMapper;
+        this.flushService = flushService;
     }
 
     /**
@@ -41,20 +41,22 @@ public class CourseViewFlushJob {
 
         try {
             counter.snapshotDirtyCounts();
-            Map<Object, Object> pending = counter.pendingCounts();
+            Map<Object, Object> pending = counter.pendingBatches();
             for (Map.Entry<Object, Object> entry : pending.entrySet()) {
-                Long courseId = parseLong(entry.getKey());
-                Long delta = parseLong(entry.getValue());
-                if (courseId == null || delta == null || delta <= 0) {
-                    if (courseId != null) {
-                        counter.acknowledge(String.valueOf(courseId), delta == null ? 0 : delta);
-                    }
+                String batchId = String.valueOf(entry.getKey());
+                String payload = String.valueOf(entry.getValue());
+                PendingBatch batch = parseBatch(batchId, payload);
+                if (batch == null) {
+                    // 无法解析的数据不能自动删除，否则会造成静默丢量。
+                    log.error("课程浏览量待处理批次格式错误，保留在 Redis，batchId={}, payload={}", batchId, payload);
                     continue;
                 }
-                int updated = courseMapper.incrementViewCount(courseId, delta);
-                // 课程被删除时也确认掉增量，避免一个无效课程永久阻塞汇总任务。
-                if (updated == 1 || updated == 0) {
-                    counter.acknowledge(String.valueOf(courseId), delta);
+                try {
+                    flushService.apply(batchId, batch.courseId(), batch.delta());
+                    counter.acknowledge(batchId, payload);
+                } catch (RuntimeException ex) {
+                    // 当前批次保留，下一轮重试；已经提交过的批次会由 MySQL 唯一键识别并跳过。
+                    log.warn("课程浏览量批次写入 MySQL 失败，保留在 Redis 重试，batchId={}", batchId, ex);
                 }
             }
         } catch (RuntimeException ex) {
@@ -68,14 +70,23 @@ public class CourseViewFlushJob {
         }
     }
 
-    private Long parseLong(Object value) {
-        if (value == null) {
-            return null;
-        }
+    private PendingBatch parseBatch(String batchId, String payload) {
         try {
-            return Long.valueOf(value.toString());
+            int separator = payload.indexOf('|');
+            if (separator > 0 && separator < payload.length() - 1) {
+                long courseId = Long.parseLong(payload.substring(0, separator));
+                long delta = Long.parseLong(payload.substring(separator + 1));
+                return courseId > 0 && delta > 0 ? new PendingBatch(courseId, delta) : null;
+            }
+            // 兼容本次改造前已经存在的 courseId -> delta 格式。
+            long courseId = Long.parseLong(batchId);
+            long delta = Long.parseLong(payload);
+            return courseId > 0 && delta > 0 ? new PendingBatch(courseId, delta) : null;
         } catch (NumberFormatException ex) {
             return null;
         }
+    }
+
+    private record PendingBatch(long courseId, long delta) {
     }
 }

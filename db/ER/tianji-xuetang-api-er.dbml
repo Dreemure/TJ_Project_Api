@@ -186,6 +186,18 @@ Table course [headercolor: #175e7a] {
 	deleted tinyint [ not null, default: 0, note: '逻辑删除' ]
 }
 
+// Redis 浏览量批次落库记录；与课程累计值在同一 MySQL 事务中写入
+Table course_view_flush_log [headercolor: #4b7f52] {
+	batch_id varchar(64) [ pk, not null, note: 'Redis 生成的浏览量批次号' ]
+	course_id bigint [ not null, note: '课程id' ]
+	delta bigint [ not null, note: '本批次增加的浏览量' ]
+	created_time datetime [ not null, note: '批次首次写入时间' ]
+
+	indexes {
+		(course_id, created_time) [ name: 'idx_course_view_flush_log_course_time' ]
+	}
+}
+
 Table course_catalogue [headercolor: #175e7a] {
 	id bigint [ pk, increment, not null, unique, note: '课程目录id' ]
 	name varchar(255) [ not null, note: '目录名称' ]
@@ -1312,6 +1324,10 @@ Ref "用户券-用户" {
   user_coupon.user_id > user.id
 }
 
+Ref "课程浏览量批次-课程" {
+  course_view_flush_log.course_id > course.id
+}
+
 // 业务库分组。undo_log 在 tj_course、tj_exam、tj_trade 各有一份，图中共用一张结构表。
 TableGroup tj_auth {
   account_role
@@ -1333,6 +1349,7 @@ TableGroup tj_course {
   undo_log
   category
   course
+  course_view_flush_log
   course_catalogue
   course_catalogue_draft
   course_cata_subject

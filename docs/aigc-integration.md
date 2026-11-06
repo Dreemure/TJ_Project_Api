@@ -34,6 +34,8 @@
 | TJ_AI_AUDIO_BASE_URL / TJ_AI_AUDIO_API_KEY | 独立语音兼容接口地址 / 密钥，使用语音时必填 |
 | TJ_AI_SPEECH_MODEL / TJ_AI_TRANSCRIPTION_MODEL | tts-1 / whisper-1 |
 | TJ_AI_VOICE | alloy |
+| TJ_AI_REQUEST_TIMEOUT_SECONDS | 普通模型请求超时，默认 60 秒 |
+| TJ_AI_STREAM_TIMEOUT_SECONDS | 流式模型连接超时，默认 180 秒 |
 
 聊天、工具与嵌入使用[百炼兼容协议](https://help.aliyun.com/en/model-studio/qwen-api-via-openai-chat-completions)。语音使用 /audio/speech 与 /audio/transcriptions 协议，不对接百炼原生语音接口；合成完成后返回 MP3，未做边生成边播。小程序语音入口已接入，录音与播放仍需真机验证。
 

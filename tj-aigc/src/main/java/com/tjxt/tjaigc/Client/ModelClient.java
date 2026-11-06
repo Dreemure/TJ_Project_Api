@@ -33,8 +33,12 @@ public class ModelClient {
     }
 
     HttpRequest.Builder request(String base, String path, String key) {
+        return request(base, path, key, properties.getRequestTimeoutSeconds());
+    }
+
+    HttpRequest.Builder request(String base, String path, String key, int timeoutSeconds) {
         return HttpRequest.newBuilder(URI.create(base.replaceAll("/+$", "") + path))
-                .timeout(Duration.ofSeconds(30))
+                .timeout(Duration.ofSeconds(Math.max(1, timeoutSeconds)))
                 .header("Authorization", "Bearer " + key);
     }
 
@@ -86,7 +90,11 @@ public class ModelClient {
                         "enable_thinking",
                         false);
         HttpRequest request =
-                request(properties.getBaseUrl(), "/chat/completions", properties.getApiKey())
+                request(
+                                properties.getBaseUrl(),
+                                "/chat/completions",
+                                properties.getApiKey(),
+                                properties.getStreamTimeoutSeconds())
                         .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofString(JSON.toJSONString(payload)))
                         .build();

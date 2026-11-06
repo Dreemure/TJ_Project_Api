@@ -1,6 +1,6 @@
 # 数据库
 
-> 13 个业务库 / **65 张表**，加上 Nacos 与 Seata 两个基础设施库。
+> 13 个业务库 / **66 张表**，加上 Nacos 与 Seata 两个基础设施库。
 > 这份文档说明"每个库存什么、表结构从哪来、搜索索引怎么同步"。
 >
 > 本地启动与重置数据库见 [`local-development.md`](local-development.md) §4。
@@ -13,7 +13,7 @@
 | :--- | ---: | :--- | :--- |
 | `tj_auth` | 8 | auth-service | 课程原始导出（含种子数据） |
 | `tj_user` | 2 | user-service | 课程原始导出（含种子数据） |
-| `tj_course` | 16 | course-service | 课程原始导出（含 `undo_log`） |
+| `tj_course` | 17 | course-service | 课程原始导出（含 `undo_log`） |
 | `tj_exam` | 6 | exam-service | 课程原始导出（含 `undo_log`） |
 | `tj_media` | 2 | media-service | 课程原始导出 |
 | `tj_message` | 7 | message-service | 课程原始导出 |
@@ -39,7 +39,7 @@
 
 | 文件 | 内容 |
 | :--- | :--- |
-| `db/schema.sql` | 13 个业务库 / 65 张表（含种子数据）。**结构的唯一事实来源** —— 新表直接加在这里，本项目不维护增量迁移脚本 |
+| `db/schema.sql` | 13 个业务库 / 66 张表（含种子数据）。**结构的唯一事实来源** —— 新表直接加在这里，本项目不维护增量迁移脚本 |
 | `db/nacos-seata.sql` | `nacos` 库（10 张表 + 默认管理员 `nacos/nacos`）与 `seata` 库（4 张事务表） |
 | `db/ER/tianji-xuetang-api-er.dbml` | 天机学堂 API 的 DBML 模型，用于查看 ER 图 |
 
@@ -49,6 +49,8 @@
 
 > ⚠️ **改 SQL 文件不会自动生效**。表结构变更要在运行中的 MySQL 里手动补 DDL。
 > 要重来一遍：`docker compose down -v` 再 `up -d`（`-v` 会删数据卷，数据全丢）。
+
+课程浏览量使用 `course_view_flush_log` 记录 Redis 已处理批次。它和 `course.view_count` 的累加在同一个 MySQL 事务中完成，定时任务重复执行同一批次时不会重复增加。已有数据库需要先执行 `db/schema.sql` 中该表的建表段，再发布课程服务。
 
 **各服务的数据源**：13 个服务都在自己的 `*-service.yaml` 里配了 `spring.datasource.*`
 （库名与上表一致）；`gateway-service` 不需要数据库（已排除 MyBatis）。

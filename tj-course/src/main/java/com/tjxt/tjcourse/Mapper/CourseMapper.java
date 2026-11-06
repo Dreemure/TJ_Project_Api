@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.tjxt.tjcourse.Entity.Category3PO;
 import com.tjxt.tjcourse.Entity.Course;
 import com.tjxt.tjmicroservice.Model.Dto.IdAndNumDTO;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -23,6 +24,18 @@ public interface CourseMapper extends BaseMapper<Course> {
     /** 将 Redis 汇总出的浏览量增量累加到课程表。 */
     @Update("UPDATE course SET view_count = view_count + #{delta} WHERE id = #{courseId} AND deleted = 0")
     int incrementViewCount(@Param("courseId") Long courseId, @Param("delta") Long delta);
+
+    /**
+     * 登记已处理的 Redis 浏览量批次。
+     *
+     * <p>批次号是 Redis 生成的唯一值。重复执行时返回 0，调用方可以安全地跳过课程表更新，
+     * 从而覆盖“数据库已提交、Redis 确认尚未完成”这一崩溃窗口。</p>
+     */
+    @Insert("INSERT IGNORE INTO course_view_flush_log (batch_id, course_id, delta) " +
+            "VALUES (#{batchId}, #{courseId}, #{delta})")
+    int insertViewFlushLog(@Param("batchId") String batchId,
+                           @Param("courseId") Long courseId,
+                           @Param("delta") Long delta);
 
     @Select("select count(1) from course where name = #{name}")
     int countSameName(@Param("name") String name);

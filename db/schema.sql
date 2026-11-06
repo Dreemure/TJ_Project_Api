@@ -795,6 +795,18 @@ CREATE TABLE IF NOT EXISTS `course` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程表';
 
+-- 表：course_view_flush_log
+-- 结构：tj_course.course_view_flush_log
+-- 作用：记录已经写入课程表的 Redis 浏览量批次，防止定时任务重试造成重复累加
+CREATE TABLE IF NOT EXISTS `course_view_flush_log` (
+  `batch_id` varchar(64) NOT NULL COMMENT 'Redis 生成的浏览量批次号',
+  `course_id` bigint NOT NULL COMMENT '课程id',
+  `delta` bigint NOT NULL COMMENT '本批次增加的浏览量',
+  `created_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '批次首次写入时间',
+  PRIMARY KEY (`batch_id`),
+  KEY `idx_course_view_flush_log_course_time` (`course_id`, `created_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='课程浏览量 Redis 批次落库记录';
+
 -- 初始化数据：tj_course.course
 DELETE FROM `course`;
 INSERT INTO `course` (`id`, `name`, `course_type`, `cover_url`, `first_cate_id`, `second_cate_id`, `third_cate_id`, `free`, `price`, `template_type`, `template_url`, `status`, `purchase_start_time`, `purchase_end_time`, `step`, `score`, `media_duration`, `valid_duration`, `section_num`, `dep_id`, `publish_times`, `publish_time`, `create_time`, `update_time`, `creater`, `updater`, `deleted`) VALUES
