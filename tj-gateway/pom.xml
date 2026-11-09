@@ -126,7 +126,7 @@
                      so it is NOT transitive; without it the gateway dies at startup with
                      NoClassDefFoundError: com/alibaba/csp/sentinel/datasource/Converter (reproduced in container). -->
                 <artifactId>sentinel-datasource-extension</artifactId>
-                <version>1.8.9</version>
+                <version>1.8.10</version>
             </dependency>
             <dependency>
                 <groupId>com.alibaba.csp</groupId>
@@ -141,7 +141,7 @@
                      即"规则放 Nacos"这条链路必须显式引入这个依赖。
                      （已在容器里复现：spring.cloud.sentinel.datasource.gw-flow.nacos 一配就起不来） -->
                 <artifactId>sentinel-datasource-nacos</artifactId>
-                <version>1.8.9</version>
+                <version>1.8.10</version>
             </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
