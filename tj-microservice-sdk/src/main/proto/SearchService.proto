@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+import "google/protobuf/empty.proto"; //空类型
+
+option java_package = "com.tjxt.tjmicroservice.proto";
+option java_multiple_files = true;
+option java_outer_classname = "SearchProto";
+
+// ==================== 服务定义 ====================
+service SearchService {
+  rpc QueryCoursesIdByName (QueryCoursesIdByNameRequest) returns (QueryCoursesIdByNameResponse);
+}
+
+// ==================== 通用消息 ====================
+
+
+// ==================== 请求体 ====================
+
+message QueryCoursesIdByNameRequest {
+  string keyword = 1;
+}
+
+// ==================== 响应体 ====================
+
+message QueryCoursesIdByNameResponse {
+  repeated int64 CoursesId = 1;
+}

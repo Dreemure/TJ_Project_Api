@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tjxt.tjtrade.Mapper.OrderMapper">
+
+    <!--
+      按 id 查订单（老项目原样移植）。
+      有意不写 deleted = 0：老项目这条 SQL 也不带逻辑删除条件，
+      退款申请/管理端详情需要拿到订单原始行。
+      coupon_ids 是 json 列，这里不在此 SQL 做 typeHandler 映射——
+      与老项目一致，由 Order 实体的 @TableName(autoResultMap = true) 负责。
+    -->
+    <select id="getById" resultType="com.tjxt.tjtrade.Entity.Order" parameterType="java.lang.Long">
+        SELECT id, user_id, pay_order_no, status, message, total_amount, real_amount, discount_amount, pay_channel,
+               coupon_ids, create_time, pay_time, close_time, finish_time, refund_time, update_time, creater,
+               updater
+        FROM `order`
+        WHERE id = #{id}
+    </select>
+</mapper>

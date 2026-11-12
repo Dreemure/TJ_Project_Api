@@ -1,0 +1,61 @@
+# Seata 2.5 Docker 镜像按 Spring Boot classpath 读取本文件。
+# Docker Compose 和 Kubernetes 都把它挂载到 /seata-server/resources/application.yml，
+# 这里集中维护唯一生效配置，避免 registry.conf、file.conf 与 application.yml 内容漂移。
+server:
+  # Seata Server 的 TCP 服务端口。7091 只是旧 compose 暴露的管理端口，协调器实际监听 8091。
+  port: 8091
+
+spring:
+  application:
+    name: seata-server
+  main:
+    web-application-type: none
+
+logging:
+  config: classpath:logback-spring.xml
+  file:
+    path: ${user.home}/logs/seata
+
+seata:
+  config:
+    type: file
+  # Seata Server 是独立运行的 Spring Boot 应用。在本项目的服务发现方案中，
+  # 它必须注册到 Nacos，课程和题库客户端才能按服务名发现协调器。
+  # Seata 也支持 file registry 加固定地址，但那种方式不提供地址动态变更和多副本故障转移。
+  registry:
+    type: nacos
+    nacos:
+      application: seata-server
+      server-addr: tj-nacos:8848
+      namespace: public
+      group: SEATA_GROUP
+      username: ${NACOS_USERNAME:nacos}
+      password: ${NACOS_PASSWORD:nacos}
+  # Seata Server 通过下面的 JDBC 配置直连 MySQL 的 seata 库，保存全局事务、分支事务和全局锁。
+  # 课程、题库等业务服务继续连接各自的业务库。AT 回滚时，Seata 通知业务服务读取本库的 undo_log 恢复数据。
+  store:
+    mode: db
+    # 2.5.0 不会只根据 store.mode 自动切换这两个子存储，显式设为 db 才会使用 seata 库。
+    session:
+      mode: db
+    lock:
+      mode: db
+    db:
+      datasource: druid
+      db-type: mysql
+      driver-class-name: com.mysql.cj.jdbc.Driver
+      url: jdbc:mysql://tj-mysql:3306/seata?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai
+      user: root
+      password: root
+      min-conn: 5
+      max-conn: 30
+      global-table: global_table
+      branch-table: branch_table
+      lock-table: lock_table
+      distributed-lock-table: distributed_lock
+  service:
+    vgroup-mapping:
+      default_tx_group: default
+    # registry.type=nacos 时，客户端地址由 Nacos 返回，不使用 file registry 的 grouplist。
+    enable-degrade: false
+    disable-global-transaction: false

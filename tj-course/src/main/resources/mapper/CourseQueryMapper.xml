@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tjxt.tjcourse.Mapper.CourseQueryMapper">
+
+    <select id="countPublishedByName" resultType="int">
+        SELECT COUNT(*)
+        FROM course
+        WHERE deleted = 0
+          AND name = #{name}
+        <if test="id != null">
+            AND id != #{id}
+        </if>
+    </select>
+
+    <sql id="pageConditions">
+        <if test="query.keyword != null and query.keyword != ''">
+            AND c.name LIKE CONCAT('%', #{query.keyword}, '%')
+        </if>
+        <if test="query.firstCateId != null">
+            AND c.first_cate_id = #{query.firstCateId}
+        </if>
+        <if test="query.secondCateId != null">
+            AND c.second_cate_id = #{query.secondCateId}
+        </if>
+        <if test="query.thirdCateId != null">
+            AND c.third_cate_id = #{query.thirdCateId}
+        </if>
+        <choose>
+            <when test="query.free == true">AND c.free = 1</when>
+            <when test="query.free == false">AND c.free = 0</when>
+        </choose>
+        <if test="query.status != null">
+            AND c.status = #{query.status}
+        </if>
+        <if test="query.courseType != null">
+            AND c.course_type = #{query.courseType}
+        </if>
+        <if test="query.beginTime != null">
+            AND c.update_time &gt;= #{query.beginTime}
+        </if>
+        <if test="query.endTime != null">
+            AND c.update_time &lt;= #{query.endTime}
+        </if>
+    </sql>
+
+    <sql id="pageFields">
+        c.id,
+        c.version,
+        c.name,
+        c.price,
+        c.cover_url AS coverUrl,
+        CONCAT_WS('/', c1.name, c2.name, c3.name) AS categories,
+        c.section_num AS sections,
+        c.score,
+        c.status,
+        c.updater,
+        c.update_time AS updateTime,
+        c.step,
+        c.publish_time AS publishTime,
+        c.purchase_end_time AS purchaseEndTime
+    </sql>
+
+    <select id="selectPublishedPage" resultType="com.tjxt.tjcourse.Model.Query.CoursePageRow">
+        SELECT
+        <include refid="pageFields"/>
+        FROM course c
+        LEFT JOIN category c1 ON c1.id = c.first_cate_id AND c1.deleted = 0
+        LEFT JOIN category c2 ON c2.id = c.second_cate_id AND c2.deleted = 0
+        LEFT JOIN category c3 ON c3.id = c.third_cate_id AND c3.deleted = 0
+        <where>
+            c.deleted = 0
+            <include refid="pageConditions"/>
+        </where>
+        ORDER BY c.update_time DESC, c.id DESC
+    </select>
+
+    <select id="selectDraftPage" resultType="com.tjxt.tjcourse.Model.Query.CoursePageRow">
+        SELECT
+        <include refid="pageFields"/>
+        FROM course_draft c
+        LEFT JOIN category c1 ON c1.id = c.first_cate_id AND c1.deleted = 0
+        LEFT JOIN category c2 ON c2.id = c.second_cate_id AND c2.deleted = 0
+        LEFT JOIN category c3 ON c3.id = c.third_cate_id AND c3.deleted = 0
+        <where>
+            c.deleted = 0
+            <include refid="pageConditions"/>
+        </where>
+        ORDER BY c.update_time DESC, c.id DESC
+    </select>
+</mapper>

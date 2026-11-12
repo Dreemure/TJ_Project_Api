@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tjxt.tjtrade.Mapper.OrderDetailMapper">
+
+    <!--
+      gRPC TradeService 的两条分组统计 SQL。
+      ${ew.customSqlSegment} 由 Service 层构造的 QueryWrapper 注入，
+      条件为：course_id/user_id IN (...) AND status IN (2,3,5)。
+    -->
+    <select id="countEnrollNumOfCourse" resultType="com.tjxt.tjmicroservice.Model.Dto.IdAndNumDTO">
+        SELECT course_id AS id, COUNT(course_id) AS num
+        FROM order_detail
+        ${ew.customSqlSegment}
+        GROUP BY course_id
+    </select>
+    <select id="countEnrollCourseOfStudent" resultType="com.tjxt.tjmicroservice.Model.Dto.IdAndNumDTO">
+        SELECT user_id AS id, COUNT(course_id) AS num
+        FROM order_detail
+        ${ew.customSqlSegment}
+        GROUP BY user_id
+    </select>
+</mapper>

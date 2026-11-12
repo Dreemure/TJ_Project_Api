@@ -1,0 +1,80 @@
+package com.tjxt.tjtrade.Controller;
+
+import com.tjxt.tjcommon.Model.Dto.PageDTO;
+import com.tjxt.tjmicroservice.Model.Dto.Course.CoursePurchaseInfoDTO;
+import com.tjxt.tjtrade.Model.Query.OrderDetailPageQuery;
+import com.tjxt.tjtrade.Model.Vo.OrderDetailAdminVO;
+import com.tjxt.tjtrade.Model.Vo.OrderDetailPageVO;
+import com.tjxt.tjtrade.Service.IOrderDetailService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * <p>
+ * 订单明细 前端控制器
+ * </p>
+ * <p>移植自老项目 {@code com.tianji.trade.controller.OrderDetailController}，路径加 {@code /v2} 前缀。
+ * 这里的 {@code /course/{id}}、{@code /enrollNum}、{@code /enrollCourse}、{@code /purchaseInfo}
+ * 就是 gRPC TradeService 四个 RPC 的 REST 等价物（老项目 {@code TradeClient} 的 4 个 Feign 方法）。</p>
+ */
+@Tag(name = "订单明细相关接口", description = "订单明细分页、课程购买校验与统计")
+@RestController
+@RequestMapping("/v2/order-details")
+@RequiredArgsConstructor
+public class OrderDetailController {
+
+    private final IOrderDetailService detailService;
+
+    /** 分页查询订单明细 */
+    @Operation(summary = "分页查询订单明细")
+    @GetMapping("/page")
+    public PageDTO<OrderDetailPageVO> queryDetailForPage(OrderDetailPageQuery pageQuery) {
+        return detailService.queryDetailForPage(pageQuery);
+    }
+
+    /** 根据订单明细id获取详细信息 */
+    @Operation(summary = "根据订单明细id获取详细信息")
+    @GetMapping("/{id}")
+    public OrderDetailAdminVO queryOrdersDetailProgress(
+            @Parameter(description = "订单明细id") @PathVariable("id") Long id) {
+        return detailService.queryOrdersDetailProgress(id);
+    }
+
+    /** 校验课程是否购买，是否过期（= gRPC CheckMyLesson） */
+    @Operation(summary = "校验课程是否购买，是否过期")
+    @GetMapping("/course/{id}")
+    public Boolean checkCourseOrderInfo(@PathVariable("id") Long courseId) {
+        return detailService.checkCourseOrderInfo(courseId);
+    }
+
+    /** 统计课程报名人数（= gRPC CountEnrollNumOfCourse） */
+    @Operation(summary = "统计课程报名人数")
+    @GetMapping("/enrollNum")
+    public Map<Long, Integer> countEnrollNumOfCourse(@RequestParam("courseIdList") List<Long> courseIdList) {
+        return detailService.countEnrollNumOfCourse(courseIdList);
+    }
+
+    /** 统计学生报名课程数量（= gRPC CountEnrollCourseOfStudent，tj-user 学员分页在用） */
+    @Operation(summary = "统计学生报名课程数量")
+    @GetMapping("/enrollCourse")
+    public Map<Long, Integer> countEnrollCourseOfStudent(@RequestParam("studentIds") List<Long> studentIds) {
+        return detailService.countEnrollCourseOfStudent(studentIds);
+    }
+
+    /** 课程购买统计（= gRPC GetPurchaseInfoOfCourse） */
+    @Operation(summary = "获取课程的购买统计信息")
+    @GetMapping("purchaseInfo")
+    public CoursePurchaseInfoDTO getPurchaseInfoOfCourse(@RequestParam("courseId") Long courseId) {
+        return detailService.getPurchaseInfoOfCourse(courseId);
+    }
+}

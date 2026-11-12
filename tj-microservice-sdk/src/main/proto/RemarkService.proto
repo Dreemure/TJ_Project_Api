@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+option java_package = "com.tjxt.tjmicroservice.proto";
+option java_multiple_files = true;
+option java_outer_classname = "RemarkProto";
+
+// ==================== 服务定义 ====================
+service RemarkService {
+
+  // 批量判断业务对象是否被当前用户点赞
+  // bizType 必传：点赞集合的 key 已按业务类型隔离（likes:set:biz:type:{bizType}:{bizId}），
+  //              缺类型无法定位集合。服务端对空值返回空结果（不猜默认类型），
+  //              刻意不提供"不按类型过滤"的语义 —— 那会把不同类型的同号 id 混在一起判断。
+  rpc IsBizLiked (IsBizLikedRequest) returns (IsBizLikedResponse);
+
+  // 批量查询业务对象的点赞数（总数，与"谁点的"无关）
+  // 数据来源：Redis 的点赞集合 likes:set:biz:type:{bizType}:{bizId} 的基数（SCARD），
+  //          即"当前有多少人赞过"—— 精确的实时值（集合由用户维度的 SADD/SREM 维护）。
+  //          注意：它**不是**读 likes:times:type:{bizType} 那个 ZSet ——
+  //          那是定时任务用 ZPOPMIN 取走即删的"待通知增量队列"（不是点赞数存储），
+  //          拿它当查询源会在定时任务真正跑起来后把点赞数整片变成 0。
+  // bizType 必传：点赞集合的 key 里就带着业务类型，无法跨类型全局查询；
+  //              传空/不传时服务端返回空结果（不猜默认类型 —— 猜错比查不到更糟）。
+  rpc GetLikedTimes (GetLikedTimesRequest) returns (GetLikedTimesResponse);
+}
+
+// ==================== 请求体 ====================
+message IsBizLikedRequest {
+  repeated int64 bizIds = 1;   // 待判断的业务id列表（如小节id、课程id、笔记id等）
+  // 业务类型（QA / NOTE 等）；必传。
+  // 为什么必传：点赞集合的 key 已按类型隔离（likes:set:biz:type:{bizType}:{bizId}），
+  //            不按类型过滤会把不同业务类型的同号 id 混在一起判断（错误的点赞态），
+  //            所以刻意不提供该语义 —— 为空时服务端返回空结果（并打 warn），不猜默认类型。
+  // 为什么用字段号 2：1 已被 bizIds 占用，proto3 里字段号是线上的二进制契约，只能往后追加。
+  //            追加字段对老调用方只是"不报错"，语义上"不传 = 查不到"。
+  string bizType = 2;
+}
+
+// ==================== 响应体 ====================
+message IsBizLikedResponse {
+  // 已点赞的业务id列表（不包含未点赞的）
+  repeated int64 likedBizIds = 1;
+}
+
+// ==================== 批量查询点赞数 ====================
+message GetLikedTimesRequest {
+  repeated int64 bizIds = 1;   // 待查询的业务id列表（如笔记id、回答/评论id）
+  // 业务类型（QA / NOTE，取值见 SDK 的 LikeBizType）；必传。
+  // 为什么必传：点赞集合的 key 里就带着业务类型（likes:set:biz:type:{bizType}:{bizId}），
+  // 不同业务类型的同一个 id 是完全不相干的两条数据，不传类型根本无从查询 ——
+  // 因此服务端对空值返回"查不到"而不是猜一个默认类型（猜错会给出错误数字，比 0 更糟）。
+  // 为什么用字段号 2：1 已被 bizIds 占用，proto3 的字段号是线上二进制契约，只能往后追加。
+  string bizType = 2;
+}
+
+message GetLikedTimesResponse {
+  // 只包含查得到的业务对象（点赞集合不存在 → SCARD 为 0 的对象不会出现在这里）；
+  // 调用方必须对未出现的 bizId 按 0 兜底
+  repeated LikedTimesItem items = 1;
+}
+
+// 单个业务对象的点赞数
+message LikedTimesItem {
+  int64 bizId = 1;
+  // 点赞数 = 该业务的点赞集合 likes:set:biz:type:{bizType}:{bizId} 的基数（SCARD）。
+  // 注意：**查不到的 bizId 不会出现在 items 里**（既不是 -1 也不占位），
+  // 调用方（SDK 的 RemarkGrpcClient#getLikedTimes）会把它转成 Map，
+  // 取不到的键就代表"没有这个对象的点赞数记录"，业务上按 0 处理。
+  int32 likedTimes = 2;
+}

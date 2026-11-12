@@ -1,0 +1,12 @@
+spring:
+  config:
+    activate:
+      on-profile: local
+
+# 仅供本地学习和联调。生产环境不要启用 local profile。
+tj:
+  auth:
+    jwt:
+      private-key-path: classpath:keys/private_key.pem
+      public-key-path: classpath:keys/public_key.pem
+      allow-default-key: true

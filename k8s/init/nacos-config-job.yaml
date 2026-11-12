@@ -1,0 +1,47 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tj-nacos-config-init
+  labels:
+    app.kubernetes.io/name: tj-nacos-config-init
+    app.kubernetes.io/part-of: tj
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tj-nacos-config-init
+        app.kubernetes.io/part-of: tj
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: publish-config
+          image: mcr.microsoft.com/powershell:7.4-ubuntu-22.04
+          imagePullPolicy: Never
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -e
+              pwsh -File /nacos/import-nacos.ps1 \
+                -Server http://tj-nacos:8848 \
+                -Username nacos \
+                -Password nacos \
+                -Namespace public \
+                -Group DEFAULT_GROUP \
+                -WaitSeconds 240
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: nacos-config
+              mountPath: /nacos
+              readOnly: true
+      volumes:
+        - name: nacos-config
+          configMap:
+            name: nacos-config-source

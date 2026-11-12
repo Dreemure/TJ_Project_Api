@@ -1,0 +1,150 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tj-elasticsearch-init
+  labels:
+    app.kubernetes.io/name: tj-elasticsearch-init
+    app.kubernetes.io/part-of: tj
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tj-elasticsearch-init
+        app.kubernetes.io/part-of: tj
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: create-course-index
+          image: mcr.microsoft.com/powershell:7.4-ubuntu-22.04
+          imagePullPolicy: Never
+          command:
+            - pwsh
+            - -NoLogo
+            - -File
+            - /elasticsearch/init-course-index.ps1
+            - -EsUri
+            - http://tj-elasticsearch:9200
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: script
+              mountPath: /elasticsearch
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: elasticsearch-init
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tj-mp-db-init
+  labels:
+    app.kubernetes.io/name: tj-mp-db-init
+    app.kubernetes.io/part-of: tj
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tj-mp-db-init
+        app.kubernetes.io/part-of: tj
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: wait-for-mysql
+          image: envoyproxy/envoy:v1.36.7
+          imagePullPolicy: Never
+          command:
+            - /usr/bin/bash
+            - -c
+            - until (echo > /dev/tcp/tj-mysql/3306) 2>/dev/null; do echo waiting for tj-mysql; sleep 3; done
+      containers:
+        - name: migrate
+          image: mysql:8.0
+          imagePullPolicy: Never
+          env:
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: TJ_MYSQL_PASSWORD
+          command:
+            - sh
+            - -c
+            - mysql -h tj-mysql -uroot < /sql/001_mp_tables.sql
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: sql
+              mountPath: /sql
+              readOnly: true
+      volumes:
+        - name: sql
+          configMap:
+            name: mp-db-init
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tj-db-service-users-init
+  labels:
+    app.kubernetes.io/name: tj-db-service-users-init
+    app.kubernetes.io/part-of: tj
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tj-db-service-users-init
+        app.kubernetes.io/part-of: tj
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: wait-for-mysql
+          image: envoyproxy/envoy:v1.36.7
+          imagePullPolicy: Never
+          command:
+            - /usr/bin/bash
+            - -c
+            - until (echo > /dev/tcp/tj-mysql/3306) 2>/dev/null; do echo waiting for tj-mysql; sleep 3; done
+      containers:
+        - name: create-service-users
+          image: mysql:8.0
+          imagePullPolicy: Never
+          envFrom:
+            - secretRef:
+                name: tj-db-service-secrets
+          env:
+            - name: TJ_MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: TJ_MYSQL_PASSWORD
+          command: ["/bin/sh", "/scripts/init-service-users.sh"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: scripts
+          configMap:
+            name: db-service-users

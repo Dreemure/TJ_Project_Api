@@ -1,0 +1,7 @@
+com.tjxt.tjmicroservice.Config.RequestIdRelayConfiguration
+com.tjxt.tjmicroservice.Config.RoleCacheConfig
+com.tjxt.tjmicroservice.Config.CategoryCacheConfig
+com.tjxt.tjmicroservice.AutoConfiguration.GrpcClientRegistrationAutoConfiguration
+com.tjxt.tjmicroservice.AutoConfiguration.GrpcClientAutoConfiguration
+com.tjxt.tjmicroservice.AutoConfiguration.GrpcRelayAutoConfiguration
+com.tjxt.tjmicroservice.AutoConfiguration.UserContextAutoConfiguration

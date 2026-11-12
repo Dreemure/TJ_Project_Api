@@ -1,0 +1,270 @@
+# 端口收敛覆盖文件（类生产拓扑）
+#
+# 用法：
+#   docker compose -f docker-compose.yaml -f docker-compose.secure.yaml up -d
+#
+# 目的：把 15 个业务服务的 HTTP 端口从「发布到宿主机」改成「只在 tj-spring 网络内可达」。
+#
+# 为什么这件事优先级最高（比 mTLS 还高）：
+#   业务服务的身份完全来自网关注入的 `user-info` 头（Base64 的 LoginUserDTO），
+#   而下游服务**对这个头零校验**（见 docs/authentication.md）。
+#   于是：谁能连上 1001x 端口，谁就能自己造一个 user-info 冒充任意用户 ——
+#   这是完整的身份伪造，而 mTLS 要解决的问题正是"凭什么信对面"。
+#   但 mTLS 需要先把"能不能连上"这件事管住才谈得上，所以先收敛端口。
+#
+# ⚠️ 为什么是 `ports: !reset []` 而不是 `ports: []`
+#   Compose 合并多文件时，`ports` 这类"多值选项"的规则是**追加**：
+#   写 `ports: []` 不会清空基文件里的映射，而是"什么都不追加" ——
+#   结果是端口**依然开着**，而你以为已经收敛了。这种"看起来生效了其实没有"
+#   是安全配置里最危险的一类错误。
+#   `!reset []` 是 Compose 规范明确提供的"清除该属性"语法（见
+#   https://docs.docker.com/reference/compose-file/merge/#reset-value）。
+#
+#   改完务必用 `docker compose config` 复核（见文件末尾的验证命令）——
+#   别相信我，也别相信自己的记忆，看合并后的实际产物。
+#
+# 注意：Nginx Proxy Manager(8080/443/81)、MySQL(3306) 等**基础设施**端口不在本文件管控范围。
+#      生产环境它们同样不该暴露（至少 MySQL/Redis/RabbitMQ 不该），
+#      但那属于环境隔离问题，不在这里做。
+
+x-secure-common-env: &secure-common-env
+  TJ_TLS_ENABLED: "true"
+  TJ_TLS_CLIENT_AUTH: require
+  TJ_HTTP_CLIENT_AUTH: want
+  TJ_MTLS_ENABLED: "true"
+  TJ_MTLS_CRL_ENABLED: "true"
+  TJ_TLS_CA: file:/app/keys/internal-ca.crt
+  TJ_TLS_CRL: file:/app/keys/internal-ca.crl
+  TJ_FIELD_ENCRYPTION_ENABLED: "true"
+  TJ_FIELD_ENCRYPTION_KEY: ${TJ_FIELD_ENCRYPTION_KEY:?先运行 docker/scripts/generate-local-security.ps1}
+  TJ_FIELD_BLIND_INDEX_KEY: ${TJ_FIELD_BLIND_INDEX_KEY:?先运行 docker/scripts/generate-local-security.ps1}
+
+services:
+  tj-mysql:
+    ports: !reset []
+    environment:
+      MYSQL_ROOT_PASSWORD: ${TJ_MYSQL_ROOT_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot",
+             "-p${TJ_MYSQL_ROOT_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}"]
+
+  tj-redis:
+    ports: !reset []
+
+  tj-mp-redis:
+    ports: !reset []
+
+  tj-rabbitmq:
+    ports: !reset []
+
+  tj-elasticsearch:
+    ports: !reset []
+
+  tj-nacos:
+    ports: !reset []
+    environment:
+      MYSQL_SERVICE_PASSWORD: ${TJ_MYSQL_ROOT_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+
+  tj-sentinel:
+    ports: !reset []
+
+  tj-db-security-init:
+    image: mysql:8.0
+    container_name: TJ-db-security-init
+    depends_on:
+      tj-mysql:
+        condition: service_healthy
+    environment:
+      TJ_MYSQL_HOST: tj-mysql
+      TJ_MYSQL_PORT: "3306"
+      TJ_MYSQL_ROOT_PASSWORD: ${TJ_MYSQL_ROOT_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_AUTH_DB_PASSWORD: ${TJ_AUTH_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_USER_DB_PASSWORD: ${TJ_USER_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_COURSE_DB_PASSWORD: ${TJ_COURSE_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_DATA_DB_PASSWORD: ${TJ_DATA_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_EXAM_DB_PASSWORD: ${TJ_EXAM_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_LEARNING_DB_PASSWORD: ${TJ_LEARNING_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_MEDIA_DB_PASSWORD: ${TJ_MEDIA_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_MESSAGE_DB_PASSWORD: ${TJ_MESSAGE_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_PAY_DB_PASSWORD: ${TJ_PAY_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TRADE_DB_PASSWORD: ${TJ_TRADE_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_SEARCH_DB_PASSWORD: ${TJ_SEARCH_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_REMARK_DB_PASSWORD: ${TJ_REMARK_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_PROMOTION_DB_PASSWORD: ${TJ_PROMOTION_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_AIGC_DB_PASSWORD: ${TJ_AIGC_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+    volumes:
+      - ./mysql/init-service-users.sh:/init-service-users.sh:ro
+    entrypoint: ["/bin/sh", "/init-service-users.sh"]
+    restart: "no"
+    networks:
+      - tj-spring
+
+  # ---- 业务服务：全部不发布端口，只经网关进入 ----
+  # gateway 是唯一允许对外暴露的入口，所以它**不**在这个清单里。
+  tj-auth:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_MYSQL_USERNAME: tj_auth
+      TJ_MYSQL_PASSWORD: ${TJ_AUTH_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TLS_CERT: file:/app/keys/auth-service.crt
+      TJ_TLS_KEY: file:/app/keys/auth-service.key
+      SPRING_PROFILES_ACTIVE: ''
+      TJ_JWT_PRIVATE_KEY: file:/app/keys/private_key.pem
+      TJ_JWT_PUBLIC_KEY: file:/app/keys/public_key.pem
+      TJ_JWT_ALLOW_DEFAULT_KEY: 'false'
+    volumes:
+      - ./tls/runtime/auth-service:/app/keys:ro
+  tj-user:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_MYSQL_USERNAME: tj_user
+      TJ_MYSQL_PASSWORD: ${TJ_USER_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TLS_CERT: file:/app/keys/user-service.crt
+      TJ_TLS_KEY: file:/app/keys/user-service.key
+    volumes:
+      - ./tls/runtime/user-service:/app/keys:ro
+  tj-course:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_MYSQL_USERNAME: tj_course
+      TJ_MYSQL_PASSWORD: ${TJ_COURSE_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TLS_CERT: file:/app/keys/course-service.crt
+      TJ_TLS_KEY: file:/app/keys/course-service.key
+    volumes:
+      - ./tls/runtime/course-service:/app/keys:ro
+  tj-data:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_MYSQL_USERNAME: tj_data
+      TJ_MYSQL_PASSWORD: ${TJ_DATA_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TLS_CERT: file:/app/keys/data-service.crt
+      TJ_TLS_KEY: file:/app/keys/data-service.key
+    volumes:
+      - ./tls/runtime/data-service:/app/keys:ro
+  tj-exam:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_MYSQL_USERNAME: tj_exam
+      TJ_MYSQL_PASSWORD: ${TJ_EXAM_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TLS_CERT: file:/app/keys/exam-service.crt
+      TJ_TLS_KEY: file:/app/keys/exam-service.key
+    volumes:
+      - ./tls/runtime/exam-service:/app/keys:ro
+  tj-learning:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_MYSQL_USERNAME: tj_learning
+      TJ_MYSQL_PASSWORD: ${TJ_LEARNING_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TLS_CERT: file:/app/keys/learning-service.crt
+      TJ_TLS_KEY: file:/app/keys/learning-service.key
+    volumes:
+      - ./tls/runtime/learning-service:/app/keys:ro
+  tj-media:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_MYSQL_USERNAME: tj_media
+      TJ_MYSQL_PASSWORD: ${TJ_MEDIA_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TLS_CERT: file:/app/keys/media-service.crt
+      TJ_TLS_KEY: file:/app/keys/media-service.key
+    volumes:
+      - ./tls/runtime/media-service:/app/keys:ro
+  tj-message:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_MYSQL_USERNAME: tj_message
+      TJ_MYSQL_PASSWORD: ${TJ_MESSAGE_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TLS_CERT: file:/app/keys/message-service.crt
+      TJ_TLS_KEY: file:/app/keys/message-service.key
+    volumes:
+      - ./tls/runtime/message-service:/app/keys:ro
+  tj-pay:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_MYSQL_USERNAME: tj_pay
+      TJ_MYSQL_PASSWORD: ${TJ_PAY_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TLS_CERT: file:/app/keys/pay-service.crt
+      TJ_TLS_KEY: file:/app/keys/pay-service.key
+    volumes:
+      - ./tls/runtime/pay-service:/app/keys:ro
+  tj-trade:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_MYSQL_USERNAME: tj_trade
+      TJ_MYSQL_PASSWORD: ${TJ_TRADE_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TLS_CERT: file:/app/keys/trade-service.crt
+      TJ_TLS_KEY: file:/app/keys/trade-service.key
+    volumes:
+      - ./tls/runtime/trade-service:/app/keys:ro
+  tj-search:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_MYSQL_USERNAME: tj_search
+      TJ_MYSQL_PASSWORD: ${TJ_SEARCH_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TLS_CERT: file:/app/keys/search-service.crt
+      TJ_TLS_KEY: file:/app/keys/search-service.key
+    volumes:
+      - ./tls/runtime/search-service:/app/keys:ro
+  tj-remark:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_MYSQL_USERNAME: tj_remark
+      TJ_MYSQL_PASSWORD: ${TJ_REMARK_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TLS_CERT: file:/app/keys/remark-service.crt
+      TJ_TLS_KEY: file:/app/keys/remark-service.key
+    volumes:
+      - ./tls/runtime/remark-service:/app/keys:ro
+  tj-aigc:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_MYSQL_USERNAME: tj_aigc
+      TJ_MYSQL_PASSWORD: ${TJ_AIGC_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TLS_CERT: file:/app/keys/aigc-service.crt
+      TJ_TLS_KEY: file:/app/keys/aigc-service.key
+    volumes:
+      - ./tls/runtime/aigc-service:/app/keys:ro
+  tj-promotion:
+    ports: !reset []
+    environment:
+      <<: *secure-common-env
+      TJ_MYSQL_USERNAME: tj_promotion
+      TJ_MYSQL_PASSWORD: ${TJ_PROMOTION_DB_PASSWORD:?先运行 docker/scripts/generate-local-security.ps1}
+      TJ_TLS_CERT: file:/app/keys/promotion-service.crt
+      TJ_TLS_KEY: file:/app/keys/promotion-service.key
+    volumes:
+      - ./tls/runtime/promotion-service:/app/keys:ro
+  # tj-gateway **保留**端口映射：它是唯一入口，收敛掉它就没法从宿主机访问了。
+  # （要真正上生产，应把网关也收进内网，前面再放 Nginx/ALB 终止 TLS。）
+  tj-gateway:
+    environment:
+      TJ_GATEWAY_UPSTREAM_MTLS: "true"
+      TJ_TLS_CA: file:/app/keys/internal-ca.crt
+      TJ_TLS_CERT: file:/app/keys/gateway-service.crt
+      TJ_TLS_KEY: file:/app/keys/gateway-service.key
+    volumes:
+      - ./tls/runtime/gateway-service:/app/keys:ro
+
+# ---------------------------------------------------------------------------
+# 验证（改完请务必跑这两条）
+# ---------------------------------------------------------------------------
+# 1) 看合并后的实际结果：业务服务应**没有** published 端口，网关应仍有
+#      docker compose -f docker-compose.yaml -f docker-compose.secure.yaml config |
+#        Select-String -Pattern "published" -Context 6,0
+#
+# 2) 起完之后从宿主机确认连不上（应当失败 / 拒绝）
+#      Test-NetConnection 127.0.0.1 -Port 10011     # 期望 TcpTestSucceeded: False
+#    而走网关仍然通（应当成功）
+#      Invoke-WebRequest http://127.0.0.1:10010/auth/jwks -UseBasicParsing
+# ---------------------------------------------------------------------------

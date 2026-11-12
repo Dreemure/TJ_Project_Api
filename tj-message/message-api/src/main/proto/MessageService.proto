@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+import "SmsInfoDTO.proto";
+
+option java_package = "com.tjxt.messageapi.proto";
+option java_multiple_files = true;
+option java_outer_classname = "MessageProto";
+
+// 定义服务
+service MessageService {
+  // 同步发送短信
+  rpc sendMessage (SmsInfoDTO) returns (google.protobuf.Empty);
+
+  // 写入一条站内通知（含跳转目标），供其它服务在业务事件发生时调用。
+  // 与 sendMessage（发短信）并列：本 RPC 只落 user_inbox，不发送任何外部通道消息。
+  rpc CreateInboxNotice (CreateInboxNoticeRequest) returns (google.protobuf.Empty);
+
+}
+
+// 请求消息
+
+// 站内通知写入请求。字段号一经发布不可改（新增字段只能用新号）。
+message CreateInboxNoticeRequest {
+  int64 userId = 1;      // 收件人（被通知的人，不是触发事件的人）
+  // 通知类型，取值同 tj-message 的 NoticeType：0系统/1笔记/2问答/3其它/4私信。
+  // 之所以是 int32 而不是 enum：类型取值由 tj-message 单方面演进（将来可能新增一种通知类型），
+  // 而契约的调用方是各业务服务 —— 用 int32 时它们可以原样透传这个数字，
+  // 服务端也不必为"老客户端不认识的新类型"写兼容分支；
+  // 若用 enum，生成的 Java 代码会把不认识的取值收成 UNRECOGNIZED，
+  // 每个读这个字段的地方都要改判一遍（还得改用 *Value() 取值）。
+  int32 type = 2;
+  string title = 3;      // 通知标题
+  string content = 4;    // 通知内容
+  // 跳转目标业务id（如笔记id、回答id）。**可空用 0 表示"无"**：
+  // proto3 的标量字段没有 null，所以用 0 作为"没有目标"的约定值，落库时写成 NULL。
+  int64 bizId = 5;
+  // 跳转目标业务类型（NOTE / QA / COURSE / LEARNING 等）。**可空用 "" 表示"无"**，理由同上。
+  // bizId / bizType 必须成对出现才有意义：只给一个时前端无法决定跳向哪一页。
+  string bizType = 6;
+  // 跳转目标的**附加参数**（字符串，可空用 "" 表示"无"）。
+  // 为什么需要它：bizId + bizType 只能表达"跳到一个对象"，但有些落点要**两个**值。
+  //   典型：笔记被赞的通知要跳到学习页的对应小节，而 `/learning?id=<课程id>&sectionId=<小节id>`
+  //   需要课程 id 与小节 id 同时给出 —— 只有 bizId 装不下第二个值。
+  //   约定：主 id 放 bizId，附加参数放这里；具体怎么解释由 bizType 决定（前端按类型取用）。
+  string bizExt = 7;
+}
+
+// 响应消息

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tjxt.tjtrade.Mapper.RefundApplyMapper">
+
+    <!-- 按订单明细id倒序查询全部退款申请（最新的一条在最前） -->
+    <select id="queryByDetailId" resultType="com.tjxt.tjtrade.Entity.RefundApply">
+        SELECT id, order_detail_id, order_id, pay_order_no, refund_order_no, user_id, refund_amount, status,
+               refund_reason, message, approver, approve_opinion, remark, failed_reason, question_desc,
+               refund_channel, create_time, approve_time, finish_time, update_time, creater, updater
+        FROM refund_apply
+        WHERE order_detail_id = #{detailId}
+        ORDER BY id DESC
+    </select>
+</mapper>

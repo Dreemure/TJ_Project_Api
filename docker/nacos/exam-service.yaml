@@ -1,0 +1,50 @@
+server:
+  port: 10015
+
+spring:
+  main:
+    # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
+    # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
+    allow-circular-references: true
+  grpc:
+    # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
+    server:
+      port: ${TJ_GRPC_EXAM_PORT:11015}
+
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_exam?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${TJ_MYSQL_USERNAME:tj_exam}
+    password: ${TJ_MYSQL_PASSWORD:}
+
+seata:
+  enabled: true
+  # AT 需要 Seata 代理业务数据源。代理会在本地事务中记录 undo_log，并参与全局锁检查。
+  enable-auto-data-source-proxy: true
+  data-source-proxy-mode: AT
+  tx-service-group: default_tx_group
+  registry:
+    # 题库服务是 Seata 客户端，通过 Nacos 发现 Seata Server。
+    # registry.type=file 会绕过 Nacos，只使用固定地址，课程和题库无法共享同一套发现规则。
+    type: nacos
+    nacos:
+      server-addr: ${spring.cloud.nacos.server-addr}
+      namespace: public
+      group: SEATA_GROUP
+      username: ${spring.cloud.nacos.username}
+      password: ${spring.cloud.nacos.password}
+  service:
+    # transaction group 到 TC 集群名的映射。TC 地址由 Nacos 返回，不在客户端写死。
+    vgroup-mapping:
+      default_tx_group: default
+
+powerjob:
+  worker:
+    enabled: true
+    app-name: exam-service
+    server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+
+    allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
+tj:
+  swagger:
+    package-path: com.tjxt.tjxeam # 本服务 Controller 所在包（文档按包分组扫描）

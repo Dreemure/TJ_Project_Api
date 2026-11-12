@@ -1,0 +1,64 @@
+server:
+  port: 10017
+
+spring:
+  main:
+    # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
+    # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
+    allow-circular-references: true
+  grpc:
+    # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
+    server:
+      port: ${TJ_GRPC_MEDIA_PORT:11017}
+
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_media?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${TJ_MYSQL_USERNAME:tj_media}
+    password: ${TJ_MYSQL_PASSWORD:}
+
+tj:
+  swagger:
+    package-path: com.tjxt.tjmedia # 本服务 Controller 所在包（文档按包分组扫描）
+  # 普通文件走 OSS V2；视频媒资走 VOD V2 + OSS V2 上传
+  platform:
+    file: ALI
+    media: ALI
+  # 点播事件通知消费任务的调度参数（可选，均有默认值）
+  # 注意：单次消费会阻塞最多 tj.ali.mns.wait-seconds 秒，本服务若新增其它定时任务需自行调整调度线程池
+  media:
+    event:
+      interval: 1s
+      initial-delay: 30s
+  ali:
+    access-id: ${ALIYUN_ACCESS_KEY_ID:}
+    access-key: ${ALIYUN_ACCESS_KEY_SECRET:}
+    oss:
+      region: ${ALIYUN_OSS_REGION:}
+      endpoint: ${ALIYUN_OSS_ENDPOINT:}
+      bucket: ${ALIYUN_OSS_BUCKET_NAME:}
+    vod:
+      region-id: ${ALIYUN_VOD_REGION:}
+      endpoint: ${ALIYUN_VOD_ENDPOINT:}
+      app-id: ${ALIYUN_VOD_APP_ID:}
+      # URL 鉴权主 Key，用于本地生成播放签名
+      # 注意：播放地址（media_url）由 GetPlayInfo 接口返回，不需要配置播放域名
+      url-key: ${ALIYUN_VOD_URL_KEY:}
+      # 可选：工作流ID
+      workflow-id: ${ALIYUN_VOD_WORKFLOW_ID:}
+      # 可选：转码模板组ID
+      template-group-id: ${ALIYUN_VOD_TEMPLATE_GROUP_ID:}
+    # MNS：接收点播事件通知，转码完成后回写媒资状态/封面/播放地址
+    # 需在点播控制台「配置管理 → 事件通知」开启，通知方式选 MNS，并选下面这个队列
+    mns:
+      endpoint: ${ALIYUN_MNS_ENDPOINT:}
+      queue: ${ALIYUN_MNS_QUEUE:}
+      # 需要处理的事件类型，逗号分隔；默认只处理「全部清晰度转码完成」
+      event-types: TranscodeComplete
+      # 单次批量拉取条数，MNS 上限 16
+      batch-size: 15
+      # 长轮询等待秒数，取值 1~30
+      wait-seconds: 20
+      # 单条消息最大处理次数，超过后丢弃，避免脏消息无限重投
+      max-retry: 3
+      enabled: true
