@@ -1,0 +1,59 @@
+spring:
+  datasource:
+    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_aigc?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useCursorFetch=true&defaultFetchSize=32
+    username: ${TJ_MYSQL_USERNAME:tj_aigc}
+    password: ${TJ_MYSQL_PASSWORD:}
+    hikari:
+      connection-timeout: 3000
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+  application:
+    name: aigc-service
+  grpc:
+    server:
+      port: 11024
+  threads:
+    virtual:
+      enabled: true
+  config:
+    import:
+      [
+        'optional:nacos:shared-spring.yaml',
+        'optional:nacos:shared-redis.yaml',
+        'optional:nacos:shared-logs.yaml',
+        'optional:nacos:${spring.application.name}.yaml',
+      ]
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:nacos}
+      password: ${NACOS_PASSWORD:nacos}
+      discovery: { namespace: public, group: DEFAULT_GROUP }
+      config: { namespace: public, group: DEFAULT_GROUP, file-extension: yaml }
+
+server:
+  port: 10024
+tj:
+  ai:
+    api-key: ${TJ_AI_API_KEY:}
+    base-url: ${TJ_AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+    model: ${TJ_AI_MODEL:qwen-plus}
+    audio-base-url: ${TJ_AI_AUDIO_BASE_URL:}
+    audio-api-key: ${TJ_AI_AUDIO_API_KEY:}
+    embedding-model: ${TJ_AI_EMBEDDING_MODEL:text-embedding-v3}
+    speech-model: ${TJ_AI_SPEECH_MODEL:tts-1}
+    transcription-model: ${TJ_AI_TRANSCRIPTION_MODEL:whisper-1}
+    voice: ${TJ_AI_VOICE:alloy}
+    request-timeout-seconds: ${TJ_AI_REQUEST_TIMEOUT_SECONDS:60}
+    stream-timeout-seconds: ${TJ_AI_STREAM_TIMEOUT_SECONDS:180}
+    fallback-base-url: ${TJ_AI_FALLBACK_BASE_URL:}
+    fallback-api-key: ${TJ_AI_FALLBACK_API_KEY:}
+    fallback-model: ${TJ_AI_FALLBACK_MODEL:}
+    daily-model-calls: ${TJ_AI_DAILY_MODEL_CALLS:120}
+    daily-audio-calls: ${TJ_AI_DAILY_AUDIO_CALLS:20}
+    daily-token-budget: ${TJ_AI_DAILY_TOKEN_BUDGET:240000}
+    max-output-tokens: ${TJ_AI_MAX_OUTPUT_TOKENS:1200}
+    include-stream-usage: ${TJ_AI_INCLUDE_STREAM_USAGE:true}
+    blocked-phrases: ${TJ_AI_BLOCKED_PHRASES:}

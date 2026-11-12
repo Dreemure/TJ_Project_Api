@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tjxt.tjcourse.Mapper.CourseDraftQueryMapper">
+
+    <select id="countByName" resultType="int">
+        SELECT COUNT(*)
+        FROM course_draft
+        WHERE deleted = 0
+          AND name = #{name}
+        <if test="id != null">
+            AND id != #{id}
+        </if>
+    </select>
+
+    <select id="countCourseNumOfCategory"
+            resultType="com.tjxt.tjcourse.Model.Query.CourseCategoryCountRow">
+        SELECT category_id AS categoryId, COUNT(*) AS courseCount
+        FROM (
+            SELECT first_cate_id AS category_id
+            FROM course_draft
+            WHERE deleted = 0
+            UNION ALL
+            SELECT second_cate_id AS category_id
+            FROM course_draft
+            WHERE deleted = 0
+            UNION ALL
+            SELECT third_cate_id AS category_id
+            FROM course_draft
+            WHERE deleted = 0
+        ) category_ids
+        WHERE category_id IS NOT NULL
+          AND category_id &lt;&gt; 0
+        GROUP BY category_id
+    </select>
+</mapper>

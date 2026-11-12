@@ -1,0 +1,51 @@
+# ============================================================================
+# mTLS + 限流的最小验证覆盖（验证用，不是生产配置）
+#
+# 用法：
+#   docker compose -f docker/docker-compose.yaml -f docker/docker-compose.mtls-verify.yaml \
+#     up -d tj-mysql tj-redis tj-nacos tj-sentinel tj-auth tj-gateway
+#
+# 为什么需要这个文件：
+#   基文件的 TLS 开关默认 **false**（刻意的，见 shared-spring.yaml 的说明：
+#   证书是运行时材料、不入库，默认开启会让"克隆下来直接启动"必然失败）。
+#   要验证 mTLS 就必须显式打开，并把证书挂进容器。
+#
+# 证书路径为什么不用显式覆盖：
+#   shared-spring.yaml 里写的是 `file:./keys/${spring.application.name}.crt`，
+#   而 Dockerfile.service 没有设 WORKDIR，容器工作目录就是 `/`，
+#   所以 `./keys/xxx.crt` == `/keys/xxx.crt`。把 docker/tls 挂到 /keys 即可，
+#   文件名本身就是 `<服务名>.crt` / `<服务名>.key`，默认值直接命中。
+#
+# ⚠️ 这是**验证专用**的覆盖文件，不要当成生产配置使用：
+#   它把 TLS 全部打开、把证书目录挂进容器、并额外发布 gRPC 端口方便从宿主机做双向认证测试。
+#   保留它是为了"以后能一键重现这套验证"，而不是为了部署。
+#   验证完记得清理：docker compose ... down -v --remove-orphans，并删除拉取的镜像。
+# ============================================================================
+
+services:
+  tj-auth:
+    environment:
+      # 打开内部链路 TLS（含 gRPC 服务端与客户端）
+      TJ_TLS_ENABLED: 'true'
+      # ★ 真正的 mTLS 开关：服务端**要求**客户端出示证书。
+      #   默认是 none（单向 TLS，只加密不校验对端），所以不设这个变量时
+      #   "不带证书也能连上" —— 那不是 mTLS。配置里标注的推进顺序是
+      #   none → optional → require，这里直接到 require 做验证。
+      TJ_TLS_CLIENT_AUTH: 'require'
+      # 打开"调用方身份授权"：读客户端证书 CN，查谁能调我（见 CallerAuthorizationProperties）
+      TJ_MTLS_ENABLED: 'true'
+    # 把 gRPC 端口也发布出来，否则只能用宿主机上的 openssl 做双向认证测试
+    # （基文件只发布了 10011 这个 HTTP 端口）
+    ports:
+      - '11011:11011'
+    volumes:
+      - ./tls:/keys:ro
+
+  tj-gateway:
+    environment:
+      TJ_TLS_ENABLED: 'true'
+      # 网关是调用方，它的证书 CN = gateway-service
+      TJ_MTLS_ENABLED: 'true'
+      # 限流规则从 Nacos 拉取，需要 Nacos 地址（基文件已有 NACOS_SERVER）
+    volumes:
+      - ./tls:/keys:ro

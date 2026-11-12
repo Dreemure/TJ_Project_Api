@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+    用户兴趣表（interests）的结果映射。
+    老项目这里是空壳（只写 namespace），新项目保持一致：单表增删改查全部由 MyBatis-Plus 的
+    BaseMapper 提供，不需要自定义 SQL。保留文件是为了显式声明"该表由哪个 Mapper 管理"，
+    与 tj-user 的 resources/mapper/UserMapper.xml 一样。
+-->
+<mapper namespace="com.tjxt.tjsearch.Mapper.InterestsMapper">
+
+</mapper>

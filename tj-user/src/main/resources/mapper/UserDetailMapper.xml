@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tjxt.tjuser.Mapper.UserDetailMapper">
+
+    <!--
+      三条查询共用同一套列与同一套 join 语义：
+        1) cell_phone / username / status 来自 user 表，由 UserDetail 的 @TableField(exist = false) 字段承接；
+        2) 其余档案字段来自 user_detail 表；
+        3) 必须是 LEFT JOIN：学员自助注册只写 user 表，user_detail 可能尚未落库，
+           用 INNER JOIN 会让"刚注册的用户查不到自己"。
+    -->
+    <resultMap id="UserDetailResultMap" type="com.tjxt.tjuser.Entity.UserDetail" autoMapping="true">
+        <result column="cell_phone" property="cellPhone"
+                typeHandler="com.tjxt.tjcommon.Security.EncryptedStringTypeHandler" />
+        <result column="email" property="email"
+                typeHandler="com.tjxt.tjcommon.Security.EncryptedStringTypeHandler" />
+        <result column="qq" property="qq"
+                typeHandler="com.tjxt.tjcommon.Security.EncryptedStringTypeHandler" />
+        <result column="province" property="province"
+                typeHandler="com.tjxt.tjcommon.Security.EncryptedStringTypeHandler" />
+        <result column="city" property="city"
+                typeHandler="com.tjxt.tjcommon.Security.EncryptedStringTypeHandler" />
+        <result column="district" property="district"
+                typeHandler="com.tjxt.tjcommon.Security.EncryptedStringTypeHandler" />
+    </resultMap>
+
+    <select id="queryById" resultMap="UserDetailResultMap">
+        SELECT u.cell_phone, u.status, u.create_time, u.update_time, u.creater, u.updater,
+               u.id, u.username, ud.type, ud.name, ud.gender, ud.icon, ud.email, ud.qq, ud.birthday,
+               ud.job, ud.province, ud.city, ud.district, ud.intro, ud.photo, ud.role_id
+        FROM `user` u
+                 LEFT JOIN user_detail ud ON u.id = ud.id
+        WHERE u.id = #{userId}
+    </select>
+    <select id="queryByIds" resultMap="UserDetailResultMap">
+        SELECT u.cell_phone, u.status, u.create_time, u.update_time, u.creater, u.updater,
+               u.id, u.username, ud.type, ud.name, ud.gender, ud.icon, ud.email, ud.qq, ud.birthday,
+               ud.job, ud.province, ud.city, ud.district, ud.intro, ud.photo, ud.role_id
+        FROM `user` u
+                 LEFT JOIN user_detail ud ON u.id = ud.id
+        WHERE u.id
+        <foreach collection="ids" separator="," item="id" open="in (" close=")">
+            #{id}
+        </foreach>
+    </select>
+    <select id="queryByPage" resultMap="UserDetailResultMap">
+        SELECT u.cell_phone, u.status, u.create_time, u.update_time, u.creater, u.updater,
+               u.id, u.username, ud.type, ud.name, ud.gender, ud.icon, ud.email, ud.qq, ud.birthday,
+               ud.job, ud.province, ud.city, ud.district, ud.intro, ud.photo, ud.role_id
+        FROM `user` u
+                 LEFT JOIN user_detail ud ON u.id = ud.id
+        ${ew.customSqlSegment}
+    </select>
+</mapper>

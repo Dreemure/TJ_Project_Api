@@ -1,0 +1,89 @@
+# ============================================================================
+# canal-adapter → Elasticsearch 同步配置（表 tj_course.course → 索引 course）
+#
+# 【为什么索引名是 course】
+#   消费方 tj-search 的 CourseRepository.INDEX_NAME = "course"
+#   （tj-search/src/main/java/com/tjxt/tjsearch/Repository/CourseRepository.java）。
+#   本文件原来的 _index 是 tj_course_index，与消费方对不上，已修正。
+#
+# 【为什么字段要起 as 别名】
+#   canal-adapter 用 SQL 的 select 列表（列名 / 别名）决定 ES 文档字段名。
+#   消费方 tj-search 的 Entity.Course 用的是一批"驼峰/语义化"字段名
+#   （type / categoryIdLv1..3 / coverUrl / sections / publishTime / updateTime），
+#   与 MySQL 的 snake_case 列名（course_type / first_cate_id / ...）不同，
+#   所以必须逐个 as 成消费方的字段名，否则查询（term/match_phrase/range/sort）
+#   全部落空。逐字段依据见下面每行注释。
+#
+# 【为什么没有 sold / teacher 两个字段】
+#   这两列在 tj_course.course 表里根本不存在（见 db/schema.sql 第 671-700 行）：
+#     * sold  —— 由订单事件驱动，tj-search 的 OrderEventListener → incrementSold
+#                脚本自增（painless: ctx._source.sold += params.count）；
+#     * teacher —— 老师 id 存在 tj_course.course_teacher 表，且一个课程可有多个老师，
+#                tj-search 的 CourseServiceImpl#handleCourseUp 是走 gRPC 拿 CourseSearchDTO 写入的。
+#   它们由应用侧写入。此处**故意不写**，避免 canal 用单表行数据覆盖掉应用维护的值。
+#   但两者必须存在于索引 mapping 里（sold 会被 sort 使用、teacher 会被反序列化成 Long），
+#   见 docker/elasticsearch/init-course-index.ps1。
+#
+# 【为什么 SQL 不能 left join course_teacher】
+#   canal-adapter 对 DML 的处理以"变更行所在的表"为依据，若 SQL 里出现 course_teacher，
+#   该表的增删改 event 也会命中本映射，并用 course_teacher.id 当 _id 写进 course 索引，
+#   产生脏文档。因此这里严格保持单表。
+# ============================================================================
+dataSourceKey: defaultDS
+destination: example
+groupId: g1
+# 【必须有】绑定到 application.yml 里 es7 适配器声明的 key（key: esKey）。
+# 依据（反编译 client-adapter.es7x-1.1.7 的 ESAdapter#match）：
+#     boolean b1 = config.outerAdapterKey != null
+#                  && config.outerAdapterKey.equalsIgnoreCase(configuration.getKey());
+#     boolean b2 = config.outerAdapterKey == null
+#                  && configuration.getKey().startsWith(
+#                         StringUtils.join({"AUTO_GENERATED_", destination, groupId}, '-'));  // AUTO_GENERATED_-example-g1
+#     return b1 || b2;
+# 而 ESAdapter#addConfig 是：if (match(config)) { 注册 } else { return false; } —— 不匹配就**静默丢弃**，
+# 既不报错也不打日志，表现形式就是 "Subscribe succeed + 一个 DML 都收不到 + ES 永远 0 条"。
+# 本文件原来没有这一行（outerAdapterKey == null），而 application.yml 里写了 key: esKey
+# （也不满足 b2 的 AUTO_GENERATED_-<destination>-<groupId> 前缀），于是 b1 = b2 = false，
+# course.yml 从未进入 dbTableEsSyncConfig 缓存 —— 这就是整条链路"事件到了但写不进 ES"的真正根因。
+outerAdapterKey: esKey
+esMapping:
+  _index: course # 消费方常量 INDEX_NAME = "course"
+  _id: id # course.id(bigint) → _id；tj-search 用 courseId.toString() 读写
+  upsert: true
+  # 【必须有】主表要起别名，且 select 列表的每个列都要用这个别名限定：FROM course c + c.<列>。
+  # 三种写法实测对比（docker/_diag/Probe4，用 canal-adapter 自己的 SqlParser）：
+  #   SELECT id ...            FROM course    → mainTable.alias=[null]    owner=[null]    → 匹配失败且 owner.equals() 直接 NPE
+  #   SELECT course.id ...     FROM course    → mainTable.alias=[null]    owner=[course]  → **仍然匹配失败**（owner != alias）
+  #   SELECT c.id ...          FROM course c  → mainTable.alias=[c]       owner=[c]       → 匹配 ✓
+  #
+  # 依据（反编译 client-adapter.es7x-1.1.7）：
+  #   ESSyncService.update() 在「单表 + 全简单字段」时调用
+  #       singleTableSimpleFiledUpdate(config, schemaItem.getMainTable().getAlias(), ...)
+  #   而 ES7xTemplate.java:321 (getESDataFromDmlData) 里是
+  #       if (!columnItem.getOwner().equals(<上面那个 alias>)) continue;
+  #   对不上 → 所有字段被 continue 掉 → 返回的 _id 值为 null → append4Update(:355) 的
+  #   pkVal.toString() 抛 NullPointerException，UPDATE 永远写不进 ES。
+  #   INSERT/DELETE 走的是另外的重载，所以只有 UPDATE 会炸。
+  #
+  # 另外：这样做不会改变缓存 key —— ESAdapter 用的是 TableItem.getTableName()（仍是 "course"），
+  # 不是别名；AS 后面的字段名（id/name/type/...）也完全没变，所以 INSERT/DELETE 行为不受影响。
+  sql: 'SELECT
+    c.id                    AS id,            /* Course.id            long  */
+    c.name                  AS name,          /* Course.name          text(ik) */
+    c.course_type           AS type,          /* Course.type          integer */
+    c.cover_url             AS coverUrl,      /* Course.coverUrl      keyword */
+    c.first_cate_id         AS categoryIdLv1, /* Course.categoryIdLv1 long */
+    c.second_cate_id        AS categoryIdLv2, /* Course.categoryIdLv2 long */
+    c.third_cate_id         AS categoryIdLv3, /* Course.categoryIdLv3 long */
+    c.free                  AS free,          /* Course.free          boolean */
+    c.price                 AS price,         /* CourseVO.price       long   */
+    c.status                AS status,        /* CourseRepository.STATUS integer */
+    c.score                 AS score,         /* Course.score         integer */
+    c.section_num           AS sections,      /* Course.sections      integer */
+    c.publish_time          AS publishTime,   /* Course.publishTime   date（sort 用） */
+    c.update_time           AS updateTime,    /* CourseRepository.UPDATE_TIME date（range 用） */
+    c.create_time           AS createTime,
+    c.deleted             AS deleted         /* 软删除标记：进 ES，供消费方过滤/下架 */     /* 备用（date） */
+    FROM course c
+    /* 不再用 WHERE deleted = 0：软删除时行会重新写入 ES 并带上 deleted=1（否则标记永远进不了 ES） */'
+  commitBatch: 3000

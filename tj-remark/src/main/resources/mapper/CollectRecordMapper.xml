@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tjxt.tjremark.Mapper.CollectRecordMapper">
+
+    <!-- 通用查询映射结果：列名与 db/schema.sql 的 tj_remark.collect_record 一一对应。
+         本 Mapper 目前没有自定义 SQL，这份 resultMap 与 LikedRecordMapper.xml 的写法保持一致，
+         把「列 → 属性」的映射显式固定下来（将来真的手写 SQL 时不用再新建文件）。 -->
+    <resultMap id="BaseResultMap" type="com.tjxt.tjremark.Entity.CollectRecord">
+        <id column="id" property="id" />
+        <result column="user_id" property="userId" />
+        <result column="biz_id" property="bizId" />
+        <result column="biz_type" property="bizType" />
+        <result column="create_time" property="createTime" />
+        <result column="update_time" property="updateTime" />
+    </resultMap>
+</mapper>

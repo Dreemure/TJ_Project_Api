@@ -1,0 +1,37 @@
+[
+  {
+    "apiName": "login-api",
+    "predicateItems": [
+      { "pattern": "/auth/v2/accounts/login", "matchStrategy": 0 },
+      { "pattern": "/auth/v2/accounts/admin/login", "matchStrategy": 0 },
+      { "pattern": "/auth/v2/accounts/wx/login", "matchStrategy": 0 },
+      { "pattern": "/auth/v2/accounts/refresh", "matchStrategy": 0 },
+      { "pattern": "/auth/v2/accounts/admin/refresh", "matchStrategy": 0 }
+    ]
+  },
+  {
+    "apiName": "verify-code-api",
+    "predicateItems": [
+      { "pattern": "/user/v2/users/verify-code", "matchStrategy": 0 }
+    ]
+  },
+  {
+    "apiName": "pay-api",
+    "predicateItems": [
+      { "pattern": "/pay/**", "matchStrategy": 1 }
+    ]
+  },
+  {
+    "apiName": "trade-api",
+    "predicateItems": [
+      { "pattern": "/trade/**", "matchStrategy": 1 }
+    ]
+  },
+  {
+    "apiName": "read-api",
+    "predicateItems": [
+      { "pattern": "/search/**", "matchStrategy": 1 },
+      { "pattern": "/course/**", "matchStrategy": 1 }
+    ]
+  }
+]

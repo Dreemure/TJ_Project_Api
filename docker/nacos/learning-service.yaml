@@ -1,0 +1,82 @@
+server:
+  port: 10016
+
+spring:
+  main:
+    # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
+    # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
+    allow-circular-references: true
+  datasource: # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_learning?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${TJ_MYSQL_USERNAME:tj_learning}
+    password: ${TJ_MYSQL_PASSWORD:}
+  grpc:
+    # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
+    server:
+      port: ${TJ_GRPC_LEARNING_PORT:11016}
+
+  cloud:
+    stream:
+      # 参与绑定的函数（纯 Stream 函数式）。函数名必须与各消费端的 @Bean 方法名一致，
+      # 因为输入绑定名 = <函数名>-in-0：
+      #   LearningPointsConsumer  : listenWriteReplyMessage / listenSignInMessage
+      #                             listenLearnSectionMessage / listenWriteNodeMessage / listenNodeGatheredMessage
+      #   LessonChangeListener    : listenLessonPay / listenLessonRefund
+      #   LikeTimesChangeListener : listenReplyLikedTimesChange
+      function:
+        definition: 'listenWriteReplyMessage;listenSignInMessage;listenLearnSectionMessage;listenWriteNodeMessage;listenNodeGatheredMessage;listenLessonPay;listenLessonRefund;listenReplyLikedTimesChange'
+      bindings:
+        # ==================== 生产者 ====================
+        # 这一层只写「绑定名 → 交换机」。routingKey / exchangeType 是 Rabbit binder 专有属性，
+        # 必须写在下面 spring.cloud.stream.rabbit.bindings 里，写在这一层是无效配置。
+        writeReply-out-0: { destination: learning.topic }
+        signIn-out-0: { destination: learning.topic }
+        learnSection-out-0: { destination: learning.topic }
+        writeNote-out-0: { destination: learning.topic }
+        noteGathered-out-0: { destination: learning.topic }
+
+        # ==================== 消费者 ====================
+        # group 决定队列名 = destination.group。5 个积分消费者各关心一个 routing key，
+        # 必须用 5 个不同 group：共用 group 就是共用一条队列，消息会在处理器之间轮询、落到错误的处理器上。
+        listenWriteReplyMessage-in-0: { destination: learning.topic, group: points.reply }
+        listenSignInMessage-in-0: { destination: learning.topic, group: points.sign-in }
+        listenLearnSectionMessage-in-0: { destination: learning.topic, group: points.section }
+        listenWriteNodeMessage-in-0: { destination: learning.topic, group: points.note }
+        listenNodeGatheredMessage-in-0: { destination: learning.topic, group: points.note-gathered }
+        # 订单事件（生产端在 tj-trade，当前为空壳模块）
+        listenLessonPay-in-0: { destination: order.topic, group: learning.lesson.pay }
+        listenLessonRefund-in-0: { destination: order.topic, group: learning.lesson.refund }
+        # 点赞数变更（生产端在 tj-remark，当前为空壳模块）
+        listenReplyLikedTimesChange-in-0: { destination: like.record.topic, group: qa.liked.times }
+      rabbit:
+        bindings:
+          # ==================== 生产者 routingKey ====================
+          writeReply-out-0: { producer: { routing-key-expression: "'reply.new'" } }
+          signIn-out-0: { producer: { routing-key-expression: "'sign.in'" } }
+          learnSection-out-0: { producer: { routing-key-expression: "'section.learned'" } }
+          writeNote-out-0: { producer: { routing-key-expression: "'note.new'" } }
+          noteGathered-out-0: { producer: { routing-key-expression: "'note.gathered'" } }
+
+          # ==================== 消费者 bindingRoutingKey ====================
+          # 默认是 "#"（把队列绑到交换机上收全部消息）。不收敛的话每条队列都会收到
+          # 该交换机上的所有消息，积分会被重复发放。
+          listenWriteReplyMessage-in-0: { consumer: { binding-routing-key: 'reply.new' } }
+          listenSignInMessage-in-0: { consumer: { binding-routing-key: 'sign.in' } }
+          listenLearnSectionMessage-in-0: { consumer: { binding-routing-key: 'section.learned' } }
+          listenWriteNodeMessage-in-0: { consumer: { binding-routing-key: 'note.new' } }
+          listenNodeGatheredMessage-in-0: { consumer: { binding-routing-key: 'note.gathered' } }
+          listenLessonPay-in-0: { consumer: { binding-routing-key: 'order.pay' } }
+          listenLessonRefund-in-0: { consumer: { binding-routing-key: 'order.refund' } }
+          listenReplyLikedTimesChange-in-0:
+            { consumer: { binding-routing-key: 'QA.times.changed' } }
+
+powerjob:
+  worker:
+    enabled: true
+    app-name: learning-service
+    server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+    allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
+tj:
+  swagger:
+    package-path: com.tjxt.tjlearning # 本服务 Controller 所在包（文档按包分组扫描）

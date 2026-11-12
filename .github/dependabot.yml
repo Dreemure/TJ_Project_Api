@@ -1,0 +1,95 @@
+# 依赖自动更新（供应链安全的第一道防线）。
+#
+# 为什么必须有：依赖的漏洞通告是**持续**发生的，靠人定期 `mvn versions:display-dependency-updates`
+# 或翻 Dependabot 之外的渠道迟早会漏。Dependabot 会在有安全更新时自动开 PR，
+# 把"要不要升"变成一个显式的决定，而不是"没人看所以一直不升"。
+#
+# 本文件是五端统一补齐的最后一个：用户端 / 管理端 / 小程序 / 小程序后端都已有，
+# 主后端（Java，依赖数量最多、又直接对外提供网关）反而是最晚补上的一个。
+#
+# 为什么要分组（groups）：补丁版本的更新非常频繁，不分组的话一周能开十几个 PR，
+# 最后没人看、全部积压 —— 分组之后一次 PR 就能把一批同类更新一起升完。
+
+version: 2
+
+updates:
+  # ---- Maven 依赖 ----
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      # 每周一次：太频繁会淹没 PR 列表，太稀疏又会积压安全更新
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    # ⚠️ 必须是**本仓库真实存在的分支**：本仓库默认分支是 `master`，**没有 `main`**。
+    #    Dependabot 找不到目标分支会让那次定时检查直接报错，
+    #    而"定时的 CI 出错"很少有人会去看，于是长期静默失效。
+    #    改名/新增默认分支时，这里与 workflows/ci.yaml 的 on.push.branches 要一起改。
+    target-branch: master
+    commit-message:
+      prefix: 'chore(deps)'
+      include: scope
+    groups:
+      # 补丁与次版本合并成一个 PR：这批更新风险低、数量大
+      minor-and-patch:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+      # 主版本**不分组**：升主版本要逐个 review 破坏性变更，合并成一个 PR 反而危险
+    ignore:
+      # ⚠️ Spring 全家桶的版本由 **parent BOM 统一管理**，不在这里逐个升：
+      #    Spring Boot 4 / Spring Cloud 2025 / Spring Cloud Alibaba 之间是配套关系，
+      #    单独升其中一个会出现"编译通过但启动时某个自动配置类不存在"这类问题。
+      #    升级方式是改 pom.xml 里的 parent 版本 + 跑一遍集成测试，属于一次独立的改动。
+      - dependency-name: 'org.springframework.boot:*'
+      - dependency-name: 'org.springframework.cloud:*'
+      - dependency-name: 'com.alibaba.cloud:*'
+      # gRPC / protobuf 的版本由 protobuf-maven-plugin 与 grpc 的 BOM 共同约束，
+      # 单独升会让生成的 stub 与运行时不匹配。
+      - dependency-name: 'io.grpc:*'
+      - dependency-name: 'com.google.protobuf:*'
+
+  # ---- GitHub Actions 自身 ----
+  # 跑在 CI 里的 action 也是依赖：`actions/checkout@v4` 这类被投毒就是供应链事故。
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    target-branch: master
+    commit-message:
+      prefix: 'chore(ci)'
+    groups:
+      actions:
+        patterns: ['*']
+
+  # ---- Docker 基础镜像 ----
+  # `docker/docker-compose.yaml` 里有 30+ 个服务镜像（MySQL / Redis / ES / Nacos /
+  # RabbitMQ / Seata / Sentinel / SkyWalking / Graylog / Canal / PowerJob…）。
+  # 这些**跑在基础设施层**，升级影响面比业务代码大得多，所以：
+  #   · 只在一处配（compose 文件所在目录）；
+  #   · 不自动合并，全部走 PR review。
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Asia/Shanghai
+    # 镜像多、且升级风险高：把并发的 PR 压到最少，避免一次涌来一堆
+    open-pull-requests-limit: 3
+    target-branch: master
+    commit-message:
+      prefix: 'chore(docker)'
+    groups:
+      # 中间件镜像的次版本更新合并：例如 8.0.x → 8.0.y
+      middleware-patch:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+      # 主版本**不分组**：MySQL 8 → 9、Redis 7 → 8 这种必须逐个评估兼容性
+      # （本项目已踩过一次：小程序后端隐式要求 Redis ≥ 4.0，
+      #   而宿主机是 3.0.504 —— 版本契约这种事只有显式 review 才看得见）。

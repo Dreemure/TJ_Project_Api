@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: remark-service
+  threads:
+    virtual:
+      enabled: true
+  config:
+    # 说明：shared-rabbitmq.yaml 是本次补上的 —— 本服务的 MQ 发布（likeRecord-out-0）
+    # 依赖它提供 spring.rabbitmq.* 连接信息、default-binder 与 delayed-exchange；
+    # 少了这一项，StreamBridge 找不到 binder，绑定配置悬空（消息发不出去）。
+    # shared-redis.yaml 原本就已导入（点赞集合与点赞数 ZSet 都依赖它）。
+    import:
+      [
+        'optional:nacos:shared-spring.yaml',
+        'optional:nacos:shared-redis.yaml',
+        'optional:nacos:shared-rabbitmq.yaml',
+        'optional:nacos:shared-logs.yaml',
+        'optional:nacos:${spring.application.name}.yaml',
+      ]
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:nacos}
+      password: ${NACOS_PASSWORD:nacos}
+      discovery: { namespace: public, group: DEFAULT_GROUP }
+      config: { namespace: public, group: DEFAULT_GROUP, file-extension: yaml }

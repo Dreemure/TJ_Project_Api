@@ -1,0 +1,68 @@
+# =============================================================================
+# 业务服务通用 JDK 25 AOT 镜像
+#
+# JDK 25 的 AOT 是 HotSpot 的“类加载/链接 + 方法画像”缓存，不是 GraalVM
+# native-image。应用仍然运行在 JVM 上，因此 MyBatis-Plus、Nacos 等依赖不需要
+# native-image 的反射元数据。
+#
+# 关键约束：
+#   1. AOT cache 必须由与运行镜像相同版本、相同 CPU 架构的 JDK 生成；
+#      默认构建镜像和运行镜像都来自 Eclipse Temurin 25（25+36）。
+#   2. Spring Boot 的 java -jar 嵌套启动器在复用 AOT cache 时可能丢失
+#      CodeSource（JDK 25 + Spring Boot 4 实测会 NPE），因此构建阶段把 fat Jar
+#      拆成 classes.jar + lib/*.jar，运行阶段使用普通 -cp 启动。
+#   3. 构建阶段只做一次 Spring context-refresh 训练，不连接真实中间件。
+#      这是“基线缓存”；生产环境若要用真实业务流量训练，可在发布流水线中替换
+#      /app/aot/app.aot 后滚动重启。
+# =============================================================================
+
+FROM eclipse-temurin:25-jdk AS aot-builder
+
+ARG JAR_FILE
+COPY ${JAR_FILE} /tmp/application.jar
+
+RUN set -eux; \
+    mkdir -p /app/lib /app/aot /tmp/application /tmp/sentinel; \
+    cd /tmp/application; \
+    jar --extract --file /tmp/application.jar; \
+    awk -F ': ' '/^Start-Class:/ {print $2}' META-INF/MANIFEST.MF \
+        | tr -d '\r' > /app/start-class; \
+    test -s /app/start-class; \
+    jar --create --file /app/classes.jar -C BOOT-INF/classes .; \
+    cp -a BOOT-INF/lib/. /app/lib/; \
+    awk -F '"' '/^- / { sub("BOOT-INF/", "", $2); printf "%s/app/%s", (n++ ? ":" : ""), $2 } END { print "" }' \
+        BOOT-INF/classpath.idx > /tmp/classpath; \
+    printf '/app/classes.jar:' > /app/classpath; \
+    cat /tmp/classpath >> /app/classpath; \
+    test -s /app/classpath; \
+    start_class="$(cat /app/start-class)"; \
+    runtime_classpath="$(cat /app/classpath)"; \
+    set +e; \
+    timeout --signal=TERM --kill-after=20s 180s \
+        env LOGGING_LEVEL_ROOT=OFF \
+            SPRING_MAIN_BANNER_MODE=off \
+            java \
+            -XX:AOTCacheOutput=/app/aot/app.aot \
+            -XX:+AOTClassLinking \
+            -Dspring.context.exit=onRefresh \
+            -Dspring.config.import=optional:classpath:/aot-noop.yml \
+            -Dcsp.sentinel.log.dir=/tmp/sentinel \
+            -cp "$runtime_classpath" \
+            "$start_class" > /tmp/aot-training.log 2>&1; \
+    training_exit=$?; \
+    set -e; \
+    tail -n 40 /tmp/aot-training.log || true; \
+    rm -f /app/aot/app.aot.config; \
+    test -s /app/aot/app.aot; \
+    echo "AOT cache created: $(stat -c%s /app/aot/app.aot) bytes (training exit ${training_exit})"
+
+FROM eclipse-temurin:25-jre
+
+COPY --from=aot-builder /app /app
+COPY docker/aot-entrypoint.sh /usr/local/bin/aot-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/aot-entrypoint.sh
+WORKDIR /app
+
+# JAVA_TOOL_OPTIONS（Compose / K8s）负责内存、OOM 和 AOT 开关；这里只固定
+# 普通 classpath 启动入口，避免 fat-Jar 的嵌套类加载器破坏 AOT cache。
+ENTRYPOINT ["/usr/local/bin/aot-entrypoint.sh"]

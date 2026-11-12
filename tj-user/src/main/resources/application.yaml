@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: user-service
+  threads:
+    virtual:
+      enabled: true
+  config:
+    import:
+      [
+        'optional:nacos:shared-spring.yaml',
+        'optional:nacos:shared-redis.yaml',
+        'optional:nacos:shared-rabbitmq.yaml',
+        'optional:nacos:shared-logs.yaml',
+        'optional:nacos:${spring.application.name}.yaml',
+      ]
+  cloud:
+    nacos:
+      server-addr: ${NACOS_SERVER:127.0.0.1:8848}
+      username: ${NACOS_USERNAME:nacos}
+      password: ${NACOS_PASSWORD:nacos}
+      discovery: { namespace: public, group: DEFAULT_GROUP }
+      config: { namespace: public, group: DEFAULT_GROUP, file-extension: yaml }
+
+tj:
+  security:
+    field-encryption:
+      enabled: ${TJ_FIELD_ENCRYPTION_ENABLED:true}
+      key: ${TJ_FIELD_ENCRYPTION_KEY:}
+      blind-index-key: ${TJ_FIELD_BLIND_INDEX_KEY:}

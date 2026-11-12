@@ -1,0 +1,88 @@
+server:
+  port: 10020
+
+spring:
+  main:
+    # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
+    # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
+    allow-circular-references: true
+  grpc:
+    # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
+    server:
+      port: ${TJ_GRPC_TRADE_PORT:11020}
+
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_trade?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${TJ_MYSQL_USERNAME:tj_trade}
+    password: ${TJ_MYSQL_PASSWORD:}
+  cloud:
+    stream:
+      # 参与绑定的函数（纯 Stream 函数式）。函数名必须与各消费端的 @Bean 方法名一致，
+      # 因为输入绑定名 = <函数名>-in-0（常量见 tj-trade 的 Constants/TradeMqConstants.Binding）：
+      #   PayMessageListener : listenPaySuccess / listenRefundResult / listenOrderDelayQuery
+      # 改方法名必须同步改这里、改 bindings、改 rabbit.bindings 三处，少改一处消息会静默丢失。
+      function:
+        definition: 'listenPaySuccess;listenRefundResult;listenOrderDelayQuery'
+      bindings:
+        # 这一层只写「绑定名 → 交换机」；routingKey / exchangeType / delayedExchange 是
+        # Rabbit binder 专有属性，必须写在下面 spring.cloud.stream.rabbit.bindings 里。
+        # ==================== 生产者 ====================
+        orderPay-out-0: { destination: order.topic }
+        orderRefund-out-0: { destination: order.topic }
+        orderDelay-out-0: { destination: trade.delay.topic }
+        # ==================== 消费者 ====================
+        # group 决定队列名 = destination.group。三个消费者关心同一/不同交换机上的不同 routingKey，
+        # 必须用三个不同 group：共用 group 就是共用一条队列，消息会在处理器之间轮询、落到错误的处理器上。
+        # 队列名：pay.topic.trade.pay.success / pay.topic.trade.refund.result / trade.delay.topic.trade.delay.order.query
+        listenPaySuccess-in-0: { destination: pay.topic, group: trade.pay.success }
+        listenRefundResult-in-0: { destination: pay.topic, group: trade.refund.result }
+        listenOrderDelayQuery-in-0:
+          { destination: trade.delay.topic, group: trade.delay.order.query }
+      rabbit:
+        bindings:
+          # ==================== 生产者 routingKey ====================
+          orderPay-out-0: { producer: { routing-key-expression: "'order.pay'" } }
+          orderRefund-out-0: { producer: { routing-key-expression: "'order.refund'" } }
+          # 延迟消息：延迟时长由消息头 x-delay 承载（用 mqHelper.sendDelayMessage 发送），
+          # 交换机要声明成 delayed 类型，需要 broker 安装 rabbitmq_delayed_message_exchange 插件。
+          orderDelay-out-0:
+            producer:
+              routing-key-expression: "'delay.order.query'"
+              delayed-exchange: true
+          # ==================== 消费者 bindingRoutingKey ====================
+          # 默认是 "#"（把队列绑到交换机上收全部消息）。不收敛的话，pay.topic 上的每条队列
+          # 都会收到"支付成功"和"退款变更"两类消息，业务会被重复执行。
+          listenPaySuccess-in-0: { consumer: { binding-routing-key: 'pay.success' } }
+          listenRefundResult-in-0: { consumer: { binding-routing-key: 'refund.status.change' } }
+          listenOrderDelayQuery-in-0: { consumer: { binding-routing-key: 'delay.order.query' } }
+
+seata:
+  enabled: true
+  # 订单和优惠券核销是同一个同步调用链。AT 代理会在两个业务库各自记录 undo_log。
+  enable-auto-data-source-proxy: true
+  data-source-proxy-mode: AT
+  tx-service-group: default_tx_group
+  registry:
+    # 交易服务是 Seata 客户端，通过 Nacos 找到 Seata Server 的 TC 地址。
+    type: nacos
+    nacos:
+      server-addr: ${spring.cloud.nacos.server-addr}
+      namespace: public
+      group: SEATA_GROUP
+      username: ${spring.cloud.nacos.username}
+      password: ${spring.cloud.nacos.password}
+  service:
+    # 事务组名映射到 Seata Server 注册的集群名。
+    vgroup-mapping:
+      default_tx_group: default
+
+powerjob:
+  worker:
+    enabled: true
+    app-name: trade-service
+    server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+    allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
+tj:
+  swagger:
+    package-path: com.tjxt.tjtrade # 本服务 Controller 所在包（文档按包分组扫描）

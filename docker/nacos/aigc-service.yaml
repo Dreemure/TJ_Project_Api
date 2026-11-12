@@ -1,0 +1,5 @@
+server:
+  port: 10024
+tj:
+  swagger:
+    package-path: com.tjxt.tjaigc

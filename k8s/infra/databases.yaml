@@ -1,0 +1,195 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: tj-mysql
+  labels:
+    app.kubernetes.io/name: tj-mysql
+    app.kubernetes.io/part-of: tj
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: tj-mysql
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: mysql
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: tj-mysql
+  labels:
+    app.kubernetes.io/name: tj-mysql
+    app.kubernetes.io/part-of: tj
+spec:
+  serviceName: tj-mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tj-mysql
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tj-mysql
+        app.kubernetes.io/part-of: tj
+    spec:
+      securityContext:
+        fsGroup: 999
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          imagePullPolicy: Never
+          args:
+            - --character-set-server=utf8mb4
+            - --collation-server=utf8mb4_unicode_ci
+            - --binlog-format=ROW
+            - --log-bin=mysql-bin
+            - --server-id=1
+          ports:
+            - name: mysql
+              containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: TJ_MYSQL_PASSWORD
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - mysql -h127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "USE nacos; USE seata; USE tj_course;"
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            tcpSocket:
+              port: mysql
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            - name: init-sql
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: tj-mysql-data
+        - name: init-sql
+          projected:
+            sources:
+              - configMap:
+                  name: database-init-sql-01
+              - configMap:
+                  name: database-init-sql-02
+              - configMap:
+                  name: database-init-sql-03
+                  optional: true
+              - configMap:
+                  name: database-init-nacos-seata
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: powerjob-mysql
+  labels:
+    app.kubernetes.io/name: powerjob-mysql
+    app.kubernetes.io/part-of: tj
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: powerjob-mysql
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: mysql
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: powerjob-mysql
+  labels:
+    app.kubernetes.io/name: powerjob-mysql
+    app.kubernetes.io/part-of: tj
+spec:
+  serviceName: powerjob-mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: powerjob-mysql
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: powerjob-mysql
+        app.kubernetes.io/part-of: tj
+    spec:
+      securityContext:
+        fsGroup: 999
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          imagePullPolicy: Never
+          args:
+            - --character-set-server=utf8mb4
+            - --collation-server=utf8mb4_unicode_ci
+            - --default-authentication-plugin=mysql_native_password
+          ports:
+            - name: mysql
+              containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: POWERJOB_MYSQL_ROOT_PASSWORD
+            - name: MYSQL_DATABASE
+              value: powerjob-daily
+            - name: MYSQL_USER
+              value: powerjob
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: POWERJOB_MYSQL_PASSWORD
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - mysql -h127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "USE powerjob-daily;"
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            tcpSocket:
+              port: mysql
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 200m
+              memory: 384Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: powerjob-mysql-data

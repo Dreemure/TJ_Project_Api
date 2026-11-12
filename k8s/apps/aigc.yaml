@@ -1,0 +1,113 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aigc-service
+  labels:
+    app.kubernetes.io/name: aigc-service
+    app.kubernetes.io/part-of: tj
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: aigc-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: aigc-service
+        app.kubernetes.io/part-of: tj
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: aigc-service
+          image: tj/tj-aigc:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 10024
+            - name: grpc
+              containerPort: 11024
+          envFrom:
+            - configMapRef:
+                name: tj-common-config
+            - secretRef:
+                name: tj-runtime-secret
+            - secretRef:
+                name: tj-security-secret
+          env:
+            - name: TJ_MYSQL_USERNAME
+              value: tj_aigc
+            - name: TJ_MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-db-service-secrets
+                  key: TJ_AIGC_DB_PASSWORD
+            - name: TJ_AI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: tj-aigc-secret
+                  key: api-key
+                  optional: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 224Mi
+            limits:
+              memory: 448Mi
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 45
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+            - name: tls
+              mountPath: /app/keys
+              readOnly: true
+      volumes:
+        - name: logs
+          emptyDir: {}
+        - name: tls
+          secret:
+            secretName: tj-tls-aigc-service
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aigc-service
+  labels:
+    app.kubernetes.io/name: aigc-service
+    app.kubernetes.io/part-of: tj
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: aigc-service
+  ports:
+    - name: http
+      port: 10024
+      targetPort: http
+    - name: grpc
+      port: 11024
+      targetPort: grpc

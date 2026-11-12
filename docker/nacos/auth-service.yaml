@@ -1,0 +1,127 @@
+server:
+  port: 10011
+  shutdown: graceful
+
+spring:
+  main:
+    # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
+    # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
+    allow-circular-references: true
+  grpc:
+    # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
+    server:
+      port: ${TJ_GRPC_AUTH_PORT:11011}
+
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_auth?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${TJ_MYSQL_USERNAME:tj_auth}
+    password: ${TJ_MYSQL_PASSWORD:}
+    #  environment:   部署时添加环境变量示例，每一个${}引入都需要添加
+    #    TJ_MYSQL_HOST: tj-mysql
+    #    TJ_MYSQL_PORT: "3306"
+    #    TJ_MYSQL_USERNAME: root
+    #    TJ_MYSQL_PASSWORD: root
+    #    TJ_GRPC_AUTH_PORT: "11011"
+    hikari:
+      pool-name: AuthHikariPool
+      minimum-idle: 5
+      maximum-pool-size: 20
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      connection-timeout: 30000
+      connection-test-query: SELECT 1
+
+  cloud:
+    loadbalancer:
+      nacos:
+        enabled: true
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.tjxt.tjauth.Entity
+  global-config:
+    banner: false
+    db-config:
+      id-type: assign_id
+      table-underline: true
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# ==================== API 文档（有意为之的配置） ====================
+# auth 服务只对外提供 /v3/api-docs（供网关聚合文档使用），不开放 Knife4j/Swagger UI 界面：
+#   - knife4j.enable: false        → 不启用 /doc.html 增强界面（接口涉及登录/权限，不对外开放 UI）
+#   - springdoc.swagger-ui: false  → 不启用 Swagger UI
+#   - springdoc.api-docs: true     → 保留 api-docs（网关 knife4j.gateway 聚合需要它，路径已在 tj.auth.exclude-path 放行）
+# 如果需要在前端直接访问 auth 文档界面，把上面两个 false 改为 true 即可。
+knife4j:
+  enable: false
+
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: false
+
+tj:
+  # 认证/鉴权详细说明见 docs/authentication.md
+  # 注意：下面的 exclude-path 是 auth 服务自身的白名单，写"后端路径"（不带网关的 /auth 前缀）
+  auth:
+    jwt: # 部署必须通过环境变量或挂载文件提供密钥
+      # 私钥路径和公钥路径为空时，auth 服务会直接拒绝启动。
+      private-key-path: ${TJ_JWT_PRIVATE_KEY:}
+      public-key-path: ${TJ_JWT_PUBLIC_KEY:}
+      allow-default-key: ${TJ_JWT_ALLOW_DEFAULT_KEY:false}
+      # 签名算法固定为 RS256（auth 服务 JwtIssuer 与网关验签均使用 java-jwt 的 RSA256，不通过配置切换）
+      # 签发者
+      issuer: tj-auth
+      token-ttl: 30m
+      refresh-ttl: 7d
+      remember-me-ttl: 7d
+    headers:
+      authorization: Authorization
+      refresh: Refresh
+    exclude-path:
+      - /error/**
+      - /v2/accounts/login
+      - /v2/accounts/admin/login
+      # 小程序登录：它本身就是用来"换取 token"的，必须放行
+      - /v2/accounts/wx/login
+      - /v2/accounts/logout
+      - /v2/accounts/refresh
+      - /v2/accounts/admin/refresh
+      - /v2/jwks
+      - /v2/key/ecdsa/getkeyPair
+      - /v2/key/ecdsa/sign
+      - /v2/key/ecdsa/verify
+      - /v2/key/sha3/hash
+      - /v3/api-docs/**
+      - /doc.html
+      - /swagger-ui/**
+      - /favicon.ico
+      - /actuator/**
+
+  #部署时
+  #  tj:
+  #    auth:
+  #      jwt:
+  #        private-key-path: ${TJ_JWT_PRIVATE_KEY:file:/app/keys/private_key.pem}
+  #        public-key-path: ${TJ_JWT_PUBLIC_KEY:file:/app/keys/public_key.pem}
+  #        allow-default-key: false
+  #
+  #  docker compose内： (关联secret)
+  # services:
+  #  tj-auth:
+  #volumes:
+  #  - ./keys/private_key.pem:/app/keys/private_key.pem:ro
+  #  - ./keys/public_key.pem:/app/keys/public_key.pem:ro
+  swagger:
+    package-path: com.tjxt.tjauth # 本服务 Controller 所在包（文档按包分组扫描）
+
+  security:
+    field-encryption:
+      enabled: ${TJ_FIELD_ENCRYPTION_ENABLED:true}
+      key: ${TJ_FIELD_ENCRYPTION_KEY:}
+      blind-index-key: ${TJ_FIELD_BLIND_INDEX_KEY:}
