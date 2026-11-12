@@ -474,7 +474,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             throw new BadRequestException("该微信账号已经绑定其他学生账号");
         }
         current.setWxOpenid(openid.trim())
-                .setWxUnionid(StringUtils.hasText(unionid) ? unionid.trim() : null);
+                .setWxUnionid(StringUtils.isNotBlank(unionid) ? unionid.trim() : null);
         updateById(current);
     }
 
