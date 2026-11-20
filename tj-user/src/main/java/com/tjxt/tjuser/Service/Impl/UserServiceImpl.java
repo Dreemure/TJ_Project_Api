@@ -29,7 +29,11 @@ import com.tjxt.tjuser.Service.ICodeService;
 import com.tjxt.tjuser.Service.IUserDetailService;
 import com.tjxt.tjuser.Service.IUserService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +41,8 @@ import java.time.Duration;
 import java.util.List;
 
 import static com.tjxt.tjuser.Constants.UserConstants.DEFAULT_PASSWORD;
+import static com.tjxt.tjuser.Constants.UserConstants.DEMO_ADMIN_PASSWORD;
+import static com.tjxt.tjuser.Constants.UserConstants.INITIAL_ADMIN_ID;
 import static com.tjxt.tjuser.Constants.UserConstants.STUDENT_ROLE_ID;
 import static com.tjxt.tjuser.Constants.UserConstants.STUDENT_ROLE_NAME;
 import static com.tjxt.tjuser.Constants.UserConstants.TEACHER_ROLE_ID;
@@ -85,6 +91,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
     /** 用户详情服务：账号与档案信息分开存，很多场景要一起用 */
     private final IUserDetailService detailService;
+    private final StringRedisTemplate stringRedisTemplate;
+
+    @Value("${tj.user.demo-admin.enabled:false}")
+    private boolean demoAdminEnabled;
 
     // ==================== 登录 ====================
 
@@ -112,10 +122,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (isStaff ^ (user.getType() != UserType.STUDENT)) {
             throw new BadRequestException(isStaff ? "非管理端用户" : "非学生端用户");
         }
-        // 6.封装返回（只回传登录所必需的 userId 与 roleId，用户档案信息由其它接口按需查询）
+        // 6.封装返回（用户类型参与下游权限判断，用户档案由其它接口查询）
         LoginUserDTO userDTO = new LoginUserDTO();
         userDTO.setUserId(user.getId());
         userDTO.setRoleId(handleRoleId(user));
+        userDTO.setType(user.getType().getValue());
         return userDTO;
     }
 
@@ -143,6 +154,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         // 3.校验是否禁用
         if (user.getStatus() == UserStatus.FROZEN) {
             throw new ForbiddenException(USER_FROZEN);
+        }
+        if (!demoAdminEnabled && user.getType() == UserType.STAFF && Long.valueOf(INITIAL_ADMIN_ID).equals(user.getId())
+                && DEMO_ADMIN_PASSWORD.equals(loginDTO.getPassword())) {
+            throw new BadRequestException(INVALID_UN_OR_PW);
         }
         // 4.校验密码
         if (!passwordEncoder.matches(loginDTO.getPassword(), user.getPassword())) {
@@ -211,6 +226,20 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         user.setId(userId);
         user.setPassword(passwordEncoder.encode(DEFAULT_PASSWORD));
         AssertUtils.isTrue(updateById(user), USER_ID_NOT_EXISTS);
+        revokeAccountSessions(userId);
+    }
+
+    @Override
+    public void updateUserStatus(Long userId, UserStatus status) {
+        if (status == null) {
+            throw new BadRequestException("无效的账号状态");
+        }
+        User user = new User();
+        user.setId(userId);
+        user.setStatus(status);
+        AssertUtils.isTrue(updateById(user), USER_ID_NOT_EXISTS);
+        revokeAccountSessions(userId);
+        evictUserCache(userId);
     }
 
     @Override
@@ -231,7 +260,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         User user = new User();
         user.setId(oldUser.getId());
         user.setPassword(passwordEncoder.encode(password));
-        updateById(user);
+        AssertUtils.isTrue(updateById(user), USER_ID_NOT_EXISTS);
+        revokeAccountSessions(oldUser.getId());
     }
 
     // ==================== 当前登录用户 ====================
@@ -323,7 +353,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         // 2.修改详情：type 不允许通过该接口变更
         UserDetail detail = BeanUtils.toBean(userDTO, UserDetail.class);
         detail.setType(null);
+        UserDetail previous = detail.getRoleId() == null ? null : detailService.getById(userDTO.getId());
         detailService.updateById(detail);
+        boolean changedRole = previous != null && !detail.getRoleId().equals(previous.getRoleId());
+        if (changedRole || StringUtils.isNotBlank(cellphone)) {
+            revokeAccountSessions(userDTO.getId());
+        }
         evictUserCache(userDTO.getId());
     }
 
@@ -350,7 +385,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             user = new User();
             user.setId(userId);
             user.setPassword(passwordEncoder.encode(pw));
-            updateById(user);
+            AssertUtils.isTrue(updateById(user), USER_ID_NOT_EXISTS);
+            revokeAccountSessions(userId);
         }
         // 2.更新用户详情：角色与类型不允许用户自助修改
         UserDetail detail = BeanUtils.toBean(userDTO, UserDetail.class);
@@ -397,14 +433,30 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             user.setCellPhoneHash(fieldCrypto.blindIndex(cellPhone));
             // 1.3.修改
             updateById(user);
+            revokeAccountSessions(id);
             evictUserCache(id);
+        }
+    }
+
+    private void revokeAccountSessions(Long userId) {
+        Runnable revoke = () -> stringRedisTemplate.opsForValue().set(
+                com.tjxt.tjcommon.Constants.AuthConstants.ACCOUNT_SESSIONS_REVOKED_AT + userId,
+                Long.toString(System.currentTimeMillis()));
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    revoke.run();
+                }
+            });
+        } else {
+            revoke.run();
         }
     }
 
     @Override
     public void updateCurrentUserPhone(String cellPhone) {
-        // 1.取当前登录用户：网关透传的 user-info 由 tj-common 的 UserContextFilter 写入 ThreadLocal。
-        //   不从入参取 id —— 那等于允许改别人的手机号（越权）。
+        // 使用微服务 SDK 的 UserContextFilter 解析身份，当前请求只能修改自己的手机号。
         Long userId = UserContext.getUser();
         if (userId == null) {
             throw new BadRequestException("未登录");
@@ -419,9 +471,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (cellPhone.equals(current.getCellPhone())) {
             throw new BadRequestException(PHONE_SAME_AS_CURRENT);
         }
-        // 3.唯一性校验：号码被别人占用就拒绝。
-        //   user 表在 cell_phone 上没有唯一索引（建表时只有主键），所以这里只能先查一次；
-        //   并发下仍有极小概率插进两个相同号码 —— 那是建表时就存在的缺口，不在本次改动范围内。
+        // 应用层检查其他账号是否占用了此号码。数据库按手机号盲索引和用户类型做联合唯一约束。
         long bound = lambdaQuery()
                 .eq(User::getCellPhoneHash, fieldCrypto.blindIndex(cellPhone))
                 .ne(User::getId, userId)
@@ -429,12 +479,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (bound > 0) {
             throw new BadRequestException(PHONE_ALREADY_BOUND);
         }
-        // 4.落库：复用 updatePhoneById（它同时把 username 改成手机号 ——
-        //   本项目的学生账号 username 就等于手机号，两处必须一起改，否则登录会错位）
+        // 复用统一的手机号更新逻辑，同步登录名和盲索引，并撤销既有会话。
         updatePhoneById(userId, cellPhone);
-        // 5.★ 这里就是将来补短信验证的位置：接入短信通道后，
-        //   在方法开头加一个 code 入参并调 codeService.checkCode(cellPhone, code)，
-        //   校验不通过就抛异常。现在只做格式（DTO 的 @Pattern）与占用校验。
     }
 
     // ==================== gRPC 契约需要的查询 ====================

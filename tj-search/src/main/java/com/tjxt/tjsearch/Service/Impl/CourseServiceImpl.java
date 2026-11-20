@@ -4,6 +4,7 @@ import com.tjxt.tjcommon.Utils.BeanUtils;
 import com.tjxt.tjmicroservice.Client.CourseGrpcClient;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseSearchDTO;
 import com.tjxt.tjsearch.Entity.Course;
+import com.tjxt.tjsearch.Enums.CourseStatus;
 import com.tjxt.tjsearch.Repository.CourseRepository;
 import com.tjxt.tjsearch.Service.ICourseService;
 import lombok.RequiredArgsConstructor;
@@ -37,8 +38,14 @@ public class CourseServiceImpl implements ICourseService {
     public void handleCourseUp(Long courseId) {
         // 1.根据id查询课程信息（gRPC，失败降级返回 null）
         CourseSearchDTO courseSearchDTO = courseGrpcClient.getSearchInfo(courseId);
-        if (courseSearchDTO == null) {
-            log.warn("课程{}上架同步索引失败：课程服务未返回索引数据（gRPC 降级），跳过本次写入", courseId);
+        if (courseSearchDTO == null || !courseId.equals(courseSearchDTO.getId())
+                || courseSearchDTO.getStatus() == null || courseSearchDTO.getDeleted() == null) {
+            log.warn("课程{}索引同步跳过：课程服务未返回完整的索引数据", courseId);
+            return;
+        }
+        if (courseSearchDTO.getStatus() != CourseStatus.ON_THE_MARKET.getValue()
+                || courseSearchDTO.getDeleted() != 0) {
+            courseRepository.deleteById(courseId);
             return;
         }
         // 2.数据转换

@@ -70,8 +70,8 @@ docker/tls/
 
 | 属性 | 取值 | 为什么 |
 | :--- | :--- | :--- |
-| CN | 服务名（如 `auth-service`） | 同时也是 Nacos 服务名、gRPC 通道名、compose DNS 名 |
-| SAN | `<svc>`、`<svc>.tj-spring`、`localhost`、`127.0.0.1` | 前三者覆盖容器网络，后两者覆盖**服务跑在宿主机**的调试拓扑 |
+| CN | 服务名（如 `auth-service`） | 同时也是 Nacos 服务名和 gRPC 通道名 |
+| SAN | `<svc>`、`<svc>.tj-spring`、`localhost`、`127.0.0.1` | 包含服务身份、历史别名和本地调试地址 |
 | EKU | `serverAuth` **+** `clientAuth` | 只写 serverAuth 是 mTLS 最经典的坑：单向 TLS 正常，切 mTLS 就握手失败 |
 | 私钥格式 | **PKCS#8**（`BEGIN PRIVATE KEY`） | Spring Boot 的 PEM bundle 不认 SEC1（`BEGIN EC PRIVATE KEY`） |
 | 算法 | CA=RSA-3072 / 叶子=ECDSA P-256 | CA 只在签发时用（性能无关），叶子在每次握手用（要快、要小） |

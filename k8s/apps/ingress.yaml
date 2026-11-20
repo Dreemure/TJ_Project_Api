@@ -1,23 +1,35 @@
+# 服务器入口由 Ingress 控制器在对外可达的 80/443 端口提供。
+# DNS 指向控制器入口，控制器按域名将流量转发给下方的 ClusterIP Service。
+# 本机 port-forward 由 kubectl 在执行机器的回环地址提供，终端关闭后连接结束。
+# 使用 apps 基础清单部署服务器。已有演示管理员需先改密并撤销原会话。
+# 服务器部署时，把下方四个 .localhost 域名换成实际域名，并按需启用 TLS。
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: tj-public
+  namespace: tj
   annotations:
+    # ingress-nginx compatibility settings for uploads and streaming responses.
     nginx.ingress.kubernetes.io/proxy-body-size: "0"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
-    nginx.ingress.kubernetes.io/server-snippet: |
-      add_header X-Content-Type-Options "nosniff" always;
-      add_header X-Frame-Options "DENY" always;
-      add_header Referrer-Policy "no-referrer" always;
-      add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;
-      add_header Cross-Origin-Opener-Policy "same-origin" always;
-      add_header Cross-Origin-Resource-Policy "same-site" always;
-      add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' http: https: ws: wss:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" always;
-      add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
 spec:
+  # 改成集群中实际安装的 IngressClass。
   ingressClassName: nginx
+
+  # HTTPS 示例。启用时，hosts 与 rules 中的域名保持一致。
+  # 在 tj 命名空间创建 tj-public-tls Secret，证书需覆盖这四个域名。
+  # tls:
+  #   - hosts:
+  #       - portal.example.com
+  #       - admin.example.com
+  #       - api.example.com
+  #       - mp-api.example.com
+  #     secretName: tj-public-tls
+
   rules:
+    # 服务器域名示例：portal.example.com
     - host: portal.localhost
       http:
         paths:
@@ -28,6 +40,7 @@ spec:
                 name: tj-portal
                 port:
                   number: 80
+    # 服务器域名示例：admin.example.com
     - host: admin.localhost
       http:
         paths:
@@ -38,6 +51,7 @@ spec:
                 name: tj-admin
                 port:
                   number: 80
+    # 服务器域名示例：api.example.com
     - host: api.localhost
       http:
         paths:
@@ -48,6 +62,7 @@ spec:
                 name: gateway-service
                 port:
                   number: 10010
+    # 服务器域名示例：mp-api.example.com
     - host: mp-api.localhost
       http:
         paths:
@@ -58,63 +73,3 @@ spec:
                 name: tj-mp-api
                 port:
                   number: 8080
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: tj-management
-  annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: "32m"
-spec:
-  ingressClassName: nginx
-  rules:
-    - host: nacos.localhost
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: tj-nacos
-                port:
-                  number: 8849
-    - host: sentinel.localhost
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: tj-sentinel
-                port:
-                  number: 8858
-    - host: powerjob.localhost
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: tj-powerjob
-                port:
-                  number: 7700
-    - host: skywalking.localhost
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: tj-skywalking-ui
-                port:
-                  number: 8080
-    - host: graylog.localhost
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: tj-graylog
-                port:
-                  number: 9000

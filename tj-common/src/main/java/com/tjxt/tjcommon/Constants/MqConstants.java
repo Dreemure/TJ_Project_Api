@@ -60,15 +60,8 @@ public interface MqConstants {
 
     /**
      * 目标交换机名称（对应 YAML 中的 destination）。
-     * 注意：SCSt 中交换机的声明由 Binder 自动完成，无需手写 @Bean。
-     * <p>
-     * ⚠️ 未接通提示（2026-10）：以下交换机的绑定已在各 *-service.yaml 声明，
-     * 但对应模块尚未实现，因此<b>既无发送方也（多数）无消费端</b>：
-     * {@code order.topic} / {@code trade.delay.topic}（tj-trade 空壳）、
-     * {@code pay.topic}（tj-pay 空壳）、{@code promotion.topic}（tj-promotion 空壳）、
-     * {@code like.record.topic}（tj-remark 空壳）、{@code error.topic}（零实现）。
-     * 详见 docs/mq.md。
-     * </p>
+     * Spring Cloud Stream Binder 根据服务配置声明交换机。发送方、消费方和预留绑定见
+     * {@code docs/mq.md} 及各服务的 Nacos 配置。
      */
     interface Exchange {
         /* 课程有关的交换机 */

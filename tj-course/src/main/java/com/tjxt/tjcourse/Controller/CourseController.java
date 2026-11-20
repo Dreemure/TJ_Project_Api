@@ -2,6 +2,7 @@ package com.tjxt.tjcourse.Controller;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
+import com.tjxt.tjcommon.Utils.UserContext;
 import com.tjxt.tjcommon.Validate.Annotations.ParamChecker;
 import com.tjxt.tjcourse.Model.Dto.*;
 import com.tjxt.tjcourse.Model.Vo.*;
@@ -248,6 +249,6 @@ public class CourseController {
             @PathVariable("id") Long courseId) {
         // 先走已有缓存和布隆过滤器校验，非法课程不会产生计数。
         courseService.getInfoById(courseId, false, false);
-        return courseViewCounter.increment(courseId);
+        return courseViewCounter.increment(courseId, UserContext.getUser());
     }
 }

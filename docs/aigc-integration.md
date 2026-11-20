@@ -49,7 +49,7 @@ MySQL 每个会话保留最近 100 条消息。Redis 负责生成锁、停止信
 
 1. 初始化 `tj_aigc`，并配置 MySQL、Redis 和模型密钥。已有数据卷只执行 [schema.sql](../db/schema.sql) 的 `tj_aigc` 建库建表段，运行库账号初始化脚本补齐 `TJ_AIGC_DB_PASSWORD` 对应的服务账号。
 2. 先部署新增预下单 RPC 的 tj-trade，再部署 tj-aigc 和前端。
-3. Maven：mvn -pl tj-aigc,tj-trade -am package -DskipTests。Compose 已包含 tj-aigc。
+3. Maven：mvn -pl tj-aigc,tj-trade -am package -DskipTests。通过 Kubernetes 发布，并在 `tj-aigc-secret` 配置模型提供方凭据。
 4. 安全部署需重新生成内部证书与 K8s TLS Secret，新服务证书 CN 为 aigc-service。Course、Search、Trade 的调用白名单已补齐。
 5. K8s 读取 tj-aigc-secret 的 api-key；其他模型参数可通过环境变量或 Nacos 覆盖。真实密钥不写入仓库。
 

@@ -1,8 +1,11 @@
 package com.tjxt.tjcourse.Controller;
 
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
+import com.tjxt.tjcommon.Model.Response.PageQuery;
 import com.tjxt.tjcourse.Model.Dto.CourseEvaluationFormDTO;
 import com.tjxt.tjcourse.Model.Dto.CourseEvaluationPageQuery;
+import com.tjxt.tjcourse.Model.Dto.CourseEvaluationReplyFormDTO;
+import com.tjxt.tjcourse.Model.Vo.CourseEvaluationReplyVO;
 import com.tjxt.tjcourse.Model.Vo.CourseEvaluationSummaryVO;
 import com.tjxt.tjcourse.Model.Vo.CourseEvaluationVO;
 import com.tjxt.tjcourse.Service.ICourseEvaluationService;
@@ -77,5 +80,19 @@ public class CourseEvaluationController {
             @Parameter(name = "courseId", description = "课程id", example = "1", in = ParameterIn.QUERY)
             @RequestParam("courseId") Long courseId) {
         return evaluationService.queryMyEvaluation(courseId);
+    }
+
+    @Operation(summary = "分页查询评价下的回复")
+    @GetMapping("/{evaluationId}/replies")
+    public PageDTO<CourseEvaluationReplyVO> queryReplies(
+            @PathVariable("evaluationId") Long evaluationId, @Valid PageQuery query) {
+        return evaluationService.queryReplies(evaluationId, query);
+    }
+
+    @Operation(summary = "回复评价或回复该评价下的另一条回复")
+    @PostMapping("/{evaluationId}/replies")
+    public void saveReply(@PathVariable("evaluationId") Long evaluationId,
+                          @Valid @RequestBody CourseEvaluationReplyFormDTO form) {
+        evaluationService.saveReply(evaluationId, form);
     }
 }

@@ -8,6 +8,7 @@ import com.tjxt.tjuser.Constants.UserErrorInfo;
 import com.tjxt.tjuser.Entity.User;
 import com.tjxt.tjuser.Entity.UserDetail;
 import com.tjxt.tjuser.Enums.UserStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.tjxt.tjuser.Model.Dto.UpdatePhoneDTO;
 import com.tjxt.tjuser.Model.Dto.UserFormDTO;
 import com.tjxt.tjuser.Model.Vo.UserDetailVO;
@@ -60,6 +61,7 @@ public class UserController {
      */
     @Operation(summary = "新增用户，一般是员工或教师")
     @PostMapping
+    @PreAuthorize("hasRole('STAFF')")
     public Long saveUser(@Valid @RequestBody UserDTO userDTO) {
         userDTO.setId(null);
         return userService.saveUser(userDTO);
@@ -72,6 +74,7 @@ public class UserController {
      */
     @Operation(summary = "更新用户信息")
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('STAFF')")
     public void updateUser(
             @Parameter(description = "用户id", example = "1", required = true)
             @PathVariable("id") Long id,
@@ -100,9 +103,7 @@ public class UserController {
      * <p>身份从 {@code UserContext} 取（网关透传的 {@code user-info}），
      * <b>不从路径/请求体里传 id</b> —— 那样等于允许改别人的手机号。</p>
      *
-     * <p><b>★ 当前不校验短信验证码</b>：短信通道未接通，只校验格式与是否被占用。
-     * 接入短信后应在 {@code UpdatePhoneDTO} 加 {@code code} 字段、并在 Service 里校验，
-     * 详见 {@code UpdatePhoneDTO} 的类注释。</p>
+     * <p>此入口校验新手机号的格式和占用状态，尚未验证用户是否持有该号码。</p>
      *
      * @param dto 只含新手机号（格式由 {@code @Pattern} 校验）
      */
@@ -119,6 +120,7 @@ public class UserController {
      */
     @Operation(summary = "重置密码")
     @PutMapping("/{id}/password/default")
+    @PreAuthorize("hasRole('STAFF')")
     public void resetPassword(
             @Parameter(name = "id", description = "要重置的用户的id", example = "1", in = ParameterIn.PATH)
             @PathVariable("id") Long userId) {
@@ -133,16 +135,14 @@ public class UserController {
      */
     @Operation(summary = "修改用户状态, status=0为禁用，status=1为正常")
     @PutMapping("/{id}/status/{status}")
+    @PreAuthorize("hasRole('STAFF')")
     public void updateUserStatus(
             @Parameter(name = "id", description = "要重置的用户的id", example = "1", in = ParameterIn.PATH)
             @PathVariable("id") Long userId,
             @Parameter(name = "status", description = "状态", example = "1", in = ParameterIn.PATH)
             @PathVariable("status") Integer status
     ) {
-        User user = new User();
-        user.setId(userId);
-        user.setStatus(UserStatus.of(status));
-        userService.updateById(user);
+        userService.updateUserStatus(userId, UserStatus.of(status));
     }
 
     /**

@@ -246,7 +246,7 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
                 .ge(beginTime != null, Note::getCreateTime, beginTime)
                 .le(endTime != null, Note::getCreateTime, endTime);
         // 5.查询
-        Page<Note> page = baseMapper.queryNotePage(notePage, wrapper);
+        Page<Note> page = baseMapper.selectPage(notePage, wrapper);
         List<Note> records = page.getRecords();
         if (CollUtils.isEmpty(records)) {
             return PageDTO.empty(page);

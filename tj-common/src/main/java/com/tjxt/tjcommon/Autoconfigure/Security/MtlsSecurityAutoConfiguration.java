@@ -10,6 +10,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.ResourceLoader;
 
@@ -24,16 +25,21 @@ public class MtlsSecurityAutoConfiguration {
         return new CertificateRevocationChecker(properties, resourceLoader);
     }
 
-    @Bean
+    // Keep Servlet types out of the outer configuration's bean signatures for WebFlux.
+    @Configuration(proxyBeanMethods = false)
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     @ConditionalOnProperty(name = "tj.mtls.enabled", havingValue = "true")
-    public FilterRegistrationBean<MtlsCallerVerificationFilter> mtlsCallerVerificationFilter(
-            MtlsSecurityProperties properties,
-            CertificateRevocationChecker revocationChecker) {
-        FilterRegistrationBean<MtlsCallerVerificationFilter> registration =
-                new FilterRegistrationBean<>(new MtlsCallerVerificationFilter(properties, revocationChecker));
-        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 20);
-        registration.setName("mtlsCallerVerificationFilter");
-        return registration;
+    static class ServletMtlsConfiguration {
+
+        @Bean
+        FilterRegistrationBean<MtlsCallerVerificationFilter> mtlsCallerVerificationFilter(
+                MtlsSecurityProperties properties,
+                CertificateRevocationChecker revocationChecker) {
+            FilterRegistrationBean<MtlsCallerVerificationFilter> registration =
+                    new FilterRegistrationBean<>(new MtlsCallerVerificationFilter(properties, revocationChecker));
+            registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 20);
+            registration.setName("mtlsCallerVerificationFilter");
+            return registration;
+        }
     }
 }

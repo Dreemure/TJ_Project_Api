@@ -5,6 +5,7 @@ import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.SortOrder;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch._types.query_dsl.QueryBuilders;
+import com.tjxt.tjsearch.Enums.CourseStatus;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.search.Hit;
 import co.elastic.clients.elasticsearch.core.search.HitsMetadata;
@@ -129,21 +130,18 @@ public class SearchServiceImpl implements ISearchService {
      */
     private List<CourseVO> queryTopNByCategoryIdLv2sAndFree(
             List<Long> categoryIds, Boolean isFree, String sortBy, boolean isASC, int n) {
-        // 1.构建过滤条件（两个条件都为空时不加 query，等价于老代码的 match_all）
         Query query = buildTopNQuery(categoryIds, isFree);
-        // 2.发送请求：TopN + 排序
         SearchResponse<CourseVO> response;
         try {
-            response = esClient.search(s -> {
-                s.index(CourseRepository.INDEX_NAME)
-                        .size(n)
-                        .sort(so -> so.field(f -> f.field(sortBy)
-                                .order(isASC ? SortOrder.Asc : SortOrder.Desc)));
-                if (query != null) {
-                    s.query(query);
-                }
-                return s;
-            }, CourseVO.class);
+            response = esClient.search(s -> s
+                    .index(CourseRepository.INDEX_NAME)
+                    .query(query)
+                    .size(n)
+                    .sort(so -> so.field(f -> f.field(sortBy)
+                            .order(isASC ? SortOrder.Asc : SortOrder.Desc)))
+                    .source(sc -> sc.filter(f -> f.includes(
+                            "id", "name", "price", "teacher", "icon",
+                            "duration", "coverUrl", "sections", "sold"))), CourseVO.class);
         } catch (IOException e) {
             throw new CommonException(SearchErrorInfo.QUERY_COURSE_ERROR, e);
         }
@@ -155,12 +153,12 @@ public class SearchServiceImpl implements ISearchService {
         List<CourseVO> courses = new ArrayList<>(hits.size());
         Set<Long> teacherIds = new HashSet<>(hits.size());
         for (Hit<CourseVO> hit : hits) {
-            // 3.1.数据转换（source 即 CourseVO；排除字段的过滤由索引文档结构决定）
+            // 3.1.索引字段已裁剪为课程卡片所需字段
             CourseVO vo = hit.source();
             if (vo == null) {
                 continue;
             }
-            // 3.2.获取分类id —— 此处 teacher 字段里还是"老师id 的字符串形式"
+            // 3.2.收集老师 ID，用于后续回填姓名
             if (StringUtils.isNotBlank(vo.getTeacher())) {
                 teacherIds.add(Long.valueOf(vo.getTeacher()));
             }
@@ -190,14 +188,11 @@ public class SearchServiceImpl implements ISearchService {
     /**
      * 推荐位的过滤条件：免费 + 二级分类。
      *
-     * @return ES 查询对象；两个条件都为空时返回 null（调用方不加 query 条件）
+     * @return 只包含已上架课程的 ES 查询对象
      */
     private Query buildTopNQuery(List<Long> categoryIds, Boolean isFree) {
-        // 注意：这里不再"两个条件都为空就返回 null" —— 必须始终带上 deleted=0 过滤，
-        // 否则软删除（deleted=1）的课程会出现在推荐位里（deleted 字段由 canal 的 es7/course.yml 同步进 ES）。
         return QueryBuilders.bool(b -> {
-            // 0.软删除过滤
-            b.filter(QueryBuilders.term(t -> t.field("deleted").value(0)));
+            b.filter(publishedCourse());
             // 1.1.是否免费
             if (isFree != null) {
                 b.filter(QueryBuilders.term(t -> t.field(CourseRepository.FREE)
@@ -277,10 +272,7 @@ public class SearchServiceImpl implements ISearchService {
             return CollUtils.emptyList();
         }
 
-        // 1.构建查询：只取未软删除的课程，按销量倒序
-        //    deleted 过滤必须始终带上，否则软删除（deleted=1）的课程会出现在热搜里
-        Query query = QueryBuilders.bool(b -> b.filter(
-                QueryBuilders.term(t -> t.field("deleted").value(0))));
+        Query query = publishedCourse();
 
         // 2.执行查询。只要四个字段，_source 显式收窄，避免把整个文档拉回来
         SearchResponse<Course> response;
@@ -415,8 +407,7 @@ public class SearchServiceImpl implements ISearchService {
      */
     private Query buildBasicQuery(CoursePageQuery query) {
         return QueryBuilders.bool(b -> {
-            // 0.soft-delete filter: rows with deleted=1 must not appear in search results (synced from MySQL by canal).
-            b.filter(QueryBuilders.term(tt -> tt.field("deleted").value(0)));
+            b.filter(publishedCourse());
             // 2.关键字搜索
             String keyword = query.getKeyword();
             if (StringUtils.isBlank(keyword)) {
@@ -464,6 +455,12 @@ public class SearchServiceImpl implements ISearchService {
             }
             return b;
         });
+    }
+
+    private Query publishedCourse() {
+        return QueryBuilders.bool(b -> b.filter(
+                QueryBuilders.term(t -> t.field(CourseRepository.STATUS).value(CourseStatus.ON_THE_MARKET.getValue())),
+                QueryBuilders.term(t -> t.field("deleted").value(0))));
     }
 
     /**

@@ -71,16 +71,8 @@ public class PayOrderController {
     /**
      * 小程序支付：申请支付单并返回调起支付面板所需的参数。
      *
-     * <p>与上面的扫码支付接口是**两条独立路径**（见 {@code IPayOrderService#applyMiniAppPayOrder}），
-     * 本接口只服务小程序端，不影响管理端/用户端既有的扫码支付流程。</p>
-     *
-     * <p>返回的是二次签名后的参数，前端整组交给 {@code uni.requestPayment}：
-     * {@code { prepayId, nonceStr, timeStamp, signType, paySign }}。</p>
-     *
-     * <p><b>调用前必须先有 openid</b>：它来自微信登录的 {@code code2session}。
-     * 当前后端尚未落库 openid（user 表缺字段），所以真正调通前需先补齐登录链路 ——
-     * 详见 {@code docs/miniapp-login.md}。在此之前调用会返回**说明原因的**业务错误，
-     * 而不是一个模糊的失败。</p>
+     * <p>表单中的 {@code openId} 由小程序 BFF 从登录账号读取。Java 服务返回
+     * {@code prepayId} 和二次签名参数，BFF 组装 {@code package} 后交给小程序调起支付。</p>
      */
     @PostMapping("/mini-app")
     @Operation(summary = "小程序支付：申请支付单，返回调起支付所需参数")

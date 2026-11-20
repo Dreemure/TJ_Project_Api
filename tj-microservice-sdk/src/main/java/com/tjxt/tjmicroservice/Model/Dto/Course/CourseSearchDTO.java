@@ -56,4 +56,8 @@ public class CourseSearchDTO {
 
     @Schema(description = "课程评价得分，45代表4.5星", example = "35")
     private Integer score = 0;
+
+    private Integer status;
+
+    private Integer deleted;
 }

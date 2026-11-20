@@ -22,82 +22,27 @@
 
 ---
 
-## 快速开始（本地 IDE 运行）
+## 快速开始（Kubernetes）
 
-```bash
-# 1) 起基础设施（MySQL / Redis / RabbitMQ / ES / Nacos / Seata / PowerJob …）
-#    注意：只起基础设施，不要 `docker compose up -d` 起全部 ——
-#    compose 里也定义了 15 个业务服务，但它们的镜像要先有 jar 才能构建成功。
-pwsh -File docker/scripts/start-local.ps1
-
-# 2) 等一次性任务跑完并发布 Nacos 配置（tj-nacos-init 与 tj-es-init 都是跑完即退出）
-docker compose logs -f tj-nacos-init
-docker compose logs -f tj-es-init
-
-# 3) 构建（测试代码会编译，但不执行 —— 各服务的 *ApplicationTests 需要真实中间件）
-mvn clean install -DskipTests
-
-# 4) 按顺序启动：auth(10011) → gateway(10010) → 其它业务服务
-```
-
-启动完整业务服务前，先生成本地随机数据库密码、字段密钥和内部 PKI：
+在同一目录检出后端、`TJ_Project_Admin`、`TJ_Project_Protal` 和
+`TJ_Project_Mp_Api`。准备 JDK 25、Maven、PowerShell 7.2+、OpenSSL、Docker Compose v2、kubectl
+和一个带默认 StorageClass 的本地 Kubernetes 集群。在本仓库依次运行。
 
 ```powershell
-pwsh -File docker/scripts/generate-local-security.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File k8s/generate-security-secrets.ps1
-cd docker
-docker compose -f docker-compose.yaml -f docker-compose.secure.yaml up -d
+kubectl config current-context
+./k8s/build-images.ps1
+./k8s/generate-security-secrets.ps1
+./k8s/deploy.ps1 -DemoAccounts
 ```
 
-安全拓扑说明见 [`docs/security-hardening.md`](docs/security-hardening.md)。
+Compose 用于构建镜像。部署脚本按基础设施、初始化 Job、应用的顺序发布 Kubernetes 资源。
+默认面向单节点学习集群，运行 14 个 Java 服务（含网关）、Portal、Admin、小程序 BFF
+及中间件。支付默认关闭，观测组件和 Ingress 可以按需开启。
 
-> `docker compose up -d`（不带服务名）会连 15 个业务服务一起构建，
-> 而它们在 `Dockerfile.service` 里是 `COPY ${JAR_FILE} app.jar` —— **没先构建 jar 就会失败**。
-> 两种跑法的取舍见 [`docs/local-development.md`](docs/local-development.md) §2。
+部署完成后，按手册的「从本机访问」开启端口转发。手册也包含手动部署命令和集群内 Service 地址。[Kubernetes 部署手册](docs/kubernetes-deployment.md)
+使用 IDE 或运行本地测试见 [开发说明](docs/local-development.md)。
 
-验证：
-
-```bash
-# 公开接口（白名单）：应返回标准 JWK Set
-curl http://localhost:10010/auth/jwks
-
-# 登录拿 token
-curl -X POST http://localhost:10010/auth/v2/accounts/login \
-     -H 'Content-Type: application/json' \
-     -d '{"cellPhone":"13800000000","password":"123456"}'
-
-# 带 token 访问受保护接口 → 200；不带 → 401
-curl -i http://localhost:10010/user/users/1 -H "authorization: <access token>"
-```
-
-> ⚠️ **必须走网关**（10010）。直连服务端口没有网关注入的 `user-info` 头，等价于未登录。
->
-> ⚠️ **网关需要通过服务发现拿到 auth 的 `/jwks` 公钥**，所以 auth 必须先起来；
-> auth 不在时网关验签会返回 40100（认证服务暂不可用）。
-
-完整环境说明（Nacos 配置发布、端口、变量覆盖、把业务服务也放进 Docker）见
-[`docs/local-development.md`](docs/local-development.md)。
-
----
-
-## 快速开始（Kubernetes 全量运行）
-
-项目提供完整的 K8s 资源，包含 15 个 Java 服务、Portal、Admin、MP BFF、MySQL、Redis、
-Nacos、RabbitMQ、Seata、PowerJob、Elasticsearch、Canal、Sentinel、SkyWalking
-和 Graylog。部署后不再需要 Docker Compose 运行整套环境。
-
-```powershell
-# 1) 启用 Docker Desktop Kubernetes，并准备 ingress-nginx
-# 2) 构建 Java、前端和 Elasticsearch 镜像
-.\k8s\build-images.ps1
-
-# 3) 按基础设施 -> 初始化任务 -> 应用三阶段部署
-.\k8s\deploy.ps1 -SkipBuild
-```
-
-完整步骤、首次数据迁移、前端构建参数和验收清单见
-[`docs/kubernetes-deployment.md`](docs/kubernetes-deployment.md)。
-如果已有 Nacos 和网关，请先阅读 [`docs/kubernetes-next-steps.md`](docs/kubernetes-next-steps.md)，当前完整清单会创建自己的配置中心和网关。
+联调 Java 网关接口可导入 [OpenAPI 3.1 JSON](openapi/tj-api.openapi.json)。[接口文档与导出方式](docs/openapi.md)
 
 ---
 
@@ -185,8 +130,7 @@ mvn -pl tj-search -am test -DexcludedGroups= -Dgroups=integration
 | [`docs/cache.md`](docs/cache.md) | **Redis 缓存策略**：TTL 抖动、空值墓碑、并发重建、业务缓存与监控指标 |
 | [`docs/security-hardening.md`](docs/security-hardening.md) | **安全加固**：独立数据库账号、mTLS、CRL、安全头、CSP 与字段加密 |
 | [`docs/local-development.md`](docs/local-development.md) | **Docker 本地依赖环境**：36 个服务、启动顺序、环境变量清单、重置数据库 |
-| [`docs/kubernetes-deployment.md`](docs/kubernetes-deployment.md) | **Kubernetes 全量部署**：后端、Portal/Admin、全部中间件、镜像构建、三阶段部署与数据迁移 |
-| [`docs/kubernetes-summary.md`](docs/kubernetes-summary.md) | **Docker 与 Kubernetes 教学**：Dockerfile、镜像、容器、Pod 的关系，以及外部 Nacos/网关模式 |
+| [`docs/kubernetes-summary.md`](docs/kubernetes-summary.md) | **镜像构建与 Kubernetes 教学**：Dockerfile、镜像、容器、Pod 的关系 |
 | [`docs/public-repository.md`](docs/public-repository.md) | **公开仓库前检查**：代码来源、许可证、密钥清理、历史检查和 GitHub 可见性修改步骤 |
 | [`docs/authentication.md`](docs/authentication.md) | **认证与鉴权**：职责分工、端到端流程、Token 设计、白名单与路由前缀、权限表、排查手册 |
 | [`docs/mq.md`](docs/mq.md) | **消息队列（RabbitMQ）**：接线模型、八条硬规则、全量绑定现状矩阵、排查手册、新增事件 checklist |

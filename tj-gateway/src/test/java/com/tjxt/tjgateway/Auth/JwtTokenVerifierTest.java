@@ -134,16 +134,51 @@ class JwtTokenVerifierTest {
         assertEquals(ErrorInfo.Code.UNAUTHORIZED, result.getCode());
     }
 
+    @Test
+    @DisplayName("小程序委托凭证必须使用独立密钥和指定的受众")
+    void verifyMpDelegation() throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        KeyPair mpKey = generator.generateKeyPair();
+        var mpVerifier = newVerifier(publicKey, ISSUER, (RSAPublicKey) mpKey.getPublic());
+        var claims = JWT.create()
+                .withIssuer(AuthConstants.MP_GATEWAY_ISSUER)
+                .withAudience(AuthConstants.MP_GATEWAY_AUDIENCE)
+                .withClaim(AuthConstants.CLAIM_USER_ID, 1001L)
+                .withClaim(AuthConstants.CLAIM_ROLE_ID, 2L)
+                .withClaim(AuthConstants.CLAIM_ROLE_NAME, "student")
+                .withClaim(AuthConstants.CLAIM_TYPE, 2)
+                .withClaim(AuthConstants.CLAIM_TOKEN_TYPE, AuthConstants.TOKEN_TYPE_ACCESS)
+                .withClaim(AuthConstants.CLAIM_LOGIN_SCOPE, AuthConstants.LOGIN_SCOPE_USER)
+                .withExpiresAt(Instant.now().plusSeconds(60));
+        Algorithm mpSigner = Algorithm.RSA256((RSAPublicKey) mpKey.getPublic(), (RSAPrivateKey) mpKey.getPrivate());
+
+        R<LoginUserDTO> result = mpVerifier.verify(claims.sign(mpSigner));
+        assertTrue(result.success(), result.getMsg());
+        assertTrue(result.getData().isDelegated());
+        assertFalse(mpVerifier.verify(claims.sign(Algorithm.RSA256(publicKey, privateKey))).success());
+        assertFalse(mpVerifier.verify(claims.withAudience("other-service").sign(mpSigner)).success());
+    }
+
     // ==================== 测试辅助 ====================
 
     /**
      * 构造只使用指定公钥的验签器（跳过 JWKS 拉取）。
      */
     private JwtTokenVerifier newVerifier(RSAPublicKey key, String issuer) {
+        return newVerifier(key, issuer, null);
+    }
+
+    private JwtTokenVerifier newVerifier(RSAPublicKey key, String issuer, RSAPublicKey mpKey) {
         JwksPublicKeyProvider provider = new JwksPublicKeyProvider(new AuthProperties(), null, null) {
             @Override
             public RSAPublicKey getPublicKey() {
                 return key;
+            }
+
+            @Override
+            public RSAPublicKey getMpPublicKey() {
+                return mpKey;
             }
 
             @Override
@@ -153,7 +188,9 @@ class JwtTokenVerifierTest {
         };
         AuthProperties properties = new AuthProperties();
         properties.getJwt().setIssuer(issuer);
-        return new JwtTokenVerifier(provider, properties);
+        var tokenVerifier = new JwtTokenVerifier(provider, properties);
+        tokenVerifier.configureDelegationVerifier();
+        return tokenVerifier;
     }
 
     private String sign(RSAPrivateKey signKey, String issuer, Instant expiresAt,

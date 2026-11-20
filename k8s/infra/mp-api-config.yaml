@@ -17,7 +17,7 @@ data:
 
   GATEWAY_BASE_URL: http://gateway-service:10010
   GATEWAY_JWT_PRIVATE_KEY_PATH: /run/secrets/gateway-private-key/private_key.pem
-  GATEWAY_JWT_ISSUER: tj-auth
+  GATEWAY_JWT_ISSUER: tj-mp-gateway
   GATEWAY_TOKEN_TTL_SECONDS: "300"
   GATEWAY_TIMEOUT_MS: "8000"
   GATEWAY_ROLE_ID: "2"

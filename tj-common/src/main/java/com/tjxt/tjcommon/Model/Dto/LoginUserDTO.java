@@ -25,6 +25,12 @@ public class LoginUserDTO {
     @Schema(description = "登录端类型：admin/user", hidden = true)
     private String loginScope;
 
-    @Schema(description = "服务端会话 ID（仅管理端）", hidden = true)
+    @Schema(description = "服务端会话 ID", hidden = true)
     private String sessionId;
+
+    @Schema(description = "通过认证的时间（毫秒）", hidden = true)
+    private Long authenticatedAt;
+
+    @Schema(description = "小程序网关委托身份", hidden = true)
+    private boolean delegated;
 }

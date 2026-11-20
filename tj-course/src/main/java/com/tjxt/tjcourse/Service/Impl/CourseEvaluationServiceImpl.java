@@ -2,19 +2,27 @@ package com.tjxt.tjcourse.Service.Impl;
 
 import com.alibaba.fastjson2.TypeReference;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.OrderItem;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
+import com.tjxt.tjcommon.Model.Response.PageQuery;
 import com.tjxt.tjcommon.Utils.CollUtils;
 import com.tjxt.tjcommon.Utils.UserContext;
 import com.tjxt.tjcourse.Constants.CourseCacheKeys;
+import com.tjxt.tjcourse.Entity.Course;
 import com.tjxt.tjcourse.Entity.CourseEvaluation;
+import com.tjxt.tjcourse.Entity.CourseEvaluationReply;
 import com.tjxt.tjcourse.Mapper.CourseEvaluationMapper;
+import com.tjxt.tjcourse.Mapper.CourseEvaluationReplyMapper;
 import com.tjxt.tjcourse.Mapper.CourseMapper;
 import com.tjxt.tjcourse.Model.Dto.CourseEvaluationFormDTO;
 import com.tjxt.tjcourse.Model.Dto.CourseEvaluationPageQuery;
+import com.tjxt.tjcourse.Model.Dto.CourseEvaluationReplyFormDTO;
+import com.tjxt.tjcourse.Model.Vo.CourseEvaluationReplyVO;
 import com.tjxt.tjcourse.Model.Vo.CourseEvaluationSummaryVO;
 import com.tjxt.tjcourse.Model.Vo.CourseEvaluationVO;
 import com.tjxt.tjcourse.Service.ICourseEvaluationService;
@@ -28,8 +36,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -55,6 +65,7 @@ public class CourseEvaluationServiceImpl extends ServiceImpl<CourseEvaluationMap
 
     private final RedisCacheHelper cacheHelper;
     private final CourseMapper courseMapper;
+    private final CourseEvaluationReplyMapper replyMapper;
 
     @Override
     @Transactional
@@ -64,31 +75,78 @@ public class CourseEvaluationServiceImpl extends ServiceImpl<CourseEvaluationMap
         if (userId == null) {
             throw new BadRequestException("未登录");
         }
-        // 2.upsert：一个用户对一门课只有一条评价（表上有唯一键 uk_user_course）
-        CourseEvaluation exists = lambdaQuery()
-                .eq(CourseEvaluation::getCourseId, form.getCourseId())
-                .eq(CourseEvaluation::getUserId, userId)
-                .one();
-        if (exists == null) {
-            CourseEvaluation record = new CourseEvaluation()
-                    .setCourseId(form.getCourseId())
-                    .setUserId(userId)
-                    .setScore(form.getScore())
-                    .setContent(form.getContent())
-                    // anonymous 是 Boolean 包装类型：前端不传时按"实名"处理，别让它落成 null
-                    .setAnonymous(Boolean.TRUE.equals(form.getAnonymous()));
-            save(record);
-            refreshCourseScore(form.getCourseId());
-            evictSummaryAfterCommit(form.getCourseId());
-            return;
+        Long courseId = form.getCourseId();
+        // 同一门课的评价与汇总分在同一事务内更新。
+        Course course = courseMapper.selectOne(Wrappers.lambdaQuery(Course.class)
+                .select(Course::getId)
+                .eq(Course::getId, courseId)
+                .last("FOR UPDATE"));
+        if (course == null) {
+            throw new BadRequestException("课程不存在");
         }
-        // 3.已评价过 = 改评价。只更新可改的字段：courseId/userId 是唯一键的一部分，不动。
-        exists.setScore(form.getScore())
-                .setContent(form.getContent())
-                .setAnonymous(Boolean.TRUE.equals(form.getAnonymous()));
-        updateById(exists);
-        refreshCourseScore(form.getCourseId());
-        evictSummaryAfterCommit(form.getCourseId());
+        getBaseMapper().upsert(new CourseEvaluation()
+                .setCourseId(courseId)
+                .setUserId(userId)
+                .setScore(form.getScore())
+                .setContent(form.getContent() == null ? null : form.getContent().strip())
+                .setAnonymous(Boolean.TRUE.equals(form.getAnonymous())));
+        refreshCourseScore(courseId);
+        evictSummaryAfterCommit(courseId);
+    }
+
+    @Override
+    public void saveReply(Long evaluationId, CourseEvaluationReplyFormDTO form) {
+        Long userId = UserContext.getUser();
+        if (userId == null) {
+            throw new BadRequestException("未登录");
+        }
+        if (getById(evaluationId) == null) {
+            throw new BadRequestException("评价不存在");
+        }
+        Long parentId = form.getParentId();
+        if (parentId != null) {
+            CourseEvaluationReply parent = replyMapper.selectById(parentId);
+            if (parent == null || !parent.getEvaluationId().equals(evaluationId)) {
+                throw new BadRequestException("回复对象不存在或不属于这条评价");
+            }
+        }
+        replyMapper.insert(new CourseEvaluationReply()
+                .setEvaluationId(evaluationId)
+                .setParentId(parentId)
+                .setUserId(userId)
+                .setContent(form.getContent().strip()));
+    }
+
+    @Override
+    public PageDTO<CourseEvaluationReplyVO> queryReplies(Long evaluationId, PageQuery query) {
+        Page<CourseEvaluationReply> request = new Page<>(query.getPageNo(), Math.min(query.getPageSize(), 50));
+        request.addOrder(OrderItem.desc("id"));
+        Page<CourseEvaluationReply> page = replyMapper.selectPage(request,
+                Wrappers.lambdaQuery(CourseEvaluationReply.class)
+                        .eq(CourseEvaluationReply::getEvaluationId, evaluationId));
+        List<CourseEvaluationReply> rows = page.getRecords();
+        Set<Long> parentIds = rows.stream()
+                .map(CourseEvaluationReply::getParentId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, Long> parentUsers = parentIds.isEmpty() ? Map.of()
+                : replyMapper.selectByIds(parentIds).stream().collect(Collectors.toMap(
+                        CourseEvaluationReply::getId, CourseEvaluationReply::getUserId));
+        Set<Long> userIds = new HashSet<>(parentUsers.values());
+        rows.forEach(row -> userIds.add(row.getUserId()));
+        Map<Long, UserDTO> users = queryUsers(userIds);
+        return PageDTO.of(page, rows.stream()
+                .map(row -> new CourseEvaluationReplyVO(
+                        row.getId(), row.getParentId(), replyUserName(users.get(row.getUserId())),
+                        row.getParentId() == null ? null
+                                : replyUserName(users.get(parentUsers.get(row.getParentId()))),
+                        row.getContent(), row.getCreateTime()))
+                .toList());
+    }
+
+    private String replyUserName(UserDTO user) {
+        return user == null || user.getName() == null || user.getName().isBlank()
+                ? "学员" : user.getName();
     }
 
     /** 将课程表中的展示分同步为评价明细的平均分，单位为十分制整数。 */
@@ -104,7 +162,7 @@ public class CourseEvaluationServiceImpl extends ServiceImpl<CourseEvaluationMap
     public PageDTO<CourseEvaluationVO> queryEvaluationPage(CourseEvaluationPageQuery query) {
         // 1.分页 + 固定排序：评价时间倒序（走 idx_course_time）。
         //   不放开 query.sortBy —— 那会直接把前端传的列名拼进 order by（见 Query 的类注释）。
-        Page<CourseEvaluation> page = query.toMpPage("create_time", false);
+        Page<CourseEvaluation> page = query.toMpPage(OrderItem.desc("create_time"), OrderItem.desc("id"));
         page = lambdaQuery()
                 .eq(CourseEvaluation::getCourseId, query.getCourseId())
                 .page(page);

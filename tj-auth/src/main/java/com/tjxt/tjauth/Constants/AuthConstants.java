@@ -40,9 +40,11 @@ public final class AuthConstants {
     /** 登录端类型（admin / user） */
     public static final String CLAIM_LOGIN_SCOPE =
             com.tjxt.tjcommon.Constants.AuthConstants.CLAIM_LOGIN_SCOPE;
-    /** 管理端服务端会话 ID */
+    /** Web 服务端会话 ID */
     public static final String CLAIM_SESSION_ID =
             com.tjxt.tjcommon.Constants.AuthConstants.CLAIM_SESSION_ID;
+    public static final String CLAIM_AUTHENTICATED_AT =
+            com.tjxt.tjcommon.Constants.AuthConstants.CLAIM_AUTHENTICATED_AT;
     /** 是否记住我 */
     public static final String CLAIM_REMEMBER_ME =
             com.tjxt.tjcommon.Constants.AuthConstants.CLAIM_REMEMBER_ME;

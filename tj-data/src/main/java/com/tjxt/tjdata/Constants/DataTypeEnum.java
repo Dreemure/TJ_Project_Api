@@ -1,8 +1,8 @@
 package com.tjxt.tjdata.Constants;
 
 import lombok.AllArgsConstructor;
-import lombok.Data;
 import lombok.Getter;
+import java.util.Objects;
 
 @Getter
 @AllArgsConstructor
@@ -14,8 +14,8 @@ public enum DataTypeEnum {
     STU_NEW_NUM(4, "新增学员", "人","line"),
     CUSTOMER_UNIT_PRICE(5, "客单价", "元","bar"),
     STU_TOTAL_NUM(6, "学员总数", "人", "bar"),
-    DAILY_LIVING_NUM(7, "日活用户", "个", "bar"),
-    VISITOR_NUM(8, "访客数", "个", "bar"),
+    DAILY_LIVING_NUM(7, "登录学员数", "人", "bar"),
+    VISITOR_NUM(8, "课程访客数", "人", "bar"),
     PURCHASE_NUM(9, "购买量", "笔", "line"),
     NULL(null, null, null,null);
 
@@ -26,7 +26,7 @@ public enum DataTypeEnum {
 
     public static DataTypeEnum get(Integer type){
         for (DataTypeEnum dataTypeEnum : values()){
-            if(dataTypeEnum.getType().equals(type)){
+            if (Objects.equals(dataTypeEnum.getType(), type)) {
                 return dataTypeEnum;
             }
         }

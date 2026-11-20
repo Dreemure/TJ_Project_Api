@@ -329,6 +329,12 @@ public class CourseGrpcClient {
         dto.setCourseType(proto.getCourseType());
         dto.setSold(proto.getSold());
         dto.setScore(proto.getScore());
+        if (proto.hasStatus()) {
+            dto.setStatus(proto.getStatus());
+        }
+        if (proto.hasDeleted()) {
+            dto.setDeleted(proto.getDeleted());
+        }
         return dto;
     }
 

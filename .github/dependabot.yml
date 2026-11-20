@@ -67,12 +67,7 @@ updates:
       actions:
         patterns: ['*']
 
-  # ---- Docker 基础镜像 ----
-  # `docker/docker-compose.yaml` 里有 30+ 个服务镜像（MySQL / Redis / ES / Nacos /
-  # RabbitMQ / Seata / Sentinel / SkyWalking / Graylog / Canal / PowerJob…）。
-  # 这些**跑在基础设施层**，升级影响面比业务代码大得多，所以：
-  #   · 只在一处配（compose 文件所在目录）；
-  #   · 不自动合并，全部走 PR review。
+  # ---- 自定义镜像的基础镜像 ----
   - package-ecosystem: docker
     directory: /docker
     schedule:

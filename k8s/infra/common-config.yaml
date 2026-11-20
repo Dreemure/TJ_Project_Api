@@ -8,6 +8,9 @@ data:
 
   TJ_MYSQL_HOST: tj-mysql
   TJ_MYSQL_PORT: "3306"
+  # 单节点学习集群要为滚动更新时并存的新旧 Pod 预留 MySQL 连接。
+  SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "1"
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
   TJ_REDIS_HOST: tj-redis
   TJ_REDIS_PORT: "6379"
   TJ_RABBITMQ_HOST: tj-rabbitmq
@@ -23,8 +26,7 @@ data:
   SPRING_AUTOCONFIGURE_EXCLUDE: org.springframework.boot.micrometer.metrics.autoconfigure.ssl.SslMetricsAutoConfiguration
   MANAGEMENT_HEALTH_SSL_ENABLED: "false"
 
-  # gRPC 使用 Kubernetes Service DNS。Service 名与 Nacos application name 相同，
-  # 因此网关现有的 lb://<service-name> 路由无需修改。
+  # gRPC 客户端使用 Kubernetes Service DNS，与服务证书中的 DNS 名称一致。
   TJ_GRPC_AUTH_TARGET: static://auth-service:11011
   TJ_GRPC_USER_TARGET: static://user-service:11012
   TJ_GRPC_COURSE_TARGET: static://course-service:11013
@@ -41,6 +43,7 @@ data:
 
   JAVA_TOOL_OPTIONS: >-
     -XX:MaxRAMPercentage=60.0
+    -XX:ActiveProcessorCount=4
     -XX:+ExitOnOutOfMemoryError
     -Djava.awt.headless=true
     -XX:AOTCache=/app/aot/app.aot
@@ -52,8 +55,7 @@ metadata:
   name: tj-runtime-secret
 type: Opaque
 stringData:
-  # 仅用于本地 Docker Desktop 开发环境，与 docker-compose.yaml 的默认值一致。
-  # 生产环境应由 External Secrets、Vault 或云密钥管理注入。
+  # 仅用于本地学习集群。修改已部署实例的账号密码时需同步更新持久卷中的账号。
   NACOS_USERNAME: nacos
   NACOS_PASSWORD: nacos
   NACOS_AUTH_TOKEN: fFmnDGQ5iePts0yJcBP6CgAK8DYoWm/tYw5rB6F3qOPYLlF7DXX8a+5IkfOGgV+L
@@ -63,6 +65,4 @@ stringData:
   TJ_RABBITMQ_PASSWORD: admin123
   POWERJOB_MYSQL_ROOT_PASSWORD: No1Bug2Please3!
   POWERJOB_MYSQL_PASSWORD: No1Bug2Please3!
-  GRAYLOG_PASSWORD_SECRET: somepasswordpepper
-  GRAYLOG_ROOT_PASSWORD_SHA2: 8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918
 

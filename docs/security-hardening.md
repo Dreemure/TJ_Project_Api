@@ -13,43 +13,31 @@
 
 ## 0. 当前部署边界
 
-当前仓库同时保留 Docker Compose 本地环境和 K8s 学习资源，但两者使用的脚本范围不同：
-
-- Compose 运行期只使用容器入口脚本，例如 `docker/aot-entrypoint.sh`；
-- `tj-db-security-init` 和 `tj-nacos-init` 是一次性初始化容器，由 Compose 自动启动后退出；
-- `docker/scripts/generate-local-security.ps1`、PKI 和 CRL 脚本只在首次初始化或证书变更时人工执行；
-- `k8s/*.ps1` 不参与当前 Compose 部署。
-
-正常启动不需要手工逐个执行全部脚本：
+Kubernetes 管理应用、数据库、中间件和初始化 Job。Compose 提供镜像构建清单。首次部署从 API 仓库根目录运行以下命令。
 
 ```powershell
-docker compose -f docker/docker-compose.yaml -f docker/docker-compose.secure.yaml up -d
+./k8s/build-images.ps1
+./k8s/generate-security-secrets.ps1
+./k8s/deploy.ps1
 ```
 
-这 14 个脚本是本地学习环境的初始化工具和过渡运维工具，不代表生产部署应依赖同等数量的
-人工脚本。生产环境应由 CI/CD、Helm/Kustomize、数据库迁移工具和 Vault/cert-manager 接管。
+集群准备、镜像导入及可选入口见 [Kubernetes 部署手册](kubernetes-deployment.md)。
 
 ## 1. 本地初始化
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File docker/scripts/generate-local-security.ps1 -Force
-powershell -NoProfile -ExecutionPolicy Bypass -File k8s/generate-security-secrets.ps1
+./k8s/generate-security-secrets.ps1
 ```
 
-第一条命令会生成：
+首次生成会写入以下本地材料。
 
 - `docker/.env`：随机 MySQL 密码、字段加密密钥和安全开关；
 - `docker/tls/`：内部 CA、14 张服务证书和 CRL；
-- `docker/tls/runtime/<service>/`：每个服务独立挂载目录，只含自己的证书和私钥。
+- `k8s/infra/generated-security-secret.yaml`：部署脚本使用的 Secret 清单。
 
 上述文件全部被 `.gitignore` 排除，不能提交。
 
-学习环境没有历史数据，可直接重建 MySQL 卷：
-
-```powershell
-docker compose -f docker/docker-compose.yaml down -v
-docker compose -f docker/docker-compose.yaml -f docker/docker-compose.secure.yaml up -d tj-mysql tj-db-security-init tj-redis tj-nacos
-```
+已有环境应保留 PVC 与本地密钥材料。仅部署中间件和初始化 Job 时使用 `./k8s/deploy.ps1 -InfrastructureOnly`。
 
 ## 2. 数据库最小权限
 
@@ -69,13 +57,7 @@ docker compose -f docker/docker-compose.yaml -f docker/docker-compose.secure.yam
 
 ## 3. mTLS 与身份授权
 
-安全 Compose：
-
-```powershell
-docker compose -f docker/docker-compose.yaml -f docker/docker-compose.secure.yaml up -d
-```
-
-安全开关：
+默认部署通过 Kubernetes Secret 向业务 Pod 注入下列安全开关。
 
 ```yaml
 TJ_TLS_ENABLED: "true"
@@ -86,8 +68,8 @@ TJ_MTLS_CRL_ENABLED: "true"
 ```
 
 gRPC 客户端必须出示证书，服务端按 `tj.mtls.rules` 中的 CN 白名单授权。
-HTTP 业务路径由公共过滤器要求 `gateway-service` 证书；`/actuator/**` 保留给无法携带
-客户端证书的探针，仅暴露健康状态。
+HTTP 业务路径由公共过滤器要求 `gateway-service` 证书。Kubernetes 在独立的管理端口检查健康状态。
+网关使用业务 Service 的 DNS 名调用下游 HTTPS，公开 HTTPS 可由 Ingress 终止。
 
 ## 4. 证书吊销
 
@@ -101,6 +83,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File docker/tls/manage-internal-c
 
 应用启动时会验证 CRL 签名与有效期；请求处理阶段会拒绝吊销列表中的证书。
 CRL 文件缺失、过期或无法验证时采用失败关闭。
+生成 CRL 后重新运行 `./k8s/generate-security-secrets.ps1` 并应用更新后的 Secret，滚动重启使用该 CRL 的服务。
 
 K8s 中每个服务只挂载 `tj-tls-<service>` Secret，里面包含：
 
@@ -162,10 +145,8 @@ Redis 缓存值同样整体加密。验证码 Redis key 使用手机号盲索引
 当前已经验证：
 
 - 全量 Maven 测试和打包通过；
-- 安全 Compose 配置可合并；
 - K8s Kustomize 渲染通过；
-- 独立数据库账号和跨库拒绝已实测；
-- CRL 吊销、恢复和有效期检查已实测；
+- 原本地环境已实测独立数据库账号、跨库拒绝、CRL 吊销及恢复；
 - 缓存、字段加密、mTLS 过滤器和安全响应头有定向测试。
 
 尚未固化的验收项是 15 个业务服务共同运行的完整 HTTP/gRPC 端到端流量测试。生产化之前

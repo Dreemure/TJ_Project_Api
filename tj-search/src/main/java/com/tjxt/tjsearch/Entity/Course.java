@@ -39,6 +39,8 @@ public class Course {
     /** 课程封面 */
     private String coverUrl;
     private LocalDateTime publishTime;
+    private Integer status;
+    private Integer deleted;
 
     /**
      * 三个层级的分类id（只读派生属性）。

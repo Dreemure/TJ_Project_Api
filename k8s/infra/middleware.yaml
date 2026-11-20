@@ -33,23 +33,30 @@ spec:
         app.kubernetes.io/name: tj-redis
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 999
       containers:
         - name: redis
           image: redis:7-alpine
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           args:
             - redis-server
             - --appendonly
             - "yes"
             - --maxmemory
-            - 384mb
+            - 192mb
             - --maxmemory-policy
             - volatile-lru
           ports:
             - name: redis
               containerPort: 6379
+          startupProbe:
+            tcpSocket:
+              port: redis
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             exec:
               command: [redis-cli, ping]
@@ -57,7 +64,6 @@ spec:
           livenessProbe:
             tcpSocket:
               port: redis
-            initialDelaySeconds: 20
             periodSeconds: 20
           resources:
             requests:
@@ -108,16 +114,23 @@ spec:
         app.kubernetes.io/name: tj-mp-redis
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 999
       containers:
         - name: redis
           image: redis:7-alpine
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           args: [redis-server, --appendonly, "yes", --maxmemory, 128mb, --maxmemory-policy, noeviction]
           ports:
             - name: redis
               containerPort: 6379
+          startupProbe:
+            tcpSocket:
+              port: redis
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             exec:
               command: [redis-cli, ping]
@@ -125,7 +138,6 @@ spec:
           livenessProbe:
             tcpSocket:
               port: redis
-            initialDelaySeconds: 20
             periodSeconds: 20
           resources:
             requests:
@@ -179,12 +191,13 @@ spec:
         app.kubernetes.io/name: tj-elasticsearch
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 1000
       containers:
         - name: elasticsearch
           image: tj/tj-elasticsearch:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 9200
@@ -195,20 +208,26 @@ spec:
               value: single-node
             - name: xpack.security.enabled
               value: "false"
+            - name: node.store.allow_mmap
+              value: "false"
             - name: ES_JAVA_OPTS
               value: -Xms512m -Xmx512m
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             httpGet:
               path: /_cluster/health?wait_for_status=yellow&timeout=5s
               port: http
-            initialDelaySeconds: 30
             periodSeconds: 10
             timeoutSeconds: 10
             failureThreshold: 30
           livenessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 90
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 5
@@ -264,12 +283,13 @@ spec:
         app.kubernetes.io/name: tj-rabbitmq
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 999
       containers:
         - name: rabbitmq
           image: rabbitmq:3.12-management-alpine
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           ports:
             - name: amqp
               containerPort: 5672
@@ -286,17 +306,21 @@ spec:
                 secretKeyRef:
                   name: tj-runtime-secret
                   key: TJ_RABBITMQ_PASSWORD
+          startupProbe:
+            tcpSocket:
+              port: amqp
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             exec:
               command: [rabbitmq-diagnostics, -q, ping]
-            initialDelaySeconds: 30
             periodSeconds: 15
             timeoutSeconds: 10
             failureThreshold: 12
           livenessProbe:
             tcpSocket:
               port: amqp
-            initialDelaySeconds: 60
             periodSeconds: 20
           resources:
             requests:
@@ -347,21 +371,34 @@ spec:
         app.kubernetes.io/name: tj-powerjob
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       initContainers:
         - name: wait-for-powerjob-mysql
           image: envoyproxy/envoy:v1.36.7
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
           command:
             - /usr/bin/bash
             - -c
             - until (echo > /dev/tcp/powerjob-mysql/3306) 2>/dev/null; do echo waiting for powerjob-mysql; sleep 3; done
       containers:
         - name: powerjob
-          image: powerjob/powerjob-server:latest
-          imagePullPolicy: Never
+          image: powerjob/powerjob-server:v5.1.7
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 7700
+            - name: worker-http
+              containerPort: 10010
+            - name: worker-akka
+              containerPort: 10086
+            - name: worker-mu
+              containerPort: 10077
           env:
             - name: JVMOPTIONS
               value: -Xmx512m
@@ -383,16 +420,28 @@ spec:
                 secretKeyRef:
                   name: tj-runtime-secret
                   key: POWERJOB_MYSQL_PASSWORD
+            - name: PARAMS
+              value: >-
+                --oms.storage.dfs.mysql_series.url=jdbc:mysql://powerjob-mysql:3306/powerjob-daily?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+                --oms.storage.dfs.mysql_series.username=powerjob
+                --oms.storage.dfs.mysql_series.password=$(SPRING_DATASOURCE_CORE_PASSWORD)
+                --spring.mail.host=
+                --oms.alarm.ding.app-key=
+                --oms.alarm.ding.app-secret=
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 45
             periodSeconds: 10
             failureThreshold: 30
           livenessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 120
             periodSeconds: 20
           resources:
             requests:
@@ -443,34 +492,55 @@ spec:
         app.kubernetes.io/name: tj-canal
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       initContainers:
         - name: wait-for-mysql
           image: envoyproxy/envoy:v1.36.7
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
           command:
             - /usr/bin/bash
             - -c
             - until (echo > /dev/tcp/tj-mysql/3306) 2>/dev/null; do echo waiting for tj-mysql; sleep 3; done
       containers:
         - name: canal
-          image: canal/canal-server:latest
-          imagePullPolicy: Never
+          image: canal/canal-server:v1.1.8
+          imagePullPolicy: IfNotPresent
+          # 直接运行 CanalLauncher，使 JVM 遵循 Pod 的内存预算并接收退出信号。
+          workingDir: /home/admin/canal-server/bin
+          command: [/usr/java/latest/bin/java]
+          args:
+            - -Xms128m
+            - -Xmx512m
+            - -XX:+ExitOnOutOfMemoryError
+            - -Dfile.encoding=UTF-8
+            - -DappName=otter-canal
+            - -Dcanal.conf=../conf/canal.properties
+            - -Dlogback.configurationFile=../conf/logback.xml
+            - -cp
+            - ../conf:../lib/*
+            - com.alibaba.otter.canal.deployer.CanalLauncher
           ports:
             - name: canal
               containerPort: 11111
           env:
-            - name: canal.manager.admin.user
-              value: ""
-            - name: canal.manager.admin.passwd
-              value: ""
-            - name: canal.manager.admin.passwd.encrypt
-              value: "false"
             - name: canal.instance.master.address
               value: tj-mysql:3306
             - name: canal.instance.dbUsername
-              value: root
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: TJ_MYSQL_USERNAME
             - name: canal.instance.dbPassword
-              value: root
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: TJ_MYSQL_PASSWORD
             - name: canal.instance.connectionCharset
               value: UTF-8
             - name: canal.instance.tsdb.enable
@@ -481,16 +551,22 @@ spec:
               value: tj_course\\..*
             - name: canal.destinations
               value: example
+            - name: canal.file.data.dir
+              value: /home/admin/canal-server/logs
+          startupProbe:
+            tcpSocket:
+              port: canal
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             tcpSocket:
               port: canal
-            initialDelaySeconds: 20
             periodSeconds: 10
             failureThreshold: 12
           livenessProbe:
             tcpSocket:
               port: canal
-            initialDelaySeconds: 45
             periodSeconds: 20
           resources:
             requests:
@@ -550,10 +626,17 @@ spec:
         app.kubernetes.io/name: tj-canal-adapter
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       initContainers:
         - name: wait-for-canal-and-es
           image: envoyproxy/envoy:v1.36.7
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
           command:
             - /usr/bin/bash
             - -c
@@ -572,7 +655,7 @@ spec:
       containers:
         - name: canal-adapter
           image: tj/tj-canal-adapter:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8080
@@ -591,16 +674,20 @@ spec:
               value: ""
             - name: canal.adapter.elasticsearch.password
               value: ""
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 60
             periodSeconds: 15
             failureThreshold: 20
           livenessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 120
             periodSeconds: 20
           resources:
             requests:
@@ -669,10 +756,17 @@ spec:
         app.kubernetes.io/name: tj-seata-server
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       initContainers:
         - name: wait-for-infrastructure
           image: envoyproxy/envoy:v1.36.7
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
           command:
             - /usr/bin/bash
             - -c
@@ -682,6 +776,12 @@ spec:
           # 该镜像在构建阶段加入 MySQL JDBC 驱动，见 docker/seata/Dockerfile。
           image: tj/seata-server:2.5.0-mysql
           env:
+            # HotSpot 在镜像的固定 JVM 参数之后读取 _JAVA_OPTIONS。
+            # 在 1 GiB 内为元空间、线程栈和其他本地内存留出余量。
+            - name: _JAVA_OPTIONS
+              value: >-
+                -Xms128m -Xmx384m -XX:MaxDirectMemorySize=96m
+                -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError
             - name: SEATA_PORT
               value: "8091"
             - name: SEATA_IP
@@ -689,22 +789,26 @@ spec:
           envFrom:
             - secretRef:
                 name: tj-runtime-secret
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           ports:
             - name: tc
               containerPort: 8091
             - name: console
               containerPort: 7091
+          startupProbe:
+            tcpSocket:
+              port: tc
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             tcpSocket:
               port: tc
-            initialDelaySeconds: 30
             periodSeconds: 10
             failureThreshold: 30
           livenessProbe:
             tcpSocket:
               port: tc
-            initialDelaySeconds: 90
             periodSeconds: 20
           resources:
             requests:
@@ -763,10 +867,11 @@ spec:
         app.kubernetes.io/name: tj-sentinel
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: sentinel
           image: bladex/sentinel-dashboard:1.8.6
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8858
@@ -775,15 +880,19 @@ spec:
               value: sentinel
             - name: SENTINEL_DASHBOARD_PASSWORD
               value: sentinel
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 20
             periodSeconds: 10
           livenessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 60
             periodSeconds: 20
           resources:
             requests:

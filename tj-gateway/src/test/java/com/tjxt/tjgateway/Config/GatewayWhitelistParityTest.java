@@ -51,6 +51,12 @@ class GatewayWhitelistParityTest {
                 "/user/v2/users/checkCellphone",
                 "/user/v2/students/register",
                 "/user/v2/students/password",
+                "GET:/course/v2/categorys/all",
+                "GET:/search/v2/courses/portal",
+                "GET:/search/v2/search/trending",
+                "GET:/search/v2/recommend/best",
+                "GET:/search/v2/recommend/new",
+                "GET:/search/v2/recommend/free",
                 "/pay/notify/**",
                 "/pay/v2/notify/**");
     }

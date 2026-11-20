@@ -84,7 +84,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
         }
 
         //3.获取课程分类拥有的课程数量
-        Map<Long, Long> thirdCategoryNumMap = this.statisticThirdCategory();
+        Map<Long, Long> thirdCategoryNumMap = statisticThirdCategory(list);
 
         Map<Long, Integer> cateIdAndNumMap = courseService
                 .countCourseNumOfCategory();
@@ -352,7 +352,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
 
     @Override
     public Map<Long, String> getCateIdAndName() {
-        List<Category> categories = this.baseMapper.selectList(null);
+        List<Category> categories = baseMapper.listUndeleted();
         return categories.stream()
                 .collect(Collectors.toMap(Category::getId, Category::getName));
     }
@@ -360,13 +360,13 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
     @Override
     public List<CategoryVO> allOfOneLevel() {
         //1.查询数据
-        List<Category> list = super.list();
+        List<Category> list = baseMapper.listUndeleted();
         if (CollUtils.isEmpty(list)) {
             return new ArrayList<>();
         }
 
-        //2.统计一级二级目录对应的三级目录的数量，做一个三分钟的redis缓存
-        Map<Long, Long> thirdCategoryNumMap = this.statisticThirdCategory();
+        //2. 用同一批分类计算各级目录的三级分类数量
+        Map<Long, Long> thirdCategoryNumMap = statisticThirdCategory(list);
         return BeanUtils.copyList(list, CategoryVO.class, (category, categoryVO) -> {
             categoryVO.setThirdCategoryNum(thirdCategoryNumMap.getOrDefault(category.getId(), 0L).intValue());
         });
@@ -400,7 +400,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
             throw new BizIllegalException(ErrorInfo.Msg.REQUEST_PARAM_ILLEGAL);
         }
         //2.查询所有分类，并将分类转化成map
-        List<Category> categories = baseMapper.selectList(null);
+        List<Category> categories = baseMapper.listUndeleted();
         Map<Long, Category> categoryMap = categories.stream()
                 .collect(Collectors.toMap(Category::getId, p -> p));
         //3.遍历三级分类id
@@ -460,7 +460,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
      */
     private List<Long> getCateIdsWithoutChildCateId(){
         // 1.查询数据
-        List<Category> list = list();
+        List<Category> list = baseMapper.listUndeleted();
         // 1.1.判空
         if(CollUtils.isEmpty(list)){
             return new ArrayList<>();
@@ -516,11 +516,9 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
      *
      * @return
      */
-    private Map<Long, Long> statisticThirdCategory() {
+    private Map<Long, Long> statisticThirdCategory(List<Category> categories) {
         Map<Long, Long> result = new HashMap<>();
-        // 1.查询所有数据
-        List<Category> categories = baseMapper.selectList(null);
-        // 1.1.判空
+        // 1.判空
         if(CollUtils.isEmpty(categories)){
             return result;
         }

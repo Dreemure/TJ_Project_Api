@@ -80,6 +80,7 @@ tj:
       token-ttl: 30m
       refresh-ttl: 7d
       remember-me-ttl: 7d
+      cookie-secure: ${TJ_AUTH_COOKIE_SECURE:false}
     headers:
       authorization: Authorization
       refresh: Refresh
@@ -90,6 +91,7 @@ tj:
       # 小程序登录：它本身就是用来"换取 token"的，必须放行
       - /v2/accounts/wx/login
       - /v2/accounts/logout
+      - /v2/accounts/admin/logout
       - /v2/accounts/refresh
       - /v2/accounts/admin/refresh
       - /v2/jwks
@@ -111,12 +113,7 @@ tj:
   #        public-key-path: ${TJ_JWT_PUBLIC_KEY:file:/app/keys/public_key.pem}
   #        allow-default-key: false
   #
-  #  docker compose内： (关联secret)
-  # services:
-  #  tj-auth:
-  #volumes:
-  #  - ./keys/private_key.pem:/app/keys/private_key.pem:ro
-  #  - ./keys/public_key.pem:/app/keys/public_key.pem:ro
+  # 在 tj-auth Deployment 中将包含这两个文件的 Secret 挂载到 /app/keys。
   swagger:
     package-path: com.tjxt.tjauth # 本服务 Controller 所在包（文档按包分组扫描）
 

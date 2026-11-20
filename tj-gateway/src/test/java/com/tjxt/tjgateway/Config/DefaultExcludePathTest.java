@@ -22,6 +22,7 @@ class DefaultExcludePathTest {
             "/auth/v2/accounts/refresh",
             "/auth/v2/accounts/admin/refresh",
             "/auth/v2/accounts/logout",
+            "/auth/v2/accounts/admin/logout",
             "/error",
             "/favicon.ico"
     );

@@ -42,10 +42,17 @@ spec:
         app.kubernetes.io/name: tj-nacos
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       initContainers:
         - name: wait-for-mysql
           image: envoyproxy/envoy:v1.36.7
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
           command:
             - /usr/bin/bash
             - -c
@@ -53,7 +60,7 @@ spec:
       containers:
         - name: nacos
           image: nacos/nacos-server:v3.1.1
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 8848
@@ -99,18 +106,22 @@ spec:
               value: nacos
             - name: NACOS_CONSOLE_PORT
               value: "8080"
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             httpGet:
               path: /nacos/v1/ns/operator/metrics
               port: http
-            initialDelaySeconds: 30
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 30
           livenessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 90
             periodSeconds: 20
           resources:
             requests:

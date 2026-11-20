@@ -95,6 +95,7 @@ message LoginUserDTO {
   int64 userId = 1;                  // 用户id
   int64 roleId = 2;                  // 角色id
   bool rememberMe = 3;               // 是否记住我
+  optional int32 type = 4;           // 用户类型，旧服务未发送时为空
 }
 
 message UserDTO {

@@ -6,6 +6,17 @@ MYSQL_PORT="${TJ_MYSQL_PORT:-3306}"
 MYSQL_ADMIN_USER="${TJ_MYSQL_ADMIN_USER:-root}"
 MYSQL_ADMIN_PASSWORD="${TJ_MYSQL_ROOT_PASSWORD:?TJ_MYSQL_ROOT_PASSWORD 未配置}"
 
+run_sql_file() {
+  MYSQL_PWD="$MYSQL_ADMIN_PASSWORD" mysql \
+    --protocol=tcp --host="$MYSQL_HOST" --port="$MYSQL_PORT" \
+    --user="$MYSQL_ADMIN_USER" --default-character-set=utf8mb4 < "$1"
+}
+
+run_sql_file "/scripts/001-course-evaluation-replies.sql"
+run_sql_file "/scripts/002-order-course-names.sql"
+run_sql_file "/scripts/003-today-metrics.sql"
+run_sql_file "/scripts/004-dashboard-metrics.sql"
+
 # 服务名与数据库名一一对应；gateway-service 不拥有业务数据库。
 SERVICES="
 auth

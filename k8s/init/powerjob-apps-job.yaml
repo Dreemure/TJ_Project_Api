@@ -1,0 +1,77 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tj-powerjob-apps-init
+  labels:
+    app.kubernetes.io/name: tj-powerjob-apps-init
+    app.kubernetes.io/part-of: tj
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tj-powerjob-apps-init
+        app.kubernetes.io/part-of: tj
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      containers:
+        - name: register-apps
+          image: mysql:8.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: POWERJOB_MYSQL_PASSWORD
+          command:
+            - sh
+            - -ec
+            - |
+              powerjob_db() {
+                mysql --host=powerjob-mysql --user=powerjob --database=powerjob-daily \
+                  --connect-timeout=5 --batch --skip-column-names "$@"
+              }
+              # PowerJob Server creates these tables and default records on startup.
+              until [ "$(powerjob_db -e "
+                SELECT 1 FROM app_info LIMIT 0;
+                SELECT EXISTS(SELECT 1 FROM namespace WHERE code='default_namespace')
+                   AND EXISTS(SELECT 1 FROM user_info WHERE username='PWJB_ADMIN');
+              " 2>/dev/null)" = 1 ]; do
+                echo 'Waiting for PowerJob Server to initialize its database.'
+                sleep 3
+              done
+              powerjob_db <<'SQL'
+              INSERT INTO app_info (app_name, title, password, namespace_id,
+                                    creator, modifier, gmt_create, gmt_modified)
+              SELECT workers.app_name, workers.app_name, HEX(RANDOM_BYTES(24)),
+                     project_namespace.id, admin.id, admin.id, NOW(6), NOW(6)
+              FROM (
+                SELECT 'course-service' AS app_name
+                UNION ALL SELECT 'data-service'
+                UNION ALL SELECT 'exam-service'
+                UNION ALL SELECT 'learning-service'
+                UNION ALL SELECT 'message-service'
+                UNION ALL SELECT 'pay-service'
+                UNION ALL SELECT 'promotion-service'
+                UNION ALL SELECT 'remark-service'
+                UNION ALL SELECT 'trade-service'
+              ) AS workers
+              CROSS JOIN namespace AS project_namespace
+              CROSS JOIN user_info AS admin
+              LEFT JOIN app_info AS existing ON existing.app_name = workers.app_name
+              WHERE project_namespace.code = 'default_namespace'
+                AND admin.username = 'PWJB_ADMIN'
+                AND existing.id IS NULL
+              ON DUPLICATE KEY UPDATE id = app_info.id;
+              SELECT CONCAT('PowerJob worker apps created: ', ROW_COUNT());
+              SQL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi

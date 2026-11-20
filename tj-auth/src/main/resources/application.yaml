@@ -39,6 +39,7 @@ tj:
       # 小程序登录必须在白名单里 —— 它本身就是用来"换取 token"的，不能要求先有 token
       - /v2/accounts/wx/login
       - /v2/accounts/logout
+      - /v2/accounts/admin/logout
       - /v2/accounts/refresh
       - /v2/accounts/admin/refresh
       - /v2/jwks
@@ -64,6 +65,7 @@ tj:
       token-ttl: 30m
       refresh-ttl: 7d
       remember-me-ttl: 7d
+      cookie-secure: ${TJ_AUTH_COOKIE_SECURE:false}
 
   # ==================== 微信小程序 ====================
   # ⚠️ appid / app-secret **不要写在这里**，也不要提交进版本库。

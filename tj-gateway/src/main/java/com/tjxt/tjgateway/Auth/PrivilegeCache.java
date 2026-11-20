@@ -23,7 +23,7 @@ import java.util.Map;
  *   - String version        ：权限版本号，变化说明权限数据被修改
  * 说明：
  *   - 定时任务（默认 20 秒，tj.auth.privilege.refresh-interval）先比对版本号，版本未变则不重复读数据
- *   - 使用响应式 Redis 客户端，不阻塞事件循环；首次拉取由定时任务的第一次执行完成（不阻塞网关启动）
+ *   - 定时任务使用响应式 Redis 客户端，并在调度线程等待结果。请求使用本地快照。
  *   - 降级策略：Redis 不可用时保留上一次快照并打告警；快照为空时"未配置权限"，只做认证不做角色校验
  *     （与原项目 AuthUtil 在权限缓存为空时的行为一致）
  */
@@ -50,7 +50,7 @@ public class PrivilegeCache {
 
     /**
      * 定时刷新权限缓存。
-     * <p>首次执行即完成初始化加载，因此不需要在启动阶段阻塞等待 Redis。
+     * <p>首次成功执行时初始化快照，网关启动无需等待 Redis。
      */
     @Scheduled(fixedDelayString = "${tj.auth.privilege.refresh-interval:20s}")
     public void refreshTask() {

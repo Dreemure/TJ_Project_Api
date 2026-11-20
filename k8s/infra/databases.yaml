@@ -33,41 +33,55 @@ spec:
         app.kubernetes.io/name: tj-mysql
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 999
       containers:
         - name: mysql
           image: mysql:8.0
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           args:
             - --character-set-server=utf8mb4
             - --collation-server=utf8mb4_unicode_ci
             - --binlog-format=ROW
             - --log-bin=mysql-bin
+            - --binlog-expire-logs-seconds=604800
             - --server-id=1
           ports:
             - name: mysql
               containerPort: 3306
           env:
+            - name: MYSQL_ROOT_HOST
+              value: "%"
             - name: MYSQL_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: tj-runtime-secret
                   key: TJ_MYSQL_PASSWORD
+          startupProbe:
+            tcpSocket:
+              port: mysql
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             exec:
               command:
                 - sh
                 - -c
-                - mysql -h127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "USE nacos; USE seata; USE tj_course;"
-            initialDelaySeconds: 20
+                - >-
+                  MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --protocol=tcp
+                  -h127.0.0.1 -uroot -e
+                  "SELECT 1 FROM nacos.config_info LIMIT 0;
+                  SELECT 1 FROM seata.global_table LIMIT 0;
+                  SELECT 1 FROM tj_course.course LIMIT 0;
+                  SELECT 1 FROM tj_user.user LIMIT 0;"
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 12
           livenessProbe:
             tcpSocket:
               port: mysql
-            initialDelaySeconds: 60
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 5
@@ -135,12 +149,13 @@ spec:
         app.kubernetes.io/name: powerjob-mysql
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 999
       containers:
         - name: mysql
           image: mysql:8.0
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           args:
             - --character-set-server=utf8mb4
             - --collation-server=utf8mb4_unicode_ci
@@ -163,20 +178,24 @@ spec:
                 secretKeyRef:
                   name: tj-runtime-secret
                   key: POWERJOB_MYSQL_PASSWORD
+          startupProbe:
+            tcpSocket:
+              port: mysql
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             exec:
               command:
                 - sh
                 - -c
-                - mysql -h127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "USE powerjob-daily;"
-            initialDelaySeconds: 20
+                - MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -h127.0.0.1 -uroot --database=powerjob-daily -e 'SELECT 1'
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 12
           livenessProbe:
             tcpSocket:
               port: mysql
-            initialDelaySeconds: 60
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 5

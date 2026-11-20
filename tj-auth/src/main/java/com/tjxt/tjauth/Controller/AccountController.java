@@ -3,7 +3,7 @@ package com.tjxt.tjauth.Controller;
 import com.tjxt.tjauth.Constants.AuthConstants;
 import com.tjxt.tjauth.Model.Dto.WxLoginFormDTO;
 import com.tjxt.tjauth.Model.Vo.AdminSessionVO;
-import com.tjxt.tjauth.Service.AdminSessionService;
+import com.tjxt.tjauth.Service.WebSessionService;
 import com.tjxt.tjauth.Service.IAccountService;
 import com.tjxt.tjcommon.Exceptions.ForbiddenException;
 import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
@@ -40,7 +40,7 @@ import static org.yaml.snakeyaml.util.UriEncoder.decode;
 public class AccountController {
 
     private final IAccountService accountService;
-    private final AdminSessionService adminSessionService;
+    private final WebSessionService adminSessionService;
 
     /**
      * 前台登录。
@@ -87,12 +87,18 @@ public class AccountController {
      */
     @Operation(summary = "退出登录")
     @PostMapping("/logout")
-    public void logout() {
-        accountService.logout();
+    public void logout(@AuthenticationPrincipal LoginUserDTO user) {
+        accountService.logout(AuthConstants.LOGIN_SCOPE_USER, user);
+    }
+
+    @Operation(summary = "退出管理端登录")
+    @PostMapping("/admin/logout")
+    public void logoutAdmin(@AuthenticationPrincipal LoginUserDTO user) {
+        accountService.logout(AuthConstants.LOGIN_SCOPE_ADMIN, user);
     }
 
     @Operation(summary = "前台刷新token")
-    @GetMapping("/refresh")
+    @PostMapping("/refresh")
     public String refreshUserToken(
             @CookieValue(value = AuthConstants.REFRESH_HEADER, required = false) String studentToken) {
         if (studentToken == null) {
@@ -102,7 +108,7 @@ public class AccountController {
     }
 
     @Operation(summary = "管理端刷新token")
-    @GetMapping("/admin/refresh")
+    @PostMapping("/admin/refresh")
     public String refreshAdminToken(
             @CookieValue(value = AuthConstants.ADMIN_REFRESH_HEADER, required = false) String adminToken) {
         if (adminToken == null) {
@@ -128,7 +134,7 @@ public class AccountController {
             throw new BadRequestException("会话不存在或已被撤销");
         }
         if (sessionId.equals(user.getSessionId())) {
-            accountService.logout();
+            accountService.logout(AuthConstants.LOGIN_SCOPE_ADMIN, user);
         }
     }
 
@@ -144,7 +150,7 @@ public class AccountController {
     public int revokeAllAdminSessions(@AuthenticationPrincipal LoginUserDTO user) {
         requireAdmin(user);
         int count = adminSessionService.revokeAll(user.getUserId());
-        accountService.logout();
+        accountService.logout(AuthConstants.LOGIN_SCOPE_ADMIN, user);
         return count;
     }
 

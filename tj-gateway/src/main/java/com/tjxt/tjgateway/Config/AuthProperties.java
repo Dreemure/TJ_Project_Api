@@ -40,7 +40,8 @@ public class AuthProperties {
             "/auth/v2/accounts/wx/login",
             "/auth/v2/accounts/refresh",
             "/auth/v2/accounts/admin/refresh",
-            "/auth/v2/accounts/logout"
+            "/auth/v2/accounts/logout",
+            "/auth/v2/accounts/admin/logout"
     );
 
     /** 免认证路径白名单，由 yml 配置。 */
@@ -88,6 +89,7 @@ public class AuthProperties {
     @Getter
     @Setter
     public static class Jwt {
+        private String mpPublicKeyPath;
 
         /**
          * 期望的 issuer；留空表示不校验 issuer。

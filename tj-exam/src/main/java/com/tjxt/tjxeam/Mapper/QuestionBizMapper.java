@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.tjxt.tjmicroservice.Model.Dto.IdAndNumDTO;
 import com.tjxt.tjxeam.Entity.QuestionBiz;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
 
@@ -14,8 +15,30 @@ import java.util.List;
  */
 public interface QuestionBizMapper extends BaseMapper<QuestionBiz> {
 
+    @Select("""
+            <script>
+            SELECT qb.biz_id AS id, SUM(q.score) AS num
+            FROM question_biz qb JOIN question q ON q.id = qb.question_id
+            WHERE qb.biz_id IN
+            <foreach collection="bizIds" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+            GROUP BY qb.biz_id
+            </script>
+            """)
     List<IdAndNumDTO> countQuestionScoresByBizIds(@Param("bizIds") Iterable<Long> bizIds);
 
+    @Select("""
+            <script>
+            SELECT question_id AS id, COUNT(*) AS num
+            FROM question_biz
+            WHERE question_id IN
+            <foreach collection="qIds" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+            GROUP BY question_id
+            </script>
+            """)
     List<IdAndNumDTO> countUsedTimes(@Param("qIds") Iterable<Long> qIds);
 }
 

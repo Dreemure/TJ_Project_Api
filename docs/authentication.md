@@ -23,13 +23,13 @@
 ### 2.1 登录
 
 ```
-前端 POST /auth/accounts/login  ──►  网关（白名单放行，不校验 token）
-                                  └─►  StripPrefix=1 转发到 auth-service 的 /accounts/login
+前端 POST /auth/v2/accounts/login 或 /auth/v2/accounts/admin/login
+  └─► 网关白名单放行，StripPrefix=1 转发到 auth-service
 auth-service: AccountServiceImpl
    1. 通过 gRPC 调 user-service 校验账号密码
-   2. 管理端登录额外在 Redis 建立服务端会话（IP / User-Agent / 时间 / sessionId）
+   2. 在 Redis 建立 Web 会话。管理端另建账号索引，用于查询和撤销设备
    3. JwtIssuer 用 RSA 私钥签发 access token（30m）+ refresh token（7d，JTI 存 Redis）
-   4. refresh token 写入 HttpOnly Cookie（refresh / admin-refresh）
+   4. refresh token 写入 HttpOnly、SameSite=Lax Cookie（refresh / admin-refresh）
    5. 返回 access token（响应体），前端存放并放进 Authorization 头
 ```
 
@@ -39,7 +39,7 @@ auth-service: AccountServiceImpl
 请求 Authorization: <access token>
   │
 [JwtTokenVerifier] 用 auth 的 /jwks 公钥验签（RS256）→ LoginUserDTO（userId/roleId/roleName/type）
-  │  管理端 token（loginScope=admin）再查 Redis 会话，已撤销则立即 401
+  │  Web token 再查 Redis 会话及账号撤销时间，失效则返回 401
   │  失败 → 401 JSON：40101 token 已过期 / 40102 无效 token / 40100 认证服务不可用
   ▼
 [PrivilegeAuthorizationManager]
@@ -48,7 +48,7 @@ auth-service: AccountServiceImpl
   ▼
 [UserInfoRelayFilter] 剥离客户端伪造的 user-info，注入 Base64(JSON(LoginUserDTO))
   ▼
-路由转发（lb://xxx-service，StripPrefix=1）→ 业务服务
+路由转发（Kubernetes Service DNS，双向 TLS，StripPrefix=1）→ 业务服务
   ▼
 [UserContextFilter] 解 user-info → SecurityContext（ROLE_*）+ UserContext → @PreAuthorize / gRPC 透传
 ```
@@ -57,9 +57,10 @@ auth-service: AccountServiceImpl
 
 | 操作       | 路径                               | 说明                                                                               |
 | ---------- | ---------------------------------- | ---------------------------------------------------------------------------------- |
-| 前台刷新   | `GET /auth/accounts/refresh`       | 读 Cookie `refresh`，校验签名 + `tokenType=refresh` + Redis JTI → 重新签发双 token |
-| 管理端刷新 | `GET /auth/accounts/admin/refresh` | 同上，Cookie 名为 `admin-refresh`                                                  |
-| 登出       | `POST /auth/accounts/logout`       | 删除 Redis 中的 JTI + 清空 Cookie                                                  |
+| 前台刷新   | `POST /auth/v2/accounts/refresh`       | 读 Cookie `refresh`，校验会话并消费旧 JTI |
+| 管理端刷新 | `POST /auth/v2/accounts/admin/refresh` | 校验管理端会话，消费 `admin-refresh` 中的旧 JTI |
+| 前台登出   | `POST /auth/v2/accounts/logout`       | 撤销当前 Portal 会话并清除 `refresh` |
+| 管理端登出 | `POST /auth/v2/accounts/admin/logout` | 撤销当前管理端会话并清除 `admin-refresh` |
 | 在线会话   | `GET /auth/v2/accounts/admin/sessions` | 管理端当前用户的全部服务端会话                                                      |
 | 撤销单端   | `DELETE /auth/v2/accounts/admin/sessions/{sessionId}` | 撤销指定设备；撤销当前设备时同时清 Cookie                                           |
 | 退出其他端 | `DELETE /auth/v2/accounts/admin/sessions/others` | 保留当前会话，撤销该用户其他管理端会话                                              |
@@ -81,11 +82,18 @@ auth-service: AccountServiceImpl
 | `type`        | 用户类型：1-员工 2-学员 3-老师                 | 映射 `ROLE_STAFF/ROLE_STUDENT/ROLE_TEACHER`         |
 | `tokenType`   | `access` / `refresh`                           | 防止 refresh token 当 access 用                     |
 | `jti`         | refresh token 的唯一ID（存 Redis，登出即失效） | auth 服务                                           |
-| `loginScope`  | `admin` / `user`；只有 admin 进入服务端会话校验 | 网关、auth                                         |
-| `sessionId`   | 管理端服务端会话 ID                            | 网关、auth                                         |
+| `loginScope`  | `admin` / `user`，区分 Web 登录端              | 网关、auth |
+| `sessionId`   | Web 服务端会话 ID                             | 网关、auth |
+| `authenticatedAt` | 首次认证时间（毫秒），刷新时保留            | 网关、auth |
 
-管理端 refresh token 采用**一次性轮换**：刷新成功时先消费旧 JTI，再签发新 JTI。
-并发刷新必须复用同一次请求（Admin 前端使用单飞 Promise + Web Locks）。
+Admin 和 Portal 都采用一次性轮换，先在 Redis 原子消费旧 JTI，再签发新凭证。
+前端使用同标签页共享 Promise，并在支持 Web Locks 的浏览器中串行处理多标签页刷新。
+Web 会话的最长有效期从首次登录算起。密码、手机号、角色和账号状态变更后，Java 侧此前的 Web 会话需要重新认证。
+
+小程序 Access Token 由 BFF 校验，受保护请求检查 Redis 会话归属和账号状态。
+小程序刷新凭证重放会撤销整条会话。BFF 用独立的 RS256 密钥签发短期学员委托凭证，网关校验签发者 `tj-mp-gateway`、受众 `tj-gateway` 和学员权限。
+
+Web 前端和 API 网关需使用同站点地址，以便浏览器随刷新请求发送 `SameSite=Lax` Cookie。
 
 **角色口径统一**：`com.tjxt.tjcommon.Utils.RoleUtils` 是唯一映射入口（type/roleName → `ROLE_*`），
 网关、auth 服务、SDK 三处共用，避免各写一份导致权限判断不一致。
@@ -104,6 +112,8 @@ auth-service: AccountServiceImpl
 | `tj.auth.exclude-path`               | 免认证白名单，支持 `/path` 与 `METHOD:/path` 两种 ant 风格写法                                 |
 | `tj.auth.jwt.issuer`                 | 校验 token 的 issuer；留空则不校验（建议与 auth 保持一致后填写）                               |
 | `tj.auth.jwt.public-key-path`        | 可选：本地公钥 PEM（`classpath:` 或 `file:` / 裸路径），配置后不再访问 auth 服务，适合单机调试 |
+| `tj.auth.jwt.mp-public-key-path`     | BFF 委托公钥。未设置时网关拒绝小程序委托凭证 |
+| `TJ_WEB_ALLOWED_ORIGINS`             | 逗号分隔的浏览器 Origin，每项包含协议和端口（如有）。默认允许本地开发地址 |
 | `tj.auth.jwks.service-name`          | 公钥来源服务名（默认 `auth-service`，走服务发现）                                              |
 | `tj.auth.jwks.uri`                   | 可选：直连 `/jwks` 地址（如 `http://127.0.0.1:10011/jwks`）                                    |
 | `tj.auth.jwks.refresh-interval`      | 公钥刷新间隔（默认 10m，支持 auth 服务密钥轮换）                                               |
@@ -123,6 +133,7 @@ auth-service: AccountServiceImpl
 | `tj.auth.jwt.allow-default-key`                              | 是否允许缺少路径时加载 classpath 开发密钥，默认 `false`；仅 `local` profile 可开启 |
 | `tj.auth.jwt.issuer`                                        | 签发者，需与网关一致                                         |
 | `tj.auth.jwt.token-ttl` / `refresh-ttl` / `remember-me-ttl` | 有效期（默认 30m / 7d / 7d）                                 |
+| `TJ_AUTH_COOKIE_SECURE`                                    | HTTPS 部署设为 `true`。本地 HTTP 默认 `false` |
 
 auth 启动时会用一次签名和验签确认公钥、私钥匹配，并在日志中输出公钥指纹前 16 位。缺少密钥、密钥格式错误或两把钥匙不匹配时，服务直接启动失败。
 
@@ -143,12 +154,13 @@ auth 启动时会用一次签名和验签确认公钥、私钥匹配，并在日
 
 | 后端接口（auth-service）  | 网关路径（白名单要写这个）     |
 | ------------------------- | ------------------------------ |
-| `/accounts/login`         | `/auth/accounts/login`         |
-| `/accounts/admin/login`   | `/auth/accounts/admin/login`   |
-| `/accounts/refresh`       | `/auth/accounts/refresh`       |
-| `/accounts/admin/refresh` | `/auth/accounts/admin/refresh` |
-| `/accounts/logout`        | `/auth/accounts/logout`        |
-| `/jwks`                   | `/auth/jwks`                   |
+| `/v2/accounts/login`         | `/auth/v2/accounts/login`         |
+| `/v2/accounts/admin/login`   | `/auth/v2/accounts/admin/login`   |
+| `/v2/accounts/refresh`       | `/auth/v2/accounts/refresh`       |
+| `/v2/accounts/admin/refresh` | `/auth/v2/accounts/admin/refresh` |
+| `/v2/accounts/logout`        | `/auth/v2/accounts/logout`        |
+| `/v2/accounts/admin/logout`  | `/auth/v2/accounts/admin/logout`  |
+| `/v2/jwks`                  | `/auth/v2/jwks`                   |
 
 新增一个"免认证接口"的步骤：
 
@@ -216,7 +228,7 @@ Long userId = UserContext.getUserId();
 | ------------------------------------------ | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | 所有请求 401 `认证服务暂不可用`            | 网关还没拿到 JWKS 公钥（auth 未启动/服务发现未就绪）                       | 看 `AuthFetchJwkThread` 日志；或配置 `tj.auth.jwt.public-key-path` 用本地公钥            |
 | 401 `无效的 token`（token 明明是刚登录的） | issuer 不一致；网关公钥与 auth 私钥不配对；把 refresh token 当 access 用了 | 对齐 `tj.auth.jwt.issuer`；确认两边用同一对密钥；检查是否误传 refresh token              |
-| 401 `token 已过期`                         | access token 过期                                                          | 调 `/auth/accounts/refresh` 重新获取                                                     |
+| 401 `token 已过期`                         | access token 过期                                                          | POST 对应端的刷新接口 |
 | 登录接口也被拦（401）                      | 白名单路径写成了后端路径（少了 `/auth` 前缀）                              | 见第 5 节对照表                                                                          |
 | 403 `无访问权限`                           | 权限表命中了该路径但当前角色不在允许集合                                   | 在 auth 服务后台给角色绑定该权限，或调整 `roles`                                         |
 | 403 出现在以前能访问的接口                 | 权限表里新增/改动了该路径的规则                                            | 看网关日志"网关鉴权拒绝：... 规则=... 当前角色=..."                                      |

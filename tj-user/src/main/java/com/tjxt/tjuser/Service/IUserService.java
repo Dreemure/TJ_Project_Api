@@ -5,6 +5,7 @@ import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
 import com.tjxt.tjmicroservice.Model.Dto.User.LoginFormDTO;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
 import com.tjxt.tjuser.Entity.User;
+import com.tjxt.tjuser.Enums.UserStatus;
 import com.tjxt.tjuser.Model.Dto.UserFormDTO;
 import com.tjxt.tjuser.Model.Vo.UserDetailVO;
 
@@ -43,6 +44,8 @@ public interface IUserService extends IService<User> {
      */
     void resetPassword(Long userId);
 
+    void updateUserStatus(Long userId, UserStatus status);
+
     /**
      * 通过"手机号 + 短信验证码"修改密码（学生端忘记密码/改密）。
      *
@@ -58,8 +61,7 @@ public interface IUserService extends IService<User> {
      * <p>与 {@link #updatePhoneById(Long, String)} 的区别：那个是"给指定 id 换号"（管理端语义），
      * 本方法自己从 {@code UserContext} 取当前用户，只允许改自己的 —— 避免越权改别人。</p>
      *
-     * <p><b>★ 当前不校验短信验证码</b>（短信通道未接通），只校验格式与是否被占用，
-     * 属于已知安全缺口，接入短信后在此补校验。详见 {@code UpdatePhoneDTO} 的类注释。</p>
+     * <p>目前检查手机号格式和占用状态。验证号码归属需要为本入口增加验证码校验。</p>
      *
      * @param cellPhone 新手机号（格式与唯一性由调用方/实现校验）
      */

@@ -170,11 +170,14 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
         if (dto == null) {
             return com.tjxt.tjmicroservice.proto.LoginUserDTO.getDefaultInstance();
         }
-        return com.tjxt.tjmicroservice.proto.LoginUserDTO.newBuilder()
+        var builder = com.tjxt.tjmicroservice.proto.LoginUserDTO.newBuilder()
                 .setUserId(dto.getUserId() == null ? 0L : dto.getUserId())
                 .setRoleId(dto.getRoleId() == null ? 0L : dto.getRoleId())
-                .setRememberMe(Boolean.TRUE.equals(dto.getRememberMe()))
-                .build();
+                .setRememberMe(Boolean.TRUE.equals(dto.getRememberMe()));
+        if (dto.getType() != null) {
+            builder.setType(dto.getType());
+        }
+        return builder.build();
     }
 
     /** 转换用户信息，空字段使用 proto 默认值。 */

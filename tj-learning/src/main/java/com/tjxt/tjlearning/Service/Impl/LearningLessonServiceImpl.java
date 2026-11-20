@@ -329,13 +329,13 @@ public class LearningLessonServiceImpl extends ServiceImpl<LearningLessonMapper,
         // 2.获取本周起始时间
         LocalDate now = LocalDate.now();
         LocalDateTime begin = DateUtils.getWeekBeginTime(now);
-        LocalDateTime end = DateUtils.getWeekEndTime(now);
+        LocalDateTime end = begin.plusWeeks(1);
         // 3.查询总的统计数据
         // 3.1.本周总的已学习小节数量
         Integer weekFinished = Math.toIntExact(recordMapper.selectCount(new LambdaQueryWrapper<LearningRecord>()
                 .eq(LearningRecord::getUserId, userId)
                 .eq(LearningRecord::getFinished, true)
-                .gt(LearningRecord::getFinishTime, begin)
+                .ge(LearningRecord::getFinishTime, begin)
                 .lt(LearningRecord::getFinishTime, end)
         ));
         result.setWeekFinished(weekFinished);
@@ -343,7 +343,7 @@ public class LearningLessonServiceImpl extends ServiceImpl<LearningLessonMapper,
         Integer weekTotalPlan = getBaseMapper().queryTotalPlan(userId);
         result.setWeekTotalPlan(weekTotalPlan);
         // 汇总本周各类积分，空记录返回 0。
-        result.setWeekPoints(pointsRecordService.queryPoints(userId, begin, begin.plusWeeks(1)));
+        result.setWeekPoints(pointsRecordService.queryPoints(userId, begin, end));
 
         // 4.查询分页数据
         // 4.1.分页查询课表信息以及学习计划信息

@@ -133,6 +133,8 @@ message CourseSearchDTO {
   int32 courseType = 13;           // 课程类型：1-直播，2-录播
   int32 sold = 14;                 // 报名人数（销量）
   int32 score = 15;                // 评价得分（45代表4.5星）
+  optional int32 status = 16;      // 课程状态
+  optional int32 deleted = 17;     // 软删除标记
 }
 
 message CatalogueDTO {

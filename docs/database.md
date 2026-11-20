@@ -44,12 +44,12 @@
 | `db/nacos-seata.sql` | `nacos` 库（10 张表 + 默认管理员 `nacos/nacos`）与 `seata` 库（4 张事务表） |
 | `db/ER/tianji-xuetang-api-er.dbml` | 天机学堂 API 的 DBML 模型，用于查看 ER 图 |
 
-两个 SQL 通过 compose 的 `docker-entrypoint-initdb.d` 挂载为
+两个 SQL 通过 Kubernetes ConfigMap 挂载到 MySQL 的 `docker-entrypoint-initdb.d` 挂载为
 `01-schema.sql` / `02-nacos-seata.sql`，
 **只在数据卷为空（首次启动）时执行一次**。
 
 > ⚠️ **改 SQL 文件不会自动生效**。表结构变更要在运行中的 MySQL 里手动补 DDL。
-> 要重来一遍：`docker compose down -v` 再 `up -d`（`-v` 会删数据卷，数据全丢）。
+> 使用独立测试集群或全新 PVC 验证初始化，保留已有数据卷。
 
 课程浏览量使用 `course_view_flush_log` 记录 Redis 已处理批次。它和 `course.view_count` 的累加在同一个 MySQL 事务中完成，定时任务重复执行同一批次时不会重复增加。每轮默认最多处理 200 个批次（`tj.course.views.flush-max-batches`），积压时先处理已生成的批次，新浏览继续按课程累计。已有数据库需要先执行 `db/schema.sql` 中该表的建表段，再发布课程服务。
 
@@ -87,7 +87,7 @@
 
 ### 4.1 Canal（行字段）
 
-`docker/docker-compose.yaml` 里 canal 只监听 `tj_course\..*`，
+`k8s/infra/middleware.yaml` 中的 Canal 只监听 `tj_course\..*`，
 由 `docker/canal-adapter/es7/course.yml` 把 `course` 表的**行字段** upsert 进 ES
 （`_index: course`、`_id: id`、`WHERE deleted = 0`）。
 

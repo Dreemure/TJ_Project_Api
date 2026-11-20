@@ -53,6 +53,8 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 @Component
 public class JwksPublicKeyProvider {
+    @Getter
+    private RSAPublicKey mpPublicKey;
 
     /** 拉取失败后的重试间隔（同时用于验签失败时的主动刷新节流） */
     private static final long RETRY_INTERVAL_MS = 30_000L;
@@ -92,6 +94,14 @@ public class JwksPublicKeyProvider {
 
     @PostConstruct
     public void init() {
+        String mpKeyPath = authProperties.getJwt().getMpPublicKeyPath();
+        if (StringUtils.hasText(mpKeyPath)) {
+            try {
+                mpPublicKey = loadPublicKeyFromPem(mpKeyPath);
+            } catch (Exception e) {
+                throw new IllegalStateException("小程序网关验签公钥加载失败", e);
+            }
+        }
         // 1. 优先使用本地公钥
         String publicKeyPath = authProperties.getJwt().getPublicKeyPath();
         if (StringUtils.hasText(publicKeyPath)) {

@@ -19,7 +19,7 @@
 #
 #  用法（宿主机）：
 #    pwsh -File docker/elasticsearch/init-course-index.ps1
-#  用法（容器内，compose 里的 tj-es-init 就是这么调的）：
+#  用法（Kubernetes 的 tj-es-init Job）：
 #    pwsh -File /elasticsearch/init-course-index.ps1 -EsUri http://tj-elasticsearch:9200
 #
 #  参数：

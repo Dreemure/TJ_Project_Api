@@ -1,5 +1,7 @@
 package com.tjxt.tjauth.Service;
 
+import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
+
 import com.tjxt.tjauth.Model.Dto.WxLoginFormDTO;
 import com.tjxt.tjmicroservice.Model.Dto.User.LoginFormDTO;
 
@@ -28,7 +30,7 @@ public interface IAccountService {
      */
     void bindWxOpenid(WxLoginFormDTO form, Long userId);
 
-    void logout();
+    void logout(String scope, LoginUserDTO principal);
 
     String refreshToken(String refreshToken, boolean adminSessionRequired);
 }

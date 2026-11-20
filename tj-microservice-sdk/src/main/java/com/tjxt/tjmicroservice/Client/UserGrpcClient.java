@@ -203,6 +203,7 @@ public class UserGrpcClient {
         dto.setUserId(proto.getUserId());
         dto.setRoleId(proto.getRoleId());
         dto.setRememberMe(proto.getRememberMe());
+        dto.setType(proto.hasType() ? proto.getType() : null);
         return dto;
     }
 

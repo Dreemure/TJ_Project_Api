@@ -289,7 +289,7 @@ public class CourseGrpcService extends CourseServiceGrpc.CourseServiceImplBase {
 
     /**
      * 课程信息（业务 CourseDTO）→ 索引库用的 proto CourseSearchDTO。
-     * <p>业务 DTO 里的 status/step/enable 等管理端字段不在契约内，只取搜索需要的字段。</p>
+     * <p>索引根据课程状态和软删除标记筛选公开课程。</p>
      */
     private com.tjxt.tjmicroservice.proto.CourseSearchDTO toProtoCourseSearch(CourseDTO dto) {
         if (dto == null) {
@@ -311,6 +311,8 @@ public class CourseGrpcService extends CourseServiceGrpc.CourseServiceImplBase {
                 .setCourseType(dto.getCourseType() == null ? 0 : dto.getCourseType())
                 .setSold(dto.getSold() == null ? 0 : dto.getSold())
                 .setScore(dto.getScore() == null ? 0 : dto.getScore())
+                .setStatus(dto.getStatus() == null ? 0 : dto.getStatus())
+                .setDeleted(dto.getDeleted() == null ? 0 : dto.getDeleted())
                 .build();
     }
 

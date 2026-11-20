@@ -1,5 +1,4 @@
-# PVCs use the cluster's default dynamic StorageClass. Docker Desktop supplies
-# one automatically. For a production cluster, add storageClassName explicitly.
+# PVCs use the cluster's default dynamic StorageClass.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -114,46 +113,6 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: tj-sentinel-data
-spec:
-  accessModes: [ReadWriteOnce]
-  resources:
-    requests:
-      storage: 1Gi
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: tj-skywalking-oap-data
-spec:
-  accessModes: [ReadWriteOnce]
-  resources:
-    requests:
-      storage: 2Gi
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: tj-graylog-mongo-data
-spec:
-  accessModes: [ReadWriteOnce]
-  resources:
-    requests:
-      storage: 2Gi
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: tj-graylog-opensearch-data
-spec:
-  accessModes: [ReadWriteOnce]
-  resources:
-    requests:
-      storage: 5Gi
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: tj-graylog-data
 spec:
   accessModes: [ReadWriteOnce]
   resources:

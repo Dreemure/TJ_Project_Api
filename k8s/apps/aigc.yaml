@@ -7,6 +7,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -21,16 +23,30 @@ spec:
         app.kubernetes.io/name: aigc-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: aigc-service
           image: tj/tj-aigc:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10024
             - name: grpc
               containerPort: 11024
+            - name: health
+              containerPort: 9001
           envFrom:
             - configMapRef:
                 name: tj-common-config
@@ -39,6 +55,16 @@ spec:
             - secretRef:
                 name: tj-security-secret
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9001"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "false"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
             - name: TJ_MYSQL_USERNAME
               value: tj_aigc
             - name: TJ_MYSQL_PASSWORD
@@ -59,20 +85,23 @@ spec:
             limits:
               memory: 448Mi
           startupProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
@@ -82,7 +111,7 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
               readOnly: true
@@ -92,6 +121,7 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-aigc-service
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service

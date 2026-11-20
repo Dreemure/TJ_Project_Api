@@ -1,7 +1,10 @@
 package com.tjxt.tjcourse.Utils;
 
+import com.tjxt.tjcommon.Constants.PortalVisitorMetrics;
 import com.tjxt.tjcourse.Constants.CourseCacheKeys;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -9,6 +12,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +32,16 @@ public class CourseViewCounter {
     private static final Duration FLUSH_LOCK_TTL = Duration.ofSeconds(90);
 
     private static final DefaultRedisScript<Long> INCREMENT_SCRIPT = new DefaultRedisScript<>(
-            "redis.call('SADD', KEYS[2], ARGV[1]); return redis.call('INCRBY', KEYS[1], 1)",
+            """
+            redis.call('SADD', KEYS[2], ARGV[1])
+            local count = redis.call('INCRBY', KEYS[1], 1)
+            if ARGV[2] ~= '' then
+                redis.call('SETNX', KEYS[4], ARGV[3])
+                redis.call('SADD', KEYS[3], ARGV[2])
+                redis.call('EXPIRE', KEYS[3], ARGV[4])
+            end
+            return count
+            """,
             Long.class);
 
     private static final DefaultRedisScript<Long> SNAPSHOT_SCRIPT = new DefaultRedisScript<>("""
@@ -66,23 +79,40 @@ public class CourseViewCounter {
         this.redisTemplate = redisTemplate;
     }
 
+    @EventListener(ApplicationReadyEvent.class)
+    public void markVisitorTrackingStart() {
+        try {
+            redisTemplate.opsForValue().setIfAbsent(PortalVisitorMetrics.TRACKING_START_KEY,
+                    LocalDate.now(PortalVisitorMetrics.REPORT_ZONE).toString());
+        } catch (RuntimeException ex) {
+            log.warn("初始化课程访客统计日期失败，后续首次访问时重试", ex);
+        }
+    }
+
     /**
      * 增加一次课程浏览量。
      *
      * @param courseId 课程 id
+     * @param userId 登录用户 id，供跨课程的当天访客去重
      * @return 本次 Redis 活跃计数；Redis 暂时不可用时返回 0，详情接口仍可用，但这次浏览不会被虚报为已记录
      */
-    public long increment(Long courseId) {
+    public long increment(Long courseId, Long userId) {
         if (courseId == null) {
             return 0L;
         }
         try {
+            LocalDate day = LocalDate.now(PortalVisitorMetrics.REPORT_ZONE);
             Long value = redisTemplate.execute(
                     INCREMENT_SCRIPT,
                     List.of(
                             CourseCacheKeys.courseViewCount(courseId),
-                            CourseCacheKeys.courseViewDirtySet()),
-                    String.valueOf(courseId));
+                            CourseCacheKeys.courseViewDirtySet(),
+                            PortalVisitorMetrics.dayKey(day),
+                            PortalVisitorMetrics.TRACKING_START_KEY),
+                    courseId.toString(),
+                    userId == null ? "" : userId.toString(),
+                    day.toString(),
+                    Long.toString(PortalVisitorMetrics.RETENTION_SECONDS));
             return value == null ? 0L : value;
         } catch (RuntimeException ex) {
             log.warn("课程浏览量写入 Redis 失败，courseId={}", courseId, ex);

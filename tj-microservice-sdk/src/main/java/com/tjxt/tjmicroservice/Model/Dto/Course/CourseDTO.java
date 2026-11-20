@@ -57,6 +57,8 @@ public class CourseDTO {
     @Schema(description = "课程状态")
     private Byte status;
 
+    private Integer deleted;
+
     @Schema(description = "老师id")
     private Long teacher;
 

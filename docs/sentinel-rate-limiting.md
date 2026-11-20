@@ -100,23 +100,14 @@ Sentinel 的规则 JSON 字段名容易记错（比如 `burst` 不是 `burstCoun
 
 ## 五、怎么验证（本地）
 
+部署应用与基础设施后，Nacos 初始化 Job 会导入 Sentinel 规则。用两个终端分别转发 Dashboard 和网关端口。[Kubernetes 部署手册](kubernetes-deployment.md)
+
 ```powershell
-# 1. 起依赖（Nacos + MySQL + Redis + Sentinel Dashboard）
-docker compose -f docker/docker-compose.yaml up -d tj-mysql tj-redis tj-nacos tj-sentinel
-
-# 2. 导入配置（含 Sentinel 规则）
-powershell -NoProfile -ExecutionPolicy Bypass -File docker/nacos/import-nacos.ps1
-
-# 3. 起网关（本地跑时 dashboard 用 127.0.0.1:8858）
-mvn -o -pl tj-gateway spring-boot:run
-
-# 4. 打开 dashboard（sentinel / sentinel）
-#    http://127.0.0.1:8858   左侧应出现 gateway-service
-#    「流控规则」里应能看到 5 条 gw-flow 规则
-
-# 5. 压一下登录接口，观察被限流（阈值 10 QPS / IP）
-#    超过阈值时应返回 429，body 是 Sentinel 的 BlockException 信息
+kubectl -n tj port-forward svc/tj-sentinel 8858:8858
+kubectl -n tj port-forward svc/gateway-service 10010:10010
 ```
+
+访问 `http://127.0.0.1:8858`（学习环境默认账号 `sentinel/sentinel`）。通过网关访问登录接口后，在 Dashboard 中查看 `gateway-service` 的流控规则和通过／拦截曲线。
 
 **预期现象**：第 11 个/秒的登录请求返回 `429 Too Many Requests`，
 dashboard 的"实时监控"里能看到 pass/block 曲线。
@@ -128,9 +119,7 @@ dashboard 的"实时监控"里能看到 pass/block 曲线。
 - **未做集群限流**：当前是**单机内存**限流。网关多实例时，每个实例各自计数
   （总阈值 = 实例数 × 单机阈值）。要做全局精确限流需要 Sentinel 的集群流控
   （`sentinel-cluster-server`，依赖树里已有，但需要额外的 token server）。
-- **未实测限流生效**：本次完成了配置、依赖、规则、语法与交叉校验，
-  但**没有起容器实测**（需要 Nacos + MySQL + Redis + Dashboard 一起跑）。
-  验证步骤见第五节，实测结果待补。
+- **Kubernetes 实测待补**：第五节为当前验证步骤，第七节保留原本地环境的实测结果。
 - **熔断降级未配**：只配了限流（`gw-flow`）。`degrade` 规则需要先有稳定的
   慢调用/异常比例基线，否则容易误熔断，故本次不做。
 
@@ -138,7 +127,7 @@ dashboard 的"实时监控"里能看到 pass/block 曲线。
 
 ## 七、实测结果与实测中发现的两个真问题
 
-> 本节是**在容器里真跑过**之后的结论（最小环境：MySQL + Redis + Nacos + Sentinel + auth + gateway）。
+> 本节记录迁移到 Kubernetes 前的本地容器测试（MySQL、Redis、Nacos、Sentinel、auth、gateway）。
 > 配置写得对 ≠ 能跑起来 —— 下面两条都是只有实测才会暴露的。
 
 ### 7.1 🔴 缺 `sentinel-datasource-nacos`：网关**启动直接失败**
@@ -190,7 +179,4 @@ Caused by: NoClassDefFoundError: com/alibaba/csp/sentinel/datasource/nacos/Nacos
 
 ### 7.4 验证环境与清理
 
-最小环境只起了 6 个容器（mysql / redis / nacos / sentinel / auth / gateway），
-验证完已 `compose down -v --remove-orphans` 并删除拉取的镜像，无残留。
-`docker-compose.mtls-verify.yaml` 是**临时验证覆盖文件**（打开 TLS/mTLS 并挂载证书），
-配合 mTLS 验证使用；它不该留在仓库里当正式配置。
+测试环境在当时完成验证后已清理。当前的限流验证使用第五节的 Kubernetes Service 端口转发。

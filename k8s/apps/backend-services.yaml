@@ -7,6 +7,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -21,16 +23,30 @@ spec:
         app.kubernetes.io/name: auth-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: auth-service
           image: tj/tj-auth:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10011
             - name: grpc
               containerPort: 11011
+            - name: health
+              containerPort: 9001
           envFrom:
             - configMapRef:
                 name: tj-common-config
@@ -39,6 +55,16 @@ spec:
             - secretRef:
                 name: tj-security-secret
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9001"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "false"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
             - name: TJ_MYSQL_USERNAME
               value: tj_auth
             - name: TJ_MYSQL_PASSWORD
@@ -46,6 +72,10 @@ spec:
                 secretKeyRef:
                   name: tj-db-service-secrets
                   key: TJ_AUTH_DB_PASSWORD
+            - name: TJ_JWT_PRIVATE_KEY
+              value: file:/run/secrets/gateway-private-key/private_key.pem
+            - name: TJ_JWT_PUBLIC_KEY
+              value: file:/run/secrets/gateway-private-key/public_key.pem
           resources:
             requests:
               cpu: 100m
@@ -53,20 +83,23 @@ spec:
             limits:
               memory: 576Mi
           startupProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
@@ -76,9 +109,12 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
+              readOnly: true
+            - name: gateway-signing-key
+              mountPath: /run/secrets/gateway-private-key
               readOnly: true
       volumes:
         - name: logs
@@ -86,6 +122,11 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-auth-service
+            defaultMode: 0440
+        - name: gateway-signing-key
+          secret:
+            secretName: gateway-signing-key
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -115,6 +156,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -129,16 +172,30 @@ spec:
         app.kubernetes.io/name: user-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: user-service
           image: tj/tj-user:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10012
             - name: grpc
               containerPort: 11012
+            - name: health
+              containerPort: 9001
           envFrom:
             - configMapRef:
                 name: tj-common-config
@@ -147,6 +204,16 @@ spec:
             - secretRef:
                 name: tj-security-secret
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9001"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "false"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
             - name: TJ_MYSQL_USERNAME
               value: tj_user
             - name: TJ_MYSQL_PASSWORD
@@ -154,27 +221,46 @@ spec:
                 secretKeyRef:
                   name: tj-db-service-secrets
                   key: TJ_USER_DB_PASSWORD
+            - name: TJ_USER_DEMO_ADMIN_ENABLED
+              value: "false"
+            - name: TJ_USER_DEMO_STUDENT_ENABLED
+              value: "false"
+            - name: TJ_USER_BOOTSTRAP_ADMIN_PHONE
+              valueFrom:
+                secretKeyRef:
+                  name: tj-bootstrap-admin
+                  key: TJ_USER_BOOTSTRAP_ADMIN_PHONE
+                  optional: true
+            - name: TJ_USER_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-bootstrap-admin
+                  key: TJ_USER_BOOTSTRAP_ADMIN_PASSWORD
+                  optional: true
           resources:
             requests:
               cpu: 100m
-              memory: 256Mi
+              memory: 320Mi
             limits:
-              memory: 512Mi
+              memory: 640Mi
           startupProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
@@ -184,7 +270,7 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
               readOnly: true
@@ -194,6 +280,7 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-user-service
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -223,6 +310,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -237,16 +326,30 @@ spec:
         app.kubernetes.io/name: course-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: course-service
           image: tj/tj-course:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10013
             - name: grpc
               containerPort: 11013
+            - name: health
+              containerPort: 9001
           envFrom:
             - configMapRef:
                 name: tj-common-config
@@ -255,6 +358,16 @@ spec:
             - secretRef:
                 name: tj-security-secret
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9001"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "false"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
             - name: TJ_MYSQL_USERNAME
               value: tj_course
             - name: TJ_MYSQL_PASSWORD
@@ -269,20 +382,23 @@ spec:
             limits:
               memory: 640Mi
           startupProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
@@ -292,7 +408,7 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
               readOnly: true
@@ -302,6 +418,7 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-course-service
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -331,6 +448,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -345,16 +464,30 @@ spec:
         app.kubernetes.io/name: data-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: data-service
           image: tj/tj-data:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10014
             - name: grpc
               containerPort: 11014
+            - name: health
+              containerPort: 9001
           envFrom:
             - configMapRef:
                 name: tj-common-config
@@ -363,6 +496,16 @@ spec:
             - secretRef:
                 name: tj-security-secret
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9001"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "false"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
             - name: TJ_MYSQL_USERNAME
               value: tj_data
             - name: TJ_MYSQL_PASSWORD
@@ -373,24 +516,27 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 192Mi
+              memory: 288Mi
             limits:
-              memory: 384Mi
+              memory: 576Mi
           startupProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
@@ -400,7 +546,7 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
               readOnly: true
@@ -410,6 +556,7 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-data-service
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -439,6 +586,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -453,16 +602,30 @@ spec:
         app.kubernetes.io/name: exam-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: exam-service
           image: tj/tj-exam:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10015
             - name: grpc
               containerPort: 11015
+            - name: health
+              containerPort: 9001
           envFrom:
             - configMapRef:
                 name: tj-common-config
@@ -471,6 +634,16 @@ spec:
             - secretRef:
                 name: tj-security-secret
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9001"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "false"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
             - name: TJ_MYSQL_USERNAME
               value: tj_exam
             - name: TJ_MYSQL_PASSWORD
@@ -485,20 +658,23 @@ spec:
             limits:
               memory: 576Mi
           startupProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
@@ -508,7 +684,7 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
               readOnly: true
@@ -518,6 +694,7 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-exam-service
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -547,6 +724,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -561,16 +740,30 @@ spec:
         app.kubernetes.io/name: learning-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: learning-service
           image: tj/tj-learning:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10016
             - name: grpc
               containerPort: 11016
+            - name: health
+              containerPort: 9001
           envFrom:
             - configMapRef:
                 name: tj-common-config
@@ -579,6 +772,16 @@ spec:
             - secretRef:
                 name: tj-security-secret
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9001"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "false"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
             - name: TJ_MYSQL_USERNAME
               value: tj_learning
             - name: TJ_MYSQL_PASSWORD
@@ -593,20 +796,23 @@ spec:
             limits:
               memory: 640Mi
           startupProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
@@ -616,7 +822,7 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
               readOnly: true
@@ -626,6 +832,7 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-learning-service
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -655,6 +862,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -669,16 +878,30 @@ spec:
         app.kubernetes.io/name: media-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: media-service
           image: tj/tj-media:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10017
             - name: grpc
               containerPort: 11017
+            - name: health
+              containerPort: 9001
           envFrom:
             - configMapRef:
                 name: tj-common-config
@@ -687,6 +910,16 @@ spec:
             - secretRef:
                 name: tj-security-secret
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9001"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "false"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
             - name: TJ_MYSQL_USERNAME
               value: tj_media
             - name: TJ_MYSQL_PASSWORD
@@ -697,24 +930,27 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 192Mi
+              memory: 320Mi
             limits:
-              memory: 384Mi
+              memory: 640Mi
           startupProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
@@ -724,7 +960,7 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
               readOnly: true
@@ -734,6 +970,7 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-media-service
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -763,6 +1000,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -777,16 +1016,30 @@ spec:
         app.kubernetes.io/name: message-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: message-service
           image: tj/tj-message:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10018
             - name: grpc
               containerPort: 11018
+            - name: health
+              containerPort: 9001
           envFrom:
             - configMapRef:
                 name: tj-common-config
@@ -795,6 +1048,16 @@ spec:
             - secretRef:
                 name: tj-security-secret
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9001"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "false"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
             - name: TJ_MYSQL_USERNAME
               value: tj_message
             - name: TJ_MYSQL_PASSWORD
@@ -805,24 +1068,27 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 192Mi
+              memory: 288Mi
             limits:
-              memory: 384Mi
+              memory: 576Mi
           startupProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
@@ -832,7 +1098,7 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
               readOnly: true
@@ -842,6 +1108,7 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-message-service
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -870,7 +1137,9 @@ metadata:
     app.kubernetes.io/name: pay-service
     app.kubernetes.io/part-of: tj
 spec:
-  replicas: 1
+  replicas: 0
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -885,16 +1154,30 @@ spec:
         app.kubernetes.io/name: pay-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: pay-service
           image: tj/tj-pay:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10019
             - name: grpc
               containerPort: 11019
+            - name: health
+              containerPort: 9001
           envFrom:
             - configMapRef:
                 name: tj-common-config
@@ -902,7 +1185,20 @@ spec:
                 name: tj-runtime-secret
             - secretRef:
                 name: tj-security-secret
+            - secretRef:
+                name: tj-pay-secret
+                optional: true
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9001"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "false"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
             - name: TJ_MYSQL_USERNAME
               value: tj_pay
             - name: TJ_MYSQL_PASSWORD
@@ -917,20 +1213,23 @@ spec:
             limits:
               memory: 448Mi
           startupProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
@@ -940,7 +1239,7 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
               readOnly: true
@@ -950,6 +1249,7 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-pay-service
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -979,6 +1279,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -993,16 +1295,30 @@ spec:
         app.kubernetes.io/name: trade-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: trade-service
           image: tj/tj-trade:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10020
             - name: grpc
               containerPort: 11020
+            - name: health
+              containerPort: 9001
           envFrom:
             - configMapRef:
                 name: tj-common-config
@@ -1011,6 +1327,16 @@ spec:
             - secretRef:
                 name: tj-security-secret
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9001"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "false"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
             - name: TJ_MYSQL_USERNAME
               value: tj_trade
             - name: TJ_MYSQL_PASSWORD
@@ -1025,20 +1351,23 @@ spec:
             limits:
               memory: 640Mi
           startupProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
@@ -1048,7 +1377,7 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
               readOnly: true
@@ -1058,6 +1387,7 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-trade-service
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -1087,6 +1417,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -1101,16 +1433,30 @@ spec:
         app.kubernetes.io/name: search-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: search-service
           image: tj/tj-search:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10021
             - name: grpc
               containerPort: 11021
+            - name: health
+              containerPort: 9001
           envFrom:
             - configMapRef:
                 name: tj-common-config
@@ -1119,6 +1465,16 @@ spec:
             - secretRef:
                 name: tj-security-secret
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9001"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "false"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
             - name: TJ_MYSQL_USERNAME
               value: tj_search
             - name: TJ_MYSQL_PASSWORD
@@ -1133,20 +1489,23 @@ spec:
             limits:
               memory: 640Mi
           startupProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
@@ -1156,7 +1515,7 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
               readOnly: true
@@ -1166,6 +1525,7 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-search-service
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -1195,6 +1555,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -1209,16 +1571,30 @@ spec:
         app.kubernetes.io/name: remark-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: remark-service
           image: tj/tj-remark:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10022
             - name: grpc
               containerPort: 11022
+            - name: health
+              containerPort: 9001
           envFrom:
             - configMapRef:
                 name: tj-common-config
@@ -1227,6 +1603,16 @@ spec:
             - secretRef:
                 name: tj-security-secret
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9001"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "false"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
             - name: TJ_MYSQL_USERNAME
               value: tj_remark
             - name: TJ_MYSQL_PASSWORD
@@ -1237,24 +1623,27 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 192Mi
+              memory: 288Mi
             limits:
-              memory: 384Mi
+              memory: 576Mi
           startupProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
@@ -1264,7 +1653,7 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
               readOnly: true
@@ -1274,6 +1663,7 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-remark-service
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -1303,6 +1693,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -1317,16 +1709,30 @@ spec:
         app.kubernetes.io/name: promotion-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: promotion-service
           image: tj/tj-promotion:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10023
             - name: grpc
               containerPort: 11023
+            - name: health
+              containerPort: 9001
           envFrom:
             - configMapRef:
                 name: tj-common-config
@@ -1335,6 +1741,16 @@ spec:
             - secretRef:
                 name: tj-security-secret
           env:
+            - name: MANAGEMENT_SERVER_PORT
+              value: "9001"
+            - name: MANAGEMENT_SERVER_SSL_ENABLED
+              value: "false"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
             - name: TJ_MYSQL_USERNAME
               value: tj_promotion
             - name: TJ_MYSQL_PASSWORD
@@ -1345,24 +1761,27 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 224Mi
+              memory: 320Mi
             limits:
-              memory: 448Mi
+              memory: 640Mi
           startupProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/readiness
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /actuator/health/liveness
+              port: health
             periodSeconds: 20
             timeoutSeconds: 3
             failureThreshold: 3
@@ -1372,7 +1791,7 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
               readOnly: true
@@ -1382,6 +1801,7 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-promotion-service
+            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service

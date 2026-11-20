@@ -1,2 +1,2 @@
-canal.adapter-*.tar.gz
-release/logs/
+*
+!entrypoint.sh
