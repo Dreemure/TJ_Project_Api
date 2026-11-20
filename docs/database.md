@@ -1,6 +1,6 @@
 # 数据库
 
-> 14 个业务库 / **71 张表**，加上 Nacos 与 Seata 两个基础设施库。
+> 14 个业务库维护 **73 张物理表和 3 个报表视图**。Nacos 和 Seata 的 14 张基础设施表也收录在 ER 图中。
 > 这份文档说明"每个库存什么、表结构从哪来、搜索索引怎么同步"。
 >
 > 本地启动与重置数据库见 [`local-development.md`](local-development.md) §4。
@@ -12,8 +12,8 @@
 | 库 | 表数 | 服务的谁 | 表结构来源 |
 | :--- | ---: | :--- | :--- |
 | `tj_auth` | 8 | auth-service | 课程原始导出（含种子数据） |
-| `tj_user` | 2 | user-service | 课程原始导出（含种子数据） |
-| `tj_course` | 17 | course-service | 课程原始导出（含 `undo_log`） |
+| `tj_user` | 3 | user-service、mp-api | 基础表和小程序账号迁移 |
+| `tj_course` | 18 | course-service | 基础表、`undo_log` 和评价回复迁移 |
 | `tj_exam` | 6 | exam-service | 课程原始导出（含 `undo_log`） |
 | `tj_media` | 2 | media-service | 课程原始导出 |
 | `tj_message` | 7 | message-service | 课程原始导出 |
@@ -23,13 +23,11 @@
 | `tj_learning` | 10 | learning-service | **依据老项目实体重建**（含消息去重表，无种子数据） |
 | `tj_promotion` | 5 | promotion-service | **依据老项目实体重建**（含 Seata `undo_log`，无种子数据） |
 | `tj_remark` | 2 | remark-service | **依据老项目实体重建**（无种子数据） |
-| `tj_data` | 0 | data-service | 空库（只为让服务能启动） |
+| `tj_data` | 0 | data-service | 迁移 003/004 创建 3 个报表视图 |
 | `tj_aigc` | 3 | aigc-service | 学习助手会话、知识资料和调用统计 |
 
-> ⚠️ **注意 `tj_learning` / `tj_promotion` / `tj_remark` / `tj_data` 这四个库**：
-> 前三个的表结构是按老项目实体（字段名/类型/注释）**反推**的，
-> 字段长度、索引、唯一约束可能与课程官方 DDL 有差异，而且**没有种子数据**。
-> `tj_data` 是因为老数据服务用 Redis 实现（没有 `@TableName` 实体），所以只建空库。
+> `tj_learning`、`tj_promotion` 和 `tj_remark` 的表结构按老项目实体重建。
+> 字段长度、索引和唯一约束可能与课程原始 DDL 有差异。这三个库的基础脚本无种子数据。
 >
 > 若你拿到官方 DDL，直接用官方版本替换 `db/schema.sql` 里对应段落即可
 > （替换时保留 `CREATE DATABASE` / `USE` 语句）。重建的 DDL 在文件里带 `-- 说明：` 注释块标注。
@@ -40,15 +38,17 @@
 
 | 文件 | 内容 |
 | :--- | :--- |
-| `db/schema.sql` | 14 个业务库 / 71 张表（含种子数据）。**结构的唯一事实来源** —— 新表直接加在这里，本项目不维护增量迁移脚本 |
+| `db/schema.sql` | 14 个业务库的 71 张基础表与种子数据 |
+| `db/migrations/` | 评价回复表、订单课程名称数据修复和报表视图 |
+| `TJ_Project_Mp_Api/db/migrations/001_mp_tables.sql` | 小程序 BFF 仓库的 `tj_user.mp_account` 建表脚本 |
 | `db/nacos-seata.sql` | `nacos` 库（10 张表 + 默认管理员 `nacos/nacos`）与 `seata` 库（4 张事务表） |
-| `db/ER/tianji-xuetang-api-er.dbml` | 天机学堂 API 的 DBML 模型，用于查看 ER 图 |
+| [`db/ER/tianji-xuetang.drawdb.json`](../db/ER/tianji-xuetang.drawdb.json) | 带坐标、分区和主要关系线的 DrawDB 图 |
+| [`db/ER/tianji-xuetang-api-er.dbml`](../db/ER/tianji-xuetang-api-er.dbml) | 带库名、字段索引及业务关系的 DBML 模型 |
 
-两个 SQL 通过 Kubernetes ConfigMap 挂载到 MySQL 的 `docker-entrypoint-initdb.d` 挂载为
-`01-schema.sql` / `02-nacos-seata.sql`，
-**只在数据卷为空（首次启动）时执行一次**。
+基础 SQL 由 Kubernetes ConfigMap 挂载到 MySQL 的 `docker-entrypoint-initdb.d`。
+`01-schema-*.sql` 和 `99-nacos-seata.sql` 在空数据卷首次启动时执行。`tj-db-service-users-init` 和 `tj-mp-db-init` Job 分别运行后端与小程序迁移。
 
-> ⚠️ **改 SQL 文件不会自动生效**。表结构变更要在运行中的 MySQL 里手动补 DDL。
+> 更新基础 SQL 后，已有 MySQL 数据卷需要执行对应的增量 DDL。
 > 使用独立测试集群或全新 PVC 验证初始化，保留已有数据卷。
 
 课程浏览量使用 `course_view_flush_log` 记录 Redis 已处理批次。它和 `course.view_count` 的累加在同一个 MySQL 事务中完成，定时任务重复执行同一批次时不会重复增加。每轮默认最多处理 200 个批次（`tj.course.views.flush-max-batches`），积压时先处理已生成的批次，新浏览继续按课程累计。已有数据库需要先执行 `db/schema.sql` 中该表的建表段，再发布课程服务。
@@ -70,14 +70,13 @@
 
 ## 3. 查看 ER 图
 
-`db/ER/tianji-xuetang-api-er.dbml` 是本项目的 **DBML** 模型文件。打开 <https://www.drawdb.app/> 或
-<https://dbdiagram.io/>，导入 DBML 即可查看/编辑 ER 图。
+在 DrawDB 中选择 **MySQL → 文件 → 导入 → JSON**，打开 [DrawDB 图](../db/ER/tianji-xuetang.drawdb.json)。图中预排了 16 个业务和基础设施区域，表间留有走线通道。保持编辑器默认的注释显示设置，可按图中排版查看字段和连线。 [DrawDB](https://www.drawdb.app/)
 
-两点说明：
+需要查看全部业务关系或编辑模型时，在 dbdiagram 打开 [DBML 文件](../db/ER/tianji-xuetang-api-er.dbml)，可按账号鉴权、课程学习、交易支付、消息与助手、基础设施切换视图。实线对应数据库外键，虚线对应业务关联。 [dbdiagram](https://dbdiagram.io/)
 
-1. **DBML 没有"库"的概念**，所以多个库里的同名表（如 `tj_course` / `tj_exam` / `tj_trade`
-   都有的 `undo_log`）只画一次，文件里用 `TableGroup` 和注释标出归属。
-2. 仓库里**没有** `ER.json`（历史 README 写错了），请使用上面的 `.dbml` 文件。
+两份图都覆盖基础结构和迁移定义的 **87 张物理表**。课程、考试、交易和优惠库的四张 `undo_log` 各自保留。`tj_data.today_metrics`、`tj_data.dashboard_daily`、`tj_data.dashboard_course_totals` 是报表视图。赛季积分榜 `points_board_<season>` 按部署数据生成，图中保留其模板 `points_board`。
+
+DrawDB 会提示六张表没有主键。四张 Seata `undo_log` 使用 `(xid, branch_id)` 复合唯一索引，`nacos.roles` 使用 `(username, role)`，`nacos.permissions` 使用 `(role, resource, action)`。图中按建表 SQL 保留这些索引。
 
 ---
 

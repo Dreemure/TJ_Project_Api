@@ -1,1506 +1,1781 @@
-// 天机学堂 API 数据库关系图
-// 数据库归属按 db/schema.sql 中的 USE 语句整理。DBML 本身没有数据库命名空间，
-// 因此同名的 Seata undo_log 只绘制一次，并在各业务库分组说明其余副本。
-// 跨库关系使用 Ref 表达，实际约束由应用服务维护。
+// 表结构来自 db/schema.sql、db/nacos-seata.sql 和主后端、小程序 BFF 的建表迁移。
+// 实线表示已声明的 MySQL 外键。虚线表示按 ID 关联的业务关系。
 Project tianji_xuetang_api_er {
   database_type: 'MySQL'
-  Note: '天机学堂 14 个业务库的表结构与跨服务关系。'
-}
-
-Table account_role [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '主键' ]
-	account_id bigint [ not null, note: '账户id' ]
-	role_id bigint [ not null, note: '角色id' ]
-}
-
-Table login_record [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '主键' ]
-	user_id bigint [ not null, note: '用户id' ]
-	cell_phone char(11) [ not null, unique, note: '手机号码' ]
-	login_time datetime [ not null, note: '登录时间' ]
-	logout_time datetime [ not null, note: '登出时间' ]
-	duration bigint [ default: 0, note: '登录时长，单位是秒' ]
-	ipv4 varchar(15) [ not null ]
-}
-
-Table menu [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '主键' ]
-	parent_id bigint [ not null, default: 0, note: '父菜单id，默认0代表没有父菜单' ]
-	has_children tinyint [ not null, default: 0, note: '是否有子菜单，默认false' ]
-	label varchar(16) [ not null, default: '""', note: '菜单文本' ]
-	path varchar(255) [ not null, default: '""', note: '菜单路径' ]
-	icon varchar(32) [ not null ]
-	priority tinyint [ not null, default: 127, note: '顺序，默认127' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, default: 0, note: '创建者id' ]
-	updater bigint [ not null, default: 0, note: '更新者id' ]
-	dep_id bigint [ not null, default: 0, note: '部门id' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除，默认0' ]
-}
-
-Table privilege [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '主键' ]
-	menu_id bigint [ default: NULL, note: '菜单id' ]
-	intro varchar(255) [ not null, default: '""', note: '权限说明' ]
-	method varchar(16) [ not null, default: '""', note: 'API权限的请求方式' ]
-	uri varchar(255) [ not null, default: '""', note: 'API权限的请求路径' ]
-	internal tinyint [ not null, default: 0, note: '是否是内部接口权限，默认false' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, default: 0, note: '创建者id' ]
-	updater bigint [ not null, default: 0, note: '更新者id' ]
-	dep_id bigint [ not null, default: 0, note: '部门id' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除，默认0' ]
-}
-
-Table role [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '主键' ]
-	code varchar(64) [ not null, note: '角色代号，例如：admin' ]
-	name varchar(255) [ not null, note: '角色名称' ]
-	type tinyint [ not null, default: 1, note: '角色类型：0-固定角色（不可选）1-自定义角色' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, default: 0, note: '创建者id' ]
-	updater bigint [ not null, default: 0, note: '更新者id' ]
-	dep_id bigint [ not null, default: 0, note: '部门id' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除，默认0' ]
-}
-
-Table role_menu [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null ]
-	role_id bigint [ not null, note: '角色id' ]
-	menu_id bigint [ not null, note: '菜单id' ]
-}
-
-Table role_privilege [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique ]
-	role_id bigint [ not null, note: '角色id' ]
-	privilege_id bigint [ not null, note: '权限id' ]
-}
-
-Table category [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '课程分类id' ]
-	name varchar(50) [ not null, note: '分类名称' ]
-	parent_id bigint [ not null, default: 0, note: '父分类id，一级分类父id为0' ]
-	level integer [ not null, note: '分类级别，1,2,3：代表一级分类，二级分类，三级分类' ]
-	priority integer [ not null, default: 1, note: '同级目录优先级，数字越小优先级越高，可以重复' ]
-	status tinyint [ not null, note: '课程分类状态，1：正常，2：禁用' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, default: 0, note: '创建者' ]
-	updater bigint [ not null, default: 0, note: '更新者' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除' ]
-}
-
-Table user [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '主键' ]
-	username varchar(32) [ not null, note: '用户名' ]
-	cell_phone varchar(11) [ not null, note: '手机号' ]
-	password varchar(255) [ not null, note: '密码' ]
-	type tinyint [ not null, default: 0, note: '用户类型：1-员工, 2-普通学员，3-老师' ]
-	status tinyint [ not null, default: 1, note: '账户状态：0-禁用 1-正常' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ default: NULL, note: '创建者id' ]
-	updater bigint [ not null, default: 0, note: '更新者id' ]
-
-	indexes {
-		(username) [ name: 'username_idx', unique ]
-		(cell_phone, type) [ name: 'cell_idx', unique ]
-		(type) [ name: 'type_idx' ]
-	}
-}
-
-Table user_detail [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '关联用户id' ]
-	type tinyint [ not null, default: 2, note: '用户类型：1-员工, 2-普通学员，3-老师' ]
-	name varchar(64) [ not null ]
-	gender tinyint [ not null, note: '性别：0-男性，1-女性' ]
-	icon varchar(255) [ default: NULL, note: '头像地址' ]
-	email varchar(255) [ default: NULL, note: '邮箱' ]
-	qq varchar(18) [ default: NULL, note: 'QQ号码' ]
-	birthday date [ default: NULL, note: '生日' ]
-	job varchar(32) [ default: NULL, note: '岗位' ]
-	province varchar(32) [ default: NULL, note: '省' ]
-	city varchar(255) [ default: NULL, note: '市' ]
-	district varchar(32) [ default: NULL, note: '区' ]
-	intro varchar(512) [ default: NULL, note: '个人介绍' ]
-	photo varchar(255) [ default: NULL, note: '形象照地址' ]
-	role_id bigint [ default: NULL, note: '角色id' ]
-	course_amount smallint [ default: 0, note: '购买课程数量，学生才有该字段信息' ]
-	create_time datetime [ note: '创建时间' ]
-	update_time datetime [ note: '更新时间' ]
-	creater bigint [ default: NULL, note: '创建者id' ]
-	updater bigint [ default: 0, note: '更新者id' ]
-	dep_id bigint [ not null, default: 0, note: '部门id' ]
-}
-
-// tj_auth：客户端请求签名公钥
-Table user_sign_key [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '主键' ]
-	key_id varchar(64) [ not null, unique, note: '客户端生成的密钥标识' ]
-	user_id bigint [ not null, note: '所属用户id' ]
-	public_key varchar(512) [ not null, note: 'SPKI DER 公钥的 Base64url 编码' ]
-	algorithm varchar(32) [ not null, default: 'ES256', note: '签名算法' ]
-	status tinyint [ not null, default: 1, note: '状态：1启用，0停用' ]
-	last_used_time datetime [ default: NULL, note: '最近一次验签成功时间' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除' ]
-
-	indexes {
-		(key_id) [ name: 'uk_key_id', unique ]
-		(user_id) [ name: 'idx_user_id' ]
-	}
-}
-
-Table course [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '课程草稿id，对应正式草稿id' ]
-	name varchar(80) [ not null, note: '课程名称' ]
-	course_type tinyint [ not null, default: 2, note: '课程类型，1：直播课，2：录播课' ]
-	cover_url varchar(255) [ not null, note: '封面链接' ]
-	first_cate_id bigint [ not null, note: '一级课程分类id' ]
-	second_cate_id bigint [ not null, note: '二级课程分类id' ]
-	third_cate_id bigint [ not null, note: '三级课程分类id' ]
-	free tinyint [ not null, default: 0, note: '售卖方式0付费，1：免费' ]
-	price integer [ not null, note: '课程价格，单位为分' ]
-	template_type tinyint [ not null, default: 1, note: '模板类型，1：固定模板，2：自定义模板' ]
-	template_url varchar(255) [ not null, default: '""', note: '自定义模板的连接' ]
-	status tinyint [ not null, note: '课程状态，1：待上架，2：已上架，3：下架，4：已完结' ]
-	purchase_start_time datetime [ not null, note: '课程购买有效期开始时间' ]
-	purchase_end_time datetime [ not null, note: '课程购买有效期结束时间' ]
-	step tinyint [ not null, note: '信息填写进度' ]
-	score integer [ not null, default: 0, note: '课程评价得分，45代表4.5星' ]
-	view_count bigint [ not null, default: 0, note: '累计浏览量，由 Redis 定时汇总写入' ]
-	version integer [ not null, default: 0, note: '课程内容和状态的更新版本' ]
-	media_duration integer [ default: NULL, note: '课程总时长' ]
-	valid_duration integer [ not null, note: '课程有效期，单位月' ]
-	section_num integer [ not null, note: '课程总节数，包括练习' ]
-	dep_id bigint [ not null, note: '部门id' ]
-	publish_times integer [ not null, default: 1, note: '发布次数' ]
-	publish_time datetime [ default: NULL, note: '最近一次发布时间' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, note: '创建人' ]
-	updater bigint [ note: '更新人' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除' ]
-}
-
-// Redis 浏览量批次落库记录；与课程累计值在同一 MySQL 事务中写入
-Table course_view_flush_log [headercolor: #4b7f52] {
-	batch_id varchar(64) [ pk, not null, note: 'Redis 生成的浏览量批次号' ]
-	course_id bigint [ not null, note: '课程id' ]
-	delta bigint [ not null, note: '本批次增加的浏览量' ]
-	created_time datetime [ not null, note: '批次首次写入时间' ]
-
-	indexes {
-		(course_id, created_time) [ name: 'idx_course_view_flush_log_course_time' ]
-	}
-}
-
-Table course_catalogue [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '课程目录id' ]
-	name varchar(255) [ not null, note: '目录名称' ]
-	trailer tinyint [ not null, default: 0, note: '是否支持试看' ]
-	course_id bigint [ not null, note: '课程id' ]
-	type tinyint [ not null, note: '目录类型1：章，2：节，3：测试' ]
-	parent_catalogue_id bigint [ not null, note: '所属章id，只有小节和测试有该值，章没有，章默认为0' ]
-	media_id bigint [ not null, default: 0, note: '媒资id' ]
-	video_id bigint [ not null, note: '视频id' ]
-	video_name varchar(255) [ not null, default: '""', note: '视频名称' ]
-	living_start_time datetime [ default: NULL, note: '直播开始时间' ]
-	living_end_time datetime [ default: NULL, note: '直播结束时间' ]
-	play_back tinyint [ not null, default: 0, note: '是否支持回放' ]
-	media_duration integer [ not null, default: 0, note: '视频时长，以秒为单位' ]
-	c_index integer [ not null, default: 0, note: '用于章节排序' ]
-	dep_id bigint [ not null, note: '部门id' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, default: 0, note: '创建人' ]
-	updater bigint [ not null, default: 0, note: '更新人' ]
-	deleted bigint [ not null, default: 0, note: '逻辑删除' ]
-}
-
-Table course_cata_subject_draft [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '小节题目关系id' ]
-	course_id bigint [ default: NULL, note: '课程Id' ]
-	cata_id bigint [ not null, note: '小节id' ]
-	subject_id bigint [ not null, note: '题目id' ]
-}
-
-// tj_course：正式课程小节与题目关系
-Table course_cata_subject [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '小节题目关系id' ]
-	course_id bigint [ default: NULL, note: '课程id' ]
-	cata_id bigint [ not null, note: '小节id' ]
-	subject_id bigint [ not null, note: '题目id' ]
-	create_time datetime [ default: NULL, note: '创建时间' ]
-}
-
-Table course_content [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '课程内容id' ]
-	course_introduce varchar(512) [ not null, note: '课程介绍' ]
-	use_people varchar(255) [ not null, note: '适用人群' ]
-	course_detail varchar(1024) [ not null, note: '课程详情' ]
-	dep_id bigint [ not null, default: 0, note: '部门id' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, note: '创建人' ]
-	updater bigint [ not null, note: '更新人' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除' ]
-}
-
-Table course_draft [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '课程草稿id，对应正式草稿id' ]
-	name varchar(80) [ not null, note: '课程名称' ]
-	course_type tinyint [ not null, default: 2, note: '课程类型，1：直播课，2：录播课' ]
-	cover_url varchar(255) [ not null, note: '封面链接' ]
-	first_cate_id bigint [ not null, note: '一级课程分类id' ]
-	second_cate_id bigint [ not null, default: 0, note: '二级课程分类id' ]
-	third_cate_id bigint [ not null, default: 0, note: '三级课程分类id' ]
-	free tinyint [ not null, default: 0, note: '售卖方式0付费，1：免费' ]
-	price integer [ not null, note: '课程价格，单位为分' ]
-	template_type tinyint [ not null, default: 1, note: '模板类型，1：固定模板，2：自定义模板' ]
-	template_url varchar(255) [ not null, note: '自定义模板的连接' ]
-	status tinyint [ not null, default: 0, note: '课程状态，0：待上架，1：已上架，2：下架，3：已完结' ]
-	purchase_start_time datetime [ default: NULL, note: '课程购买有效期开始时间' ]
-	purchase_end_time datetime [ default: NULL, note: '课程购买有效期结束时间' ]
-	step tinyint [ not null, note: '信息填写进度，1：基本信息已经保存，2：课程目录已经保存，3：课程视频已保存，4：课程题目已保存，5：课程老师已经保存' ]
-	score integer [ not null, default: 0, note: '课程评价得分，45代表4.5星' ]
-	media_duration integer [ not null, default: 0, note: '视频总时长' ]
-	valid_duration integer [ not null, default: 0, note: '课程有效期，单位月' ]
-	section_num integer [ not null, default: 0, note: '课程总节数' ]
-	can_update tinyint [ not null, default: 1, note: '是否可以更新' ]
-	dep_id bigint [ not null, default: 0, note: '部门id' ]
-	publish_time datetime [ default: NULL, note: '最近一次发布时间' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, default: 0, note: '创建人' ]
-	updater bigint [ not null, default: 0, note: '更新人' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除' ]
-	version integer [ not null, default: 0, note: '课程草稿更新版本' ]
-}
-
-Table course_subject [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '课程题目关系列表' ]
-	course_id bigint [ not null, note: '课程Id' ]
-	subject_id bigint [ not null, note: '题目id' ]
-}
-
-Table course_teacher [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique ]
-	course_id bigint [ not null, note: '课程id' ]
-	teacher_id bigint [ not null, note: '教师id' ]
-	is_show tinyint [ not null, default: 0, note: '用户端是否展示' ]
-	c_index integer [ not null, note: '序号' ]
-	dep_id bigint [ not null, note: '部门id' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, note: '创建人' ]
-	updater bigint [ not null, note: '更新人' ]
-	deleted tinyint [ not null, note: '逻辑删除' ]
-}
-
-Table subject [headercolor: #175e7a] {
-	id integer [ pk, increment, not null, unique, note: '题目id' ]
-	name varchar(512) [ not null, note: '题干' ]
-	subject_type tinyint [ not null, note: '题目类型，1：单选题，2：多选题，3：不定向选择题，4：判断题，5：主观题' ]
-	difficulty tinyint [ not null, note: '难易度，1：简单，2：中等，3：困难' ]
-	option1 varchar(512) [ not null, default: '""', note: '选择题答案1' ]
-	option2 varchar(512) [ not null, default: '""', note: '选择题答案2' ]
-	option3 varchar(512) [ not null, default: '""', note: '选择题答案2' ]
-	option4 varchar(512) [ not null, default: '""', note: '选择题答案4' ]
-	option5 varchar(512) [ not null, default: '""', note: '选择题答案5' ]
-	option6 varchar(512) [ not null, default: '""', note: '选择题答案6' ]
-	option7 varchar(512) [ not null, note: '选择题答案7' ]
-	option8 varchar(512) [ not null, note: '选择题答案8' ]
-	option9 varchar(512) [ not null, note: '选择题答案9' ]
-	option10 varchar(512) [ not null, note: '选择题答案10' ]
-	answer varchar(80) [ not null, note: '选择题正确答案1到10，如果有多个答案，中间使用逗号隔开，如果是判断题，1：代表正确，其他代表错误' ]
-	analysis varchar(1024) [ not null, default: '""', note: '答案解析' ]
-	use_times integer [ not null, default: 0, note: '引用次数' ]
-	answer_times integer [ not null, default: 0, note: '回答次数' ]
-	score integer [ not null, note: '分值' ]
-	dep_id bigint [ default: NULL, note: '部门id' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, note: '创建人' ]
-	updater bigint [ not null, note: '更新人' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除' ]
-}
-
-Table subject_category [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique ]
-	subject_id bigint [ not null, note: '题目Id' ]
-	first_cate_id bigint [ not null, note: '一级课程分类id' ]
-	second_cate_id bigint [ default: NULL, note: '二级课程分类id' ]
-	third_cate_id bigint [ default: NULL, note: '三级课程分类id' ]
-}
-
-Table question [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique ]
-	name varchar(512) [ not null, note: '题干' ]
-	type tinyint [ not null, note: '题目类型，1：单选题，2：多选题，3：不定向选择题，4：判断题，5：主观题' ]
-	cate_id1 bigint [ not null, note: '1级课程分类id' ]
-	cate_id2 bigint [ not null, note: '2级课程分类id' ]
-	cate_id3 bigint [ not null, note: '3级课程分类id' ]
-	difficulty tinyint [ not null, note: '难易度，1：简单，2：中等，3：困难' ]
-	answer_times integer [ not null, default: 0, note: '回答次数' ]
-	correct_times integer [ not null, default: 0, note: '回答正确次数' ]
-	score integer [ not null, note: '分值' ]
-	dep_id bigint [ default: NULL, note: '部门id' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, default: 1, note: '创建人' ]
-	updater bigint [ not null, default: 1, note: '更新人' ]
-}
-
-Table question_biz [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique ]
-	biz_id bigint [ default: NULL, note: '业务id，要关联问题的某业务id，例如小节id' ]
-	question_id bigint [ default: NULL, note: '问题id' ]
-
-	indexes {
-		(biz_id, question_id) [ name: 'biz_id' ]
-	}
-}
-
-Table question_detail [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '题目id' ]
-	options json [ note: '选择题选项，json数组格式' ]
-	answer varchar(40) [ not null, note: '选择题正确答案1到10，如果有多个答案，中间使用逗号隔开，如果是判断题，1：代表正确，其他代表错误' ]
-	analysis varchar(1024) [ not null, note: '答案解析' ]
-}
-
-Table file [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '主键，文件id' ]
-	key varchar(255) [ not null, note: '文件在云端的唯一标示，例如：aaa.jpg' ]
-	filename varchar(255) [ not null, note: '文件上传时的名称' ]
-	request_id varchar(64) [ default: NULL, note: '请求id' ]
-	status tinyint [ not null, note: '状态：1-待上传 2-已上传,未使用 3-已使用' ]
-	platform tinyint [ not null, default: 1, note: '平台：1-腾讯，2-阿里' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '创建时间' ]
-	creater bigint [ not null, default: 0, note: '创建人' ]
-	updater bigint [ not null, default: 0, note: '更新人' ]
-	dep_id bigint [ not null, default: 0, note: '部门id' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除，默认0' ]
-}
-
-Table media [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '主键' ]
-	file_id varchar(32) [ not null, note: '文件在云端的唯一标示，例如：387702302659783576' ]
-	filename varchar(255) [ not null, default: '""' ]
-	media_url varchar(255) [ not null, default: '""', note: '媒体播放地址' ]
-	cover_url varchar(255) [ not null, default: '""', note: '媒体封面地址' ]
-	duration double [ not null, default: 0, note: '视频时长，单位秒' ]
-	size bigint [ not null, default: 0, note: '视频大小，单位是字节' ]
-	request_id varchar(32) [ not null, default: '""', note: '请求id' ]
-	status tinyint [ not null, default: 1, note: '状态：1-上传中，2-已上传' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	uodate_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, default: 1, note: '创建人' ]
-	updater bigint [ not null, default: 1, note: '更新人' ]
-	dep_id bigint [ not null, default: 0, note: '部门id' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除，默认0' ]
-}
-
-
-Table notice_task [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '公告任务id' ]
-	template_id bigint [ not null, note: '任务对应的通知模板id' ]
-	biz_id bigint [ default: NULL, note: '通知点击后的跳转目标业务id（如课程id）；为空表示不跳转' ]
-	biz_type varchar(32) [ default: NULL, note: '跳转目标的业务类型，如 COURSE/QA/NOTE；为空表示不跳转' ]
-	name varchar(128) [ not null, note: '任务名称' ]
-	partiat bit(1) [ not null, default: 0, note: '否是部分人的通告，默认false' ]
-	push_time datetime [ default: NULL, note: '任务预期执行时间' ]
-	interval integer [ default: NULL, note: '务延迟执行时间间隔，单位是分钟' ]
-	expire_time datetime [ default: NULL, note: '任务失效时间' ]
-	max_times integer [ default: 1, note: '任务重复执行次数上限，1则只发一次' ]
-	finished bit(1) [ default: 0, note: '任务是否完成，默认false' ]
-	creater bigint [ not null, note: '创建人' ]
-	updater bigint [ not null, note: '更新人' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-}
-
-Table notice_task_target [headercolor: #175e7a] {
-	id bigint [ not null, note: '任务id' ]
-	target_id bigint [ not null, note: '目标用户id' ]
-
-	indexes {
-		(id, target_id) [ pk, name: 'pk_notice_task_target' ]
-	}
-}
-
-Table notice_template [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '通知模板id' ]
-	name varchar(50) [ not null, note: '通知模板名称' ]
-	code varchar(50) [ not null, note: '模板代号，例如：verify-code' ]
-	type tinyint [ not null, note: '通知类型：0-系统通知，1-笔记通知，2-问答通知，3-其它通知' ]
-	status tinyint [ not null, default: 0, note: '模板状态:  0-草稿，1-使用中，2-停用' ]
-	title varchar(50) [ default: NULL, note: '通知标题，短信模板可以不填' ]
-	content varchar(255) [ not null, note: '通知内容模板' ]
-	is_sms_template tinyint [ not null, default: 0, note: '是否是短信模板，默认false' ]
-	creater bigint [ not null, note: '创建人' ]
-	updater bigint [ not null, note: '更新人' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-
-	indexes {
-		(code) [ name: 'idx_code' ]
-	}
-}
-
-Table public_notice [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '通知公告' ]
-	title varchar(50) [ not null, note: '公告标题' ]
-	content varchar(255) [ not null, note: '公告通知内容，可以存放公告消息模板' ]
-	type tinyint [ not null, default: 0, note: '通知类型：0-系统通知，1-笔记通知，2-问答通知，3-其它通知' ]
-	biz_id bigint [ default: NULL, note: '通知点击后的跳转目标业务id（如课程id）；为空表示不跳转' ]
-	biz_type varchar(32) [ default: NULL, note: '跳转目标的业务类型，如 COURSE/QA/NOTE；为空表示不跳转' ]
-	push_time datetime [ not null, note: '通知发布时间' ]
-	expire_time datetime [ not null, note: '通知失效时间' ]
-}
-
-Table sms_third_platform [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique ]
-	name varchar(6) [ not null, note: '短信平台名称' ]
-	code varchar(255) [ not null, note: '短信平台代码，例如：ali' ]
-	priority integer [ not null, default: 0, note: '数字越小优先级越高，最小为0' ]
-	status integer [ not null, default: 1, note: '短信平台状态：0-禁用，1-启用' ]
-	creater bigint [ not null, note: '创建人' ]
-	updater bigint [ not null, note: '更新人' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-}
-
-Table user_inbox [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '用户通知id' ]
-	user_id bigint [ not null, note: '用户id' ]
-	type tinyint [ default: 4, note: '通知类型：0-系统通知，1-笔记通知，2-问答通知，3-其它通知，4-私信' ]
-	title varchar(64) [ default: '""', note: '通知标题' ]
-	content varchar(255) [ not null, note: '通知或私信内容' ]
-	biz_id bigint [ default: NULL, note: '跳转目标的业务id，例如问答id/笔记id；系统通知为空' ]
-	biz_type varchar(32) [ default: NULL, note: '跳转目标的业务类型，如 QA/NOTE/COURSE；系统通知为空' ]
-	biz_ext varchar(64) [ default: NULL, note: '跳转目标的附加参数（如 LEARNING 落点需要的小节id）；为空表示不需要' ]
-	notice_id bigint [ default: NULL, note: '来源公告id（public_notice.id）；为空表示不是拉取公告产生的' ]
-	is_read tinyint [ not null, default: 0, note: '公告是否已读' ]
-	publisher bigint [ not null, default: 0, note: '通知的发送者id，0则代表是系统' ]
-	push_time datetime [ not null, note: '创建时间' ]
-	expire_time datetime [ not null, note: '过期时间，一旦过期用户端不在展示' ]
-
-	indexes {
-		(user_id) [ name: 'user_id' ]
-		(push_time) [ name: 'push_time' ]
-	}
-}
-
-Table pay_channel [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '支付渠道id' ]
-	name varchar(50) [ not null, note: '支付渠道名称' ]
-	channel_code varchar(30) [ not null, note: '支付渠道编码，用于获取支付实现' ]
-	channel_priority integer [ not null, note: '渠道优先级，数字越小优先级越高' ]
-	channel_icon varchar(255) [ not null, note: '渠道图标' ]
-	status tinyint [ not null, default: 1, note: '支付渠道状态，1：使用中，2：停用' ]
-	creater bigint [ not null, note: '创建人' ]
-	updater bigint [ not null, note: '更新人' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-}
-
-Table refund_order [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '主键' ]
-	biz_order_no bigint [ not null, note: '业务端已支付的订单id' ]
-	biz_refund_order_no bigint [ not null, note: '业务端要退款的订单id，也就是子订单id' ]
-	pay_order_no bigint [ not null, note: '付款时传入的支付单号' ]
-	refund_order_no bigint [ not null, note: '退款单号，每次退款的唯一标示' ]
-	refund_amount integer [ not null, note: '本次退款金额，单位分' ]
-	total_amount integer [ not null, note: '总金额，单位分' ]
-	is_split tinyint [ not null, default: 0, note: '是否是拆单退款，默认false' ]
-	pay_channel_code varchar(30) [ not null, default: '0', note: '支付渠道编码' ]
-	result_code varchar(64) [ default: '""', note: '第三方交易编码' ]
-	result_msg varchar(255) [ default: '""', note: '第三方交易信息' ]
-	status tinyint [ not null, note: '退款状态，0：未提交，1：退款中，2：退款失败，3：退款成功' ]
-	refund_channel varchar(255) [ default: NULL, note: '退款渠道' ]
-	notify_failed_times integer [ not null, default: 0, note: '业务端退款通知失败次数' ]
-	notify_status tinyint [ not null, default: 0, note: '退款接口通知状态，0：待通知，1：通知成功，2：通知中，3：通知失败' ]
-	create_time datetime [ not null, note: '退款单据创建时间' ]
-	update_time datetime [ not null, note: '退款单据修改时间' ]
-	creater bigint [ not null, default: 0, note: '单据创建人，一般手动对账产生的单据才有值' ]
-	updater bigint [ not null, default: 0, note: '单据修改人，一般手动对账产生的单据才有值' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除' ]
-
-	indexes {
-		(biz_refund_order_no) [ name: 'index_biz_order_id' ]
-		(create_time) [ name: 'index_create_time' ]
-		(refund_order_no) [ name: 'index_refund_order_id' ]
-	}
-}
-
-Table pay_order [headercolor: #175e7a] {
-	id integer [ pk, increment, not null, unique, note: '主键' ]
-	biz_order_no bigint [ not null, note: '业务订单号' ]
-	pay_order_no bigint [ not null, default: 0, note: '支付单号' ]
-	biz_user_id bigint [ not null, note: '支付用户id' ]
-	pay_channel_code varchar(30) [ not null, default: '0', note: '支付渠道编码' ]
-	amount integer [ not null, note: '支付金额，单位位分' ]
-	pay_type tinyint [ not null, default: 4, note: '支付类型，1：h5,2:小程序，3：公众号，4：扫码' ]
-	status tinyint [ not null, default: 0, note: '支付状态，0：待提交，1:待支付，2：支付超时或取消，3：支付成功' ]
-	expand_json varchar(1024) [ not null, default: '""', note: '拓展字段，用于传递不同渠道单独处理的字段' ]
-	notify_url varchar(255) [ default: '""', note: '业务端回调接口' ]
-	notify_times integer [ not null, default: 0, note: '业务端回调次数' ]
-	"`notify_status" integer [ not null, default: 0, note: '回调状态，0：待回调，1：回调成功，2：回调失败' ]
-	result_code varchar(20) [ not null, default: '""', note: '第三方返回业务码' ]
-	result_msg varchar(50) [ not null, default: '""', note: '第三方返回提示信息' ]
-	pay_success_time datetime [ note: '支付成功时间' ]
-	pay_over_time datetime [ not null, note: '支付超时时间' ]
-	qr_code_url varchar(255) [ default: NULL, note: '支付二维码链接' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, default: 0, note: '创建人' ]
-	updater bigint [ not null, default: 0, note: '更新人' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除' ]
-
-	indexes {
-		(biz_order_no) [ name: 'biz_order_no' ]
-		(pay_order_no) [ name: 'pay_order_no' ]
-	}
-}
-
-Table interests [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '主键，对应用户id' ]
-	interests varchar(255) [ default: NULL, note: '感兴趣的二级分类id，以逗号分隔，例如：120,220,330' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-}
-
-Table cart [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '购物车条目id' ]
-	user_id bigint [ not null, note: '用户id' ]
-	course_id bigint [ not null, note: '课程id' ]
-	cover_url varchar(255) [ not null, note: '课程封面路径' ]
-	course_name varchar(255) [ not null, note: '课程名称' ]
-	price integer [ not null, note: '单价' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-}
-
-Table order [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '订单id' ]
-	user_id bigint [ not null, note: '用户id' ]
-	pay_order_no bigint [ default: NULL, note: '交易流水支付单号' ]
-	status tinyint [ not null, default: 1, note: '订单状态，1：待支付，2：已支付，3：已关闭，4：已完成，5：已报名，6：已申请退款' ]
-	message varchar(255) [ not null, default: '""', note: '状态备注' ]
-	total_amount integer [ not null, note: '订单总金额，单位分' ]
-	real_amount integer [ not null, note: '实付金额，单位分' ]
-	discount_amount integer [ not null, default: 0, note: '优惠金额，单位分' ]
-	pay_channel varchar(20) [ default: '""', note: '支付渠道' ]
-	coupon_ids json [ note: '优惠券id' ]
-	create_time datetime [ not null, note: '创建订单时间' ]
-	pay_timed datetime [ default: NULL, note: '支付时间' ]
-	close_time datetime [ default: NULL, note: '订单关闭时间' ]
-	finish_time datetime [ default: NULL, note: '订单完成时间，支付后30天' ]
-	refund_time datetime [ default: NULL, note: '申请退款时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, note: '创建人' ]
-	updater bigint [ not null, note: '更新人' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除' ]
-}
-
-Table order_detail [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '订单明细id' ]
-	order_id bigint [ not null, note: '订单id' ]
-	user_id bigint [ not null, note: '用户id' ]
-	course_id bigint [ not null, note: '课程id' ]
-	price integer [ not null, note: '课程价格' ]
-	name varchar(128) [ not null, note: '课程名称' ]
-	cover_url varchar(255) [ not null, note: '封面地址' ]
-	valid_duration integer [ default: NULL, note: '课程学习有效期，单位月。空则代表永久有效' ]
-	course_expire_time datetime [ default: NULL, note: '课程学习的过期时间，支付成功开始计时' ]
-	discount_amount integer [ not null, note: '折扣金额' ]
-	real_pay_amount integer [ not null, note: '实付金额' ]
-	status tinyint [ not null, note: '订单详情状态，1：待支付，2：已支付，3：已关闭，4：已完成，5：已报名' ]
-	refund_status tinyint [ default: NULL, note: '1：待审批，2：取消退款，3：同意退款，4：拒绝退款，5：退款成功，6：退款失败' ]
-	pay_channel varchar(50) [ not null, default: '""', note: '支付渠道名称' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, note: '创建人' ]
-	updater bigint [ not null, note: '更新人' ]
-
-	indexes {
-		(order_id) [ name: 'idx_order' ]
-		(user_id, course_id) [ name: 'idx_user_course' ]
-		(course_expire_time) [ name: 'idx_course_expire_time' ]
-		(pay_channel) [ name: 'idx_pay_channel' ]
-	}
-}
-
-Table refund_apply [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '退款id' ]
-	order_detail_id bigint [ not null, note: '订单明细id' ]
-	order_id bigint [ not null, note: '订单id' ]
-	pay_order_no bigint [ default: NULL, note: '流水支付单号' ]
-	refund_order_no bigint [ default: NULL, note: '流水退款单号' ]
-	user_id bigint [ not null, default: 0, note: '订单所属用户id' ]
-	refund_amount bigint [ not null, note: '退款金额' ]
-	status tinyint [ not null, default: 1, note: '退款状态，1：待审批，2：取消退款，3：同意退款，4：拒绝退款，5：退款成功，6：退款失败' ]
-	refund_reason varchar(255) [ not null, note: '申请退款原因' ]
-	message varchar(255) [ not null, note: '退款状态描述' ]
-	approver bigint [ default: NULL, note: '审批人id' ]
-	approve_opinion varchar(255) [ default: NULL, note: '审批意见' ]
-	remark varchar(255) [ default: NULL, note: '审批备注' ]
-	failed_reason varchar(255) [ default: NULL, note: '退款失败原因' ]
-	question_desc varchar(255) [ default: NULL, note: '退款问题说明' ]
-	refund_channel varchar(80) [ default: NULL, note: '退款渠道' ]
-	create_time datetime [ not null, note: '创建退款申请时间' ]
-	approve_time datetime [ not null, note: '审批时间' ]
-	finish_time datetime [ note: '退款完成时间（成功或失败）' ]
-	update_time datetime [ note: '更新时间' ]
-	creater bigint [ not null, note: '创建人' ]
-	updater bigint [ not null, note: '更新人' ]
-}
-
-// ===================== 用户与权限 =====================
-
-// tj_course / tj_exam / tj_trade / tj_promotion：Seata 回滚日志（这些库各有一张同名表，DBML 无"库"概念，这里只画一次）
-Table undo_log [headercolor: #175e7a] {
-	branch_id bigint [ not null, note: 'branch transaction id' ]
-	xid varchar(100) [ not null, note: 'global transaction id' ]
-	context varchar(128) [ not null, note: 'undo_log context,such as serialization' ]
-	rollback_info longblob [ not null, note: 'rollback info' ]
-	log_status int [ not null, note: '0:normal status,1:defense status' ]
-	log_created datetime(6) [ not null, note: 'create datetime' ]
-	log_modified datetime(6) [ not null, note: 'modify datetime' ]
-}
-
-// tj_course：课程草稿（目录 / 内容 / 老师）
-Table course_catalogue_draft [headercolor: #175e7a] {
-	id bigint [ pk, not null, note: '课程目录id' ]
-	name varchar(255) [ not null, note: '目录名称' ]
-	trailer tinyint [ not null, default: 0, note: '是否支持试看' ]
-	course_id bigint [ not null, note: '课程id' ]
-	type tinyint [ not null, note: '目录类型1：章节，2：小节，3：测试' ]
-	parent_catalogue_id bigint [ not null, default: 0, note: '所属章节id，只有小节和测试有该值，章节没有，章节默认为0' ]
-	media_id bigint [ not null, default: 0, note: '媒资id' ]
-	video_id bigint [ note: '视频id' ]
-	video_name varchar(255) [ not null, default: '""', note: '视频名称' ]
-	living_start_time datetime [ note: '直播开始时间' ]
-	living_end_time datetime [ note: '直播结束时间' ]
-	play_back tinyint [ not null, default: 0, note: '是否支持回放' ]
-	c_index int [ not null, default: 0, note: '用于章节排序' ]
-	media_duration int [ not null, default: 0, note: '以s为单位' ]
-	can_update tinyint [ not null, default: 1, note: '是否可以更新0：不可以更新，1：可以更新' ]
-	dep_id bigint [ not null, default: 0, note: '部门id' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, default: 0, note: '创建人' ]
-	updater bigint [ not null, default: 0, note: '更新人' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除' ]
-}
-
-Table course_content_draft [headercolor: #175e7a] {
-	id bigint [ pk, not null, note: '课程内容id' ]
-	course_introduce varchar(512) [ not null, note: '课程介绍' ]
-	use_people varchar(512) [ not null, note: '适用人群' ]
-	course_detail varchar(1024) [ not null, note: '课程详情' ]
-	dep_id bigint [ not null, default: 0, note: '部门id' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, default: 0, note: '创建人' ]
-	updater bigint [ not null, default: 0, note: '更新人' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除' ]
-}
-
-Table course_teacher_draft [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, note: '课程老师关系id' ]
-	course_id bigint [ not null, note: '课程id' ]
-	teacher_id bigint [ not null, note: '老师id' ]
-	is_show tinyint [ not null, default: 0, note: '用户端是否展示' ]
-	c_index int [ not null, note: '序号' ]
-	dep_id bigint [ not null, default: 0, note: '部门id' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ not null, default: 0, note: '创建人' ]
-	updater bigint [ not null, default: 0, note: '更新人' ]
-	deleted tinyint [ not null, default: 0, note: '逻辑删除' ]
-}
-
-// tj_message：短信/通知模板
-Table message_template [headercolor: #175e7a] {
-	id bigint [ pk, not null, note: '短信发送模板id' ]
-	name varchar(50) [ not null, note: '模板名称' ]
-	platform_code varchar(50) [ not null, note: '第三方短信平台代号' ]
-	sign_name varchar(50) [ not null, note: '签名' ]
-	third_template_code varchar(50) [ not null, note: '第三方短信模板code' ]
-	content varchar(255) [ not null, note: '第三方短信模板内容预览' ]
-	template_id bigint [ not null, note: '通知模板id' ]
-	status tinyint [ not null, default: 0, note: '模板状态:  0-禁用，1-启用' ]
-	creater bigint [ not null, note: '创建者' ]
-	updater bigint [ not null, note: '更新者' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-}
-
-// tj_learning：互动问答、学习记录、笔记、积分与天梯榜（共 10 张）
-Table interaction_question [headercolor: #175e7a] {
-	id bigint [ pk, not null, note: '主键，互动问题的id' ]
-	title varchar(255) [ note: '互动问题的标题' ]
-	description text [ note: '问题描述信息' ]
-	course_id bigint [ note: '所属课程id' ]
-	chapter_id bigint [ note: '所属课程章id' ]
-	section_id bigint [ note: '所属课程节id' ]
-	user_id bigint [ note: '提问学员id' ]
-	latest_answer_id bigint [ note: '最新的一个回答的id' ]
-	answer_times int [ note: '问题下的回答数量' ]
-	anonymity bit(1) [ not null, default: 0, note: '是否匿名，默认false' ]
-	hidden bit(1) [ not null, default: 0, note: '是否被隐藏，默认false' ]
-	status tinyint [ note: '管理端问题状态：0-未查看，1-已查看' ]
-	create_time datetime [ not null, note: '提问时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-}
-
-Table interaction_reply [headercolor: #175e7a] {
-	id bigint [ pk, not null, note: '互动问题的回答id' ]
-	question_id bigint [ note: '互动问题问题id' ]
-	answer_id bigint [ note: '回复的上级回答id' ]
-	user_id bigint [ note: '回答者id' ]
-	content text [ note: '回答内容' ]
-	target_user_id bigint [ note: '回复的目标用户id' ]
-	target_reply_id bigint [ note: '回复的目标回复id' ]
-	reply_times int [ note: '评论数量' ]
-	liked_times int [ note: '点赞数量' ]
-	hidden bit(1) [ not null, default: 0, note: '是否被隐藏，默认false' ]
-	anonymity bit(1) [ not null, default: 0, note: '是否匿名，默认false' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-}
-
-Table learning_lesson [headercolor: #175e7a] {
-	id bigint [ pk, not null, note: '主键' ]
-	user_id bigint [ note: '学员id' ]
-	course_id bigint [ note: '课程id' ]
-	status tinyint [ note: '课程状态，0-未学习，1-学习中，2-已学完，3-已失效' ]
-	week_freq int [ note: '每周学习频率，每周3天，每天2节，则频率为6' ]
-	plan_status tinyint [ note: '学习计划状态，0-没有计划，1-计划进行中' ]
-	learned_sections int [ note: '已学习小节数量' ]
-	latest_section_id bigint [ note: '最近一次学习的小节id' ]
-	latest_learn_time datetime [ note: '最近一次学习的时间' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	expire_time datetime [ note: '过期时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-
-	indexes {
-		(user_id, course_id) [ unique, name: 'uk_user_course' ]
-	}
-}
-
-Table learning_record [headercolor: #175e7a] {
-	id bigint [ pk, not null, note: '学习记录的id' ]
-	lesson_id bigint [ note: '对应课表的id' ]
-	section_id bigint [ note: '对应小节的id' ]
-	user_id bigint [ note: '用户id' ]
-	moment int [ note: '视频的当前观看时间点，单位秒' ]
-	finished bit(1) [ not null, default: 0, note: '是否完成学习，默认false' ]
-	create_time datetime [ not null, note: '第一次观看时间' ]
-	finish_time datetime [ note: '完成学习的时间' ]
-	update_time datetime [ not null, note: '更新时间（最近一次观看时间）' ]
-}
-
-Table note [headercolor: #175e7a] {
-	id bigint [ pk, not null, note: '笔记id' ]
-	user_id bigint [ note: '用户id' ]
-	course_id bigint [ note: '课程id' ]
-	chapter_id bigint [ note: '章id' ]
-	section_id bigint [ note: '小节id' ]
-	note_moment int [ note: '记录笔记时的视频播放时间，单位秒' ]
-	content text [ note: '笔记内容' ]
-	is_private bit(1) [ not null, default: 0, note: '是否是隐私笔记，默认false' ]
-	hidden bit(1) [ not null, default: 0, note: '是否被折叠（隐藏）默认false' ]
-	hidden_reason varchar(255) [ note: '被隐藏的原因' ]
-	author_id bigint [ note: '笔记作者id' ]
-	gathered_note_id bigint [ note: '被采集笔记的id' ]
-	is_gathered bit(1) [ not null, default: 0, note: '是否是采集他人的笔记，默认false' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-}
-
-Table note_user [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, note: '主键' ]
-	note_id bigint [ note: '引用的笔记id' ]
-	user_id bigint [ note: '引用者id' ]
-	is_gathered bit(1) [ not null, default: 0, note: '是否是采集他人的笔记，默认false' ]
-	create_time datetime [ not null, note: '创建时间' ]
-}
-
-Table points_board [headercolor: #175e7a] {
-	id bigint [ pk, not null, note: '榜单id' ]
-	user_id bigint [ note: '学生id' ]
-	points int [ note: '积分值' ]
-}
-
-Table points_board_season [headercolor: #175e7a] {
-	id int [ pk, increment, not null, note: '自增长id，season标示' ]
-	name varchar(64) [ note: '赛季名称，例如：第1赛季' ]
-	begin_time date [ note: '赛季开始时间' ]
-	end_time date [ note: '赛季结束时间' ]
-}
-
-Table points_record [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, note: '积分记录表id' ]
-	user_id bigint [ note: '用户id' ]
-	type tinyint [ note: '积分方式：1-课程学习，2-每日签到，3-课程问答， 4-课程笔记，5-课程评价' ]
-	points int [ note: '积分值' ]
-	create_time datetime [ not null, note: '创建时间' ]
-}
-
-Table mq_consume_record [headercolor: #175e7a] {
-	consumer_group varchar(64) [ not null, note: '消费组标识' ]
-	event_id varchar(128) [ not null, note: '业务事件唯一键' ]
-	event_type varchar(32) [ not null, note: '事件类型' ]
-	create_time datetime [ not null, note: '首次处理时间' ]
-
-	indexes {
-		(consumer_group, event_id) [ pk ]
-	}
-}
-
-// tj_promotion：优惠券、兑换码与 Seata 回滚日志（共 5 张）
-Table coupon [headercolor: #175e7a] {
-	id bigint [ pk, not null, note: '优惠券id' ]
-	name varchar(64) [ note: '优惠券名称，可以和活动名称保持一致' ]
-	type int [ note: '优惠券类型，1：普通券。目前就一种，保留字段' ]
-	discount_type tinyint [ note: '折扣类型，1：满减，2：每满减，3：折扣，4：无门槛' ]
-	specific bit(1) [ not null, default: 0, note: '是否限定作用范围，false：不限定，true：限定。默认false' ]
-	discount_value int [ note: '折扣值，如果是满减则存满减金额，如果是折扣，则存折扣率，8折就是存80' ]
-	threshold_amount int [ note: '使用门槛，0：表示无门槛，其他值：最低消费金额' ]
-	max_discount_amount int [ note: '最高优惠金额，满减最大，0：表示没有限制，不为0，则表示该券有金额的限制' ]
-	obtain_way tinyint [ note: '获取方式：1：手动领取，2：兑换码' ]
-	issue_begin_time datetime [ note: '开始发放时间' ]
-	issue_end_time datetime [ note: '结束发放时间' ]
-	term_days int [ note: '优惠券有效期天数，0：表示有效期是指定有效期的' ]
-	term_begin_time datetime [ note: '优惠券有效期开始时间' ]
-	term_end_time datetime [ note: '优惠券有效期结束时间' ]
-	status tinyint [ note: '优惠券配置状态，1：待发放，2：未开始   3：进行中，4：已结束，5：暂停' ]
-	total_num int [ note: '总数量，不超过5000' ]
-	issue_num int [ note: '已发行数量，用于判断是否超发' ]
-	used_num int [ note: '已使用数量' ]
-	user_limit int [ note: '每个人限领的数量，默认1' ]
-	ext_param varchar(255) [ note: '拓展参数字段，保留字段' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-	creater bigint [ note: '创建人' ]
-	updater bigint [ note: '更新人' ]
-}
-
-Table coupon_scope [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, note: '主键' ]
-	type int [ note: '范围限定类型：1-分类，2-课程，等等' ]
-	coupon_id bigint [ note: '优惠券id' ]
-	biz_id bigint [ note: '优惠券作用范围的业务id，例如分类id、课程id' ]
-}
-
-Table exchange_code [headercolor: #175e7a] {
-	id int [ pk, not null, note: '兑换码id' ]
-	code varchar(64) [ note: '兑换码' ]
-	status tinyint [ note: '兑换码状态， 1：待兑换，2：已兑换，3：兑换活动已结束' ]
-	user_id bigint [ note: '兑换人' ]
-	type int [ note: '兑换类型，1：优惠券，以后再添加其它类型' ]
-	exchange_target_id bigint [ note: '兑换码目标id，例如兑换优惠券，该id则是优惠券的配置id' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	expired_time datetime [ note: '兑换码过期时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-}
-
-Table user_coupon [headercolor: #175e7a] {
-	id bigint [ pk, not null, note: '用户券id' ]
-	user_id bigint [ note: '优惠券的拥有者' ]
-	coupon_id bigint [ note: '优惠券模板id' ]
-	term_begin_time datetime [ note: '优惠券有效期开始时间' ]
-	term_end_time datetime [ note: '优惠券有效期结束时间' ]
-	used_time datetime [ note: '优惠券使用时间（核销时间）' ]
-	status tinyint [ note: '优惠券状态，1：未使用，2：已使用，3：已失效' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-}
-
-// tj_remark：点赞记录（1 张）
-Table liked_record [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, note: '主键id' ]
-	user_id bigint [ note: '用户id' ]
-	biz_id bigint [ note: '点赞的业务id' ]
-	biz_type varchar(32) [ note: '点赞的业务类型' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-}
-
-
-Table exam_record [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '考试记录id' ]
-	user_id bigint [ not null, note: '学员id' ]
-	course_id bigint [ default: NULL, note: '课程id' ]
-	course_name varchar(128) [ default: NULL, note: '课程名称（冗余，避免列表页回查课程）' ]
-	section_id bigint [ not null, note: '小节id，练习按小节组织（必填：唯一索引判重需要它参与）' ]
-	section_name varchar(128) [ default: NULL, note: '小节名称（冗余）' ]
-	exam_name varchar(128) [ default: NULL, note: '考试/测试名称' ]
-	exam_type tinyint [ not null, default: 1, note: '类型：1练习，2考试' ]
-	score integer [ not null, default: 0, note: '得分' ]
-	total_score integer [ not null, default: 0, note: '总分' ]
-	passed tinyint [ not null, default: 0, note: '是否通过：0否，1是' ]
-	duration integer [ not null, default: 0, note: '作答时长（秒）' ]
-	commit_time datetime [ default: NULL, note: '交卷时间' ]
-	active_flag bigint [ note: '生成列：未交卷恒为0、已交卷为NULL。用于唯一约束「每人每小节每类型最多一条未交卷」' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-
-	indexes {
-		(user_id, commit_time) [ name: 'idx_user_commit' ]
-		(section_id) [ name: 'idx_section' ]
-		(user_id, section_id, exam_type, active_flag) [ unique, name: 'uk_active_record' ]
-	}
-}
-
-Table exam_record_detail [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '主键id' ]
-	record_id bigint [ not null, note: '考试记录id' ]
-	question_id bigint [ not null, note: '题目id' ]
-	question_name varchar(512) [ default: NULL, note: '题干（冗余，详情页直接展示）' ]
-	question_type tinyint [ default: NULL, note: '题目类型，1单选 2多选 3不定向 4判断 5主观' ]
-	options json [ default: NULL, note: '选项快照，json数组（与取题接口的 {key,content} 形状不同）' ]
-	answer varchar(512) [ default: NULL, note: '用户答案，多选逗号分隔' ]
-	correct_answer varchar(512) [ default: NULL, note: '正确答案，多选逗号分隔' ]
-	analysis varchar(1024) [ default: NULL, note: '答案解析快照' ]
-	score integer [ not null, default: 0, note: '本题得分' ]
-	is_correct tinyint [ not null, default: 0, note: '是否正确：0否，1是' ]
-	create_time datetime [ not null, note: '创建时间' ]
-
-	indexes {
-		(record_id) [ name: 'idx_record' ]
-	}
-}
-
-Table collect_record [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '主键id' ]
-	user_id bigint [ not null, note: '用户id' ]
-	biz_id bigint [ not null, note: '收藏的业务id' ]
-	biz_type varchar(32) [ not null, default: 'COURSE', note: '收藏的业务类型，如 COURSE' ]
-	create_time datetime [ not null, note: '创建时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-
-	indexes {
-		(user_id, biz_id, biz_type) [ unique, name: 'uk_user_biz' ]
-		(user_id, create_time) [ name: 'idx_user_create' ]
-	}
-}
-Table course_evaluation [headercolor: #175e7a] {
-	id bigint [ pk, increment, not null, unique, note: '评价id' ]
-	course_id bigint [ not null, note: '课程id' ]
-	user_id bigint [ not null, note: '评价人id' ]
-	score tinyint [ not null, note: '评分：1-5 星' ]
-	content varchar(512) [ default: NULL, note: '评价内容' ]
-	anonymous tinyint [ not null, default: 0, note: '是否匿名：0-实名，1-匿名（匿名时接口不返回昵称与头像）' ]
-	create_time datetime [ not null, note: '评价时间' ]
-	update_time datetime [ not null, note: '更新时间' ]
-
-	indexes {
-		(user_id, course_id) [ unique, name: 'uk_user_course' ]
-		(course_id, create_time) [ name: 'idx_course_time' ]
-	}
-}
-Ref "用户详情扩展用户" {
-  user_detail.id - user.id
-}
-
-Ref "用户详情默认角色" {
-  user_detail.role_id > role.id
-}
-
-Ref "签名密钥-用户" {
-  user_sign_key.user_id > user.id
-}
-
-Ref "账户角色-账户" {
-  account_role.account_id > user.id
-}
-
-Ref "账户角色-角色" {
-  account_role.role_id > role.id
-}
-
-Ref "登录记录-用户" {
-  login_record.user_id > user.id
-}
-
-Ref "菜单父级自关联" {
-  menu.parent_id > menu.id
-}
-
-Ref "权限关联菜单" {
-  privilege.menu_id > menu.id
-}
-
-Ref "角色菜单-角色" {
-  role_menu.role_id > role.id
-}
-
-Ref "角色菜单-菜单" {
-  role_menu.menu_id > menu.id
-}
-
-Ref "角色权限-角色" {
-  role_privilege.role_id > role.id
-}
-
-Ref "角色权限-权限" {
-  role_privilege.privilege_id > privilege.id
-}
-
-Ref "分类父级自关联" {
-  category.parent_id > category.id
-}
-
-Ref "课程-一级分类" {
-  course.first_cate_id > category.id
-}
-
-Ref "课程-二级分类" {
-  course.second_cate_id > category.id
-}
-
-Ref "课程-三级分类" {
-  course.third_cate_id > category.id
-}
-
-Ref "课程草稿-一级分类" {
-  course_draft.first_cate_id > category.id
-}
-
-Ref "课程草稿-二级分类" {
-  course_draft.second_cate_id > category.id
-}
-
-Ref "课程草稿-三级分类" {
-  course_draft.third_cate_id > category.id
-}
-
-Ref "课程内容-课程" {
-  course_content.id - course.id
-}
-
-Ref "课程目录-课程" {
-  course_catalogue.course_id > course.id
-}
-
-Ref "课程目录父级自关联" {
-  course_catalogue.parent_catalogue_id > course_catalogue.id
-}
-
-Ref "课程目录-媒资" {
-  course_catalogue.media_id > media.id
-}
-
-Ref "草稿小节题目-草稿课程" {
-  course_cata_subject_draft.course_id > course_draft.id
-}
-
-Ref "草稿小节题目-目录小节" {
-  course_cata_subject_draft.cata_id > course_catalogue.id
-}
-
-Ref "草稿小节题目-题目" {
-  course_cata_subject_draft.subject_id > subject.id
-}
-
-Ref "正式小节题目-课程" {
-  course_cata_subject.course_id > course.id
-}
-
-Ref "正式小节题目-目录小节" {
-  course_cata_subject.cata_id > course_catalogue.id
-}
-
-Ref "正式小节题目-题目" {
-  course_cata_subject.subject_id > subject.id
-}
-
-Ref "课程题目-课程" {
-  course_subject.course_id > course.id
-}
-
-Ref "课程题目-题目" {
-  course_subject.subject_id > subject.id
-}
-
-Ref "课程教师-课程" {
-  course_teacher.course_id > course.id
-}
-
-Ref "课程教师-教师" {
-  course_teacher.teacher_id > user_detail.id
-}
-
-Ref "题目分类-题目" {
-  subject_category.subject_id > subject.id
-}
-
-Ref "题目分类-一级分类" {
-  subject_category.first_cate_id > category.id
-}
-
-Ref "题目分类-二级分类" {
-  subject_category.second_cate_id > category.id
-}
-
-Ref "题目分类-三级分类" {
-  subject_category.third_cate_id > category.id
-}
-
-Ref "题目-一级分类" {
-  question.cate_id1 > category.id
-}
-
-Ref "题目-二级分类" {
-  question.cate_id2 > category.id
-}
-
-Ref "题目-三级分类" {
-  question.cate_id3 > category.id
-}
-
-Ref "题目详情-题目" {
-  question_detail.id - question.id
-}
-
-Ref "业务题目关联-题目" {
-  question_biz.question_id > question.id
-}
-
-Ref "短信模板-通知模板" {
-  message_template.template_id > notice_template.id
-}
-
-Ref "通知任务-通知模板" {
-  notice_task.template_id > notice_template.id
-}
-
-Ref "通知任务目标-通知任务" {
-  notice_task_target.id > notice_task.id
-}
-
-Ref "通知任务目标-用户" {
-  notice_task_target.target_id > user.id
-}
-
-Ref "用户收件箱-用户" {
-  user_inbox.user_id > user.id
-}
-
-Ref "用户收件箱-发送者" {
-  user_inbox.publisher > user.id
-}
-
-Ref "支付订单-用户" {
-  pay_order.biz_user_id > user.id
-}
-
-Ref "支付订单-业务订单" {
-  pay_order.biz_order_no > order.id
-}
-
-Ref "订单-用户" {
-  order.user_id > user.id
-}
-
-Ref "订单明细-订单" {
-  order_detail.order_id > order.id
-}
-
-Ref "订单明细-用户" {
-  order_detail.user_id > user.id
-}
-
-Ref "订单明细-课程" {
-  order_detail.course_id > course.id
-}
-
-Ref "退款申请-订单明细" {
-  refund_apply.order_detail_id > order_detail.id
-}
-
-Ref "退款申请-订单" {
-  refund_apply.order_id > order.id
-}
-
-Ref "退款申请-用户" {
-  refund_apply.user_id > user.id
-}
-
-Ref "退款申请-审批人" {
-  refund_apply.approver > user_detail.id
-}
-
-Ref "退款申请-支付单" {
-  refund_apply.pay_order_no > pay_order.pay_order_no
-}
-
-Ref "退款申请-退款流水单" {
-  refund_apply.refund_order_no > refund_order.refund_order_no
-}
-
-Ref "退款流水-业务订单" {
-  refund_order.biz_order_no > order.id
-}
-
-Ref "退款流水-业务子订单" {
-  refund_order.biz_refund_order_no > order_detail.id
-}
-
-Ref "退款流水-支付单" {
-  refund_order.pay_order_no > pay_order.pay_order_no
-}
-
-Ref "购物车-用户" {
-  cart.user_id > user.id
-}
-
-Ref "购物车-课程" {
-  cart.course_id > course.id
-}
-
-Ref "用户兴趣-用户" {
-  interests.id - user.id
-}
-
-Ref "学习记录-学生课表" {
-  learning_record.lesson_id > learning_lesson.id
-}
-
-Ref "学习记录-用户" {
-  learning_record.user_id > user.id
-}
-
-Ref "学生课表-用户" {
-  learning_lesson.user_id > user.id
-}
-
-Ref "学生课表-课程" {
-  learning_lesson.course_id > course.id
-}
-
-Ref "笔记-用户" {
-  note.user_id > user.id
-}
-
-Ref "笔记-课程" {
-  note.course_id > course.id
-}
-
-Ref "笔记采集-笔记" {
-  note_user.note_id > note.id
-}
-
-Ref "互动问题-课程" {
-  interaction_question.course_id > course.id
-}
-
-Ref "互动问题-学员" {
-  interaction_question.user_id > user.id
-}
-
-Ref "互动回答-问题" {
-  interaction_reply.question_id > interaction_question.id
-}
-
-Ref "互动回答-回答者" {
-  interaction_reply.user_id > user.id
-}
-
-Ref "积分记录-用户" {
-  points_record.user_id > user.id
-}
-
-Ref "天梯榜-学生" {
-  points_board.user_id > user.id
-}
-
-Ref "点赞记录-用户" {
-  liked_record.user_id > user.id
-}
-
-Ref "优惠券范围-优惠券" {
-  coupon_scope.coupon_id > coupon.id
-}
-
-Ref "用户券-优惠券" {
-  user_coupon.coupon_id > coupon.id
-}
-
-Ref "用户券-用户" {
-  user_coupon.user_id > user.id
-}
-
-Ref "课程浏览量批次-课程" {
-  course_view_flush_log.course_id > course.id
-}
-
-// 业务库分组。undo_log 在 tj_course、tj_exam、tj_trade、tj_promotion 各有一份，图中共用一张结构表。
-TableGroup tj_auth {
-  account_role
-  login_record
-  menu
-  privilege
-  role
-  role_menu
-  role_privilege
-  user_sign_key
-}
-
-TableGroup tj_user {
-  user
-  user_detail
-}
-
-TableGroup tj_course {
-  undo_log
-  category
-  course
-  course_view_flush_log
-  course_catalogue
-  course_catalogue_draft
-  course_cata_subject
-  course_cata_subject_draft
-  course_content
-  course_content_draft
-  course_draft
-  course_evaluation
-  course_subject
-  course_teacher
-  course_teacher_draft
-  subject
-  subject_category
-}
-
-TableGroup tj_exam {
-  question
-  question_biz
-  question_detail
-  exam_record
-  exam_record_detail
-}
-
-TableGroup tj_media {
-  file
-  media
-}
-
-TableGroup tj_message {
-  message_template
-  notice_task
-  notice_task_target
-  notice_template
-  public_notice
-  sms_third_platform
-  user_inbox
-}
-
-TableGroup tj_pay {
-  pay_channel
-  pay_order
-  refund_order
-}
-
-TableGroup tj_search {
-  interests
-}
-
-TableGroup tj_trade {
-	undo_log
-  cart
-  order
-  order_detail
-  refund_apply
-}
-
-TableGroup tj_learning {
-	mq_consume_record
-  interaction_question
-  interaction_reply
-  learning_lesson
-  learning_record
-  note
-  note_user
-  points_board
-  points_board_season
-  points_record
-}
-
-TableGroup tj_promotion {
-	undo_log
-  coupon
-  coupon_scope
-  exchange_code
-  user_coupon
-}
-
-TableGroup tj_remark {
-  liked_record
-  collect_record
-}
-
-Table chat_session {
-  user_id bigint [not null]
-  id char(36) [not null]
-  title varchar(80) [not null]
-  messages json [not null]
-  updated_at bigint [not null]
-  deleted tinyint [not null, default: 0]
-
-  indexes {
+  Note: '包含 73 张业务库物理表和 14 张 Nacos / Seata 表。tj_data 的 3 个报表视图见图中注释。'
+}
+
+Note overview [color: #E2EBF3] {
+  '73 张业务库物理表 · 14 张 Nacos / Seata 表。实线表示 MySQL 外键，虚线表示业务关系。可按业务域查看。'
+}
+
+Note reporting_views [color: #E2EBF3] {
+  'tj_data 报表视图：today_metrics、dashboard_daily、dashboard_course_totals。由迁移 003 和 004 创建。'
+}
+
+Note seasonal_boards [color: #F1E7D8] {
+  'points_board 是积分榜模板。赛季任务按需创建 points_board_<season>，实际表名取决于部署数据。'
+}
+
+// 用户资料和小程序账号
+Table "tj_user"."user" [headercolor: #35638B] {
+  "id" bigint [pk, not null, note: '主键']
+  "username" varchar(32) [not null, note: '用户名']
+  "cell_phone" varchar(512) [not null, note: '手机号密文']
+  "cell_phone_hash" char(64) [note: '手机号 HMAC 盲索引']
+  "wx_openid" varchar(128) [note: '微信小程序 openid']
+  "wx_unionid" varchar(128) [note: '微信开放平台 unionid']
+  "password" varchar(255) [not null, note: '密码']
+  "type" tinyint [not null, default: 0, note: '用户类型：1-员工, 2-普通学员，3-老师']
+  "status" tinyint [not null, default: 1, note: '账户状态：0-禁用 1-正常']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [note: '创建者id']
+  "updater" bigint [default: 0, note: '更新者id']
+
+  Indexes {
+    username [type: btree, unique, name: "username_idx"]
+    (cell_phone_hash, type) [type: btree, unique, name: "cell_idx"]
+    wx_openid [unique, name: "uk_wx_openid"]
+    wx_unionid [name: "idx_wx_unionid"]
+    type [name: "type_idx"]
+  }
+  Note: '学员用户表'
+}
+
+Table "tj_user"."user_detail" [headercolor: #35638B] {
+  "id" bigint [pk, not null, note: '关联用户id']
+  "type" tinyint [default: 2, note: '用户类型：1-员工, 2-普通学员，3-老师']
+  "name" varchar(64) [default: '', note: '名字']
+  "gender" tinyint [not null, default: 0, note: '性别：0-男性，1-女性']
+  "icon" varchar(255) [note: '头像地址']
+  "email" varchar(512) [note: '邮箱密文']
+  "qq" varchar(512) [note: 'QQ号码密文']
+  "birthday" date [note: '生日']
+  "job" varchar(32) [note: '岗位']
+  "province" varchar(512) [note: '省密文']
+  "city" varchar(512) [note: '市密文']
+  "district" varchar(512) [note: '区密文']
+  "intro" varchar(512) [note: '个人介绍']
+  "photo" varchar(255) [note: '形象照地址']
+  "role_id" bigint [not null, note: '角色id']
+  "course_amount" smallint [default: 0, note: '购买课程数量，学生才有该字段信息']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [note: '创建者id']
+  "updater" bigint [default: 0, note: '更新者id']
+  "dep_id" bigint [not null, default: 0, note: '部门id']
+
+  Indexes {
+    name [name: "name_idx"]
+  }
+  Note: '教师详情表'
+}
+
+Table "tj_user"."mp_account" [headercolor: #35638B] {
+  "id" bigint [pk, not null, note: '小程序账号id（雪花，由应用侧生成）']
+  "openid" varchar(64) [note: '微信小程序 openid；手机号登录时可能为空']
+  "unionid" varchar(64) [note: '开放平台 unionid，小程序绑定开放平台后才有']
+  "cell_phone" varchar(11) [note: '手机号；未授权时为空']
+  "name" varchar(64) [note: '昵称（微信昵称或用户自填）']
+  "icon" varchar(512) [note: '头像地址']
+  "gender" tinyint [not null, default: 0, note: '性别：0-未知，1-男，2-女']
+  "email" varchar(255) [note: '邮箱']
+  "birthday" date [note: '生日']
+  "province" varchar(32) [note: '省']
+  "city" varchar(32) [note: '市']
+  "intro" varchar(512) [note: '个人介绍']
+  "link_user_id" bigint [note: '按手机号只读匹配到的 tj_user.user.id；NULL 表示纯小程序账号']
+  "status" tinyint [not null, default: 1, note: '账号状态：0-禁用，1-正常']
+  "last_login_time" datetime [note: '最近一次登录时间']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+
+  Indexes {
+    openid [unique, name: "uk_mp_openid"]
+    cell_phone [unique, name: "uk_mp_cell_phone"]
+    link_user_id [name: "idx_mp_link_user"]
+  }
+  Note: '小程序账号表（本服务独立维护）'
+}
+
+TableGroup tj_user [color: #35638B, note: '用户资料和小程序账号'] {
+  "tj_user"."user"
+  "tj_user"."user_detail"
+  "tj_user"."mp_account"
+}
+
+// 登录记录、角色和权限
+Table "tj_auth"."account_role" [headercolor: #4F6793] {
+  "id" bigint [pk, not null, increment]
+  "account_id" bigint [not null, note: '账户id']
+  "role_id" bigint [not null, note: '角色id']
+  Note: '账户、角色关联表'
+}
+
+Table "tj_auth"."login_record" [headercolor: #4F6793] {
+  "id" bigint [pk, not null, increment, note: '主键']
+  "user_id" bigint [not null, note: '用户id']
+  "cell_phone" varchar(512) [note: '手机号密文']
+  "login_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '登录时间']
+  "logout_time" datetime [note: '登出时间']
+  "duration" bigint [default: 0, note: '登录时长，单位是秒']
+  "ipv4" varchar(15) [not null, default: '', note: 'ip地址']
+  Note: '登录信息记录表'
+}
+
+Table "tj_auth"."menu" [headercolor: #4F6793] {
+  "id" bigint [pk, not null, note: '主键']
+  "parent_id" bigint [default: 0, note: '父菜单id，默认0代表没有父菜单']
+  "has_children" tinyint [default: 0, note: '是否有子菜单，默认false']
+  "label" varchar(16) [default: '', note: '菜单文本']
+  "path" varchar(255) [default: '', note: '菜单路径']
+  "icon" varchar(32) [default: '', note: '菜单图标']
+  "priority" tinyint [not null, default: 127, note: '顺序，默认127']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, default: 0, note: '创建者id']
+  "updater" bigint [not null, default: 0, note: '更新者id']
+  "dep_id" bigint [not null, default: 0, note: '部门id']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除，默认0']
+  Note: '菜单权限表'
+}
+
+Table "tj_auth"."privilege" [headercolor: #4F6793] {
+  "id" bigint [pk, not null, note: '主键']
+  "menu_id" bigint [note: '菜单id']
+  "intro" varchar(255) [default: '', note: '权限说明']
+  "method" varchar(16) [default: '', note: 'API权限的请求方式']
+  "uri" varchar(255) [default: '', note: 'API权限的请求路径']
+  "internal" tinyint [default: 0, note: '是否是内部接口权限，默认false(0)']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, default: 0, note: '创建者id']
+  "updater" bigint [not null, default: 0, note: '更新者id']
+  "dep_id" bigint [not null, default: 0, note: '部门id']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除，默认0']
+  Note: '路径权限表'
+}
+
+Table "tj_auth"."role" [headercolor: #4F6793] {
+  "id" bigint [pk, not null, note: '主键']
+  "code" varchar(64) [not null, note: '角色代号，例如：admin']
+  "name" varchar(255) [not null, note: '角色名称']
+  "type" tinyint [default: 1, note: '角色类型：0-固定角色（不可选）1-自定义角色']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, default: 0, note: '创建者id']
+  "updater" bigint [not null, default: 0, note: '更新者id']
+  "dep_id" bigint [not null, default: 0, note: '部门id']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除，默认0']
+  Note: '角色表'
+}
+
+Table "tj_auth"."role_menu" [headercolor: #4F6793] {
+  "id" bigint [pk, not null, increment]
+  "role_id" bigint [not null, note: '角色id']
+  "menu_id" bigint [not null, note: '菜单id']
+  Note: '菜单权限、角色关联表'
+}
+
+Table "tj_auth"."role_privilege" [headercolor: #4F6793] {
+  "id" bigint [pk, not null, increment, note: '主键']
+  "role_id" bigint [not null, note: '角色id']
+  "privilege_id" bigint [not null, note: '权限id']
+  Note: '路径权限、角色关联表'
+}
+
+Table "tj_auth"."user_sign_key" [headercolor: #4F6793] {
+  "id" bigint [pk, not null, increment, note: '主键']
+  "key_id" varchar(64) [not null, note: '密钥标识（客户端生成，全局唯一）']
+  "user_id" bigint [not null, note: '所属用户id']
+  "public_key" varchar(512) [not null, note: '公开密钥，SPKI(DER) 的 Base64url 编码']
+  "algorithm" varchar(32) [not null, default: 'ES256', note: '算法：ES256（ECDSA P-256 + SHA-256）']
+  "status" tinyint [not null, default: 1, note: '状态：1启用，0停用（停用后验签直接拒绝）']
+  "last_used_time" datetime [note: '最近一次验签成功时间；当前无写入路径、恒为 NULL（保留给将来的运维视图）']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除']
+
+  Indexes {
+    key_id [type: btree, unique, name: "uk_key_id"]
+    user_id [type: btree, name: "idx_user_id"]
+  }
+  Note: '请求签名公开密钥表'
+}
+
+TableGroup tj_auth [color: #4F6793, note: '登录记录、角色和权限'] {
+  "tj_auth"."account_role"
+  "tj_auth"."login_record"
+  "tj_auth"."menu"
+  "tj_auth"."privilege"
+  "tj_auth"."role"
+  "tj_auth"."role_menu"
+  "tj_auth"."role_privilege"
+  "tj_auth"."user_sign_key"
+}
+
+// 上架课程、目录、分类和评价
+Table "tj_course"."category" [headercolor: #286B61] {
+  "id" bigint [pk, not null, increment, note: '课程分类id']
+  "name" varchar(50) [not null, note: '分类名称']
+  "parent_id" bigint [not null, default: 0, note: '父分类id，一级分类父id为0']
+  "level" int [not null, note: '分类级别，1,2,3：代表一级分类，二级分类，三级分类']
+  "priority" int [not null, default: 1, note: '同级目录优先级，数字越小优先级越高，可以重复']
+  "status" tinyint [not null, note: '课程分类状态，1：正常，2：禁用']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, default: 0, note: '创建者']
+  "updater" bigint [not null, default: 0, note: '更新者']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除']
+  Note: '课程分类'
+}
+
+Table "tj_course"."course" [headercolor: #286B61] {
+  "id" bigint [pk, not null, note: '课程草稿id，对应正式草稿id']
+  "name" varchar(80) [not null, note: '课程名称']
+  "course_type" tinyint [not null, default: 2, note: '课程类型，1：直播课，2：录播课']
+  "cover_url" varchar(255) [not null, note: '封面链接']
+  "first_cate_id" bigint [not null, note: '一级课程分类id']
+  "second_cate_id" bigint [not null, default: 0, note: '二级课程分类id']
+  "third_cate_id" bigint [not null, default: 0, note: '三级课程分类id']
+  "free" tinyint [not null, default: 0, note: '售卖方式0付费，1：免费']
+  "price" int [not null, note: '课程价格，单位为分']
+  "template_type" tinyint [not null, default: 1, note: '模板类型，1：固定模板，2：自定义模板']
+  "template_url" varchar(255) [not null, default: '', note: '自定义模板的连接']
+  "status" tinyint [not null, note: '课程状态，1：待上架，2：已上架，3：下架，4：已完结']
+  "purchase_start_time" datetime [note: '课程购买有效期开始时间']
+  "purchase_end_time" datetime [not null, note: '课程购买有效期结束时间']
+  "step" tinyint [not null, note: '信息填写进度']
+  "score" int [default: 0, note: '课程评价得分，45代表4.5星']
+  "view_count" bigint [not null, default: 0, note: '累计浏览量']
+  "version" int [not null, default: 0, note: '课程内容和状态的更新版本']
+  "media_duration" int(10) [note: '课程总时长']
+  "valid_duration" int [not null, note: '课程有效期，单位月']
+  "section_num" int [note: '课程总节数，包括练习']
+  "dep_id" bigint [not null, note: '部门id']
+  "publish_times" int [default: 1, note: '发布次数']
+  "publish_time" datetime [note: '最近一次发布时间']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, note: '创建人']
+  "updater" bigint [not null, note: '更新人']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除']
+  Note: '课程表'
+}
+
+Table "tj_course"."course_view_flush_log" [headercolor: #286B61] {
+  "batch_id" varchar(64) [pk, not null, note: 'Redis 生成的浏览量批次号']
+  "course_id" bigint [not null, note: '课程id']
+  "delta" bigint [not null, note: '本批次增加的浏览量']
+  "created_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '批次首次写入时间']
+
+  Indexes {
+    (course_id, created_time) [name: "idx_course_view_flush_log_course_time"]
+  }
+  Note: '课程浏览量 Redis 批次落库记录'
+}
+
+Table "tj_course"."course_catalogue" [headercolor: #286B61] {
+  "id" bigint [pk, not null, note: '课程目录id']
+  "name" varchar(255) [not null, note: '目录名称']
+  "trailer" tinyint [not null, default: 0, note: '是否支持试看']
+  "course_id" bigint [not null, note: '课程id']
+  "type" tinyint [not null, note: '目录类型1：章，2：节，3：测试']
+  "parent_catalogue_id" bigint [not null, default: 0, note: '所属章id，只有小节和测试有该值，章没有，章默认为0']
+  "media_id" bigint [not null, default: 0, note: '媒资id']
+  "video_id" bigint [note: '视频id']
+  "video_name" varchar(255) [not null, default: '', note: '视频名称']
+  "living_start_time" datetime [note: '直播开始时间']
+  "living_end_time" datetime [note: '直播结束时间']
+  "play_back" tinyint [not null, default: 0, note: '是否支持回放']
+  "media_duration" int [not null, default: 0, note: '视频时长，以秒为单位']
+  "c_index" int [not null, default: 0, note: '用于章节排序']
+  "dep_id" bigint [not null, note: '部门id']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, default: 0, note: '创建人']
+  "updater" bigint [not null, default: 0, note: '更新人']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除']
+  Note: '目录草稿'
+}
+
+Table "tj_course"."course_cata_subject" [headercolor: #286B61] {
+  "id" bigint [pk, not null, increment, note: '小节题目关系id']
+  "course_id" bigint [note: '课程Id']
+  "cata_id" bigint [not null, note: '小节id']
+  "subject_id" bigint [not null, note: '题目id']
+  "create_time" datetime [note: '创建时间']
+  Note: '课程-题目关系表'
+}
+
+Table "tj_course"."course_content" [headercolor: #286B61] {
+  "id" bigint [pk, not null, note: '课程内容id']
+  "course_introduce" varchar(512) [not null, note: '课程介绍']
+  "use_people" varchar(512) [not null, note: '适用人群']
+  "course_detail" varchar(1024) [not null, note: '课程详情']
+  "dep_id" bigint [not null, default: 0, note: '部门id']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, note: '创建人']
+  "updater" bigint [not null, note: '更新人']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除']
+  Note: '课程内容，主要是一些大文本'
+}
+
+Table "tj_course"."course_subject" [headercolor: #286B61] {
+  "id" bigint [pk, not null, increment, note: '课程题目关系id']
+  "course_id" bigint [not null]
+  "subject_id" bigint [not null]
+  Note: '课程题目关系列表'
+}
+
+Table "tj_course"."course_teacher" [headercolor: #286B61] {
+  "id" bigint [pk, not null, note: '课程老师关系id']
+  "course_id" bigint [not null, note: '课程id']
+  "teacher_id" bigint [not null, note: '老师id']
+  "is_show" tinyint [not null, default: 0, note: '用户端是否展示']
+  "c_index" int [not null, note: '序号']
+  "dep_id" bigint [not null, note: '部门id']
+  "create_time" datetime [not null, note: '创建时间']
+  "update_time" datetime [not null, note: '更新时间']
+  "creater" bigint [not null, note: '创建人']
+  "updater" bigint [not null, note: '更新人']
+  "deleted" tinyint [not null, note: '逻辑删除']
+  Note: '课程老师关系表草稿'
+}
+
+Table "tj_course"."course_evaluation" [headercolor: #286B61] {
+  "id" bigint [pk, not null, increment, note: '评价id']
+  "course_id" bigint [not null, note: '课程id']
+  "user_id" bigint [not null, note: '评价人id']
+  "score" tinyint [not null, note: '评分：1-5 星']
+  "content" varchar(512) [note: '评价内容']
+  "anonymous" tinyint [not null, default: 0, note: '是否匿名：0-实名，1-匿名（匿名时接口不返回昵称与头像）']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '评价时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+
+  Indexes {
+    (user_id, course_id) [type: btree, unique, name: "uk_user_course"]
+    (course_id, create_time) [type: btree, name: "idx_course_time"]
+  }
+  Note: '课程评价表'
+}
+
+Table "tj_course"."subject" [headercolor: #286B61] {
+  "id" bigint [pk, not null, increment, note: '题目id']
+  "name" varchar(512) [not null, note: '题干']
+  "subject_type" tinyint [not null, note: '题目类型，1：单选题，2：多选题，3：不定向选择题，4：判断题，5：主观题']
+  "difficulty" tinyint [not null, note: '难易度，1：简单，2：中等，3：困难']
+  "option1" VARCHAR(512) [not null, default: '', note: '选择题答案1，']
+  "option2" VARCHAR(512) [not null, default: '', note: '选择题答案2']
+  "option3" VARCHAR(512) [not null, default: '', note: '选择题答案3']
+  "option4" VARCHAR(512) [not null, default: '', note: '选择题答案4']
+  "option5" VARCHAR(512) [not null, default: '', note: '选择题答案5']
+  "option6" VARCHAR(512) [not null, default: '', note: '选择题答案6']
+  "option7" VARCHAR(512) [not null, default: '', note: '选择题答案7']
+  "option8" VARCHAR(512) [not null, default: '', note: '选择题答案8']
+  "option9" VARCHAR(512) [not null, default: '', note: '选择题答案9']
+  "option10" VARCHAR(512) [not null, default: '', note: '选择题答案10']
+  "answer" varchar(80) [not null, note: '选择题正确答案1到10，如果有多个答案，中间使用逗号隔开，如果是判断题，1：代表正确，其他代表错误']
+  "analysis" VARCHAR(1024) [default: '', note: '答案解析']
+  "use_times" int [not null, default: 0, note: '引用次数']
+  "answer_times" int [not null, default: 0, note: '回答次数']
+  "score" int [not null, note: '分值']
+  "dep_id" bigint [note: '部门id']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, note: '创建人']
+  "updater" bigint [not null, note: '更新人']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除']
+  Note: '视频课程中题目'
+}
+
+Table "tj_course"."subject_category" [headercolor: #286B61] {
+  "id" bigint [pk, not null, increment, note: 'id']
+  "subject_id" bigint [not null, note: '题目id']
+  "first_cate_id" bigint [not null, note: '一级课程分类id']
+  "second_cate_id" bigint [note: '二级课程分类id']
+  "third_cate_id" bigint [note: '三级课程分类id']
+  Note: '课程分类关系表'
+}
+
+Table "tj_course"."course_evaluation_reply" [headercolor: #286B61] {
+  "id" BIGINT [pk, not null, increment]
+  "evaluation_id" BIGINT [not null]
+  "parent_id" BIGINT
+  "user_id" BIGINT [not null]
+  "content" VARCHAR(512) [not null]
+  "create_time" DATETIME [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    (evaluation_id, id) [name: "idx_evaluation_reply"]
+  }
+}
+
+TableGroup tj_course [color: #286B61, note: '上架课程、目录、分类和评价'] {
+  "tj_course"."category"
+  "tj_course"."course"
+  "tj_course"."course_view_flush_log"
+  "tj_course"."course_catalogue"
+  "tj_course"."course_cata_subject"
+  "tj_course"."course_content"
+  "tj_course"."course_subject"
+  "tj_course"."course_teacher"
+  "tj_course"."course_evaluation"
+  "tj_course"."subject"
+  "tj_course"."subject_category"
+  "tj_course"."course_evaluation_reply"
+}
+
+// 课程编辑与草稿
+Table "tj_course"."course_catalogue_draft" [headercolor: #457967] {
+  "id" bigint [pk, not null, note: '课程目录id']
+  "name" varchar(255) [not null, note: '目录名称']
+  "trailer" tinyint [not null, default: 0, note: '是否支持试看']
+  "course_id" bigint [not null, note: '课程id']
+  "type" tinyint [not null, note: '目录类型1：章节，2：小节，3：测试']
+  "parent_catalogue_id" bigint [not null, default: 0, note: '所属章节id，只有小节和测试有该值，章节没有，章节默认为0']
+  "media_id" bigint [not null, default: 0, note: '媒资id']
+  "video_id" bigint [note: '视频id']
+  "video_name" varchar(255) [not null, default: '', note: '视频名称']
+  "living_start_time" datetime [note: '直播开始时间']
+  "living_end_time" datetime [note: '直播结束时间']
+  "play_back" tinyint [not null, default: 0, note: '是否支持回放']
+  "c_index" int [not null, default: 0, note: '用于章节排序']
+  "media_duration" int [not null, default: 0, note: '以s为单位']
+  "can_update" tinyint [not null, default: 1, note: '是否可以更新0：不可以更新，1：可以更新']
+  "dep_id" bigint [not null, default: 0, note: '部门id']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, default: 0, note: '创建人']
+  "updater" bigint [not null, default: 0, note: '更新人']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除']
+  Note: '目录草稿'
+}
+
+Table "tj_course"."course_cata_subject_draft" [headercolor: #457967] {
+  "id" bigint [pk, not null, increment, note: '小节题目关系id']
+  "course_id" bigint [note: '课程Id']
+  "cata_id" bigint [not null, note: '小节id']
+  "subject_id" bigint [not null, note: '题目id']
+  "create_time" datetime [note: '创建时间']
+  Note: '课程-题目关系表草稿'
+}
+
+Table "tj_course"."course_content_draft" [headercolor: #457967] {
+  "id" bigint [pk, not null, note: '课程内容id']
+  "course_introduce" varchar(512) [not null, note: '课程介绍']
+  "use_people" varchar(512) [not null, note: '适用人群']
+  "course_detail" varchar(1024) [not null, note: '课程详情']
+  "dep_id" bigint [not null, default: 0, note: '部门id']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, default: 0, note: '创建人']
+  "updater" bigint [not null, default: 0, note: '更新人']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除']
+  Note: '课程内容，主要是一些大文本'
+}
+
+Table "tj_course"."course_draft" [headercolor: #457967] {
+  "id" bigint [pk, not null, note: '课程草稿id，对应正式草稿id']
+  "name" varchar(80) [not null, note: '课程名称']
+  "course_type" tinyint [not null, default: 2, note: '课程类型，1：直播课，2：录播课']
+  "cover_url" varchar(255) [not null, note: '封面链接']
+  "first_cate_id" bigint [not null, note: '一级课程分类id']
+  "second_cate_id" bigint [not null, default: 0, note: '二级课程分类id']
+  "third_cate_id" bigint [not null, default: 0, note: '三级课程分类id']
+  "free" tinyint [not null, default: 0, note: '售卖方式0付费，1：免费']
+  "price" int [not null, note: '课程价格，单位为分']
+  "template_type" tinyint [not null, default: 1, note: '模板类型，1：固定模板，2：自定义模板']
+  "template_url" varchar(255) [not null, default: '', note: '自定义模板的连接']
+  "status" tinyint [not null, default: 0, note: '课程状态，0：待上架，1：已上架，2：下架，3：已完结']
+  "purchase_start_time" datetime [note: '课程购买有效期开始时间']
+  "purchase_end_time" datetime [not null, note: '课程购买有效期结束时间']
+  "step" tinyint [not null, note: '信息填写进度,1：基本信息已经保存，2：课程目录已经保存，3：课程视频已保存，4：课程题目已保存，5：课程老师已经保存']
+  "score" int [default: 0, note: '课程评价得分，45代表4.5星']
+  "media_duration" int [not null, default: 0, note: '视频总时长']
+  "valid_duration" int [not null, default: 0, note: '课程有效期，单位月']
+  "section_num" int [not null, default: 0, note: '课程总节数']
+  "can_update" tinyint [not null, default: 1, note: '是否可以更新']
+  "dep_id" bigint [not null, default: 0, note: '部门id']
+  "publish_time" datetime [note: '最近一次发布时间']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, default: 0, note: '创建人']
+  "updater" bigint [not null, default: 0, note: '更新人']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除']
+  "version" int [not null, default: 0, note: '课程草稿更新版本']
+  Note: '草稿课程'
+}
+
+Table "tj_course"."course_teacher_draft" [headercolor: #457967] {
+  "id" bigint [pk, not null, increment, note: '课程老师关系id']
+  "course_id" bigint [not null, note: '课程id']
+  "teacher_id" bigint [not null, note: '老师id']
+  "is_show" tinyint [not null, default: 0, note: '用户端是否展示']
+  "c_index" int [not null, note: '序号']
+  "dep_id" bigint [not null, default: 0, note: '部门id']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, default: 0, note: '创建人']
+  "updater" bigint [not null, default: 0, note: '更新人']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除']
+  Note: '课程老师关系表草稿'
+}
+
+TableGroup tj_course_drafts [color: #457967, note: '课程编辑与草稿'] {
+  "tj_course"."course_catalogue_draft"
+  "tj_course"."course_cata_subject_draft"
+  "tj_course"."course_content_draft"
+  "tj_course"."course_draft"
+  "tj_course"."course_teacher_draft"
+}
+
+// 媒资与文件
+Table "tj_media"."file" [headercolor: #556BA3] {
+  "id" bigint [pk, not null, note: '主键，文件id']
+  "key" varchar(255) [not null, note: '文件在云端的唯一标示，例如：aaa.jpg']
+  "filename" varchar(255) [not null, note: '文件上传时的名称']
+  "request_id" varchar(64) [note: '请求id']
+  "status" tinyint [not null, note: '状态：1-待上传 2-已上传,未使用 3-已使用']
+  "platform" tinyint [default: 1, note: '平台：1-腾讯，2-阿里']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, default: 0, note: '创建者']
+  "updater" bigint [not null, default: 0, note: '更新者']
+  "dep_id" bigint [not null, default: 0, note: '部门id']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除，默认0']
+  Note: '文件表，可以是普通文件、图片等'
+}
+
+Table "tj_media"."media" [headercolor: #556BA3] {
+  "id" bigint [pk, not null, note: '主键']
+  "file_id" varchar(32) [not null, note: '文件在云端的唯一标示，例如：387702302659783576']
+  "filename" varchar(255) [not null, default: '', note: '文件名称']
+  "media_url" varchar(255) [not null, default: '', note: '媒体播放地址']
+  "cover_url" varchar(255) [not null, default: '', note: '媒体封面地址']
+  "duration" double [not null, default: 0, note: '视频时长，单位秒']
+  "size" bigint [not null, default: 0, note: '视频大小，单位是字节']
+  "request_id" varchar(32) [default: '', note: '请求id']
+  "status" tinyint [not null, default: 1, note: '状态：1-上传中，2-已上传']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, default: 0, note: '创建者']
+  "updater" bigint [not null, default: 0, note: '更新者']
+  "dep_id" bigint [not null, default: 0, note: '部门id']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除，默认0']
+  Note: '媒资表，主要是视频文件'
+}
+
+TableGroup tj_media [color: #556BA3, note: '媒资与文件'] {
+  "tj_media"."file"
+  "tj_media"."media"
+}
+
+// 用户搜索兴趣
+Table "tj_search"."interests" [headercolor: #527969] {
+  "id" bigint [pk, not null, note: '主键，对应用户id']
+  "interests" varchar(255) [note: '感兴趣的二级分类id，以逗号分隔，例如：120,220,330']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  Note: '用户兴趣表，保存感兴趣的二级分类id'
+}
+
+TableGroup tj_search [color: #527969, note: '用户搜索兴趣'] {
+  "tj_search"."interests"
+}
+
+// 课表、学习进度、问答、笔记和积分
+Table "tj_learning"."mq_consume_record" [headercolor: #7A6544] {
+  "consumer_group" varchar(64) [not null, note: '消费组标识']
+  "event_id" varchar(128) [not null, note: '业务事件唯一键']
+  "event_type" varchar(32) [not null, note: '事件类型']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '首次处理时间']
+
+  Indexes {
+    (consumer_group, event_id) [pk]
+  }
+  Note: '学习服务消息消费去重记录'
+}
+
+Table "tj_learning"."interaction_question" [headercolor: #7A6544] {
+  "id" bigint [pk, not null, note: '主键，互动问题的id']
+  "title" varchar(255) [note: '互动问题的标题']
+  "description" text [note: '问题描述信息']
+  "course_id" bigint [note: '所属课程id']
+  "chapter_id" bigint [note: '所属课程章id']
+  "section_id" bigint [note: '所属课程节id']
+  "user_id" bigint [note: '提问学员id']
+  "latest_answer_id" bigint [note: '最新的一个回答的id']
+  "answer_times" int [note: '问题下的回答数量']
+  "anonymity" bit(1) [not null, default: 0, note: '是否匿名，默认false']
+  "hidden" bit(1) [not null, default: 0, note: '是否被隐藏，默认false']
+  "status" tinyint [note: '管理端问题状态：0-未查看，1-已查看']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '提问时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  Note: '互动提问的问题表'
+}
+
+Table "tj_learning"."interaction_reply" [headercolor: #7A6544] {
+  "id" bigint [pk, not null, note: '互动问题的回答id']
+  "question_id" bigint [note: '互动问题问题id']
+  "answer_id" bigint [note: '回复的上级回答id']
+  "user_id" bigint [note: '回答者id']
+  "content" text [note: '回答内容']
+  "target_user_id" bigint [note: '回复的目标用户id']
+  "target_reply_id" bigint [note: '回复的目标回复id']
+  "reply_times" int [note: '评论数量']
+  "liked_times" int [note: '点赞数量']
+  "hidden" bit(1) [not null, default: 0, note: '是否被隐藏，默认false']
+  "anonymity" bit(1) [not null, default: 0, note: '是否匿名，默认false']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  Note: '互动问题的回答或评论'
+}
+
+Table "tj_learning"."learning_lesson" [headercolor: #7A6544] {
+  "id" bigint [pk, not null, note: '主键']
+  "user_id" bigint [note: '学员id']
+  "course_id" bigint [note: '课程id']
+  "status" tinyint [note: '课程状态，0-未学习，1-学习中，2-已学完，3-已失效']
+  "week_freq" int [note: '每周学习频率，每周3天，每天2节，则频率为6']
+  "plan_status" tinyint [note: '学习计划状态，0-没有计划，1-计划进行中']
+  "learned_sections" int [note: '已学习小节数量']
+  "latest_section_id" bigint [note: '最近一次学习的小节id']
+  "latest_learn_time" datetime [note: '最近一次学习的时间']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "expire_time" datetime [note: '过期时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+
+  Indexes {
+    (user_id, course_id) [type: btree, unique, name: "uk_user_course"]
+  }
+  Note: '学生课程表'
+}
+
+Table "tj_learning"."learning_record" [headercolor: #7A6544] {
+  "id" bigint [pk, not null, note: '学习记录的id']
+  "lesson_id" bigint [note: '对应课表的id']
+  "section_id" bigint [note: '对应小节的id']
+  "user_id" bigint [note: '用户id']
+  "moment" int [note: '视频的当前观看时间点，单位秒']
+  "finished" bit(1) [not null, default: 0, note: '是否完成学习，默认false']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '第一次观看时间']
+  "finish_time" datetime [note: '完成学习的时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间（最近一次观看时间）']
+  Note: '学习记录表'
+}
+
+Table "tj_learning"."note" [headercolor: #7A6544] {
+  "id" bigint [pk, not null, note: '笔记id']
+  "user_id" bigint [note: '用户id']
+  "course_id" bigint [note: '课程id']
+  "chapter_id" bigint [note: '章id']
+  "section_id" bigint [note: '小节id']
+  "note_moment" int [note: '记录笔记时的视频播放时间，单位秒']
+  "content" text [note: '笔记内容']
+  "is_private" bit(1) [not null, default: 0, note: '是否是隐私笔记，默认false']
+  "hidden" bit(1) [not null, default: 0, note: '是否被折叠（隐藏）默认false']
+  "hidden_reason" varchar(255) [note: '被隐藏的原因']
+  "author_id" bigint [note: '笔记作者id']
+  "gathered_note_id" bigint [note: '被采集笔记的id']
+  "is_gathered" bit(1) [not null, default: 0, note: '是否是采集他人的笔记，默认false']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  Note: '笔记表'
+}
+
+Table "tj_learning"."note_user" [headercolor: #7A6544] {
+  "id" bigint [pk, not null, increment, note: '主键']
+  "note_id" bigint [note: '引用的笔记id']
+  "user_id" bigint [note: '引用者id']
+  "is_gathered" bit(1) [not null, default: 0, note: '是否是采集他人的笔记，默认false']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  Note: '笔记采集关系表（谁采集了哪篇笔记）'
+}
+
+Table "tj_learning"."points_board" [headercolor: #7A6544] {
+  "id" bigint [pk, not null, note: '榜单id']
+  "user_id" bigint [note: '学生id']
+  "points" int [note: '积分值']
+  Note: '学霸天梯榜'
+}
+
+Table "tj_learning"."points_board_season" [headercolor: #7A6544] {
+  "id" int [pk, not null, increment, note: '自增长id，season标示']
+  "name" varchar(64) [note: '赛季名称，例如：第1赛季']
+  "begin_time" date [note: '赛季开始时间']
+  "end_time" date [note: '赛季结束时间']
+  Note: '学霸天梯榜赛季表'
+}
+
+Table "tj_learning"."points_record" [headercolor: #7A6544] {
+  "id" bigint [pk, not null, increment, note: '积分记录表id']
+  "user_id" bigint [note: '用户id']
+  "type" tinyint [note: '积分方式：1-课程学习，2-每日签到，3-课程问答， 4-课程笔记，5-课程评价']
+  "points" int [note: '积分值']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  Note: '学习积分记录，每个月底清零'
+}
+
+TableGroup tj_learning [color: #7A6544, note: '课表、学习进度、问答、笔记和积分'] {
+  "tj_learning"."mq_consume_record"
+  "tj_learning"."interaction_question"
+  "tj_learning"."interaction_reply"
+  "tj_learning"."learning_lesson"
+  "tj_learning"."learning_record"
+  "tj_learning"."note"
+  "tj_learning"."note_user"
+  "tj_learning"."points_board"
+  "tj_learning"."points_board_season"
+  "tj_learning"."points_record"
+}
+
+// 题库与考试记录
+Table "tj_exam"."question" [headercolor: #785E80] {
+  "id" bigint [pk, not null, note: '题目id']
+  "name" varchar(512) [not null, note: '题干']
+  "type" tinyint [not null, note: '题目类型，1：单选题，2：多选题，3：不定向选择题，4：判断题，5：主观题']
+  "cate_id1" bigint [not null, note: '1级课程分类id']
+  "cate_id2" bigint [not null, note: '2级课程分类id']
+  "cate_id3" bigint [not null, note: '3级课程分类id']
+  "difficulty" tinyint [not null, note: '难易度，1：简单，2：中等，3：困难']
+  "answer_times" int [not null, default: 0, note: '回答次数']
+  "correct_times" int [not null, default: 0, note: '回答正确次数']
+  "score" int [not null, note: '分值']
+  "dep_id" bigint [note: '部门id']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, default: 1, note: '创建人']
+  "updater" bigint [not null, default: 1, note: '更新人']
+  Note: '考试题目'
+}
+
+Table "tj_exam"."question_biz" [headercolor: #785E80] {
+  "id" bigint [pk, not null, increment, note: '主键']
+  "biz_id" bigint [note: '业务id，要关联问题的某业务id，例如小节id']
+  "question_id" bigint [note: '问题id']
+
+  Indexes {
+    (biz_id, question_id) [unique, name: "biz_id"]
+  }
+  Note: '问题和业务关联表，例如把小节id和问题id关联，一个小节下可以有多个问题'
+}
+
+Table "tj_exam"."question_detail" [headercolor: #785E80] {
+  "id" bigint [pk, not null, note: '题目id']
+  "options" json [note: '选择题选项，json数组格式']
+  "answer" varchar(40) [not null, note: '选择题正确答案1到10，如果有多个答案，中间使用逗号隔开，如果是判断题，1：代表正确，其他代表错误']
+  "analysis" varchar(1024) [not null, note: '答案解析']
+  Note: '考试题目映射表'
+}
+
+Table "tj_exam"."exam_record" [headercolor: #785E80] {
+  "id" bigint [pk, not null, increment, note: '考试记录id']
+  "user_id" bigint [not null, note: '学员id']
+  "course_id" bigint [note: '课程id']
+  "course_name" varchar(128) [note: '课程名称（冗余，避免列表页回查课程）']
+  "section_id" bigint [not null, note: '小节id，练习按小节组织（必填：缺它取题接口直接 400，且唯一索引判重需要它参与）']
+  "section_name" varchar(128) [note: '小节名称（冗余）']
+  "exam_name" varchar(128) [note: '考试/测试名称']
+  "exam_type" tinyint [not null, default: 1, note: '类型：1练习，2考试']
+  "score" int [not null, default: 0, note: '得分']
+  "total_score" int [not null, default: 0, note: '总分']
+  "passed" tinyint [not null, default: 0, note: '是否通过：0否，1是']
+  "duration" int [not null, default: 0, note: '作答时长（秒）']
+  "commit_time" datetime [note: '交卷时间']
+  "active_flag" bigint [note: '未交卷恒为0、已交卷为NULL：用于唯一约束「每人每小节每类型最多一条未交卷」（NULL 在唯一索引里互不相等，故已交卷的任意多条都不冲突）']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+
+  Indexes {
+    (user_id, section_id, exam_type, active_flag) [type: btree, unique, name: "uk_active_record"]
+    (user_id, commit_time) [type: btree, name: "idx_user_commit"]
+    section_id [type: btree, name: "idx_section"]
+  }
+  Note: '考试/练习记录表'
+}
+
+Table "tj_exam"."exam_record_detail" [headercolor: #785E80] {
+  "id" bigint [pk, not null, increment, note: '主键id']
+  "record_id" bigint [not null, note: '考试记录id']
+  "question_id" bigint [not null, note: '题目id']
+  "question_name" varchar(512) [note: '题干（冗余，详情页直接展示）']
+  "question_type" tinyint [note: '题目类型，1单选 2多选 3不定向 4判断 5主观']
+  "options" json [note: '选项快照，json数组']
+  "answer" varchar(512) [note: '用户答案，多选逗号分隔']
+  "correct_answer" varchar(512) [note: '正确答案，多选逗号分隔']
+  "analysis" varchar(1024) [note: '答案解析快照']
+  "score" int [not null, default: 0, note: '本题得分']
+  "is_correct" tinyint [not null, default: 0, note: '是否正确：0否，1是']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+
+  Indexes {
+    record_id [type: btree, name: "idx_record"]
+  }
+  Note: '考试作答明细表'
+}
+
+TableGroup tj_exam [color: #785E80, note: '题库与考试记录'] {
+  "tj_exam"."question"
+  "tj_exam"."question_biz"
+  "tj_exam"."question_detail"
+  "tj_exam"."exam_record"
+  "tj_exam"."exam_record_detail"
+}
+
+// 点赞与收藏
+Table "tj_remark"."liked_record" [headercolor: #8B526E] {
+  "id" bigint [pk, not null, increment, note: '主键id']
+  "user_id" bigint [not null, note: '用户id']
+  "biz_id" bigint [not null, note: '点赞的业务id']
+  "biz_type" varchar(32) [not null, note: '点赞的业务类型']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+
+  Indexes {
+    (user_id, biz_id, biz_type) [type: btree, unique, name: "uk_user_biz_type"]
+    (biz_type, biz_id) [type: btree, name: "idx_biz_type"]
+  }
+  Note: '点赞记录表'
+}
+
+Table "tj_remark"."collect_record" [headercolor: #8B526E] {
+  "id" bigint [pk, not null, increment, note: '主键id']
+  "user_id" bigint [not null, note: '用户id']
+  "biz_id" bigint [not null, note: '收藏的业务id']
+  "biz_type" varchar(32) [not null, default: 'COURSE', note: '收藏的业务类型，如 COURSE']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+
+  Indexes {
+    (user_id, biz_id, biz_type) [type: btree, unique, name: "uk_user_biz"]
+    (user_id, create_time) [type: btree, name: "idx_user_create"]
+  }
+  Note: '收藏记录表'
+}
+
+TableGroup tj_remark [color: #8B526E, note: '点赞与收藏'] {
+  "tj_remark"."liked_record"
+  "tj_remark"."collect_record"
+}
+
+// 购物车、订单与退款申请
+Table "tj_trade"."cart" [headercolor: #8A5D3D] {
+  "id" bigint [pk, not null, note: '购物车条目id']
+  "user_id" bigint [not null, note: '用户id']
+  "course_id" bigint [not null, note: '课程id']
+  "cover_url" varchar(255) [not null, note: '课程封面路径']
+  "course_name" varchar(255) [not null, note: '课程名称']
+  "price" int [not null, note: '单价']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  Note: '购物车条目信息表，也就是购物车中的课程'
+}
+
+Table "tj_trade"."order" [headercolor: #8A5D3D] {
+  "id" bigint [pk, not null, note: '订单id']
+  "user_id" bigint [not null, note: '用户id']
+  "pay_order_no" bigint [note: '交易流水支付单号']
+  "status" tinyint [not null, default: 1, note: '订单状态，1：待支付，2：已支付，3：已关闭，4：已完成，5：已报名，6：已申请退款']
+  "message" varchar(255) [not null, default: '', note: '状态备注']
+  "total_amount" int [not null, note: '订单总金额，单位分']
+  "real_amount" int [not null, note: '实付金额，单位分']
+  "discount_amount" int [not null, default: 0, note: '优惠金额，单位分']
+  "pay_channel" varchar(20) [default: '', note: '支付渠道']
+  "coupon_ids" json [note: '优惠券id']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建订单时间']
+  "pay_time" datetime [note: '支付时间']
+  "close_time" datetime [note: '订单关闭时间']
+  "finish_time" datetime [note: '订单完成时间，支付后30天']
+  "refund_time" datetime [note: '申请退款时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, note: '创建人']
+  "updater" bigint [not null, note: '更新人']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除']
+  Note: '订单'
+}
+
+Table "tj_trade"."order_detail" [headercolor: #8A5D3D] {
+  "id" bigint [pk, not null, note: '订单明细id']
+  "order_id" bigint [not null, note: '订单id']
+  "user_id" bigint [not null, note: '用户id']
+  "course_id" bigint [not null, note: '课程id']
+  "price" int [not null, note: '课程价格']
+  "name" varchar(128) [not null, note: '课程名称']
+  "cover_url" varchar(255) [not null, note: '封面地址']
+  "valid_duration" int [note: '课程学习有效期，单位月。空则代表永久有效']
+  "course_expire_time" datetime [note: '课程学习的过期时间，支付成功开始计时']
+  "discount_amount" int [not null, default: 0, note: '折扣金额']
+  "real_pay_amount" int [not null, note: '实付金额']
+  "status" tinyint [not null, note: '订单详情状态，1：待支付，2：已支付，3：已关闭，4：已完成，5：已报名']
+  "refund_status" tinyint [note: '1：待审批，2：取消退款，3：同意退款，4：拒绝退款，5：退款成功，6：退款失败']
+  "pay_channel" varchar(50) [not null, default: '', note: '支付渠道名称']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, note: '创建人']
+  "updater" bigint [not null, note: '更新人']
+
+  Indexes {
+    order_id [name: "idx_order"]
+    (user_id, course_id) [name: "idx_user_course"]
+    course_expire_time [name: "idx_course_expire_time"]
+    pay_channel [name: "idx_pay_channel"]
+  }
+  Note: '订单明细表'
+}
+
+Table "tj_trade"."refund_apply" [headercolor: #8A5D3D] {
+  "id" bigint [pk, not null, note: '退款id']
+  "order_detail_id" bigint [not null, note: '订单明细id']
+  "order_id" bigint [not null, note: '订单id']
+  "pay_order_no" bigint [note: '流水支付单号']
+  "refund_order_no" bigint [note: '流水退款单号']
+  "user_id" bigint [not null, default: 0, note: '订单所属用户id']
+  "refund_amount" bigint [not null, note: '退款金额']
+  "status" tinyint [not null, default: 1, note: '退款状态，1：待审批，2：取消退款，3：同意退款，4：拒绝退款，5：退款成功，6：退款失败']
+  "refund_reason" varchar(255) [not null, note: '申请退款原因']
+  "message" varchar(255) [not null, note: '退款状态描述']
+  "approver" bigint [note: '审批人id']
+  "approve_opinion" varchar(255) [note: '审批意见']
+  "remark" varchar(255) [note: '审批备注']
+  "failed_reason" varchar(255) [note: '退款失败原因']
+  "question_desc" varchar(255) [note: '退款问题说明']
+  "refund_channel" varchar(50) [note: '退款渠道']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建退款申请时间']
+  "approve_time" datetime [note: '审批时间']
+  "finish_time" datetime [note: '退款完成时间（成功或失败）']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, note: '创建人']
+  "updater" bigint [not null, note: '更新人']
+  Note: '退款申请'
+}
+
+TableGroup tj_trade [color: #8A5D3D, note: '购物车、订单与退款申请'] {
+  "tj_trade"."cart"
+  "tj_trade"."order"
+  "tj_trade"."order_detail"
+  "tj_trade"."refund_apply"
+}
+
+// 支付渠道、付款与退款流水
+Table "tj_pay"."pay_channel" [headercolor: #946333] {
+  "id" bigint [pk, not null, increment, note: '支付渠道id']
+  "name" varchar(50) [not null, note: '支付渠道名称']
+  "channel_code" varchar(30) [not null, note: '支付渠道编码，用于获取支付实现']
+  "channel_priority" int [not null, note: '渠道优先级，数字越小优先级越高']
+  "channel_icon" varchar(255) [not null, note: '渠道图标']
+  "status" tinyint [not null, default: 1, note: '支付渠道状态，1：使用中，2：停用']
+  "creater" bigint [not null, note: '创建人']
+  "updater" bigint [not null, note: '更新人']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  Note: '支付渠道'
+}
+
+Table "tj_pay"."pay_order" [headercolor: #946333] {
+  "id" bigint [pk, not null, increment, note: 'id']
+  "biz_order_no" bigint [not null, note: '业务订单号']
+  "pay_order_no" bigint [not null, default: 0, note: '支付单号']
+  "biz_user_id" bigint [not null, note: '支付用户id']
+  "pay_channel_code" varchar(30) [not null, default: '0', note: '支付渠道编码']
+  "amount" int [not null, note: '支付金额，单位位分']
+  "pay_type" tinyint [not null, default: 4, note: '支付类型，1：h5,2:小程序，3：公众号，4：扫码']
+  "status" tinyint [not null, default: 0, note: '支付状态，0：待提交，1:待支付，2：支付超时或取消，3：支付成功']
+  "expand_json" varchar(1024) [not null, default: '', note: '拓展字段，用于传递不同渠道单独处理的字段']
+  "notify_url" varchar(255) [default: '', note: '业务端回调接口']
+  "notify_times" int [not null, default: 0, note: '业务端回调次数']
+  "notify_status" int [not null, default: 0, note: '回调状态，0：待回调，1：回调成功，2：回调失败']
+  "result_code" varchar(20) [default: '', note: '第三方返回业务码']
+  "result_msg" varchar(50) [default: '', note: '第三方返回提示信息']
+  "pay_success_time" datetime [note: '支付成功时间']
+  "pay_over_time" datetime [not null, note: '支付超时时间']
+  "qr_code_url" varchar(255) [note: '支付二维码链接']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [not null, default: 0, note: '创建人']
+  "updater" bigint [not null, default: 0, note: '更新人']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除']
+
+  Indexes {
+    biz_order_no [unique, name: "biz_order_no"]
+    pay_order_no [unique, name: "pay_order_no"]
+  }
+  Note: '支付订单表'
+}
+
+Table "tj_pay"."refund_order" [headercolor: #946333] {
+  "id" bigint [pk, not null, increment, note: '主键']
+  "biz_order_no" bigint [not null, note: '业务端已支付的订单id']
+  "biz_refund_order_no" bigint [not null, note: '业务端要退款的订单id，也就是子订单id']
+  "pay_order_no" bigint [not null, note: '付款时传入的支付单号']
+  "refund_order_no" bigint [not null, note: '退款单号，每次退款的唯一标示']
+  "refund_amount" int [not null, note: '本次退款金额，单位分']
+  "total_amount" int [not null, note: '总金额，单位分']
+  "is_split" tinyint [not null, default: 0, note: '是否是拆单退款，默认false']
+  "pay_channel_code" varchar(30) [not null, default: '0', note: '支付渠道编码']
+  "result_code" varchar(64) [default: '', note: '第三方交易编码']
+  "result_msg" varchar(255) [default: '', note: '第三方交易信息']
+  "status" tinyint [not null, default: 0, note: '退款状态，0：未提交，1：未知/处理中，2：退款成功，3：退款失败（以 com.tjxt.payservice.Third.Model.RefundStatus 枚举为准；原注释把 2/3 写反了）']
+  "refund_channel" varchar(255) [note: '退款渠道']
+  "notify_failed_times" int [not null, default: 0, note: '业务端退款通知失败次数']
+  "notify_status" tinyint [not null, default: 0, note: '退款接口通知状态，0：待通知，1：通知成功，2：通知中，3：通知失败']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '退款单据创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '退款单据修改时间']
+  "creater" bigint [not null, default: 0, note: '单据创建人，一般手动对账产生的单据才有值']
+  "updater" bigint [not null, default: 0, note: '单据修改人，一般手动对账产生的单据才有值']
+  "deleted" tinyint [not null, default: 0, note: '逻辑删除']
+
+  Indexes {
+    biz_refund_order_no [type: btree, name: "index_biz_order_id"]
+    create_time [type: btree, name: "index_create_time"]
+    refund_order_no [type: btree, name: "index_refund_order_id"]
+  }
+  Note: '退款订单表'
+}
+
+TableGroup tj_pay [color: #946333, note: '支付渠道、付款与退款流水'] {
+  "tj_pay"."pay_channel"
+  "tj_pay"."pay_order"
+  "tj_pay"."refund_order"
+}
+
+// 优惠券、适用范围与兑换码
+Table "tj_promotion"."coupon" [headercolor: #866C43] {
+  "id" bigint [pk, not null, note: '优惠券id']
+  "name" varchar(64) [note: '优惠券名称，可以和活动名称保持一致']
+  "type" int [note: '优惠券类型，1：普通券。目前就一种，保留字段']
+  "discount_type" tinyint [note: '折扣类型，1：满减，2：每满减，3：折扣，4：无门槛']
+  "specific" bit(1) [not null, default: 0, note: '是否限定作用范围，false：不限定，true：限定。默认false']
+  "discount_value" int [note: '折扣值，如果是满减则存满减金额，如果是折扣，则存折扣率，8折就是存80']
+  "threshold_amount" int [note: '使用门槛，0：表示无门槛，其他值：最低消费金额']
+  "max_discount_amount" int [note: '最高优惠金额，满减最大，0：表示没有限制，不为0，则表示该券有金额的限制']
+  "obtain_way" tinyint [note: '获取方式：1：手动领取，2：兑换码']
+  "issue_begin_time" datetime [note: '开始发放时间']
+  "issue_end_time" datetime [note: '结束发放时间']
+  "term_days" int [note: '优惠券有效期天数，0：表示有效期是指定有效期的']
+  "term_begin_time" datetime [note: '优惠券有效期开始时间']
+  "term_end_time" datetime [note: '优惠券有效期结束时间']
+  "status" tinyint [note: '优惠券配置状态，1：待发放，2：未开始   3：进行中，4：已结束，5：暂停']
+  "total_num" int [note: '总数量，不超过5000']
+  "issue_num" int [note: '已发行数量，用于判断是否超发']
+  "used_num" int [note: '已使用数量']
+  "user_limit" int [note: '每个人限领的数量，默认1']
+  "ext_param" varchar(255) [note: '拓展参数字段，保留字段']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  "creater" bigint [note: '创建人']
+  "updater" bigint [note: '更新人']
+  Note: '优惠券的规则信息'
+}
+
+Table "tj_promotion"."coupon_scope" [headercolor: #866C43] {
+  "id" bigint [pk, not null, increment, note: '主键']
+  "type" int [note: '范围限定类型：1-分类，2-课程，等等']
+  "coupon_id" bigint [note: '优惠券id']
+  "biz_id" bigint [note: '优惠券作用范围的业务id，例如分类id、课程id']
+  Note: '优惠券作用范围信息'
+}
+
+Table "tj_promotion"."exchange_code" [headercolor: #866C43] {
+  "id" int [pk, not null, note: '兑换码id']
+  "code" varchar(64) [note: '兑换码']
+  "status" tinyint [note: '兑换码状态， 1：待兑换，2：已兑换，3：兑换活动已结束']
+  "user_id" bigint [note: '兑换人']
+  "type" int [note: '兑换类型，1：优惠券，以后再添加其它类型']
+  "exchange_target_id" bigint [note: '兑换码目标id，例如兑换优惠券，该id则是优惠券的配置id']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "expired_time" datetime [note: '兑换码过期时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  Note: '兑换码'
+}
+
+Table "tj_promotion"."user_coupon" [headercolor: #866C43] {
+  "id" bigint [pk, not null, note: '用户券id']
+  "user_id" bigint [note: '优惠券的拥有者']
+  "coupon_id" bigint [note: '优惠券模板id']
+  "term_begin_time" datetime [note: '优惠券有效期开始时间']
+  "term_end_time" datetime [note: '优惠券有效期结束时间']
+  "used_time" datetime [note: '优惠券使用时间（核销时间）']
+  "status" tinyint [note: '优惠券状态，1：未使用，2：已使用，3：已失效']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  Note: '用户领取优惠券的记录，是真正使用的优惠券信息'
+}
+
+TableGroup tj_promotion [color: #866C43, note: '优惠券、适用范围与兑换码'] {
+  "tj_promotion"."coupon"
+  "tj_promotion"."coupon_scope"
+  "tj_promotion"."exchange_code"
+  "tj_promotion"."user_coupon"
+}
+
+// 消息模板、通知任务与收件箱
+Table "tj_message"."message_template" [headercolor: #516C82] {
+  "id" bigint [pk, not null, note: '短信发送模板id']
+  "name" varchar(50) [not null, note: '模板名称']
+  "platform_code" varchar(50) [not null, note: '第三方短信平台代号']
+  "sign_name" varchar(50) [not null, note: '签名']
+  "third_template_code" varchar(50) [not null, note: '第三方短信模板code']
+  "content" varchar(255) [not null, note: '第三方短信模板内容预览']
+  "template_id" bigint [not null, note: '通知模板id']
+  "status" tinyint [not null, default: 0, note: '模板状态:  0-禁用，1-启用']
+  "creater" bigint [not null, note: '创建者']
+  "updater" bigint [not null, note: '更新者']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+
+  Indexes {
+    template_id [name: "idx_template_id"]
+  }
+  Note: '第三方短信平台签名和模板信息'
+}
+
+Table "tj_message"."notice_task" [headercolor: #516C82] {
+  "id" bigint [pk, not null, note: '公告任务id']
+  "template_id" bigint [not null, note: '任务对应的通知模板id']
+  "biz_id" bigint [note: '通知点击后的跳转目标业务id（如课程id）；为空表示不跳转']
+  "biz_type" varchar(32) [note: '跳转目标的业务类型，如 COURSE/QA/NOTE；为空表示不跳转']
+  "name" varchar(128) [not null, note: '任务名称']
+  "partial" bit(1) [not null, default: 0, note: '是否是部分人的通告，默认false']
+  "push_time" datetime [note: '任务预期执行时间']
+  "interval" int [note: '任务延迟执行时间间隔，单位是分钟']
+  "expire_time" datetime [note: '任务失效时间']
+  "max_times" int [default: 1, note: '任务重复执行次数上限，1则只发一次']
+  "finished" bit(1) [default: 0, note: '任务是否完成，默认false']
+  "creater" bigint [not null, note: '创建人']
+  "updater" bigint [not null, note: '更新人']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  Note: '系统通告的任务表，可以延期或定期发送通告'
+}
+
+Table "tj_message"."notice_task_target" [headercolor: #516C82] {
+  "task_id" bigint [not null, note: '任务id']
+  "target_id" bigint [not null, note: '目标用户id']
+
+  Indexes {
+    (task_id, target_id) [pk]
+  }
+  Note: '通知任务的目标用户信息'
+}
+
+Table "tj_message"."notice_template" [headercolor: #516C82] {
+  "id" bigint [pk, not null, note: '通知模板id']
+  "name" varchar(50) [not null, note: '通知模板名称']
+  "code" varchar(50) [not null, note: '模板代号，例如：verify-code']
+  "type" tinyint [not null, note: '通知类型：0-系统通知，1-笔记通知，2-问答通知，3-其它通知']
+  "status" tinyint [not null, default: 0, note: '模板状态:  0-草稿，1-使用中，2-停用']
+  "title" varchar(50) [note: '通知标题，短信模板可以不填']
+  "content" varchar(255) [not null, note: '通知内容模板']
+  "is_sms_template" tinyint [not null, default: 0, note: '是否是短信模板，默认false']
+  "creater" bigint [not null, note: '创建人']
+  "updater" bigint [not null, note: '更新人']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+
+  Indexes {
+    code [name: "idx_code"]
+  }
+  Note: '通知模板'
+}
+
+Table "tj_message"."public_notice" [headercolor: #516C82] {
+  "id" bigint [pk, not null, note: '公告id']
+  "title" varchar(50) [not null, note: '公告标题']
+  "content" varchar(255) [not null, note: '公告通知内容，可以存放公告消息模板']
+  "type" tinyint [not null, default: 0, note: '通知类型：0-系统通知，1-笔记通知，2-问答通知，3-其它通知']
+  "biz_id" bigint [note: '通知点击后的跳转目标业务id（如课程id）；为空表示不跳转']
+  "biz_type" varchar(32) [note: '跳转目标的业务类型，如 COURSE/QA/NOTE；为空表示不跳转']
+  "push_time" datetime [not null, note: '通知发布时间']
+  "expire_time" datetime [not null, note: '通知失效时间']
+  Note: '公告消息模板'
+}
+
+Table "tj_message"."sms_third_platform" [headercolor: #516C82] {
+  "id" bigint [pk, not null, increment, note: '短信平台id']
+  "name" varchar(50) [not null, note: '短信平台名称']
+  "code" varchar(50) [not null, note: '短信平台代码，例如：ali']
+  "priority" int [not null, default: 0, note: '数字越小优先级越高，最小为0']
+  "status" int [not null, default: 1, note: '短信平台状态：0-禁用，1-启用']
+  "creater" bigint [not null, note: '创建人']
+  "updater" bigint [not null, note: '更新人']
+  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
+  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
+  Note: '第三方云通讯平台的短信表'
+}
+
+Table "tj_message"."user_inbox" [headercolor: #516C82] {
+  "id" bigint [pk, not null, note: '用户通知id']
+  "user_id" bigint [not null, note: '用户id']
+  "type" tinyint [default: 4, note: '通知类型：0-系统通知，1-笔记通知，2-问答通知，3-其它通知，4-私信']
+  "title" varchar(64) [default: '', note: '通知标题']
+  "content" varchar(255) [not null, note: '通知或私信内容']
+  "biz_id" bigint [note: '跳转目标的业务id，例如问答id/笔记id；系统通知为空']
+  "biz_type" varchar(32) [note: '跳转目标的业务类型，如 QA/NOTE/COURSE；系统通知为空']
+  "biz_ext" varchar(64) [note: '跳转目标的附加参数（如 LEARNING 落点需要的小节id）；为空表示不需要']
+  "notice_id" bigint [note: '来源公告id（public_notice.id）；为空表示这条不是"拉取公告"产生的']
+  "is_read" tinyint [not null, default: 0, note: '公告是否已读']
+  "publisher" bigint [not null, default: 0, note: '通知的发送者id，0则代表是系统']
+  "push_time" datetime [not null, note: '创建时间']
+  "expire_time" datetime [not null, note: '过期时间，一旦过期用户端不在展示']
+
+  Indexes {
+    user_id [name: "user_id"]
+    push_time [name: "push_time"]
+  }
+  Note: '用户通知记录'
+}
+
+TableGroup tj_message [color: #516C82, note: '消息模板、通知任务与收件箱'] {
+  "tj_message"."message_template"
+  "tj_message"."notice_task"
+  "tj_message"."notice_task_target"
+  "tj_message"."notice_template"
+  "tj_message"."public_notice"
+  "tj_message"."sms_third_platform"
+  "tj_message"."user_inbox"
+}
+
+// 学习助手会话、知识库和调用统计
+Table "tj_aigc"."chat_session" [headercolor: #606595] {
+  "user_id" bigint [not null]
+  "id" char(36) [not null]
+  "title" varchar(80) [not null]
+  "messages" json [not null, note: '最近的会话消息']
+  "updated_at" bigint [not null, note: '最后更新时间，Unix 毫秒']
+  "deleted" tinyint [not null, default: 0, note: '阻止已删除的旧 Redis 会话被重新导入']
+
+  Indexes {
     (user_id, id) [pk]
-    (user_id, deleted, updated_at, id) [name: 'idx_chat_session_history']
+    (user_id, deleted, updated_at, id) [name: "idx_chat_session_history"]
   }
+  Note: '学习助手会话'
 }
 
-Table ai_usage_daily {
-  usage_day date [not null]
-  user_id bigint [not null]
-  operation varchar(24) [not null]
-  model varchar(128) [not null]
-  result varchar(24) [not null]
-  calls bigint [not null]
-  input_tokens bigint [not null]
-  output_tokens bigint [not null]
-  usage_reports bigint [not null]
-  estimated_cny decimal(20,8)
+Table "tj_aigc"."ai_usage_daily" [headercolor: #606595] {
+  "usage_day" date [not null, note: 'UTC 日期']
+  "user_id" bigint [not null]
+  "operation" varchar(24) [not null]
+  "model" varchar(128) [not null]
+  "result" varchar(24) [not null]
+  "calls" bigint [not null]
+  "input_tokens" bigint [not null]
+  "output_tokens" bigint [not null]
+  "usage_reports" bigint [not null, note: '上游返回用量的次数']
+  "estimated_cny" decimal(20,8) [note: '按已配置单价估算的费用，单位元']
 
-  indexes {
+  Indexes {
     (usage_day, user_id, operation, model, result) [pk]
-    (user_id, usage_day) [name: 'idx_ai_usage_user_day']
+    (user_id, usage_day) [name: "idx_ai_usage_user_day"]
+  }
+  Note: '学习助手每日调用统计'
+}
+
+Table "tj_aigc"."knowledge_document" [headercolor: #606595] {
+  "id" char(36) [pk, not null]
+  "title" varchar(120) [not null]
+  "source" varchar(300) [not null]
+  "text" text [not null]
+  "version" int [not null, default: 1]
+  "status" varchar(12) [not null, default: 'draft']
+  "published_version" int
+  "published_title" varchar(120)
+  "published_source" varchar(300)
+  "embedding_model" char(64) [note: '接口与嵌入模型指纹']
+  "chunks" json [note: '发布后的资料片段与向量']
+  "updated_at" datetime(6) [not null, default: `CURRENT_TIMESTAMP(6)`]
+
+  Indexes {
+    (embedding_model, published_version) [name: "idx_knowledge_search"]
+  }
+  Note: '学习助手知识资料'
+}
+
+TableGroup tj_aigc [color: #606595, note: '学习助手会话、知识库和调用统计'] {
+  "tj_aigc"."chat_session"
+  "tj_aigc"."ai_usage_daily"
+  "tj_aigc"."knowledge_document"
+}
+
+// 业务库中的四张 Seata 回滚表
+Table "tj_course"."undo_log" [headercolor: #626D7B] {
+  "branch_id" bigint [not null, note: 'branch transaction id']
+  "xid" varchar(100) [not null, note: 'global transaction id']
+  "context" varchar(128) [not null, note: 'undo_log context,such as serialization']
+  "rollback_info" longblob [not null, note: 'rollback info']
+  "log_status" int [not null, note: '0:normal status,1:defense status']
+  "log_created" datetime(6) [not null, note: 'create datetime']
+  "log_modified" datetime(6) [not null, note: 'modify datetime']
+
+  Indexes {
+    (xid, branch_id) [type: btree, unique, name: "ux_undo_log"]
+  }
+  Note: 'AT transaction mode undo table'
+}
+
+Table "tj_exam"."undo_log" [headercolor: #626D7B] {
+  "branch_id" bigint [not null, note: 'branch transaction id']
+  "xid" varchar(100) [not null, note: 'global transaction id']
+  "context" varchar(128) [not null, note: 'undo_log context,such as serialization']
+  "rollback_info" longblob [not null, note: 'rollback info']
+  "log_status" int [not null, note: '0:normal status,1:defense status']
+  "log_created" datetime(6) [not null, note: 'create datetime']
+  "log_modified" datetime(6) [not null, note: 'modify datetime']
+
+  Indexes {
+    (xid, branch_id) [type: btree, unique, name: "ux_undo_log"]
+  }
+  Note: 'AT transaction mode undo table'
+}
+
+Table "tj_trade"."undo_log" [headercolor: #626D7B] {
+  "branch_id" bigint [not null, note: 'branch transaction id']
+  "xid" varchar(100) [not null, note: 'global transaction id']
+  "context" varchar(128) [not null, note: 'undo_log context,such as serialization']
+  "rollback_info" longblob [not null, note: 'rollback info']
+  "log_status" int [not null, note: '0:normal status,1:defense status']
+  "log_created" datetime(6) [not null, note: 'create datetime']
+  "log_modified" datetime(6) [not null, note: 'modify datetime']
+
+  Indexes {
+    (xid, branch_id) [type: btree, unique, name: "ux_undo_log"]
+  }
+  Note: 'AT transaction mode undo table'
+}
+
+Table "tj_promotion"."undo_log" [headercolor: #626D7B] {
+  "branch_id" bigint [not null, note: 'branch transaction id']
+  "xid" varchar(100) [not null, note: 'global transaction id']
+  "context" varchar(128) [not null, note: 'undo_log context,such as serialization']
+  "rollback_info" longblob [not null, note: 'rollback info']
+  "log_status" int [not null, note: '0:normal status,1:defense status']
+  "log_created" datetime(6) [not null, note: 'create datetime']
+  "log_modified" datetime(6) [not null, note: 'modify datetime']
+
+  Indexes {
+    (xid, branch_id) [type: btree, unique, name: "ux_undo_log"]
+  }
+  Note: 'AT transaction mode undo table'
+}
+
+TableGroup seata_undo_logs [color: #626D7B, note: '业务库中的四张 Seata 回滚表'] {
+  "tj_course"."undo_log"
+  "tj_exam"."undo_log"
+  "tj_trade"."undo_log"
+  "tj_promotion"."undo_log"
+}
+
+// Seata 事务协调器存储
+Table "seata"."global_table" [headercolor: #626D7B] {
+  "xid" VARCHAR(128) [pk, not null]
+  "transaction_id" BIGINT
+  "status" TINYINT [not null]
+  "application_id" VARCHAR(32)
+  "transaction_service_group" VARCHAR(32)
+  "transaction_name" VARCHAR(128)
+  "timeout" INT
+  "begin_time" BIGINT
+  "application_data" VARCHAR(2000)
+  "gmt_create" DATETIME
+  "gmt_modified" DATETIME
+
+  Indexes {
+    (status, gmt_modified) [name: "idx_status_gmt_modified"]
+    transaction_id [name: "idx_transaction_id"]
   }
 }
 
-Table knowledge_document {
-  id char(36) [pk, not null]
-  title varchar(120) [not null]
-  source varchar(300) [not null]
-  text text [not null]
-  version int [not null, default: 1]
-  status varchar(12) [not null, default: 'draft']
-  published_version int
-  published_title varchar(120)
-  published_source varchar(300)
-  embedding_model char(64)
-  chunks json
-  updated_at datetime(6) [not null]
+Table "seata"."branch_table" [headercolor: #626D7B] {
+  "branch_id" BIGINT [pk, not null]
+  "xid" VARCHAR(128) [not null]
+  "transaction_id" BIGINT
+  "resource_group_id" VARCHAR(32)
+  "resource_id" VARCHAR(256)
+  "branch_type" VARCHAR(8)
+  "status" TINYINT
+  "client_id" VARCHAR(64)
+  "application_data" VARCHAR(2000)
+  "gmt_create" DATETIME(6)
+  "gmt_modified" DATETIME(6)
 
-  indexes {
-    (embedding_model, published_version) [name: 'idx_knowledge_search']
+  Indexes {
+    xid [name: "idx_xid"]
   }
 }
 
-TableGroup tj_aigc {
-  chat_session
-  ai_usage_daily
-  knowledge_document
+Table "seata"."lock_table" [headercolor: #626D7B] {
+  "row_key" VARCHAR(128) [pk, not null]
+  "xid" VARCHAR(128)
+  "transaction_id" BIGINT
+  "branch_id" BIGINT [not null]
+  "resource_id" VARCHAR(256)
+  "table_name" VARCHAR(32)
+  "pk" VARCHAR(36)
+  "status" TINYINT [not null, default: 0]
+  "gmt_create" DATETIME
+  "gmt_modified" DATETIME
+
+  Indexes {
+    branch_id [name: "idx_branch_id"]
+    xid [name: "idx_xid"]
+  }
+}
+
+Table "seata"."distributed_lock" [headercolor: #626D7B] {
+  "lock_key" CHAR(20) [pk, not null]
+  "lock_value" VARCHAR(20) [not null]
+  "expire" BIGINT
+}
+
+TableGroup seata [color: #626D7B, note: 'Seata 事务协调器存储'] {
+  "seata"."global_table"
+  "seata"."branch_table"
+  "seata"."lock_table"
+  "seata"."distributed_lock"
+}
+
+// Nacos 配置、租户与权限存储
+Table "nacos"."config_info" [headercolor: #697580] {
+  "id" BIGINT [pk, not null, increment]
+  "data_id" VARCHAR(255) [not null]
+  "group_id" VARCHAR(128)
+  "content" LONGTEXT [not null]
+  "md5" VARCHAR(32)
+  "gmt_create" DATETIME [not null, default: `CURRENT_TIMESTAMP`]
+  "gmt_modified" DATETIME [not null, default: `CURRENT_TIMESTAMP`]
+  "src_user" TEXT
+  "src_ip" VARCHAR(50)
+  "app_name" VARCHAR(128)
+  "tenant_id" VARCHAR(128) [default: '']
+  "c_desc" VARCHAR(256)
+  "c_use" VARCHAR(64)
+  "effect" VARCHAR(64)
+  "type" VARCHAR(64)
+  "c_schema" TEXT
+  "encrypted_data_key" VARCHAR(1024) [not null, default: '']
+
+  Indexes {
+    (data_id, group_id, tenant_id) [unique, name: "uk_configinfo_datagrouptenant"]
+  }
+}
+
+Table "nacos"."config_info_gray" [headercolor: #697580] {
+  "id" BIGINT [pk, not null, increment]
+  "data_id" VARCHAR(255) [not null]
+  "group_id" VARCHAR(128) [not null]
+  "content" LONGTEXT [not null]
+  "md5" VARCHAR(32)
+  "src_user" TEXT
+  "src_ip" VARCHAR(100)
+  "gmt_create" DATETIME(3) [not null, default: `CURRENT_TIMESTAMP(3)`]
+  "gmt_modified" DATETIME(3) [not null, default: `CURRENT_TIMESTAMP(3)`]
+  "app_name" VARCHAR(128)
+  "tenant_id" VARCHAR(128) [default: '']
+  "gray_name" VARCHAR(128) [not null]
+  "gray_rule" TEXT [not null]
+  "encrypted_data_key" VARCHAR(256) [not null, default: '']
+
+  Indexes {
+    (data_id, group_id, tenant_id, gray_name) [unique, name: "uk_configinfogray_datagrouptenantgray"]
+    (data_id, gmt_modified) [name: "idx_dataid_gmt_modified"]
+    gmt_modified [name: "idx_gmt_modified"]
+  }
+}
+
+Table "nacos"."config_tags_relation" [headercolor: #697580] {
+  "id" BIGINT [not null]
+  "tag_name" VARCHAR(128) [not null]
+  "tag_type" VARCHAR(64)
+  "data_id" VARCHAR(255) [not null]
+  "group_id" VARCHAR(128) [not null]
+  "tenant_id" VARCHAR(128) [default: '']
+  "nid" BIGINT [pk, not null, increment]
+
+  Indexes {
+    (id, tag_name, tag_type) [unique, name: "uk_configtagrelation_configidtag"]
+    tenant_id [name: "idx_tenant_id"]
+  }
+}
+
+Table "nacos"."group_capacity" [headercolor: #697580] {
+  "id" BIGINT [pk, not null, increment]
+  "group_id" VARCHAR(128) [not null, default: '']
+  "quota" INT [not null, default: 0]
+  "usage" INT [not null, default: 0]
+  "max_size" INT [not null, default: 0]
+  "max_aggr_count" INT [not null, default: 0]
+  "max_aggr_size" INT [not null, default: 0]
+  "max_history_count" INT [not null, default: 0]
+  "gmt_create" DATETIME [not null, default: `CURRENT_TIMESTAMP`]
+  "gmt_modified" DATETIME [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    group_id [unique, name: "uk_group_id"]
+  }
+}
+
+Table "nacos"."his_config_info" [headercolor: #697580] {
+  "id" BIGINT [not null]
+  "nid" BIGINT [pk, not null, increment]
+  "data_id" VARCHAR(255) [not null]
+  "group_id" VARCHAR(128) [not null]
+  "app_name" VARCHAR(128)
+  "content" LONGTEXT [not null]
+  "md5" VARCHAR(32)
+  "gmt_create" DATETIME [not null, default: `CURRENT_TIMESTAMP`]
+  "gmt_modified" DATETIME [not null, default: `CURRENT_TIMESTAMP`]
+  "src_user" TEXT
+  "src_ip" VARCHAR(50)
+  "op_type" CHAR(10)
+  "tenant_id" VARCHAR(128) [default: '']
+  "encrypted_data_key" VARCHAR(1024) [not null, default: '']
+  "publish_type" VARCHAR(50) [default: 'formal']
+  "gray_name" VARCHAR(50)
+  "ext_info" LONGTEXT
+
+  Indexes {
+    gmt_create [name: "idx_gmt_create"]
+    gmt_modified [name: "idx_gmt_modified"]
+    data_id [name: "idx_did"]
+  }
+}
+
+Table "nacos"."tenant_capacity" [headercolor: #697580] {
+  "id" BIGINT [pk, not null, increment]
+  "tenant_id" VARCHAR(128) [not null, default: '']
+  "quota" INT [not null, default: 0]
+  "usage" INT [not null, default: 0]
+  "max_size" INT [not null, default: 0]
+  "max_aggr_count" INT [not null, default: 0]
+  "max_aggr_size" INT [not null, default: 0]
+  "max_history_count" INT [not null, default: 0]
+  "gmt_create" DATETIME [not null, default: `CURRENT_TIMESTAMP`]
+  "gmt_modified" DATETIME [not null, default: `CURRENT_TIMESTAMP`]
+
+  Indexes {
+    tenant_id [unique, name: "uk_tenant_id"]
+  }
+}
+
+Table "nacos"."tenant_info" [headercolor: #697580] {
+  "id" BIGINT [pk, not null, increment]
+  "kp" VARCHAR(128) [not null]
+  "tenant_id" VARCHAR(128) [default: '']
+  "tenant_name" VARCHAR(128) [default: '']
+  "tenant_desc" VARCHAR(256)
+  "create_source" VARCHAR(32)
+  "gmt_create" BIGINT [not null]
+  "gmt_modified" BIGINT [not null]
+
+  Indexes {
+    (kp, tenant_id) [unique, name: "uk_tenant_info_kptenantid"]
+    tenant_id [name: "idx_tenant_id"]
+  }
+}
+
+Table "nacos"."users" [headercolor: #697580] {
+  "username" VARCHAR(50) [pk, not null]
+  "password" VARCHAR(500) [not null]
+  "enabled" BOOLEAN [not null]
+}
+
+Table "nacos"."roles" [headercolor: #697580] {
+  "username" VARCHAR(50) [not null]
+  "role" VARCHAR(50) [not null]
+
+  Indexes {
+    (username, role) [unique, name: "idx_user_role"]
+  }
+}
+
+Table "nacos"."permissions" [headercolor: #697580] {
+  "role" VARCHAR(50) [not null]
+  "resource" VARCHAR(128) [not null]
+  "action" VARCHAR(8) [not null]
+
+  Indexes {
+    (role, resource, action) [unique, name: "uk_role_permission"]
+  }
+}
+
+TableGroup nacos [color: #697580, note: 'Nacos 配置、租户与权限存储'] {
+  "nacos"."config_info"
+  "nacos"."config_info_gray"
+  "nacos"."config_tags_relation"
+  "nacos"."group_capacity"
+  "nacos"."his_config_info"
+  "nacos"."tenant_capacity"
+  "nacos"."tenant_info"
+  "nacos"."users"
+  "nacos"."roles"
+  "nacos"."permissions"
+}
+
+// MySQL 实际创建的外键
+Ref fk_reply_evaluation: tj_course.course_evaluation_reply.evaluation_id > tj_course.course_evaluation.id [delete: cascade]
+
+// 业务关系
+Ref "用户详情扩展用户": "tj_user"."user_detail"."id" - "tj_user"."user"."id" [inactive]
+Ref "用户详情默认角色": "tj_user"."user_detail"."role_id" > "tj_auth"."role"."id" [inactive]
+Ref "签名密钥-用户": "tj_auth"."user_sign_key"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "账户角色-账户": "tj_auth"."account_role"."account_id" > "tj_user"."user"."id" [inactive]
+Ref "账户角色-角色": "tj_auth"."account_role"."role_id" > "tj_auth"."role"."id" [inactive]
+Ref "登录记录-用户": "tj_auth"."login_record"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "菜单父级自关联": "tj_auth"."menu"."parent_id" > "tj_auth"."menu"."id" [inactive]
+Ref "权限关联菜单": "tj_auth"."privilege"."menu_id" > "tj_auth"."menu"."id" [inactive]
+Ref "角色菜单-角色": "tj_auth"."role_menu"."role_id" > "tj_auth"."role"."id" [inactive]
+Ref "角色菜单-菜单": "tj_auth"."role_menu"."menu_id" > "tj_auth"."menu"."id" [inactive]
+Ref "角色权限-角色": "tj_auth"."role_privilege"."role_id" > "tj_auth"."role"."id" [inactive]
+Ref "角色权限-权限": "tj_auth"."role_privilege"."privilege_id" > "tj_auth"."privilege"."id" [inactive]
+Ref "分类父级自关联": "tj_course"."category"."parent_id" > "tj_course"."category"."id" [inactive]
+Ref "课程-一级分类": "tj_course"."course"."first_cate_id" > "tj_course"."category"."id" [inactive]
+Ref "课程-二级分类": "tj_course"."course"."second_cate_id" > "tj_course"."category"."id" [inactive]
+Ref "课程-三级分类": "tj_course"."course"."third_cate_id" > "tj_course"."category"."id" [inactive]
+Ref "课程草稿-一级分类": "tj_course"."course_draft"."first_cate_id" > "tj_course"."category"."id" [inactive]
+Ref "课程草稿-二级分类": "tj_course"."course_draft"."second_cate_id" > "tj_course"."category"."id" [inactive]
+Ref "课程草稿-三级分类": "tj_course"."course_draft"."third_cate_id" > "tj_course"."category"."id" [inactive]
+Ref "课程内容-课程": "tj_course"."course_content"."id" - "tj_course"."course"."id" [inactive]
+Ref "课程目录-课程": "tj_course"."course_catalogue"."course_id" > "tj_course"."course"."id" [inactive]
+Ref "课程目录父级自关联": "tj_course"."course_catalogue"."parent_catalogue_id" > "tj_course"."course_catalogue"."id" [inactive]
+Ref "课程目录-媒资": "tj_course"."course_catalogue"."media_id" > "tj_media"."media"."id" [inactive]
+Ref "草稿小节题目-草稿课程": "tj_course"."course_cata_subject_draft"."course_id" > "tj_course"."course_draft"."id" [inactive]
+Ref "草稿小节题目-目录小节": "tj_course"."course_cata_subject_draft"."cata_id" > "tj_course"."course_catalogue_draft"."id" [inactive]
+Ref "草稿小节题目-题目": "tj_course"."course_cata_subject_draft"."subject_id" > "tj_course"."subject"."id" [inactive]
+Ref "正式小节题目-课程": "tj_course"."course_cata_subject"."course_id" > "tj_course"."course"."id" [inactive]
+Ref "正式小节题目-目录小节": "tj_course"."course_cata_subject"."cata_id" > "tj_course"."course_catalogue"."id" [inactive]
+Ref "正式小节题目-题目": "tj_course"."course_cata_subject"."subject_id" > "tj_course"."subject"."id" [inactive]
+Ref "课程题目-课程": "tj_course"."course_subject"."course_id" > "tj_course"."course"."id" [inactive]
+Ref "课程题目-题目": "tj_course"."course_subject"."subject_id" > "tj_course"."subject"."id" [inactive]
+Ref "课程教师-课程": "tj_course"."course_teacher"."course_id" > "tj_course"."course"."id" [inactive]
+Ref "课程教师-教师": "tj_course"."course_teacher"."teacher_id" > "tj_user"."user_detail"."id" [inactive]
+Ref "题目分类-题目": "tj_course"."subject_category"."subject_id" > "tj_course"."subject"."id" [inactive]
+Ref "题目分类-一级分类": "tj_course"."subject_category"."first_cate_id" > "tj_course"."category"."id" [inactive]
+Ref "题目分类-二级分类": "tj_course"."subject_category"."second_cate_id" > "tj_course"."category"."id" [inactive]
+Ref "题目分类-三级分类": "tj_course"."subject_category"."third_cate_id" > "tj_course"."category"."id" [inactive]
+Ref "题目-一级分类": "tj_exam"."question"."cate_id1" > "tj_course"."category"."id" [inactive]
+Ref "题目-二级分类": "tj_exam"."question"."cate_id2" > "tj_course"."category"."id" [inactive]
+Ref "题目-三级分类": "tj_exam"."question"."cate_id3" > "tj_course"."category"."id" [inactive]
+Ref "题目详情-题目": "tj_exam"."question_detail"."id" - "tj_exam"."question"."id" [inactive]
+Ref "业务题目关联-题目": "tj_exam"."question_biz"."question_id" > "tj_exam"."question"."id" [inactive]
+Ref "短信模板-通知模板": "tj_message"."message_template"."template_id" > "tj_message"."notice_template"."id" [inactive]
+Ref "通知任务-通知模板": "tj_message"."notice_task"."template_id" > "tj_message"."notice_template"."id" [inactive]
+Ref "通知任务目标-通知任务": "tj_message"."notice_task_target"."task_id" > "tj_message"."notice_task"."id" [inactive]
+Ref "通知任务目标-用户": "tj_message"."notice_task_target"."target_id" > "tj_user"."user"."id" [inactive]
+Ref "用户收件箱-用户": "tj_message"."user_inbox"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "用户收件箱-发送者": "tj_message"."user_inbox"."publisher" > "tj_user"."user"."id" [inactive]
+Ref "支付订单-用户": "tj_pay"."pay_order"."biz_user_id" > "tj_user"."user"."id" [inactive]
+Ref "支付订单-业务订单": "tj_pay"."pay_order"."biz_order_no" > "tj_trade"."order"."id" [inactive]
+Ref "订单-用户": "tj_trade"."order"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "订单明细-订单": "tj_trade"."order_detail"."order_id" > "tj_trade"."order"."id" [inactive]
+Ref "订单明细-用户": "tj_trade"."order_detail"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "订单明细-课程": "tj_trade"."order_detail"."course_id" > "tj_course"."course"."id" [inactive]
+Ref "退款申请-订单明细": "tj_trade"."refund_apply"."order_detail_id" > "tj_trade"."order_detail"."id" [inactive]
+Ref "退款申请-订单": "tj_trade"."refund_apply"."order_id" > "tj_trade"."order"."id" [inactive]
+Ref "退款申请-用户": "tj_trade"."refund_apply"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "退款申请-审批人": "tj_trade"."refund_apply"."approver" > "tj_user"."user_detail"."id" [inactive]
+Ref "退款申请-支付单": "tj_trade"."refund_apply"."pay_order_no" > "tj_pay"."pay_order"."pay_order_no" [inactive]
+Ref "退款申请-退款流水单": "tj_trade"."refund_apply"."refund_order_no" > "tj_pay"."refund_order"."refund_order_no" [inactive]
+Ref "退款流水-业务订单": "tj_pay"."refund_order"."biz_order_no" > "tj_trade"."order"."id" [inactive]
+Ref "退款流水-业务子订单": "tj_pay"."refund_order"."biz_refund_order_no" > "tj_trade"."order_detail"."id" [inactive]
+Ref "退款流水-支付单": "tj_pay"."refund_order"."pay_order_no" > "tj_pay"."pay_order"."pay_order_no" [inactive]
+Ref "购物车-用户": "tj_trade"."cart"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "购物车-课程": "tj_trade"."cart"."course_id" > "tj_course"."course"."id" [inactive]
+Ref "用户兴趣-用户": "tj_search"."interests"."id" - "tj_user"."user"."id" [inactive]
+Ref "学习记录-学生课表": "tj_learning"."learning_record"."lesson_id" > "tj_learning"."learning_lesson"."id" [inactive]
+Ref "学习记录-用户": "tj_learning"."learning_record"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "学生课表-用户": "tj_learning"."learning_lesson"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "学生课表-课程": "tj_learning"."learning_lesson"."course_id" > "tj_course"."course"."id" [inactive]
+Ref "笔记-用户": "tj_learning"."note"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "笔记-课程": "tj_learning"."note"."course_id" > "tj_course"."course"."id" [inactive]
+Ref "笔记采集-笔记": "tj_learning"."note_user"."note_id" > "tj_learning"."note"."id" [inactive]
+Ref "互动问题-课程": "tj_learning"."interaction_question"."course_id" > "tj_course"."course"."id" [inactive]
+Ref "互动问题-学员": "tj_learning"."interaction_question"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "互动回答-问题": "tj_learning"."interaction_reply"."question_id" > "tj_learning"."interaction_question"."id" [inactive]
+Ref "互动回答-回答者": "tj_learning"."interaction_reply"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "积分记录-用户": "tj_learning"."points_record"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "天梯榜-学生": "tj_learning"."points_board"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "点赞记录-用户": "tj_remark"."liked_record"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "优惠券范围-优惠券": "tj_promotion"."coupon_scope"."coupon_id" > "tj_promotion"."coupon"."id" [inactive]
+Ref "用户券-优惠券": "tj_promotion"."user_coupon"."coupon_id" > "tj_promotion"."coupon"."id" [inactive]
+Ref "用户券-用户": "tj_promotion"."user_coupon"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "课程浏览量批次-课程": "tj_course"."course_view_flush_log"."course_id" > "tj_course"."course"."id" [inactive]
+Ref "小程序账号-关联用户": "tj_user"."mp_account"."link_user_id" > "tj_user"."user"."id" [inactive]
+Ref "课程评价-课程": "tj_course"."course_evaluation"."course_id" > "tj_course"."course"."id" [inactive]
+Ref "课程评价-用户": "tj_course"."course_evaluation"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "评价回复-上级回复": "tj_course"."course_evaluation_reply"."parent_id" > "tj_course"."course_evaluation_reply"."id" [inactive]
+Ref "评价回复-用户": "tj_course"."course_evaluation_reply"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "课程内容草稿-课程草稿": "tj_course"."course_content_draft"."id" - "tj_course"."course_draft"."id" [inactive]
+Ref "目录草稿-课程草稿": "tj_course"."course_catalogue_draft"."course_id" > "tj_course"."course_draft"."id" [inactive]
+Ref "目录草稿-上级目录草稿": "tj_course"."course_catalogue_draft"."parent_catalogue_id" > "tj_course"."course_catalogue_draft"."id" [inactive]
+Ref "课程讲师草稿-课程草稿": "tj_course"."course_teacher_draft"."course_id" > "tj_course"."course_draft"."id" [inactive]
+Ref "课程讲师草稿-讲师": "tj_course"."course_teacher_draft"."teacher_id" > "tj_user"."user"."id" [inactive]
+Ref "考试记录-用户": "tj_exam"."exam_record"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "考试记录-课程": "tj_exam"."exam_record"."course_id" > "tj_course"."course"."id" [inactive]
+Ref "考试记录-目录小节": "tj_exam"."exam_record"."section_id" > "tj_course"."course_catalogue"."id" [inactive]
+Ref "作答明细-考试记录": "tj_exam"."exam_record_detail"."record_id" > "tj_exam"."exam_record"."id" [inactive]
+Ref "作答明细-考试题目": "tj_exam"."exam_record_detail"."question_id" > "tj_exam"."question"."id" [inactive]
+Ref "学习记录-目录小节": "tj_learning"."learning_record"."section_id" > "tj_course"."course_catalogue"."id" [inactive]
+Ref "互动回答-上级回答": "tj_learning"."interaction_reply"."answer_id" > "tj_learning"."interaction_reply"."id" [inactive]
+Ref "笔记采集-用户": "tj_learning"."note_user"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "收藏记录-用户": "tj_remark"."collect_record"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "学习助手会话-用户": "tj_aigc"."chat_session"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "学习助手调用统计-用户": "tj_aigc"."ai_usage_daily"."user_id" > "tj_user"."user"."id" [inactive]
+Ref "Seata 分支事务-全局事务": "seata"."branch_table"."xid" > "seata"."global_table"."xid" [inactive]
+Ref "Seata 全局锁-分支事务": "seata"."lock_table"."branch_id" > "seata"."branch_table"."branch_id" [inactive]
+Ref "Nacos 用户角色-用户": "nacos"."roles"."username" > "nacos"."users"."username" [inactive]
+
+DiagramView "账号与鉴权" {
+  TableGroups {
+    tj_user
+    tj_auth
+  }
+}
+
+DiagramView "课程与学习" {
+  TableGroups {
+    tj_course
+    tj_course_drafts
+    tj_media
+    tj_search
+    tj_learning
+    tj_exam
+    tj_remark
+  }
+  Notes {
+    seasonal_boards
+  }
+}
+
+DiagramView "订单与支付" {
+  TableGroups {
+    tj_trade
+    tj_pay
+    tj_promotion
+  }
+}
+
+DiagramView "消息与助手" {
+  TableGroups {
+    tj_message
+    tj_aigc
+  }
+}
+
+DiagramView "基础设施" {
+  TableGroups {
+    seata_undo_logs
+    seata
+    nacos
+  }
+}
+
+DiagramView "完整图" {
+  TableGroups {
+    *
+  }
+  Notes {
+    *
+  }
 }

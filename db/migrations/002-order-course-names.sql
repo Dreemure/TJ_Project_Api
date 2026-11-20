@@ -1,5 +1,5 @@
--- Earlier split imports decoded the UTF-8 seed strings as latin1.
--- Match the seed row and exact damaged bytes to restore its original snapshot.
+-- 早期分批导入时，部分 UTF-8 课程名被当作 latin1 解码，导致订单快照出现乱码。
+-- 只修复指定种子订单中与乱码字节完全匹配的课程名，并保留原更新时间。
 SET NAMES utf8mb4;
 
 UPDATE tj_trade.order_detail AS detail
