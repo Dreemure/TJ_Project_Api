@@ -1,4 +1,5 @@
--- The data service gets today's aggregates without direct access to the source tables.
+-- 汇总管理端今日数据。数据服务通过 DEFINER 视图读取结果，无需访问各业务库的明细表。
+-- 统计窗口从北京时间零点开始，订单金额以分为单位，访问量取已刷入数据库的增量。
 CREATE OR REPLACE SQL SECURITY DEFINER VIEW tj_data.today_metrics AS
 WITH day_boundary AS (
     SELECT TIMESTAMPADD(

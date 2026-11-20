@@ -4,6 +4,7 @@ import com.tjxt.tjaigc.Model.Dto.ChatFormDTO;
 import com.tjxt.tjaigc.Service.IChatService;
 import com.tjxt.tjaigc.Support.CurrentUser;
 
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -27,6 +28,7 @@ import java.util.Map;
 public class ChatController {
     private final IChatService chatService;
 
+    @Operation(summary = "流式生成学习助手回复")
     @PostMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chat(@RequestBody ChatFormDTO form, HttpServletResponse response) {
         // 关闭代理缓冲，让生成片段及时到达前端。
@@ -35,17 +37,20 @@ public class ChatController {
         return chatService.chat(CurrentUser.requireLogin(), form.sessionId(), form.question(), form.regenerateMessageId());
     }
 
+    @Operation(summary = "停止生成助手回复")
     @PostMapping("/stop")
     public void stop(@RequestParam String sessionId) {
         chatService.stop(CurrentUser.id(), sessionId);
     }
 
+    @Operation(summary = "生成学习助手文本回复")
     @PostMapping("/text")
     public String text(@RequestBody String question) throws Exception {
         CurrentUser.requireLogin();
         return chatService.chatText(question);
     }
 
+    @Operation(summary = "查询助手提问模板")
     @GetMapping("/templates")
     public Map<String, List<String>> templates() {
         CurrentUser.requireLogin();

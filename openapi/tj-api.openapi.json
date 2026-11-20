@@ -80,6 +80,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "提交助手回复反馈",
         "operationId": "aigc_SessionController_feedback",
         "parameters": [
           {
@@ -147,6 +148,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "查询助手会话历史",
         "operationId": "aigc_SessionController_history",
         "responses": {
           "200": {
@@ -195,6 +197,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "重命名助手会话",
         "operationId": "aigc_SessionController_rename",
         "parameters": [
           {
@@ -258,6 +261,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "删除助手会话",
         "operationId": "aigc_SessionController_delete",
         "parameters": [
           {
@@ -315,6 +319,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "更新知识库文档草稿",
         "operationId": "aigc_KnowledgeController_update",
         "parameters": [
           {
@@ -382,6 +387,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "创建助手会话",
         "operationId": "aigc_SessionController_create",
         "responses": {
           "200": {
@@ -429,6 +435,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "查询知识库条目",
         "operationId": "aigc_KnowledgeController_list",
         "responses": {
           "200": {
@@ -480,6 +487,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "批量添加知识库条目",
         "operationId": "aigc_KnowledgeController_add",
         "requestBody": {
           "content": {
@@ -540,6 +548,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "分页查询知识库文档",
         "operationId": "aigc_KnowledgeController_documents",
         "parameters": [
           {
@@ -600,6 +609,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "新建知识库文档草稿",
         "operationId": "aigc_KnowledgeController_create",
         "requestBody": {
           "content": {
@@ -657,6 +667,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "发布知识库文档版本",
         "operationId": "aigc_KnowledgeController_publish",
         "parameters": [
           {
@@ -723,6 +734,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "流式生成学习助手回复",
         "operationId": "aigc_ChatController_chat",
         "requestBody": {
           "content": {
@@ -770,6 +782,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "生成学习助手文本回复",
         "operationId": "aigc_ChatController_text",
         "requestBody": {
           "content": {
@@ -827,6 +840,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "停止生成助手回复",
         "operationId": "aigc_ChatController_stop",
         "parameters": [
           {
@@ -884,6 +898,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "合成助手朗读音频",
         "operationId": "aigc_AudioController_speech",
         "requestBody": {
           "content": {
@@ -931,6 +946,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "识别语音并转写文本",
         "operationId": "aigc_AudioController_transcribe",
         "requestBody": {
           "content": {
@@ -996,6 +1012,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "查询个人近七天助手用量",
         "operationId": "aigc_UsageController_recent",
         "responses": {
           "200": {
@@ -1047,6 +1064,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "查询助手用量汇总",
         "operationId": "aigc_UsageController_summary",
         "responses": {
           "200": {
@@ -1098,6 +1116,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "查询被举报的助手回复",
         "operationId": "aigc_UsageController_reports",
         "responses": {
           "200": {
@@ -1149,6 +1168,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "查询助手会话消息",
         "operationId": "aigc_SessionController_detail",
         "parameters": [
           {
@@ -1210,6 +1230,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "查询助手推荐提问",
         "operationId": "aigc_SessionController_examples",
         "responses": {
           "200": {
@@ -1260,6 +1281,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "查询助手提问模板",
         "operationId": "aigc_ChatController_templates",
         "responses": {
           "200": {
@@ -1313,6 +1335,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "查询助手功能启用状态",
         "operationId": "aigc_CapabilityController_capabilities",
         "responses": {
           "200": {
@@ -1360,6 +1383,7 @@
         "tags": [
           "aigc"
         ],
+        "summary": "删除知识库条目",
         "operationId": "aigc_KnowledgeController_delete",
         "parameters": [
           {

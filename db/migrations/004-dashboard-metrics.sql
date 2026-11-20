@@ -1,3 +1,5 @@
+-- 工作台近 15 天趋势。按北京时间生成完整日期序列，缺少业务记录的日期仍返回一行。
+-- 数据服务通过 DEFINER 视图读取聚合结果，订单金额和实付金额均以分为单位。
 CREATE OR REPLACE SQL SECURITY DEFINER VIEW tj_data.dashboard_daily AS
 WITH RECURSIVE days AS (
     SELECT DATE(UTC_TIMESTAMP() + INTERVAL 8 HOUR) - INTERVAL 14 DAY AS report_day
@@ -6,6 +8,7 @@ WITH RECURSIVE days AS (
     WHERE report_day < DATE(UTC_TIMESTAMP() + INTERVAL 8 HOUR)
 ),
 boundaries AS (
+    -- 将北京时间零点转换到当前 MySQL 会话时区，与业务表的时间字段比较。
     SELECT report_day,
            TIMESTAMPADD(SECOND, TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), CURRENT_TIMESTAMP()),
                         report_day - INTERVAL 8 HOUR) AS start_time
@@ -35,6 +38,7 @@ SELECT b.report_day,
 FROM boundaries b
 LEFT JOIN orders o ON o.report_day = b.report_day;
 
+-- 工作台课程排行。分别统计有效订单的实付金额和每门课程的去重学员数。
 CREATE OR REPLACE SQL SECURITY DEFINER VIEW tj_data.dashboard_course_totals AS
 WITH sales AS (
     SELECT d.course_id, SUM(d.real_pay_amount) AS paid_amount_cents
@@ -44,6 +48,7 @@ WITH sales AS (
     GROUP BY d.course_id
 ),
 enrollments AS (
+    -- 同一学员可能同时有课表和订单，用 UNION 按课程与学员去重。
     SELECT course_id, user_id FROM tj_learning.learning_lesson
     WHERE user_id IS NOT NULL AND course_id IS NOT NULL
     UNION

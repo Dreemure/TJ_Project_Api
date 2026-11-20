@@ -4,6 +4,7 @@ import com.tjxt.tjaigc.Config.AiProperties;
 import com.tjxt.tjaigc.Model.Vo.AiCapabilitiesVO;
 import com.tjxt.tjaigc.Support.CurrentUser;
 
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 public class CapabilityController {
     private final AiProperties properties;
 
+    @Operation(summary = "查询助手功能启用状态")
     @GetMapping("/capabilities")
     public AiCapabilitiesVO capabilities() {
         CurrentUser.requireLogin();

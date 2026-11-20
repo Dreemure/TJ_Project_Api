@@ -2,6 +2,7 @@ package com.tjxt.tjaigc.Controller;
 
 import com.tjxt.tjaigc.Support.AiUsage;
 import com.tjxt.tjaigc.Support.CurrentUser;
+import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,17 +18,20 @@ import java.util.Map;
 public class UsageController {
     private final AiUsage usage;
 
+    @Operation(summary = "查询个人近七天助手用量")
     @GetMapping
     public List<Map<String, Object>> recent() {
         return usage.recent(CurrentUser.id());
     }
 
+    @Operation(summary = "查询助手用量汇总")
     @GetMapping("/summary")
     public List<Map<String, Object>> summary() {
         CurrentUser.requireEmployee();
         return usage.totals();
     }
 
+    @Operation(summary = "查询被举报的助手回复")
     @GetMapping("/reports")
     public List<Map<String, Object>> reports() {
         CurrentUser.requireEmployee();
