@@ -4,9 +4,7 @@ param(
     [string]$Password = "nacos",
     [string]$Namespace = "public",
     [string]$Group = "DEFAULT_GROUP",
-    # 等待 Nacos 就绪的最长秒数。容器里由 compose 拉起时 Nacos 与 init 几乎同时启动，
-    # 上一版脚本没有等待逻辑，直接 POST /nacos/v1/auth/login 撞上 "Connection refused"，
-    # 而且 compose 的 entrypoint 没开 set -e，失败被吞掉、容器以 0 退出。
+    # Kubernetes Job 启动后等待 Nacos API 和鉴权就绪的最长秒数。
     [int]$WaitSeconds = 240
 )
 

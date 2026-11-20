@@ -44,6 +44,10 @@ public final class AuthConstants {
     public static final String CLAIM_LOGIN_SCOPE = "loginScope";
     /** 服务端会话 ID。管理端 access/refresh token 都会携带 */
     public static final String CLAIM_SESSION_ID = "sessionId";
+    public static final String CLAIM_AUTHENTICATED_AT = "authenticatedAt";
+    public static final String ACCOUNT_SESSIONS_REVOKED_AT = "auth:account:revoked-at:";
+    public static final String MP_GATEWAY_ISSUER = "tj-mp-gateway";
+    public static final String MP_GATEWAY_AUDIENCE = "tj-gateway";
     /** 登录时是否勾选"记住我" */
     public static final String CLAIM_REMEMBER_ME = "rememberMe";
     /** token 类型：access token */

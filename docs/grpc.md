@@ -25,9 +25,7 @@
 
 端口由各服务自己的 `*-service.yaml` 配置（`spring.grpc.server.port`）。
 
-> ⚠️ 本仓库的 `docker-compose.yaml` **没有 publish 任何 gRPC 端口** ——
-> 容器里的业务服务只在 `tj-spring` 网络内互访。
-> 所以"本机 11011-11023 被占用导致启动失败"只会在**业务服务跑在宿主机**时出现。
+> gRPC 端口通过 `tj` 命名空间的 ClusterIP Service 提供，同命名空间的服务使用服务名调用。
 
 ---
 

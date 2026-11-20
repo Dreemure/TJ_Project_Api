@@ -69,7 +69,7 @@ spring:
           #                                       所以子服务里不写这个前缀
           #
           # 所以"以什么界定服务" = 【注册名 spring.application.name】；
-          # 既不是路由 id，也不是路径前缀 —— 路由 id 只是标签、路径前缀是网关对外契约，
+          # 既不是路由 id，也不是路径前缀 —— 路由 id 只是标签、路径前缀是网关对外契约。两者都可以与服务名不一致（order → trade-service 就是例子）。
           # 两者都可以与服务名不一致（order → trade-service 就是活例子）。
           #
           # 本机实测对照（网关 10010，StripPrefix=1；路径按各服务 Controller 的真实 @RequestMapping 整理）：
@@ -142,7 +142,7 @@ spring:
             add-to-simple-url-handler-mapping: true
             cors-configurations:
               '[/**]':
-                allowed-origin-patterns: ['*']
+                allowed-origins: ${TJ_WEB_ALLOWED_ORIGINS:http://localhost:8081,http://localhost:8082,http://localhost:5173,http://localhost:5174,http://localhost:4173,http://127.0.0.1:8081,http://127.0.0.1:8082,http://127.0.0.1:5173,http://127.0.0.1:5174,http://127.0.0.1:4173,http://portal.localhost,http://admin.localhost}
                 allowed-methods: [GET, POST, DELETE, PUT, OPTIONS]
                 allowed-headers: '*'
                 allow-credentials: true
@@ -193,6 +193,7 @@ tj:
       - /auth/v2/accounts/refresh
       - /auth/v2/accounts/admin/refresh
       - /auth/v2/accounts/logout
+      - /auth/v2/accounts/admin/logout
       - /auth/v2/key
       # ---------------- 登录前的用户侧公开接口 ----------------
       # 手机号注册、验证码登录、找回密码都在"还没有 token"时调用，必须放行；
@@ -203,6 +204,13 @@ tj:
       - /user/v2/students/password # 手机号 + 验证码重置密码
       # 课程详情页公开记录浏览量，不要求登录
       - POST:/course/v2/courses/*/views
+      # Portal 首页和公开课表只开放明确的读取路由。
+      - GET:/course/v2/categorys/all
+      - GET:/search/v2/courses/portal
+      - GET:/search/v2/search/trending
+      - GET:/search/v2/recommend/best
+      - GET:/search/v2/recommend/new
+      - GET:/search/v2/recommend/free
       # ---------------- 支付渠道回调（支付宝/微信服务器直接请求，必然没有 token） ----------------
       # 注意 pay-service 的路由前缀是 /pay（StripPrefix=1）；NotifyController 同时挂了
       # /notify/** 与 /v2/notify/**，两者都要放行 —— 否则渠道回调被 401 挡掉，

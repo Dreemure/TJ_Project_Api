@@ -132,7 +132,7 @@ knife4j:
 | :--- | :--- |
 | 普通业务服务 | `http://localhost:1001x/doc.html` |
 | `auth-service` | **只暴露 `/v3/api-docs`**（供网关聚合），UI 关闭。需要界面就把 `knife4j.enable` 与 `springdoc.swagger-ui.enabled` 改成 `true` |
-| 网关聚合 | `http://localhost:10010/doc.html`（`knife4j.gateway` 服务发现聚合） |
+| 网关聚合 | `http://localhost:10010/doc.html`（集群配置生成每个服务的文档路由） |
 
 > 网关是**响应式应用**，`Knife4jConfiguration` 带 `@ConditionalOnWebApplication(SERVLET)` 守卫，
 > 不会在网关生效 —— 网关的文档由 `knife4j.gateway` 聚合。
@@ -141,24 +141,23 @@ knife4j:
 
 ## 6. 配置发布
 
-`docker/nacos/` 下的 YAML 由一次性容器 `tj-nacos-init` 自动发布，
-也可以手动执行 `docker/nacos/import-nacos.ps1`。
+`docker/nacos/` 下的 YAML 由 `k8s/generate-platform-config.ps1` 生成 Kubernetes ConfigMap，
+再由 Job `tj-nacos-config-init` 发布。集群环境的网关路由通过 Service DNS 和 mTLS 访问后端。
 
 脚本行为（几个不显然的点）：
 
 - 用 **Nacos 3.x 的管理 API** `POST /nacos/v3/admin/cs/config`（2.x 的 `/nacos/v1/cs/configs` 已不适用）；
-- 就绪判据轮询 `GET /nacos/v1/ns/operator/metrics` 直到 `status=UP`
-  （Nacos 3.x 移除了 v1 就绪端点，会返回 410）；
 - 请求体**手工做百分号编码 + 按 UTF-8 字节发送**，绕开 PowerShell 5.1 把中文按 ANSI 处理的问题；
 - 发布后逐条**读回比对**内容，不一致就 `throw`（容器退出非 0）—— 不会静默发布半套配置；
 - 排除 `application*` 文件，dataId = 文件名，group 默认 `DEFAULT_GROUP`。
 
 ```powershell
-# 手动发布
-pwsh -File docker/nacos/import-nacos.ps1 -Server http://127.0.0.1:8848
-
-# 或重跑容器（幂等）
-docker compose up -d --force-recreate tj-nacos-init
+# 更新 ConfigMap 后重新运行 Nacos Job
+./k8s/generate-platform-config.ps1
+kubectl -n tj apply -f k8s/infra/platform-config.yaml
+kubectl delete job -n tj tj-nacos-config-init --ignore-not-found=true
+kubectl apply -f k8s/init/nacos-config-job.yaml -n tj
+kubectl wait job -n tj tj-nacos-config-init --for=condition=complete --timeout=10m
 ```
 
 ---

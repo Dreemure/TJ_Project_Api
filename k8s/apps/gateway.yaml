@@ -7,6 +7,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -21,11 +23,26 @@ spec:
         app.kubernetes.io/name: gateway-service
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       terminationGracePeriodSeconds: 45
       containers:
         - name: gateway
           image: tj/tj-gateway:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          args:
+            - --tj.auth.jwt.public-key-path=file:/run/secrets/gateway-public-key/public_key.pem
+            - --tj.auth.jwt.mp-public-key-path=file:/run/secrets/mp-gateway-public-key/public_key.pem
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 10010
@@ -37,7 +54,14 @@ spec:
             - secretRef:
                 name: tj-security-secret
           env:
-            # 网关仍由外部 Nginx 终止 HTTPS；到后端的连接使用独立 mTLS 客户端。
+            # 小程序 BFF 通过同一 Service 的 /actuator/health 检查网关状态。
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              value: health
+            - name: JDK_JAVA_OPTIONS
+              value: -Duser.home=/app/logs
+            # Ingress 可终止公网 TLS。网关到后端使用独立的 mTLS 客户端。
             - name: TJ_TLS_ENABLED
               value: "false"
             - name: TJ_GATEWAY_UPSTREAM_MTLS
@@ -50,20 +74,21 @@ spec:
               memory: 640Mi
           startupProbe:
             httpGet:
-              path: /actuator/health
+              path: /actuator/health/liveness
               port: http
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 45
           readinessProbe:
             httpGet:
-              path: /actuator/health
+              path: /actuator/health/readiness
               port: http
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /actuator/health/liveness
               port: http
             periodSeconds: 20
             timeoutSeconds: 3
@@ -74,9 +99,15 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /logs
+              mountPath: /app/logs
             - name: tls
               mountPath: /app/keys
+              readOnly: true
+            - name: gateway-public-key
+              mountPath: /run/secrets/gateway-public-key
+              readOnly: true
+            - name: mp-gateway-public-key
+              mountPath: /run/secrets/mp-gateway-public-key
               readOnly: true
       volumes:
         - name: logs
@@ -84,6 +115,20 @@ spec:
         - name: tls
           secret:
             secretName: tj-tls-gateway-service
+            defaultMode: 0440
+        - name: mp-gateway-public-key
+          secret:
+            secretName: mp-gateway-signing-key
+            items:
+              - key: public_key.pem
+                path: public_key.pem
+        - name: gateway-public-key
+          secret:
+            secretName: gateway-signing-key
+            defaultMode: 0440
+            items:
+              - key: public_key.pem
+                path: public_key.pem
 
 ---
 apiVersion: v1

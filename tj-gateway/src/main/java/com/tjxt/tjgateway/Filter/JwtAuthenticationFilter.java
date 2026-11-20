@@ -4,7 +4,7 @@ import com.tjxt.tjcommon.Constants.AuthConstants;
 import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
 import com.tjxt.tjcommon.Model.Response.R;
 import com.tjxt.tjcommon.Utils.RoleUtils;
-import com.tjxt.tjgateway.Auth.AdminSessionVerifier;
+import com.tjxt.tjgateway.Auth.WebSessionVerifier;
 import com.tjxt.tjgateway.Auth.JwtTokenVerifier;
 import com.tjxt.tjgateway.Config.ExcludePathMatcher;
 import lombok.RequiredArgsConstructor;
@@ -44,7 +44,7 @@ public class JwtAuthenticationFilter implements WebFilter {
     public static final String AUTH_RESULT_ATTRIBUTE = JwtAuthenticationFilter.class.getName() + ".AUTH_RESULT";
 
     private final JwtTokenVerifier jwtTokenVerifier;
-    private final AdminSessionVerifier adminSessionVerifier;
+    private final WebSessionVerifier webSessionVerifier;
     private final ServerAuthenticationEntryPoint authenticationEntryPoint;
     private final ExcludePathMatcher excludePathMatcher;
 
@@ -62,8 +62,8 @@ public class JwtAuthenticationFilter implements WebFilter {
         }
 
         LoginUserDTO user = result.getData();
-        if (AuthConstants.LOGIN_SCOPE_ADMIN.equals(user.getLoginScope())) {
-            return adminSessionVerifier.isActive(user.getSessionId())
+        if (!user.isDelegated()) {
+            return webSessionVerifier.isActive(user)
                     .flatMap(active -> {
                         if (!active) {
                             return rejectAuthentication(exchange, chain,

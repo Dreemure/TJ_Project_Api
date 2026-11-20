@@ -115,12 +115,8 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
             return;
         }
         try {
-            List<Object> ids = baseMapper.selectObjs(Wrappers.lambdaQuery(Course.class).select(Course::getId));
-            ids.forEach(value -> {
-                if (value instanceof Number number) {
-                    courseIdBloomFilter.add(number.longValue());
-                }
-            });
+            List<Long> ids = baseMapper.listIdsForBloomFilter();
+            ids.forEach(courseIdBloomFilter::add);
             courseIdBloomFilter.markReady();
             log.info("课程 ID 布隆过滤器初始化完成，课程数量={}", ids.size());
         } catch (RuntimeException ex) {

@@ -106,7 +106,7 @@ tj-remark、tj-promotion。
 - 生产者级（`trade-service.yaml` 的 `orderDelay-out-0`）。
 
 ⚠️ 延迟交换机需要 broker 装 **rabbitmq_delayed_message_exchange 插件**。
-本仓库 compose 用的是官方 `rabbitmq:3.12-management-alpine`，**没有装该插件**，
+Kubernetes 清单使用官方 `rabbitmq:3.12-management-alpine`，**没有装该插件**，
 所以延迟投递在本地环境下不会按预期延迟（消息会立刻投递或直接失败）。上生产前务必确认插件已装。
 
 ---
@@ -296,13 +296,13 @@ tj-remark、tj-promotion。
 | 反序列化异常 / 收到的对象字段全是 null | 消息体转换器（规则 7）；泛型载荷的目标类型推断                                                                                          |
 | 消费失败的消息去哪了                   | `<destination>.<group>.dlq`（binder 自动 DLQ）；与 `error.topic` 无关（规则 8）                                                         |
 | 改了消费方法名后不生效                 | 绑定名跟着方法名变了：`function.definition` + `bindings` + `rabbit.bindings` 三处都要改（规则 3）                                       |
-| 延迟消息没有延迟                       | broker 是否装了 delayed-message 插件（本仓库 compose 的镜像没有装，见 §2 补充）                                                         |
+| 延迟消息没有延迟                       | broker 是否装了 delayed-message 插件（默认镜像没有装，见 §2 补充）                                                         |
 | 磁盘被 MQ 占满                         | 是否有"没人消费但仍在绑定中"的历史队列（§7）                                                                                            |
 
 ### 快速看当前 broker 的真实状态
 
 ```powershell
-# 凭据：docker/docker-compose.yaml 里是 admin / admin123，不是 guest/guest
+# 凭据：学习环境的运行 Secret 中是 admin / admin123，不是 guest/guest
 $h = @{ Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("admin:admin123")) }
 Invoke-RestMethod "http://127.0.0.1:15672/api/queues/%2F" -Headers $h |
     Sort-Object name | Format-Table name, durable, messages, consumers

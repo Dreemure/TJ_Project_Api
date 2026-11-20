@@ -9,4 +9,5 @@ resources:
   - aigc.yaml
   - mp-api.yaml
   - frontends.yaml
-  - ingress.yaml
+  # 服务器入口（可选）。先在 ingress.yaml 配好控制器、域名和 TLS，再取消下一行注释。
+  # - ingress.yaml

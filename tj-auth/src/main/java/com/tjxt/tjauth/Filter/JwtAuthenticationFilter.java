@@ -1,7 +1,7 @@
 package com.tjxt.tjauth.Filter;
 
 import com.tjxt.tjauth.Constants.AuthConstants;
-import com.tjxt.tjauth.Service.AdminSessionService;
+import com.tjxt.tjauth.Service.WebSessionService;
 import com.tjxt.tjauth.Utils.AuthUtils;
 import com.tjxt.tjcommon.Constants.ErrorInfo;
 import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
@@ -27,13 +27,10 @@ import java.util.List;
 
 /**
  * 认证服务 JWT 认证过滤器。
- * 职责：从 authorization 请求头解析 access token，验签成功后把 LoginUserDTO 写入 SecurityContext，
- *       供后续授权（SecurityFilterChain）、方法级注解（@PreAuthorize）与动态权限切面（AuthCheckAspect）使用。
- * 说明：
- *   - 支持裸 token 与 "Bearer xxx" 两种写法
- *   - 验签失败不在这里抛异常：只把结果挂在 request 属性上，交给 SecurityConfig 的认证入口统一输出 401 JSON
- *     （这样白名单路径与未登录访问的报错口径完全一致）
- *   - 该类不是 Spring Bean（由 SecurityConfig 显式 new 出来并挂进过滤器链），避免被 Servlet 容器重复注册
+ * 从 authorization 请求头读取裸 token 或 Bearer token。
+ * 令牌有效且 Redis 中的会话仍有效时，将 LoginUserDTO 写入当前请求的 SecurityContext，供后续授权使用。
+ * 认证失败的业务码写入请求属性，由 SecurityConfig 在受保护请求被拒绝时返回。
+ * SecurityConfig 显式注册此过滤器，避免 Servlet 容器重复注册。
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -43,7 +40,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     public static final String AUTH_RESULT_ATTRIBUTE = JwtAuthenticationFilter.class.getName() + ".AUTH_RESULT";
 
     private final AuthUtils authUtils;
-    private final AdminSessionService adminSessionService;
+    private final WebSessionService webSessionService;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
@@ -54,7 +51,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             R<LoginUserDTO> result = authUtils.parseToken(token);
             if (result.success()) {
                 LoginUserDTO user = result.getData();
-                if (isAdminSession(user) && !adminSessionService.isActive(user.getSessionId())) {
+                if (!webSessionService.isActive(user.getSessionId())) {
                     request.setAttribute(AUTH_RESULT_ATTRIBUTE,
                             R.error(ErrorInfo.Code.INVALID_TOKEN, "会话已失效，请重新登录"));
                     SecurityContextHolder.clearContext();
@@ -96,7 +93,4 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return StringUtils.hasText(token) ? token : null;
     }
 
-    private boolean isAdminSession(LoginUserDTO user) {
-        return AuthConstants.LOGIN_SCOPE_ADMIN.equals(user.getLoginScope());
-    }
 }

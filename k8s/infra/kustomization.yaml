@@ -5,6 +5,7 @@ namespace: tj
 
 resources:
   - namespace.yaml
+  - network-policy.yaml
   - common-config.yaml
   - mp-api-config.yaml
   - platform-config.yaml
@@ -12,5 +13,4 @@ resources:
   - databases.yaml
   - middleware.yaml
   - nacos.yaml
-  - observability.yaml
 

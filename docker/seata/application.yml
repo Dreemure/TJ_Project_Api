@@ -1,8 +1,8 @@
 # Seata 2.5 Docker 镜像按 Spring Boot classpath 读取本文件。
-# Docker Compose 和 Kubernetes 都把它挂载到 /seata-server/resources/application.yml，
+# Kubernetes 将它挂载到 /seata-server/resources/application.yml，
 # 这里集中维护唯一生效配置，避免 registry.conf、file.conf 与 application.yml 内容漂移。
 server:
-  # Seata Server 的 TCP 服务端口。7091 只是旧 compose 暴露的管理端口，协调器实际监听 8091。
+  # Seata 事务协调器的 TCP 服务端口。
   port: 8091
 
 spring:

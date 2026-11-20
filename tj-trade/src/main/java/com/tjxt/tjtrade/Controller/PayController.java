@@ -15,13 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * <p>
- * 支付相关接口
- * </p>
- * <p>移植自老项目 {@code com.tianji.trade.controller.PayController}，路径加 {@code /v2} 前缀。</p>
- * <p><b>注意</b>：本接口依赖支付服务（tj-pay）。新项目 tj-pay 目前是空壳、
- * 没有 Pay 的 gRPC 契约，因此 {@code /v2/pay/channels} 会返回空列表、
- * {@code /v2/pay/order} 会返回"支付服务暂不可用"。接入后自动恢复。</p>
+ * 交易侧的支付申请和渠道查询。请求通过 gRPC 调用支付服务。
+ * 学习集群默认停用支付服务，联调前需启用服务并配置支付渠道。
  */
 @Tag(name = "支付相关接口", description = "支付申请与支付渠道查询")
 @RestController

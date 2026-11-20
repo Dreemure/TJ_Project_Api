@@ -14,7 +14,7 @@ import lombok.Data;
  * <p><b>`name` 保证是纯文本</b>：搜索接口会把 ES 高亮标签（{@code <em>}）拼进课程名，
  * 而这里是<b>给用户点的词</b>，不能带标签 —— 否则前端要么显示成字面量尖括号，
  * 要么得用 {@code v-html} 渲染一段来自索引的内容（XSS 面）。见
- * {@code SearchServiceImpl#queryTrendingKeywords} 的实现说明。</p>
+ * {@code SearchServiceImpl#queryTrendingItems} 的实现说明。</p>
  */
 @Data
 @Schema(description = "热门搜索词")

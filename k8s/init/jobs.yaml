@@ -7,6 +7,7 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   backoffLimit: 3
+  activeDeadlineSeconds: 600
   ttlSecondsAfterFinished: 86400
   template:
     metadata:
@@ -14,11 +15,12 @@ spec:
         app.kubernetes.io/name: tj-elasticsearch-init
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       restartPolicy: Never
       containers:
         - name: create-course-index
           image: mcr.microsoft.com/powershell:7.4-ubuntu-22.04
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           command:
             - pwsh
             - -NoLogo
@@ -50,6 +52,7 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   backoffLimit: 3
+  activeDeadlineSeconds: 600
   ttlSecondsAfterFinished: 86400
   template:
     metadata:
@@ -57,11 +60,18 @@ spec:
         app.kubernetes.io/name: tj-mp-db-init
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       restartPolicy: Never
       initContainers:
         - name: wait-for-mysql
           image: envoyproxy/envoy:v1.36.7
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
           command:
             - /usr/bin/bash
             - -c
@@ -69,8 +79,13 @@ spec:
       containers:
         - name: migrate
           image: mysql:8.0
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           env:
+            - name: MYSQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: TJ_MYSQL_USERNAME
             - name: MYSQL_PWD
               valueFrom:
                 secretKeyRef:
@@ -79,7 +94,7 @@ spec:
           command:
             - sh
             - -c
-            - mysql -h tj-mysql -uroot < /sql/001_mp_tables.sql
+            - mysql --host=tj-mysql --user="$MYSQL_USER" < /sql/001_mp_tables.sql
           resources:
             requests:
               cpu: 50m
@@ -104,6 +119,7 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   backoffLimit: 3
+  activeDeadlineSeconds: 600
   ttlSecondsAfterFinished: 86400
   template:
     metadata:
@@ -111,11 +127,18 @@ spec:
         app.kubernetes.io/name: tj-db-service-users-init
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       restartPolicy: Never
       initContainers:
         - name: wait-for-mysql
           image: envoyproxy/envoy:v1.36.7
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
           command:
             - /usr/bin/bash
             - -c
@@ -123,11 +146,16 @@ spec:
       containers:
         - name: create-service-users
           image: mysql:8.0
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           envFrom:
             - secretRef:
                 name: tj-db-service-secrets
           env:
+            - name: TJ_MYSQL_ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: TJ_MYSQL_USERNAME
             - name: TJ_MYSQL_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:

@@ -2,9 +2,12 @@ package com.tjxt.tjcourse.Service;
 
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
+import com.tjxt.tjcommon.Model.Response.PageQuery;
 import com.tjxt.tjcourse.Entity.CourseEvaluation;
 import com.tjxt.tjcourse.Model.Dto.CourseEvaluationFormDTO;
 import com.tjxt.tjcourse.Model.Dto.CourseEvaluationPageQuery;
+import com.tjxt.tjcourse.Model.Dto.CourseEvaluationReplyFormDTO;
+import com.tjxt.tjcourse.Model.Vo.CourseEvaluationReplyVO;
 import com.tjxt.tjcourse.Model.Vo.CourseEvaluationSummaryVO;
 import com.tjxt.tjcourse.Model.Vo.CourseEvaluationVO;
 
@@ -58,4 +61,8 @@ public interface ICourseEvaluationService extends IService<CourseEvaluation> {
      * @return 我的评价（不抹匿名信息 —— 那是自己的数据）；没有则 null
      */
     CourseEvaluationVO queryMyEvaluation(Long courseId);
+
+    PageDTO<CourseEvaluationReplyVO> queryReplies(Long evaluationId, PageQuery query);
+
+    void saveReply(Long evaluationId, CourseEvaluationReplyFormDTO form);
 }

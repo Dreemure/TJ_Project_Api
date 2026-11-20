@@ -58,6 +58,7 @@ public class AuthUtils {
     private final AuthProperties authProperties;
     private final RsaKeyLoader rsaKeyLoader;
     private final StringRedisTemplate stringRedisTemplate;
+    private final JwtIssuer jwtIssuer;
 
     private BoundHashOperations<String, String, String> hashOps;
 
@@ -111,7 +112,7 @@ public class AuthUtils {
             DecodedJWT jwt = jwtVerifier.verify(token);
             // 0. refresh token 不能当 access token 用（只能走 /accounts/refresh 换取新 token）
             String tokenType = jwt.getClaim(CLAIM_TOKEN_TYPE).asString();
-            if (StringUtils.hasText(tokenType) && !TOKEN_TYPE_ACCESS.equals(tokenType)) {
+            if (jwt.getExpiresAt() == null || !TOKEN_TYPE_ACCESS.equals(tokenType)) {
                 log.debug("token 类型不是 access: {}", tokenType);
                 return R.error(INVALID_TOKEN_CODE, INVALID_TOKEN);
             }
@@ -128,6 +129,10 @@ public class AuthUtils {
             user.setLoginScope(StringUtils.hasText(loginScope)
                     ? loginScope : LOGIN_SCOPE_USER);
             user.setSessionId(jwt.getClaim(CLAIM_SESSION_ID).asString());
+            user.setAuthenticatedAt(JwtIssuer.authenticationTime(jwt));
+            if (!jwtIssuer.isAccountSessionCurrent(user)) {
+                return R.error(INVALID_TOKEN_CODE, "会话已失效，请重新登录");
+            }
             return R.ok(user);
         } catch (TokenExpiredException e) {
             log.debug("JWT 已过期: {}", e.getMessage());

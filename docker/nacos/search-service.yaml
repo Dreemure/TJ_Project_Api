@@ -39,7 +39,7 @@ spring:
         listenCourseUp-in-0: { destination: course.topic, group: search.course.up }
         listenCourseDown-in-0: { destination: course.topic, group: search.course.down }
         listenCourseExpire-in-0: { destination: course.topic, group: search.course.expire }
-        # 订单事件（生产端：tj-trade，当前还没有发送方；消费端先就绪，见 docs/mq.md 4.3）
+        # 消费交易服务发送的支付成功和退款事件，更新课程索引。
         listenOrderPay-in-0: { destination: order.topic, group: search.order.pay }
         listenOrderRefund-in-0: { destination: order.topic, group: search.order.refund }
       rabbit:
@@ -54,6 +54,13 @@ spring:
           listenOrderRefund-in-0: { consumer: { binding-routing-key: 'order.refund' } }
 
 tj:
+  auth:
+    exclude-path:
+      - /v2/courses/portal
+      - /v2/search/trending
+      - /v2/recommend/best
+      - /v2/recommend/new
+      - /v2/recommend/free
   swagger:
     package-path: com.tjxt.tjsearch # 本服务 Controller 所在包（文档按包分组扫描）
   # interests:

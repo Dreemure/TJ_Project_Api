@@ -41,7 +41,7 @@ data:
     -- 与客户端自己的默认值无关，因此对任何 locale 的容器都成立。
     --
     -- ⚠️ 已有的数据卷不会因此自动修复：本文件只在**空卷首次初始化**时执行。
-    --    若已经导入过，需要 `docker compose down -v` 后重建，或手工重导。
+    --    已初始化的 MySQL PVC 需要手动执行所需的 DDL；空 PVC 会在首次启动时执行此脚本。
     -- =============================================================================
 
     SET NAMES utf8mb4;
@@ -2002,6 +2002,7 @@ metadata:
     app.kubernetes.io/part-of: tj
 data:
   01-schema-02.sql: |-
+    SET NAMES utf8mb4;
     USE `tj_media`;
 
     -- 表：media
@@ -3247,7 +3248,105 @@ metadata:
     app.kubernetes.io/part-of: tj
 data:
   001_mp_tables.sql: |-
-    SELECT 1;
+    -- ============================================================================
+    -- 小程序 BFF —— **只新建自己的表**，不修改任何既有表结构。
+    -- ----------------------------------------------------------------------------
+    -- 为什么需要建表（而不是复用既有表）：
+    --   核对过 `db/schema.sql`：
+    --     · `tj_user.user` 只有 (id, username, cell_phone, password, type, status, ...)，
+    --       **没有 openid / unionid 字段**；
+    --     · `tj_user.user.cell_phone` 是 `NOT NULL` 且与 type 组成唯一键，
+    --       微信登录拿不到手机号时**没法**安全地插一条记录；
+    --     · `username` 也是 NOT NULL + 唯一键。
+    --   也就是说：想在小程序侧独立做"openid 登录"，就必须有自己的账号表。
+    --   为了不越界改别人的表，这里新建 `mp_account`；
+    --   与 Java 侧账号体系的关系用 `link_user_id` 表达（按手机号**只读**匹配），
+    --   匹配不到就纯小程序账号 —— 这正是用户拍板的"独立负责小程序全部业务"。
+    --
+    -- ⚠️ 本脚本必须在 MySQL 容器启动后执行。未执行时服务能正常启动，
+    --    但登录/下单类接口会报 "Table 'tj_user.mp_account' doesn't exist"，
+    --    会被 /health 归类为"依赖/迁移未完成"，不是代码 bug。
+    --
+    -- ⚠️ **前置条件：`tj_user` 库必须已存在**。本脚本第 28 行是 `USE \`tj_user\``，
+    --    它只建自己的表、**不建库**（正常部署里那个库由 Java 侧的
+    --    `TJ_Project_Api/db/schema.sql` 创建）。
+    --    在**全新的 MySQL** 上直接跑本脚本会以
+    --    `ERROR 1049 (42000): Unknown database 'tj_user'` 失败 ——
+    --    这个坑是在按 CI 的参数实跑一遍时才暴露的（README 式的执行方式漏写了这一步）。
+    --
+    -- 执行方式（全新环境，两条都要）：
+    --   mysql -h127.0.0.1 -P3306 -uroot -proot -e \
+    --     "CREATE DATABASE IF NOT EXISTS \`tj_user\` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
+    --   mysql -h127.0.0.1 -P3306 -uroot -proot < db/migrations/001_mp_tables.sql
+    -- 或（容器内）：
+    --   docker exec <mysql容器> mysql -uroot -proot -e \
+    --     'CREATE DATABASE IF NOT EXISTS `tj_user` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;'
+    --   docker exec -i <mysql容器> mysql -uroot -proot < db/migrations/001_mp_tables.sql
+    --
+    -- ⚠️ 建库时的排序规则要与 Java 侧 schema.sql 一致（`utf8mb4_0900_ai_ci`）。
+    --    MySQL 的 `CREATE DATABASE IF NOT EXISTS` 是"已存在就完全不动"，**谁先建谁定调** ——
+    --    若这里用了别的排序规则，之后 Java 的 schema.sql 再跑就成了空操作，
+    --    整个库的排序规则与本项目其它环境不一致，影响的是"按手机号匹配 Java 账号"
+    --    这类跨库字符串比较的语义。
+    --
+    -- 幂等：全部使用 CREATE TABLE IF NOT EXISTS，可重复执行。
+    -- ============================================================================
+
+    USE `tj_user`;
+
+    -- ---------------------------------------------------------------------------
+    -- 小程序账号表
+    -- ---------------------------------------------------------------------------
+    CREATE TABLE IF NOT EXISTS `mp_account` (
+      `id` bigint NOT NULL COMMENT '小程序账号id（雪花，由应用侧生成）',
+      `openid` varchar(64) DEFAULT NULL COMMENT '微信小程序 openid；手机号登录时可能为空',
+      `unionid` varchar(64) DEFAULT NULL COMMENT '开放平台 unionid，小程序绑定开放平台后才有',
+      `cell_phone` varchar(11) DEFAULT NULL COMMENT '手机号；未授权时为空',
+      `name` varchar(64) DEFAULT NULL COMMENT '昵称（微信昵称或用户自填）',
+      `icon` varchar(512) DEFAULT NULL COMMENT '头像地址',
+      `gender` tinyint NOT NULL DEFAULT '0' COMMENT '性别：0-未知，1-男，2-女',
+      -- 下面几列刻意与 `tj_user.user_detail` 同名同义：
+      -- 将来若要把小程序账号"归并"进主账号体系，字段名对得上，迁移脚本不用做映射表。
+      `email` varchar(255) DEFAULT NULL COMMENT '邮箱',
+      `birthday` date DEFAULT NULL COMMENT '生日',
+      `province` varchar(32) DEFAULT NULL COMMENT '省',
+      `city` varchar(32) DEFAULT NULL COMMENT '市',
+      `intro` varchar(512) DEFAULT NULL COMMENT '个人介绍',
+      `link_user_id` bigint DEFAULT NULL COMMENT '按手机号只读匹配到的 tj_user.user.id；NULL 表示纯小程序账号',
+      `status` tinyint NOT NULL DEFAULT '1' COMMENT '账号状态：0-禁用，1-正常',
+      `last_login_time` datetime DEFAULT NULL COMMENT '最近一次登录时间',
+      `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+      `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+      PRIMARY KEY (`id`),
+      -- ⚠️ MySQL 的唯一索引允许多个 NULL，所以"手机号登录时 openid 为空"不会互相冲突；
+      --    反过来，同一个 openid 也只能有一行（并发首登时靠它兜住重复插入）。
+      UNIQUE KEY `uk_mp_openid` (`openid`),
+      UNIQUE KEY `uk_mp_cell_phone` (`cell_phone`),
+      KEY `idx_mp_link_user` (`link_user_id`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='小程序账号表（本服务独立维护）';
+
+    -- ---------------------------------------------------------------------------
+    -- 这里**曾经**有 `mp_sign_key`（请求签名公钥登记表），已随
+    -- "小程序端不做请求签名"的决策删除（论证见 docs/why-no-request-signing.md）。
+    -- 如果你的库里已经有这张表，可以直接删掉；留着也不影响运行 ——
+    -- 应用代码里已经没有任何一句 SQL 会读它。
+    --   DROP TABLE IF EXISTS `tj_user`.`mp_sign_key`;
+    -- ---------------------------------------------------------------------------
+
+    -- ---------------------------------------------------------------------------
+    -- 支付单与订单的桥接不需要新表：
+    --   tj_pay.pay_order  已有 biz_order_no / pay_order_no / status / expand_json 等字段，
+    --                     `expand_json` 正好用来存 openid 与 prepay_id，不必加列。
+    --   tj_trade.order    已有 status 1~6 全生命周期。
+    -- 热门搜索词不建表：用 Redis 有序集合 `mp:search:hot` 计数，天然带"随时间衰减"的
+    -- 可能性（可按周轮换 key），比建表 + 定时任务简单得多，Redis 挂了还有代码内兜底词表。
+    -- ---------------------------------------------------------------------------
+
+    -- ---------------------------------------------------------------------------
+    -- 校验（执行后应返回 1 行）
+    -- ---------------------------------------------------------------------------
+    -- SHOW TABLES LIKE 'mp_account';
+
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -3346,6 +3445,7 @@ data:
           token-ttl: 30m
           refresh-ttl: 7d
           remember-me-ttl: 7d
+          cookie-secure: ${TJ_AUTH_COOKIE_SECURE:false}
         headers:
           authorization: Authorization
           refresh: Refresh
@@ -3356,6 +3456,7 @@ data:
           # 小程序登录：它本身就是用来"换取 token"的，必须放行
           - /v2/accounts/wx/login
           - /v2/accounts/logout
+          - /v2/accounts/admin/logout
           - /v2/accounts/refresh
           - /v2/accounts/admin/refresh
           - /v2/jwks
@@ -3377,12 +3478,7 @@ data:
       #        public-key-path: ${TJ_JWT_PUBLIC_KEY:file:/app/keys/public_key.pem}
       #        allow-default-key: false
       #
-      #  docker compose内： (关联secret)
-      # services:
-      #  tj-auth:
-      #volumes:
-      #  - ./keys/private_key.pem:/app/keys/private_key.pem:ro
-      #  - ./keys/public_key.pem:/app/keys/public_key.pem:ro
+      # 在 tj-auth Deployment 中将包含这两个文件的 Secret 挂载到 /app/keys。
       swagger:
         package-path: com.tjxt.tjauth # 本服务 Controller 所在包（文档按包分组扫描）
 
@@ -3463,12 +3559,10 @@ data:
 
         allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
 
-    #tj:
-    #  auth: # 如有专属白名单则配置
-    #    exclude-path:
-    #      - /courses/public/**
-    #      - /categories/**
     tj:
+      auth:
+        exclude-path:
+          - /v2/categorys/all
       swagger:
         package-path: com.tjxt.tjcourse # 本服务 Controller 所在包（文档按包分组扫描）
 
@@ -3731,7 +3825,7 @@ data:
               #                                       所以子服务里不写这个前缀
               #
               # 所以"以什么界定服务" = 【注册名 spring.application.name】；
-              # 既不是路由 id，也不是路径前缀 —— 路由 id 只是标签、路径前缀是网关对外契约，
+              # 既不是路由 id，也不是路径前缀 —— 路由 id 只是标签、路径前缀是网关对外契约。两者都可以与服务名不一致（order → trade-service 就是例子）。
               # 两者都可以与服务名不一致（order → trade-service 就是活例子）。
               #
               # 本机实测对照（网关 10010，StripPrefix=1；路径按各服务 Controller 的真实 @RequestMapping 整理）：
@@ -3750,51 +3844,51 @@ data:
               # ====================================================================================
               routes:
                 - id: aigc
-                  uri: lb://aigc-service
+                  uri: https://aigc-service:10024
                   predicates: [Path=/aigc/**]
                   metadata: { response-timeout: 180000 }
                 - id: media # 路由的唯一标识，随便起，不重复即可
-                  uri: lb://media-service # 目标地址。lb://服务名 表示通过负载均衡转发到注册中心里的对应服务
-                  predicates: [Path=/media/**] # 匹配条件。Path=/xxx/** 表示路径以 /xxx/ 开头才匹配
+                  uri: https://media-service:10017
+                  predicates: [Path=/media/**]
                 - id: auth
-                  uri: lb://auth-service
+                  uri: https://auth-service:10011
                   predicates: [Path=/auth/**]
                   filters: [PreserveHostHeader]
                 - id: data
-                  uri: lb://data-service
+                  uri: https://data-service:10014
                   predicates: [Path=/data/**]
                 - id: message
-                  uri: lb://message-service
+                  uri: https://message-service:10018
                   predicates: [Path=/message/**]
                 - id: user
-                  uri: lb://user-service
+                  uri: https://user-service:10012
                   predicates: [Path=/user/**]
                 - id: course
-                  uri: lb://course-service
+                  uri: https://course-service:10013
                   predicates: [Path=/course/**]
                 - id: order
-                  uri: lb://trade-service
+                  uri: https://trade-service:10020
                   predicates: [Path=/order/**]
                 - id: search
-                  uri: lb://search-service
+                  uri: https://search-service:10021
                   predicates: [Path=/search/**]
                 - id: learning
-                  uri: lb://learning-service
+                  uri: https://learning-service:10016
                   predicates: [Path=/learning/**]
                 - id: pay
-                  uri: lb://pay-service
+                  uri: https://pay-service:10019
                   predicates: [Path=/pay/**]
                 - id: trade
-                  uri: lb://trade-service
+                  uri: https://trade-service:10020
                   predicates: [Path=/trade/**]
                 - id: exam
-                  uri: lb://exam-service
+                  uri: https://exam-service:10015
                   predicates: [Path=/exam/**]
                 - id: remark
-                  uri: lb://remark-service
+                  uri: https://remark-service:10022
                   predicates: [Path=/remark/**]
                 - id: promotion
-                  uri: lb://promotion-service
+                  uri: https://promotion-service:10023
                   predicates: [Path=/promotion/**]
 
               default-filters:
@@ -3804,7 +3898,7 @@ data:
                 add-to-simple-url-handler-mapping: true
                 cors-configurations:
                   '[/**]':
-                    allowed-origin-patterns: ['*']
+                    allowed-origins: ${TJ_WEB_ALLOWED_ORIGINS:http://localhost:8081,http://localhost:8082,http://localhost:5173,http://localhost:5174,http://localhost:4173,http://127.0.0.1:8081,http://127.0.0.1:8082,http://127.0.0.1:5173,http://127.0.0.1:5174,http://127.0.0.1:4173,http://portal.localhost,http://admin.localhost}
                     allowed-methods: [GET, POST, DELETE, PUT, OPTIONS]
                     allowed-headers: '*'
                     allow-credentials: true
@@ -3812,13 +3906,65 @@ data:
 
     knife4j:
       gateway:
-        enabled: true # 开启网关聚合模式
-        strategy: discover # 聚合策略：服务发现模式
-        discover:
-          enabled: true # 启用服务发现（从 Nacos 拉取服务）
-          version: openapi3 # 使用 OpenAPI 3 规范
-          excluded-services: # 排除不需要聚合的服务
-            - gateway-service # 网关自身无业务接口，排除
+        enabled: true
+        strategy: manual
+        routes:
+          - name: aigc-service
+            service-name: aigc-service
+            url: /aigc/v3/api-docs
+            context-path: /aigc
+          - name: media-service
+            service-name: media-service
+            url: /media/v3/api-docs
+            context-path: /media
+          - name: auth-service
+            service-name: auth-service
+            url: /auth/v3/api-docs
+            context-path: /auth
+          - name: data-service
+            service-name: data-service
+            url: /data/v3/api-docs
+            context-path: /data
+          - name: message-service
+            service-name: message-service
+            url: /message/v3/api-docs
+            context-path: /message
+          - name: user-service
+            service-name: user-service
+            url: /user/v3/api-docs
+            context-path: /user
+          - name: course-service
+            service-name: course-service
+            url: /course/v3/api-docs
+            context-path: /course
+          - name: trade-service
+            service-name: trade-service
+            url: /order/v3/api-docs
+            context-path: /order
+          - name: search-service
+            service-name: search-service
+            url: /search/v3/api-docs
+            context-path: /search
+          - name: learning-service
+            service-name: learning-service
+            url: /learning/v3/api-docs
+            context-path: /learning
+          - name: pay-service
+            service-name: pay-service
+            url: /pay/v3/api-docs
+            context-path: /pay
+          - name: exam-service
+            service-name: exam-service
+            url: /exam/v3/api-docs
+            context-path: /exam
+          - name: remark-service
+            service-name: remark-service
+            url: /remark/v3/api-docs
+            context-path: /remark
+          - name: promotion-service
+            service-name: promotion-service
+            url: /promotion/v3/api-docs
+            context-path: /promotion
 
     # 网关调用业务服务时使用 mTLS。证书路径由安全部署覆盖文件注入。
     gw:
@@ -3855,6 +4001,7 @@ data:
           - /auth/v2/accounts/refresh
           - /auth/v2/accounts/admin/refresh
           - /auth/v2/accounts/logout
+          - /auth/v2/accounts/admin/logout
           - /auth/v2/key
           # ---------------- 登录前的用户侧公开接口 ----------------
           # 手机号注册、验证码登录、找回密码都在"还没有 token"时调用，必须放行；
@@ -3865,6 +4012,13 @@ data:
           - /user/v2/students/password # 手机号 + 验证码重置密码
           # 课程详情页公开记录浏览量，不要求登录
           - POST:/course/v2/courses/*/views
+          # Portal 首页和公开课表只开放明确的读取路由。
+          - GET:/course/v2/categorys/all
+          - GET:/search/v2/courses/portal
+          - GET:/search/v2/search/trending
+          - GET:/search/v2/recommend/best
+          - GET:/search/v2/recommend/new
+          - GET:/search/v2/recommend/free
           # ---------------- 支付渠道回调（支付宝/微信服务器直接请求，必然没有 token） ----------------
           # 注意 pay-service 的路由前缀是 /pay（StripPrefix=1）；NotifyController 同时挂了
           # /notify/** 与 /v2/notify/**，两者都要放行 —— 否则渠道回调被 401 挡掉，
@@ -3902,9 +4056,7 @@ data:
         [string]$Password = "nacos",
         [string]$Namespace = "public",
         [string]$Group = "DEFAULT_GROUP",
-        # 等待 Nacos 就绪的最长秒数。容器里由 compose 拉起时 Nacos 与 init 几乎同时启动，
-        # 上一版脚本没有等待逻辑，直接 POST /nacos/v1/auth/login 撞上 "Connection refused"，
-        # 而且 compose 的 entrypoint 没开 set -e，失败被吞掉、容器以 0 退出。
+        # Kubernetes Job 启动后等待 Nacos API 和鉴权就绪的最长秒数。
         [int]$WaitSeconds = 240
     )
 
@@ -4111,10 +4263,10 @@ data:
             listenLearnSectionMessage-in-0: { destination: learning.topic, group: points.section }
             listenWriteNodeMessage-in-0: { destination: learning.topic, group: points.note }
             listenNodeGatheredMessage-in-0: { destination: learning.topic, group: points.note-gathered }
-            # 订单事件（生产端在 tj-trade，当前为空壳模块）
+            # 交易服务发送的支付成功和退款事件。
             listenLessonPay-in-0: { destination: order.topic, group: learning.lesson.pay }
             listenLessonRefund-in-0: { destination: order.topic, group: learning.lesson.refund }
-            # 点赞数变更（生产端在 tj-remark，当前为空壳模块）
+            # 互动服务发送的点赞数变更事件。
             listenReplyLikedTimesChange-in-0: { destination: like.record.topic, group: qa.liked.times }
           rabbit:
             bindings:
@@ -4510,7 +4662,7 @@ data:
             listenCourseUp-in-0: { destination: course.topic, group: search.course.up }
             listenCourseDown-in-0: { destination: course.topic, group: search.course.down }
             listenCourseExpire-in-0: { destination: course.topic, group: search.course.expire }
-            # 订单事件（生产端：tj-trade，当前还没有发送方；消费端先就绪，见 docs/mq.md 4.3）
+            # 消费交易服务发送的支付成功和退款事件，更新课程索引。
             listenOrderPay-in-0: { destination: order.topic, group: search.order.pay }
             listenOrderRefund-in-0: { destination: order.topic, group: search.order.refund }
           rabbit:
@@ -4525,6 +4677,13 @@ data:
               listenOrderRefund-in-0: { consumer: { binding-routing-key: 'order.refund' } }
 
     tj:
+      auth:
+        exclude-path:
+          - /v2/courses/portal
+          - /v2/search/trending
+          - /v2/recommend/best
+          - /v2/recommend/new
+          - /v2/recommend/free
       swagger:
         package-path: com.tjxt.tjsearch # 本服务 Controller 所在包（文档按包分组扫描）
       # interests:
@@ -4971,10 +5130,10 @@ metadata:
 data:
   application.yml: |-
     # Seata 2.5 Docker 镜像按 Spring Boot classpath 读取本文件。
-    # Docker Compose 和 Kubernetes 都把它挂载到 /seata-server/resources/application.yml，
+    # Kubernetes 将它挂载到 /seata-server/resources/application.yml，
     # 这里集中维护唯一生效配置，避免 registry.conf、file.conf 与 application.yml 内容漂移。
     server:
-      # Seata Server 的 TCP 服务端口。7091 只是旧 compose 暴露的管理端口，协调器实际监听 8091。
+      # Seata 事务协调器的 TCP 服务端口。
       port: 8091
 
     spring:
@@ -5439,7 +5598,7 @@ data:
     #
     #  用法（宿主机）：
     #    pwsh -File docker/elasticsearch/init-course-index.ps1
-    #  用法（容器内，compose 里的 tj-es-init 就是这么调的）：
+    #  用法（Kubernetes 的 tj-es-init Job）：
     #    pwsh -File /elasticsearch/init-course-index.ps1 -EsUri http://tj-elasticsearch:9200
     #
     #  参数：
@@ -5830,6 +5989,139 @@ metadata:
   labels:
     app.kubernetes.io/part-of: tj
 data:
+  001-course-evaluation-replies.sql: |-
+    CREATE TABLE IF NOT EXISTS tj_course.course_evaluation_reply (
+        id BIGINT NOT NULL AUTO_INCREMENT,
+        evaluation_id BIGINT NOT NULL,
+        parent_id BIGINT,
+        user_id BIGINT NOT NULL,
+        content VARCHAR(512) NOT NULL,
+        create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY idx_evaluation_reply (evaluation_id, id),
+        CONSTRAINT fk_reply_evaluation FOREIGN KEY (evaluation_id)
+            REFERENCES tj_course.course_evaluation (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+  002-order-course-names.sql: |-
+    -- Earlier split imports decoded the UTF-8 seed strings as latin1.
+    -- Match the seed row and exact damaged bytes to restore its original snapshot.
+    SET NAMES utf8mb4;
+
+    UPDATE tj_trade.order_detail AS detail
+    JOIN (
+        SELECT 2 AS course_id, _utf8mb4'课程2' AS original_name
+        UNION ALL SELECT 3, _utf8mb4'课程3'
+        UNION ALL SELECT 4, _utf8mb4'课程4'
+        UNION ALL SELECT 1549025085494521857, _utf8mb4'java泛型'
+        UNION ALL SELECT 1589905661084430337, _utf8mb4'可能是史上最全的微服务技术栈课程'
+    ) AS seed ON detail.course_id = seed.course_id
+    SET detail.name = seed.original_name, detail.update_time = detail.update_time
+    WHERE detail.id IN (
+        1564802575625117697, 1564802575641894913, 1564813681781424129, 1564813681789812737,
+        1564813681798201345, 1564890487339466754, 1564890487347855362, 1564936237138165761,
+        1564936237150748674, 1564966779736895489, 1564966779757867010, 1564972284895084545,
+        1564976544919633921, 1564976544928022530, 1585094425212628994, 1585120177966587905,
+        1585159438023565314, 1585167987554402305, 1589930049877413889, 1597502690467774465
+    )
+    AND CAST(detail.name AS BINARY) =
+        CAST(CONVERT(CONVERT(CAST(seed.original_name AS BINARY) USING latin1) USING utf8mb4) AS BINARY);
+
+  003-today-metrics.sql: |-
+    -- The data service gets today's aggregates without direct access to the source tables.
+    CREATE OR REPLACE SQL SECURITY DEFINER VIEW tj_data.today_metrics AS
+    WITH day_boundary AS (
+        SELECT TIMESTAMPADD(
+            SECOND, TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), CURRENT_TIMESTAMP()),
+            DATE(UTC_TIMESTAMP() + INTERVAL 8 HOUR) - INTERVAL 8 HOUR
+        ) AS day_start
+    )
+    SELECT
+        (SELECT COALESCE(SUM(delta), 0)
+         FROM tj_course.course_view_flush_log
+         WHERE created_time >= day_start
+           AND created_time < day_start + INTERVAL 1 DAY) AS visit_count,
+        (SELECT COALESCE(SUM(total_amount), 0)
+         FROM tj_trade.`order`
+         WHERE deleted = 0 AND create_time >= day_start
+           AND create_time < day_start + INTERVAL 1 DAY) AS order_amount_cents,
+        (SELECT COUNT(*)
+         FROM tj_trade.`order`
+         WHERE deleted = 0 AND create_time >= day_start
+           AND create_time < day_start + INTERVAL 1 DAY) AS order_count,
+        (SELECT COUNT(*)
+         FROM tj_user.`user`
+         WHERE type = 2 AND create_time >= day_start
+           AND create_time < day_start + INTERVAL 1 DAY) AS new_student_count
+    FROM day_boundary;
+
+  004-dashboard-metrics.sql: |-
+    CREATE OR REPLACE SQL SECURITY DEFINER VIEW tj_data.dashboard_daily AS
+    WITH RECURSIVE days AS (
+        SELECT DATE(UTC_TIMESTAMP() + INTERVAL 8 HOUR) - INTERVAL 14 DAY AS report_day
+        UNION ALL
+        SELECT report_day + INTERVAL 1 DAY FROM days
+        WHERE report_day < DATE(UTC_TIMESTAMP() + INTERVAL 8 HOUR)
+    ),
+    boundaries AS (
+        SELECT report_day,
+               TIMESTAMPADD(SECOND, TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), CURRENT_TIMESTAMP()),
+                            report_day - INTERVAL 8 HOUR) AS start_time
+        FROM days
+    ),
+    orders AS (
+        SELECT b.report_day, COUNT(*) AS order_count, SUM(o.total_amount) AS order_amount_cents
+        FROM boundaries b
+        JOIN tj_trade.`order` o ON o.deleted = 0
+            AND o.create_time >= b.start_time AND o.create_time < b.start_time + INTERVAL 1 DAY
+        GROUP BY b.report_day
+    )
+    SELECT b.report_day,
+        (SELECT COALESCE(SUM(v.delta), 0) FROM tj_course.course_view_flush_log v
+         WHERE v.created_time >= b.start_time AND v.created_time < b.start_time + INTERVAL 1 DAY) AS visits,
+        COALESCE(o.order_amount_cents, 0) AS order_amount_cents,
+        COALESCE(o.order_count, 0) AS order_count,
+        (SELECT COUNT(*) FROM tj_user.`user` u WHERE u.type = 2
+           AND u.create_time >= b.start_time AND u.create_time < b.start_time + INTERVAL 1 DAY) AS new_students,
+        (SELECT COUNT(*) FROM tj_user.`user` u WHERE u.type = 2
+           AND u.create_time < b.start_time + INTERVAL 1 DAY) AS total_students,
+        (SELECT COUNT(DISTINCT r.user_id) FROM tj_auth.login_record r
+         JOIN tj_user.`user` u ON u.id = r.user_id AND u.type = 2
+         WHERE r.login_time >= b.start_time AND r.login_time < b.start_time + INTERVAL 1 DAY) AS student_logins,
+        (SELECT COUNT(*) FROM tj_trade.`order` p WHERE p.deleted = 0 AND p.status IN (2, 4)
+           AND p.pay_time >= b.start_time AND p.pay_time < b.start_time + INTERVAL 1 DAY) AS purchases
+    FROM boundaries b
+    LEFT JOIN orders o ON o.report_day = b.report_day;
+
+    CREATE OR REPLACE SQL SECURITY DEFINER VIEW tj_data.dashboard_course_totals AS
+    WITH sales AS (
+        SELECT d.course_id, SUM(d.real_pay_amount) AS paid_amount_cents
+        FROM tj_trade.order_detail d
+        JOIN tj_trade.`order` o ON o.id = d.order_id AND o.deleted = 0
+        WHERE d.status IN (2, 4) AND COALESCE(d.refund_status, 0) <> 5
+        GROUP BY d.course_id
+    ),
+    enrollments AS (
+        SELECT course_id, user_id FROM tj_learning.learning_lesson
+        WHERE user_id IS NOT NULL AND course_id IS NOT NULL
+        UNION
+        SELECT d.course_id, d.user_id
+        FROM tj_trade.order_detail d
+        JOIN tj_trade.`order` o ON o.id = d.order_id AND o.deleted = 0
+        WHERE d.status IN (2, 4, 5) AND COALESCE(d.refund_status, 0) <> 5
+    ),
+    students AS (
+        SELECT course_id, COUNT(*) AS student_count FROM enrollments GROUP BY course_id
+    )
+    SELECT c.id AS course_id, c.name, cat.name AS category,
+           COALESCE(s.student_count, 0) AS student_count,
+           COALESCE(p.paid_amount_cents, 0) AS paid_amount_cents
+    FROM tj_course.course c
+    LEFT JOIN tj_course.category cat ON cat.id = c.second_cate_id AND cat.deleted = 0
+    LEFT JOIN students s ON s.course_id = c.id
+    LEFT JOIN sales p ON p.course_id = c.id
+    WHERE c.deleted = 0;
+
   init-service-users.sh: |-
     #!/bin/sh
     set -eu
@@ -5838,6 +6130,17 @@ data:
     MYSQL_PORT="${TJ_MYSQL_PORT:-3306}"
     MYSQL_ADMIN_USER="${TJ_MYSQL_ADMIN_USER:-root}"
     MYSQL_ADMIN_PASSWORD="${TJ_MYSQL_ROOT_PASSWORD:?TJ_MYSQL_ROOT_PASSWORD 未配置}"
+
+    run_sql_file() {
+      MYSQL_PWD="$MYSQL_ADMIN_PASSWORD" mysql \
+        --protocol=tcp --host="$MYSQL_HOST" --port="$MYSQL_PORT" \
+        --user="$MYSQL_ADMIN_USER" --default-character-set=utf8mb4 < "$1"
+    }
+
+    run_sql_file "/scripts/001-course-evaluation-replies.sql"
+    run_sql_file "/scripts/002-order-course-names.sql"
+    run_sql_file "/scripts/003-today-metrics.sql"
+    run_sql_file "/scripts/004-dashboard-metrics.sql"
 
     # 服务名与数据库名一一对应；gateway-service 不拥有业务数据库。
     SERVICES="
@@ -5896,62 +6199,4 @@ data:
 
     run_sql "FLUSH PRIVILEGES;"
     echo "数据库最小权限账号初始化完成。"
-
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: mp-api-secret
-  labels:
-    app.kubernetes.io/part-of: tj
-type: Opaque
-stringData:
-  JWT_SECRET: |-
-    mp-dev-only-change-me-3e9f98a945c141189560e775ae3098f5
-  MYSQL_PASSWORD: |-
-    root
-  REDIS_PASSWORD: |-
-
-  WX_MINIAPP_APPID: |-
-
-  WX_MINIAPP_SECRET: |-
-
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: gateway-signing-key
-  labels:
-    app.kubernetes.io/part-of: tj
-type: Opaque
-stringData:
-  private_key.pem: |-
-    -----BEGIN PRIVATE KEY-----
-    MIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQCnQpTy81/UZCQm
-    hhkM4Ln81TzwxP48Sna7mSu2+PGQUyY85EGo629Fk68Rn7/d6l8BnpjpvNjqnD96
-    lhQmJV3ed219weLmNWVsqGSdKwCkcUgnaRnecfwZP5k8uYjMWXmHnSLk1NnvgpX3
-    q/MYOeMpoWsO5J75dxg+KOHI9MiybnTvMAM0Uw0yCaNC9QjB22aKMBShE9rcvsFi
-    9sEO05PUznox520B8Wu2BqOZzD9QKOAp/Q65Pzh2SflyJBW4328IwLgIk2lXO0Qx
-    kRoq8nSVPb35aZ6SBP07gEIXGNlqZ9VhfN3mfYYGtQU8XbJMO7TUve10xVvJTY8o
-    ESAzDiOtAgMBAAECggEAE8xcUDPBtKTT6KF35p/VNBnTmFZhF6bizgrv8z0dbu2A
-    ubV1FjckGTLFhssHjY+YBluNEyHQ9VhgZTTNlsRWi6ZMVhX0szY/1rBKFJaKAW0N
-    UujscHnCkwSFsXvutu2iZoyRnE+bqm+lK8d1Q3laq8tZHk6uiK3xty3kqAJdnU0n
-    hV1YusbDNm12orvbj/JVyGtjgWf1tPgS99u66DZDFvgOTCCDZp7vS1c8Hb0Uc+Zr
-    ODJZtb1hjMy4N/0+n++8fVlctzF7N0Wy22FpN+dzlCQ4e46nxAnT6oueMaL6cKnf
-    xQ4RM2SSTEYo9WcmY6n7F1y8fc7GuJNp0VTKpBqfoQKBgQDod5mqm82JgFI5yd/f
-    JIeT8+COj04JaSfRIIkRq6Imua2eNmCn+J72oCWDG9RShqzUUDHrnlOHaUgvWybF
-    QoACpLH5Eb8rL1GYjLze/xcFVs1OdbcAoaWb+U8odJgwf4GzIExCU7TCc1wONwm/
-    c6nn2HEKOg2m/rVdfg1/miCvEQKBgQC4MSLPEBk1Lh8yKG4a61wuPLWHuekXfz72
-    M6d+L5drlJCStz0QAjuCKTd1Ci4r0X3KlrwK5X16OzcNI7qVegHi7NlMv4wKhL7Z
-    Kko8rc6MacI9QyUAfO8yYsMRtM/kHY+CmfdTxBgfmiFmtVThJb69HhkuUfUebif6
-    2+g0eari3QKBgEiMktuI1kN0VbUNSJ3WQ62r7cfv91W+iJuegMiP/QIC7qkypUWm
-    tM2ZOzvIoqHCwAten8W92qmm9M06sEXdtB+fEJ//pt6uXNO0EHmzuJaE+XvkBuHe
-    kNW1n7urb5erI2ooyUPl5cLNx8vz50nlqf/eL6EWbw5P7YApB8Nr8YlRAoGASAfH
-    IgycnwRrZLUU4egaw2YwY2Sbt/mmCKgInztDTunpY8bO1VzaIru1mUqi5bXmKHys
-    CuLWIB/aFoRbaistY63WCMJ7pH1nGQwFvhcGSDjvof+JD9jLvfuLZ3g7OG0q+xr0
-    8sgj2u/ukfjluaqGHfUQSeH5Jq5TajHna+YMou0CgYByxtNoojG+w3o+7+XH9NdP
-    c2UfQTUdpwLTdJNwkoXSnJkD2dZ8Vb4fKAsGRxc+mqzr0F9iLgAXrewVjbRWYldB
-    hCCaC3ZTvzs98OiZihmJho6IqTGNnXWZbCyMHPdVcIF0KcfegGKN1y00b7mUXsZO
-    TxlXa6c2hyr/7dKTHMHQsQ==
-    -----END PRIVATE KEY-----
 

@@ -105,7 +105,7 @@ public class JwtIssuer {
      *
      * @param user 登录用户信息（含 userId / roleId / roleName）
      * @param loginScope 登录端类型；管理端为 admin
-     * @param sessionId 管理端服务端会话 ID；门户传 null
+     * @param sessionId Web 服务端会话 ID
      * @return JWT 字符串
      */
     public String issueToken(LoginUserDTO user, String loginScope, String sessionId) {
@@ -121,6 +121,7 @@ public class JwtIssuer {
                 .withClaim(AuthConstants.CLAIM_TYPE, user.getType())
                 .withClaim(AuthConstants.CLAIM_TOKEN_TYPE, AuthConstants.TOKEN_TYPE_ACCESS)
                 .withClaim(AuthConstants.CLAIM_LOGIN_SCOPE, loginScope)
+                .withClaim(AuthConstants.CLAIM_AUTHENTICATED_AT, user.getAuthenticatedAt())
                 .withExpiresAt(expiresAt)
                 .withIssuedAt(new Date());
         if (StringUtils.hasText(sessionId)) {
@@ -134,7 +135,7 @@ public class JwtIssuer {
      *
      * @param user 登录用户信息（含 userId）
      * @param loginScope 登录端类型
-     * @param sessionId 管理端服务端会话 ID
+     * @param sessionId Web 服务端会话 ID
      * @return JWT 字符串
      */
     public String issueRefreshToken(LoginUserDTO user, String loginScope, String sessionId) {
@@ -152,6 +153,7 @@ public class JwtIssuer {
                 // 标记 token 类型：刷新接口用它区分 access / refresh，避免 refresh token 被当成 access 使用
                 .withClaim(AuthConstants.CLAIM_TOKEN_TYPE, AuthConstants.TOKEN_TYPE_REFRESH)
                 .withClaim(AuthConstants.CLAIM_LOGIN_SCOPE, loginScope)
+                .withClaim(AuthConstants.CLAIM_AUTHENTICATED_AT, user.getAuthenticatedAt())
                 .withClaim(AuthConstants.CLAIM_REMEMBER_ME,
                         Boolean.TRUE.equals(user.getRememberMe()))
                 .withExpiresAt(expiresAt)
@@ -173,59 +175,28 @@ public class JwtIssuer {
 
     // ==================== 校验 ====================
 
-    /**
-     * 解析并校验 refresh token。
-     * <p>校验项：签名、过期时间、type=refresh、Redis 中 JTI 是否存在。
-     * 校验成功后立即原子删除 JTI，保证一个 refresh token 只能成功使用一次。
-     *
-     * @param refreshToken refresh token 字符串
-     * @return LoginUserDTO；校验失败返回 null
-     */
-    public LoginUserDTO parseRefreshToken(String refreshToken) {
-        return parseRefreshToken(refreshToken, true);
-    }
+    public record RefreshTicket(String id, LoginUserDTO user) {}
 
-    /**
-     * 只检查 refresh token 是否有效，不消耗 JTI。
-     * 登出时需要先识别会话，再统一撤销会话和 JTI。
-     */
-    public LoginUserDTO inspectRefreshToken(String refreshToken) {
-        return parseRefreshToken(refreshToken, false);
-    }
-
-    private LoginUserDTO parseRefreshToken(String refreshToken, boolean consume) {
+    /** 验签并识别所属会话。已消费的票据仍可用于撤销这个会话。 */
+    public RefreshTicket readRefreshTicket(String refreshToken) {
         if (!StringUtils.hasText(refreshToken)) {
             return null;
         }
         try {
             DecodedJWT jwt = verifier.verify(refreshToken);
-
-            // 1. 校验 token 类型
-            if (!AuthConstants.TOKEN_TYPE_REFRESH.equals(jwt.getClaim(AuthConstants.CLAIM_TOKEN_TYPE).asString())) {
-                log.debug("token 类型不是 refresh");
+            String type = jwt.getClaim(AuthConstants.CLAIM_TOKEN_TYPE).asString();
+            if (jwt.getExpiresAt() == null || !AuthConstants.TOKEN_TYPE_REFRESH.equals(type)) {
                 return null;
             }
 
-            // 2. 校验 Redis 中的 JTI 是否存在（登出后会被删除）
             String jti = jwt.getId();
-            if (!StringUtils.hasText(jti)) {
-                log.debug("refresh token 已失效（JTI 不存在）");
-                return null;
-            }
-            String jtiKey = AuthConstants.JWT_REDIS_KEY_PREFIX + jti;
-            if (consume) {
-                if (!Boolean.TRUE.equals(stringRedisTemplate.delete(jtiKey))) {
-                    log.debug("refresh token 已失效（JTI 不存在或已被使用）");
-                    return null;
-                }
-            } else if (!Boolean.TRUE.equals(stringRedisTemplate.hasKey(jtiKey))) {
-                log.debug("refresh token 已失效（JTI 不存在）");
+            Long userId = jwt.getClaim(AuthConstants.CLAIM_USER_ID).asLong();
+            if (!StringUtils.hasText(jti) || userId == null) {
                 return null;
             }
 
-            // 3. 组装用户信息
             var user = new LoginUserDTO();
-            user.setUserId(jwt.getClaim(AuthConstants.CLAIM_USER_ID).asLong());
+            user.setUserId(userId);
             user.setRoleId(jwt.getClaim(AuthConstants.CLAIM_ROLE_ID).asLong());
             user.setRoleName(jwt.getClaim(AuthConstants.CLAIM_ROLE_NAME).asString());
             user.setType(readType(jwt));
@@ -233,9 +204,10 @@ public class JwtIssuer {
             user.setLoginScope(StringUtils.hasText(loginScope)
                     ? loginScope : AuthConstants.LOGIN_SCOPE_USER);
             user.setSessionId(jwt.getClaim(AuthConstants.CLAIM_SESSION_ID).asString());
+            user.setAuthenticatedAt(authenticationTime(jwt));
             user.setRememberMe(Boolean.TRUE.equals(
                     jwt.getClaim(AuthConstants.CLAIM_REMEMBER_ME).asBoolean()));
-            return user;
+            return new RefreshTicket(jti, user);
         } catch (TokenExpiredException e) {
             log.debug("refresh token 已过期: {}", e.getMessage());
             return null;
@@ -243,6 +215,28 @@ public class JwtIssuer {
             log.debug("refresh token 校验失败: {}", e.getMessage());
             return null;
         }
+    }
+
+    /** 原子消费旧 JTI。并发请求中只有一次能成功。 */
+    public boolean consumeRefreshTicket(RefreshTicket ticket) {
+        return Boolean.TRUE.equals(stringRedisTemplate.delete(AuthConstants.JWT_REDIS_KEY_PREFIX + ticket.id()));
+    }
+
+    public boolean isAccountSessionCurrent(LoginUserDTO user) {
+        if (user.getUserId() == null || user.getAuthenticatedAt() == null) {
+            return false;
+        }
+        String revokedAt = stringRedisTemplate.opsForValue().get(
+                com.tjxt.tjcommon.Constants.AuthConstants.ACCOUNT_SESSIONS_REVOKED_AT + user.getUserId());
+        return revokedAt == null || user.getAuthenticatedAt() > Long.parseLong(revokedAt);
+    }
+
+    static Long authenticationTime(DecodedJWT jwt) {
+        Long authenticatedAt = jwt.getClaim(AuthConstants.CLAIM_AUTHENTICATED_AT).asLong();
+        if (authenticatedAt != null) {
+            return authenticatedAt;
+        }
+        return jwt.getIssuedAt() == null ? null : jwt.getIssuedAt().getTime();
     }
 
     /**
@@ -258,26 +252,4 @@ public class JwtIssuer {
         }
     }
 
-    // ==================== 清理 ====================
-    /**
-     * 清理 refresh token（删除 Redis 中的 JTI）。
-     * <p>只解码不验签——即使 token 已过期，也能从 payload 里读出 JTI 去清理。
-     *
-     * @param refreshToken refresh token 字符串
-     */
-    public void cleanRefreshToken(String refreshToken) {
-        if (!StringUtils.hasText(refreshToken)) {
-            return;
-        }
-        try {
-            DecodedJWT jwt = JWT.decode(refreshToken);   // 只解码，不验签
-            String jti = jwt.getId();
-            if (StringUtils.hasText(jti)) {
-                stringRedisTemplate.delete(AuthConstants.JWT_REDIS_KEY_PREFIX + jti);
-                log.debug("已清理 refresh token JTI: {}", jti);
-            }
-        } catch (Exception e) {
-            log.warn("清理 refresh token 失败: {}", e.getMessage());
-        }
-    }
 }

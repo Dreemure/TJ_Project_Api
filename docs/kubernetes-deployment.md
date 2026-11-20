@@ -1,628 +1,444 @@
-# Kubernetes 全量部署手册
-
-> 目标：把 15 个 Java 后端服务、Portal、Admin 和全部运行时中间件迁移到 Kubernetes。
-> 部署完成后不再依赖 Docker Compose 运行，网关 Java 代码和现有 `lb://` 路由保持不变。
->
-> 本文以 Docker Desktop Kubernetes 作为本地参考环境；生产集群需要把镜像推送到
-> 镜像仓库，并使用正式 Secret、StorageClass、Ingress 和 TLS。
-
-本文描述的是完整本地 Kubernetes 环境。它会创建项目自己的 Nacos 配置中心和
-`gateway-service`。如果集群已经有配置中心和网关，请先阅读
-[`kubernetes-next-steps.md`](kubernetes-next-steps.md)，确认接入边界后再部署业务服务。
-
----
-
-## 1. 最终架构
-
-```text
-浏览器
-  |
-  +-- portal.localhost --> tj-portal
-  +-- admin.localhost  --> tj-admin
-  +-- api.localhost    --> gateway-service
-                                |
-                                | Nacos Discovery，lb://<application-name>
-                                v
-                  auth-service / user-service / course-service ...
-                                |
-                                | gRPC: <application-name>:110xx
-                                v
-                       Kubernetes Service DNS
-
-同一命名空间 tj 中还包括：
-MySQL / PowerJob MySQL / Redis / RabbitMQ / Nacos / Seata
-Elasticsearch / Canal / Canal Adapter / PowerJob / Sentinel
-SkyWalking OAP/UI / Graylog / Graylog MongoDB / Graylog OpenSearch
-```
-
-网关仍负责 JWT 验签、JWKS、白名单、路径级权限、`user-info` 注入、
-Sentinel 限流和 Knife4j 聚合。Ingress 只负责集群入口，不替代网关鉴权。
-
----
-
-## 2. 资源清单
-
-### 2.1 可部署应用
-
-| 工作负载 | Service | HTTP | gRPC |
-| :--- | :--- | ---: | ---: |
-| `gateway-service` | `gateway-service` | 10010 | - |
-| `auth-service` | `auth-service` | 10011 | 11011 |
-| `user-service` | `user-service` | 10012 | 11012 |
-| `course-service` | `course-service` | 10013 | 11013 |
-| `data-service` | `data-service` | 10014 | 11014 |
-| `exam-service` | `exam-service` | 10015 | 11015 |
-| `learning-service` | `learning-service` | 10016 | 11016 |
-| `media-service` | `media-service` | 10017 | 11017 |
-| `message-service` | `message-service` | 10018 | 11018 |
-| `pay-service` | `pay-service` | 10019 | 11019 |
-| `trade-service` | `trade-service` | 10020 | 11020 |
-| `search-service` | `search-service` | 10021 | 11021 |
-| `remark-service` | `remark-service` | 10022 | 11022 |
-| `promotion-service` | `promotion-service` | 10023 | 11023 |
-| `tj-portal` | `tj-portal` | 80 | - |
-| `tj-admin` | `tj-admin` | 80 | - |
-| `tj-mp-api` | `tj-mp-api` | 8080 | - |
-
-Service 名必须与 Nacos `spring.application.name` 一致。这样网关现有
-`lb://auth-service` 等配置、gRPC 通道名和 K8s DNS 可以共用一套逻辑名称。
-
-`pay-service` 在仓库默认清单中是 0 副本。它在启动期强校验支付宝商户凭据，
-仓库不附带真实凭据；配置凭据后再改为 1 副本，避免无意义的 CrashLoopBackOff。
-
-### 2.2 中间件与观测组件
-
-| 组件 | K8s Service | 持久化 |
-| :--- | :--- | :--- |
-| 业务 MySQL | `tj-mysql:3306` | `tj-mysql-data` |
-| PowerJob MySQL | `powerjob-mysql:3306` | `powerjob-mysql-data` |
-| Java 服务 Redis | `tj-redis:6379` | `tj-redis-data` |
-| 小程序 BFF Redis | `tj-mp-redis:6379` | `tj-mp-redis-data` |
-| Elasticsearch | `tj-elasticsearch:9200` | `tj-elasticsearch-data` |
-| RabbitMQ | `tj-rabbitmq:5672/15672` | `tj-rabbitmq-data` |
-| Nacos | `tj-nacos:8848/9848/9849` | `tj-nacos-data`、`tj-nacos-logs` |
-| Seata | `tj-seata-server:8091/7091` | `tj-seata-data` |
-| PowerJob | `tj-powerjob:7700` | `tj-powerjob-data` |
-| Canal | `tj-canal:11111` | `tj-canal-data` |
-| Canal Adapter | `tj-canal-adapter:8080` | 容器日志 |
-| Sentinel | `tj-sentinel:8858` | `tj-sentinel-data` |
-| SkyWalking OAP/UI | `tj-skywalking-oap`、`tj-skywalking-ui` | OAP 数据卷 |
-| Graylog | `tj-graylog:9000` | `tj-graylog-data` |
-| Graylog MongoDB | `tj-graylog-mongodb:27017` | Mongo 数据卷 |
-| Graylog OpenSearch | `tj-graylog-opensearch:9200` | OpenSearch 数据卷 |
-
-### 2.3 Compose 中原有但不直接部署的组件
-
-| Compose 服务 | Kubernetes 处理方式 |
-| :--- | :--- |
-| `tj-node25` | 开发工具容器，不属于运行时依赖，不部署 |
-| `tj-nginx-proxy-manager` | 由 Kubernetes Ingress 替代 |
-
-因此“全部迁移”指全部运行时服务和有状态中间件，不包含临时开发工具容器。
+# Kubernetes 部署手册
 
----
+部署默认使用 `tj` 命名空间，运行网关、Java 业务服务、Portal、Admin、小程序 BFF 和中间件。微信小程序本体由微信开发者工具构建和上传。
 
-## 3. 前置条件
+- [脚本部署](#2-脚本部署)
+- [手动部署](#3-手动部署)
+- [访问与验证](#4-访问与验证)
+  - [集群内访问](#集群内访问)
+  - [从本机访问](#从本机访问)
 
-### 3.1 Kubernetes
+## 1. 准备环境
 
-- 必须能执行 `kubectl get nodes`。
-- 集群必须有默认动态 StorageClass，PVC 才能自动绑定。
-- 本地 Docker Desktop 需要在 Settings -> Kubernetes 中启用集群。
-- Elasticsearch/OpenSearch 需要节点 `vm.max_map_count=262144`。Docker Desktop
-  可用 `docker exec desktop-control-plane sysctl vm.max_map_count` 检查；
-  生产环境应通过节点初始化或 DaemonSet 统一设置，不应依赖特权 initContainer。
+- 两种方式都需要 OpenSSL、kubectl、JDK 25、Maven 和 Docker Compose v2。脚本部署使用 PowerShell 7.2+，手动示例使用 Bash 和 kind。
+- 一个 Linux 节点的 Kubernetes 学习集群，例如 Docker Desktop Kubernetes、minikube 或 kind。节点需要默认 StorageClass 支持 `ReadWriteOnce`，并能拉取中间件镜像。考虑到十多个 JVM 和多个存储服务，建议以 8 vCPU、16 GiB 节点内存起步，并留出镜像和 PVC 空间。
+- 后端、`TJ_Project_Admin`、`TJ_Project_Protal`、`TJ_Project_Mp_Api` 默认位于同一父目录。可用 `-AdminProject`、`-PortalProject`、`-MpApiProject` 指定构建上下文。
 
-### 3.2 Ingress
+## 2. 脚本部署
 
-清单声明了 `ingressClassName: nginx`。本仓库固定并保存了
-`k8s/ingress-nginx-v1.13.3.yaml`：
+~~~powershell
+kubectl config get-contexts
+./k8s/build-images.ps1
+./k8s/generate-security-secrets.ps1
+./k8s/deploy.ps1 -Context <context-name> -DemoAccounts
+~~~
 
-```powershell
-docker pull registry.k8s.io/ingress-nginx/controller:v1.13.3
-docker pull registry.k8s.io/ingress-nginx/kube-webhook-certgen:v1.6.3
-.\k8s\import-images.ps1 -IncludeIngress
-kubectl apply -f .\k8s\ingress-nginx-v1.13.3.yaml
-kubectl wait -n ingress-nginx --for=condition=available deployment/ingress-nginx-controller --timeout=5m
-```
+省略 `-Context` 时使用当前上下文。构建脚本调用 Maven 打包，再通过 Compose 构建镜像。Secret 脚本生成业务数据库密码、字段加密密钥、内部 TLS 证书、两套独立的签名密钥和 BFF 会话密钥。请保留 Git 忽略的本地密钥材料，重复生成会复用它们。
 
-本地清单把 Controller Service 固定为 `ClusterIP`，因为 Windows 上的 80/443
-经常已被其他进程占用。入口验收使用 `kubectl port-forward`；浏览器直接访问时
-仍建议把 Portal、Admin、网关分别做端口转发。生产环境应把 Service 改为
-`LoadBalancer`/`NodePort`，或使用企业已有 Ingress Controller。
+`-DemoAccounts` 供本机端口转发联调用。服务器部署省略该选项，按下文准备自己的管理员账号。[服务器管理员](#服务器管理员)
 
-### 3.3 本地域名
-
-`*.localhost` 通常会被浏览器解析到 `127.0.0.1`。若本机不解析，可以在
-`hosts` 中增加：
-
-```text
-127.0.0.1 portal.localhost
-127.0.0.1 admin.localhost
-127.0.0.1 api.localhost
-127.0.0.1 mp-api.localhost
-127.0.0.1 nacos.localhost
-127.0.0.1 sentinel.localhost
-127.0.0.1 powerjob.localhost
-127.0.0.1 skywalking.localhost
-127.0.0.1 graylog.localhost
-```
-
-### 3.4 镜像
-
-本仓库本地清单的 `imagePullPolicy` 统一为 `Never`，必须先把镜像导入节点：
-
-```powershell
-.\k8s\import-images.ps1
-```
-
-脚本通过 `docker save | ctr images import -` 流式导入，不生成临时 tar 文件。
-如果节点容器不是 `desktop-control-plane`，使用
-`-NodeContainer <名称>` 指定。生产集群应改用镜像仓库、`IfNotPresent` 和
-不可变 digest，不能依赖本地 `Never` 策略。
-
----
-
-## 4. 构建全部镜像
-
-在仓库根目录执行：
-
-```powershell
-.\k8s\build-images.ps1
-```
-
-脚本会构建：
-
-1. 15 个业务 Java 应用镜像。
-2. `tj/seata-server:2.5.0-mysql`。在官方 Seata 2.5 镜像中加入 MySQL JDBC 驱动，供 `store.mode=db` 使用。
-3. `tj/tj-elasticsearch:dev`，包含 IK 分词插件。
-4. `tj/tj-mp-api:dev`。
-5. `tj/tj-portal:dev`。
-6. `tj/tj-admin:dev`。
-7. `tj/tj-canal-adapter:dev`。使用 Canal 官方 1.1.7 发布包构建，不再依赖
-   无法稳定拉取的 `funnyzak/canal-adapter:1.1.7`。
-
-构建后若 Docker Desktop Kubernetes 没有共享镜像，再执行：
-
-```powershell
-.\k8s\import-images.ps1
-```
-
-业务 MySQL 直接使用官方 `mysql:8.0`。首次挂载空 PVC 时，MySQL entrypoint
-会执行 ConfigMap `database-init-sql` 中的建库和种子 SQL。
-
-前端目录默认是项目根目录下的：
-
-```text
-TJ_Project_Admin/
-TJ_Project_Protal/
-```
-
-如果目录在其他位置，可以显式指定：
-
-```powershell
-.\k8s\build-images.ps1 `
-  -AdminProject D:\work\TJ_Project_Admin `
-  -PortalProject D:\work\TJ_Project_Protal
-```
-
-### 4.1 前端接口地址是构建期变量
-
-Portal 和 Admin 的 `VITE_API_HOST` 会内联进静态 JS，运行时修改环境变量无效。
-脚本默认以 Ingress 地址构建：
-
-```text
-VITE_API_HOST=http://api.localhost
-```
-
-如果只使用端口转发，需要重新构建前端：
-
-```powershell
-.\k8s\build-images.ps1 `
-  -SkipMaven `
-  -ApiHost http://localhost:10010 `
-  -PortalSiteUrl http://localhost:8081
-```
-
-只构建前端之外的资源时可以使用：
-
-```powershell
-.\k8s\build-images.ps1 -SkipFrontends
-```
-
-### 4.2 小程序前端构建与上传
-
-微信小程序本体不部署为 K8s Pod。构建时把 BFF 地址写入前端产物：
-
-```powershell
-cd .\TJ_Project_Mp
-$env:VITE_API_HOST = "https://mp-api.example.com"
-.\node_modules\.bin\uni.cmd build -p mp-weixin
-```
-
-产物位于 `TJ_Project_Mp/dist/build/mp-weixin`，由微信开发者工具上传。正式版要求
-`VITE_API_HOST` 使用已备案、配置在微信后台“服务器域名”中的 HTTPS 域名。
-
-本地开发可以使用 `http://127.0.0.1:8080`，并在开发者工具中关闭合法域名校验；
-真机不能访问电脑的 `127.0.0.1`。
-
----
-
-## 5. 分阶段部署
-
-推荐不要直接执行一次性的 `kubectl apply -k k8s`。Nacos 配置和 ES mapping
-必须在业务服务启动前写入。仓库提供了自动分阶段脚本：
-
-```powershell
-.\k8s\deploy.ps1
-```
-
-如果镜像已经构建完成：
-
-```powershell
-.\k8s\deploy.ps1 -SkipBuild
-```
-
-脚本顺序如下。
-
-### 5.1 部署基础设施
-
-```powershell
-kubectl apply -k .\k8s\infra
-kubectl -n tj get pods,pvc -w
-```
-
-此阶段部署 Namespace、Secret、ConfigMap、PVC 和所有中间件。
-MySQL、Nacos、Redis、RabbitMQ、ES、Seata、PowerJob、Canal、Sentinel、
-SkyWalking、Graylog 需要全部 Ready。Canal Adapter 会等 ES 的 `course` 索引，
-因此它可能停留在初始化阶段，直到 5.2 的 ES 索引 Job 完成，这是正常顺序。
-
-### 5.2 发布 Nacos 配置并初始化 ES
-
-```powershell
-kubectl delete -k .\k8s\init --ignore-not-found=true
-kubectl apply -k .\k8s\init
-kubectl -n tj wait --for=condition=complete job/tj-nacos-config-init --timeout=10m
-kubectl -n tj wait --for=condition=complete job/tj-elasticsearch-init --timeout=10m
-```
-
-Nacos Job 会等待 Nacos 就绪，发布 `docker/nacos/` 下全部业务配置和 Sentinel
-规则，并逐条回读校验。
-
-### 5.3 部署网关、后端和前端
-
-```powershell
-kubectl apply -k .\k8s\apps
-kubectl -n tj wait --for=condition=available deployment `
-  -l app.kubernetes.io/part-of=tj --timeout=10m
-```
-
-业务服务启动后会自动注册到 Nacos。网关通过 Nacos 获取业务 Pod IP，
-现有 `lb://` 路由无需改动。
-
-`pay-service` 默认期望 `0/0`。配置支付宝凭据后执行：
-
-```powershell
-kubectl -n tj create secret generic tj-pay-secret `
-  --from-literal=ALIPAY_APP_ID='<app-id>' `
-  --from-literal=ALIPAY_MERCHANT_PRIVATE_KEY='<private-key>' `
-  --from-literal=ALIPAY_PUBLIC_KEY='<alipay-public-key>'
-kubectl -n tj set env deployment/pay-service --from=secret/tj-pay-secret
-kubectl -n tj scale deployment/pay-service --replicas=1
-```
-
-微信支付、短信和 OSS/VOD 还需要各自的第三方凭据；没有凭据时，相关业务调用
-应返回明确的配置错误，而不是伪造成功。
-
----
-
-## 6. 首次验证
-
-```powershell
-kubectl -n tj get pods -o wide
-kubectl -n tj get pvc
+默认 `-ImageSource Auto` 自动导入本地构建的项目镜像。kind 从 `kind-*` 上下文识别集群名，Docker Desktop 的 kind 节点默认叫 `desktop-control-plane`（可用 `-NodeContainer` 指定），minikube 使用与上下文同名的 profile。节点已具备项目镜像时使用 `-ImageSource Preloaded`。
+
+部署顺序如下。
+
+1. 创建命名空间，应用 Secret、ConfigMap、NetworkPolicy、PVC、数据库和中间件。
+2. 执行数据库账户、小程序表、Nacos 配置、Elasticsearch 索引和 PowerJob 应用初始化 Job。脚本会重新执行这些可重复运行的 Job，并等待完成。Canal Adapter 在课程索引建好后就绪。PowerJob 的定时任务仍由使用者在控制台配置。
+3. 应用网关、Java、Web 和 BFF 工作负载，等待发布完成。可使用 `-InfrastructureOnly` 只运行前两阶段。
+
+应用就绪后，按本机访问步骤开启端口转发。需要统一 HTTP 入口时，可给部署脚本传入 `-IngressClass`。[端口转发](#从本机访问) · [可选 Ingress](#可选-ingress)
+
+中间件单副本运行，通过 PVC 保存数据。应用声明资源请求、探针和优雅停止。支持 NetworkPolicy 的 CNI 会把跨命名空间的入口限制在四个公开应用的 HTTP 端口。同一命名空间内组件可互访。
+
+用 `kubectl kustomize k8s` 查看默认清单。部署时按基础设施、初始化 Job、应用的顺序执行。
+
+### 使用容器仓库
+
+~~~powershell
+$env:TJ_IMAGE_REPOSITORY = 'registry.example.com/tj'
+$env:TJ_IMAGE_TAG = 'release-1'
+$env:TJ_SEATA_IMAGE_TAG = '2.5.0-mysql-1'
+./k8s/build-images.ps1 -ImageRepository $env:TJ_IMAGE_REPOSITORY -ImageTag $env:TJ_IMAGE_TAG -SeataImageTag $env:TJ_SEATA_IMAGE_TAG
+docker compose -f docker/docker-compose.yaml config --images | ForEach-Object { docker image push $_; if ($LASTEXITCODE) { throw "Push failed: $_" } }
+./k8s/deploy.ps1 -Context <context-name> -ImageSource Registry -ImageRepository $env:TJ_IMAGE_REPOSITORY -ImageTag $env:TJ_IMAGE_TAG -SeataImageTag $env:TJ_SEATA_IMAGE_TAG
+~~~
+
+私有仓库需要事先在 `tj` 命名空间配置拉取凭据，例如在默认 ServiceAccount 上引用 `imagePullSecrets`。
+
+## 3. 手动部署
+
+以下命令以 Bash 和本地 kind 集群为例，可在 Linux、WSL 或装有相关工具的 Git Bash 中执行。进入 `TJ_Project_Api` 根目录后逐条运行。整个流程由 Docker、OpenSSL 和 kubectl 直接操作，初始化由 Kubernetes Job 在集群内完成。
+
+### 3.1 确认集群和导入镜像
+
+已有集群时使用它的上下文和名称。只有在尚未创建学习集群时执行 `kind create cluster --name tj-learning`。
+
+~~~bash
+kubectl config use-context kind-tj-learning
+kubectl get nodes -L kubernetes.io/arch
+kubectl get storageclass
+kubectl wait --for=condition=Ready node --all --timeout=60s
+~~~
+
+确认有默认 StorageClass。下面使用仓库清单的默认镜像标签，导入示例按 `linux/amd64` 节点编写。ARM 节点使用相应的平台构建和导出镜像。
+
+~~~bash
+mvn -B -DskipTests package
+TJ_IMAGE_REPOSITORY=tj TJ_IMAGE_TAG=dev TJ_SEATA_IMAGE_TAG=2.5.0-mysql \
+  docker compose -f docker/docker-compose.yaml build
+
+mkdir -p build
+docker image save --platform linux/amd64 -o build/tj-images.tar \
+  tj/tj-gateway:dev tj/tj-auth:dev tj/tj-user:dev tj/tj-course:dev \
+  tj/tj-data:dev tj/tj-exam:dev tj/tj-learning:dev tj/tj-media:dev \
+  tj/tj-message:dev tj/tj-pay:dev tj/tj-trade:dev tj/tj-search:dev \
+  tj/tj-remark:dev tj/tj-promotion:dev tj/tj-aigc:dev tj/tj-elasticsearch:dev \
+  tj/tj-canal-adapter:dev tj/tj-mp-api:dev tj/tj-admin:dev tj/tj-portal:dev \
+  tj/seata-server:2.5.0-mysql
+kind load image-archive build/tj-images.tar --name tj-learning
+~~~
+
+`docker image save --platform` 需要 Docker API 1.48+。单平台镜像也可用相同镜像列表执行 `kind load docker-image --name tj-learning`。Docker Desktop 的 kind 模式可将同一归档拷到控制平面容器并通过 containerd 导入。使用该集群时先切换到实际上下文，并将 `desktop-control-plane` 替换成实际节点容器名。
+
+~~~bash
+MSYS_NO_PATHCONV=1 docker cp build/tj-images.tar desktop-control-plane:/tmp/tj-images.tar
+MSYS_NO_PATHCONV=1 docker exec desktop-control-plane ctr -n k8s.io images import /tmp/tj-images.tar
+~~~
+
+### 3.2 创建数据库和应用 Secret
+
+仅在首次部署时生成密钥。材料放在 Git 忽略的 `docker/tls/manual/`。更新已有集群时沿用原有 Secret 和证书。换掉字段加密、盲索引密钥或数据库密码会影响现有数据访问。
+
+~~~bash
+kubectl apply -f k8s/infra/namespace.yaml
+mkdir -p docker/tls/manual
+cd docker/tls/manual
+umask 077
+
+printf '%s\n' \
+  "TJ_AUTH_DB_PASSWORD=$(openssl rand -hex 24)" \
+  "TJ_USER_DB_PASSWORD=$(openssl rand -hex 24)" \
+  "TJ_COURSE_DB_PASSWORD=$(openssl rand -hex 24)" \
+  "TJ_DATA_DB_PASSWORD=$(openssl rand -hex 24)" \
+  "TJ_EXAM_DB_PASSWORD=$(openssl rand -hex 24)" \
+  "TJ_LEARNING_DB_PASSWORD=$(openssl rand -hex 24)" \
+  "TJ_MEDIA_DB_PASSWORD=$(openssl rand -hex 24)" \
+  "TJ_MESSAGE_DB_PASSWORD=$(openssl rand -hex 24)" \
+  "TJ_PAY_DB_PASSWORD=$(openssl rand -hex 24)" \
+  "TJ_TRADE_DB_PASSWORD=$(openssl rand -hex 24)" \
+  "TJ_SEARCH_DB_PASSWORD=$(openssl rand -hex 24)" \
+  "TJ_REMARK_DB_PASSWORD=$(openssl rand -hex 24)" \
+  "TJ_PROMOTION_DB_PASSWORD=$(openssl rand -hex 24)" \
+  "TJ_AIGC_DB_PASSWORD=$(openssl rand -hex 24)" > db.env
+
+printf '%s\n' \
+  'TJ_FIELD_ENCRYPTION_ENABLED=true' \
+  "TJ_FIELD_ENCRYPTION_KEY=$(openssl rand -base64 32)" \
+  "TJ_FIELD_BLIND_INDEX_KEY=$(openssl rand -base64 32)" \
+  'TJ_TLS_ENABLED=true' \
+  'TJ_TLS_CLIENT_AUTH=require' \
+  'TJ_HTTP_CLIENT_AUTH=want' \
+  'TJ_MTLS_ENABLED=true' \
+  'TJ_MTLS_CRL_ENABLED=true' \
+  'TJ_TLS_CA=file:/app/keys/internal-ca.crt' \
+  'TJ_TLS_CRL=file:/app/keys/internal-ca.crl' > security.env
+
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out gateway-jwt-private.pem
+openssl pkey -in gateway-jwt-private.pem -pubout -out gateway-jwt-public.pem
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out mp-gateway-jwt-private.pem
+openssl pkey -in mp-gateway-jwt-private.pem -pubout -out mp-gateway-jwt-public.pem
+printf '%s' "$(openssl rand -hex 48)" > mp-jwt-secret
+
+kubectl -n tj create secret generic tj-db-service-secrets --from-env-file=db.env
+kubectl -n tj create secret generic tj-security-secret --from-env-file=security.env
+kubectl -n tj create secret generic gateway-signing-key \
+  --from-file=private_key.pem=gateway-jwt-private.pem --from-file=public_key.pem=gateway-jwt-public.pem
+kubectl -n tj create secret generic mp-gateway-signing-key \
+  --from-file=private_key.pem=mp-gateway-jwt-private.pem --from-file=public_key.pem=mp-gateway-jwt-public.pem
+kubectl -n tj create secret generic mp-api-secret --from-file=JWT_SECRET=mp-jwt-secret
+~~~
+
+`tj-runtime-secret` 由基础设施清单创建，包含学习环境使用的 Nacos、MySQL 等账号配置。
+
+### 3.3 为内部服务签发证书
+
+仍在 `docker/tls/manual/` 中，将下面内容保存成 `ca.cnf`。每个 Java 服务用自己的证书，证书名称与 Kubernetes Service 的 DNS 名一致。证书同时含有服务端和客户端用途。
+
+~~~ini
+[ ca ]
+default_ca = internal_ca
+
+[ internal_ca ]
+certificate = internal-ca.crt
+private_key = internal-ca.key
+database = index.txt
+new_certs_dir = issued
+serial = serial
+crlnumber = crlnumber
+default_md = sha256
+default_days = 90
+default_crl_days = 30
+policy = service_identity
+copy_extensions = copy
+x509_extensions = service_cert
+crl_extensions = crl_ext
+
+[ service_identity ]
+commonName = supplied
+
+[ service_cert ]
+basicConstraints = critical,CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = serverAuth,clientAuth
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid,issuer
+
+[ crl_ext ]
+authorityKeyIdentifier = keyid:always
+~~~
+
+首次生成内部 CA。Git Bash 下给 `openssl req` 加的 `MSYS_NO_PATHCONV=1` 用于保留 `/CN=...` 的原样参数。
+
+~~~bash
+mkdir -p issued
+touch index.txt
+printf '1000\n' > serial
+printf '1000\n' > crlnumber
+
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out internal-ca.key
+MSYS_NO_PATHCONV=1 openssl req -new -x509 -key internal-ca.key -sha256 -days 3650 \
+  -subj '/CN=tjxt-internal-ca' -out internal-ca.crt \
+  -addext 'basicConstraints=critical,CA:TRUE' \
+  -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+  -addext 'subjectKeyIdentifier=hash'
+openssl ca -config ca.cnf -gencrl -out internal-ca.crl
+~~~
+
+逐个将 `service` 改成对应服务名并执行下面这组命令。完整清单为 `gateway-service`、`auth-service`、`user-service`、`course-service`、`data-service`、`exam-service`、`learning-service`、`media-service`、`message-service`、`pay-service`、`trade-service`、`search-service`、`remark-service`、`promotion-service`、`aigc-service`。支付默认 0 副本，预先创建它的证书便于后续启用。
+
+~~~bash
+service=auth-service
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "${service}.key"
+MSYS_NO_PATHCONV=1 openssl req -new -key "${service}.key" -out "${service}.csr" \
+  -subj "/CN=${service}" \
+  -addext "subjectAltName=DNS:${service},DNS:${service}.tj.svc,DNS:${service}.tj.svc.cluster.local"
+openssl ca -config ca.cnf -batch -notext -in "${service}.csr" -out "${service}.crt"
+
+openssl verify -CAfile internal-ca.crt -CRLfile internal-ca.crl -crl_check \
+  -purpose sslserver -verify_hostname "$service" "${service}.crt"
+openssl verify -CAfile internal-ca.crt -purpose sslclient "${service}.crt"
+
+kubectl -n tj create secret generic "tj-tls-${service}" \
+  --from-file=internal-ca.crt --from-file=internal-ca.crl \
+  --from-file="${service}.crt" --from-file="${service}.key"
+~~~
+
+CA 私钥留在本地。集群中的 TLS Secret 只含 CA 证书、CRL 和单个服务的证书及私钥。CRL 有效期为 30 天，到期前用同一个 CA 生成新 CRL，并同步到各服务的 TLS Secret。服务证书默认 90 天，到期前重签。
+
+### 3.4 依次应用基础设施、初始化和应用清单
+
+回到后端仓库根目录。仓库已包含生成好的 ConfigMap 和应用清单，可直接使用。发布 Nacos 配置时使用 `k8s/infra` 中的 ConfigMap，其中的网关路由使用与证书匹配的 Service DNS。
+
+~~~bash
+cd ../../..
+kubectl apply -k k8s/infra
+kubectl -n tj rollout status statefulset/tj-mysql statefulset/powerjob-mysql \
+  deployment/tj-nacos deployment/tj-elasticsearch --timeout=15m
+
+kubectl apply -k k8s/init
+kubectl -n tj wait --for=condition=complete --timeout=15m \
+  job/tj-db-service-users-init job/tj-mp-db-init job/tj-nacos-config-init \
+  job/tj-elasticsearch-init job/tj-powerjob-apps-init
+kubectl -n tj rollout status deployment/tj-canal-adapter --timeout=15m
+
+kubectl apply -k k8s/apps
+kubectl -n tj rollout status deployment -l app.kubernetes.io/part-of=tj --timeout=15m
+kubectl -n tj get pods,svc,pvc,jobs
+~~~
+
+等待 Job 全部完成后再发布应用。修改了初始化内容并需要重跑时，可执行 `kubectl delete -k k8s/init --ignore-not-found`，再执行 `kubectl apply -k k8s/init` 和上面的等待命令。此过程保留数据库和 PVC。
+
+仅用于本机学习时，可以将上面的 `kubectl apply -k k8s/apps` 换成 `kubectl apply -k k8s/local-apps`，在账号库为空时创建演示账号。确认集群里没有已生效的公开入口，再应用演示覆盖层。
+
+手动部署完成后，使用同一套端口转发命令。集群已有 Ingress 控制器时，也可直接用 `kubectl` 应用 Ingress 清单。[端口转发](#从本机访问) · [可选 Ingress](#可选-ingress)
+
+升级已有集群的小程序 BFF 时，重新构建并导入该镜像，使用新的镜像标签触发滚动更新。复用 `dev` 配合 `IfNotPresent` 时，节点可能继续运行本地缓存的旧镜像。
+
+## 4. 访问与验证
+
+### 集群内访问
+
+在 `tj` 命名空间内，Pod 可用下面的 Service 短名访问，例如 `http://gateway-service:10010`。从别的命名空间解析时，可用 `gateway-service.tj.svc.cluster.local`，集群域名以实际配置为准。支持 NetworkPolicy 的集群按仓库规则仅跨命名空间开放网关、Portal、Admin 和小程序 BFF 的 HTTP 端口。
+
+Portal 和 Admin 的 API 请求由浏览器发起。镜像构建参数 `TJ_API_HOST` 会写入前端的 `VITE_API_HOST`，应填写浏览器能访问的网关地址。小程序 BFF 从集群内调用网关，使用 `http://gateway-service:10010`。
+
+#### 应用
+
+通过网关调用业务接口时，使用网关地址加对应前缀。例如课程分类接口是 `http://gateway-service:10010/course/v2/categorys/getAllOfOneLevel`，网关转发时会移除 `/course`。直连 Java 业务服务使用下表的内部 HTTPS 或 gRPC 端口，沿用内部 CA、双向 TLS 和服务身份配置。Spring gRPC 的目标地址示例为 `static://course-service:11013`。
+
+| 服务 | Web 地址 | gRPC 地址 | 网关前缀 |
+| --- | --- | --- | --- |
+| 网关 | `http://gateway-service:10010` | — | — |
+| 认证 | `https://auth-service:10011` | `auth-service:11011` | `/auth` |
+| 用户 | `https://user-service:10012` | `user-service:11012` | `/user` |
+| 课程 | `https://course-service:10013` | `course-service:11013` | `/course` |
+| 数据 | `https://data-service:10014` | `data-service:11014` | `/data` |
+| 考试 | `https://exam-service:10015` | `exam-service:11015` | `/exam` |
+| 学习 | `https://learning-service:10016` | `learning-service:11016` | `/learning` |
+| 媒资 | `https://media-service:10017` | `media-service:11017` | `/media` |
+| 消息 | `https://message-service:10018` | `message-service:11018` | `/message` |
+| 支付 | `https://pay-service:10019` | `pay-service:11019` | `/pay` |
+| 交易 | `https://trade-service:10020` | `trade-service:11020` | `/trade`、`/order` |
+| 搜索 | `https://search-service:10021` | `search-service:11021` | `/search` |
+| 评价与收藏 | `https://remark-service:10022` | `remark-service:11022` | `/remark` |
+| 营销 | `https://promotion-service:10023` | `promotion-service:11023` | `/promotion` |
+| 学习助手 | `https://aigc-service:10024` | `aigc-service:11024` | `/aigc` |
+| 小程序 BFF | `http://tj-mp-api:8080` | — | — |
+| 学生端 Portal | `http://tj-portal:80` | — | — |
+| 管理端 Admin | `http://tj-admin:80` | — | — |
+
+支付默认为 0 副本，配置并启用支付后才会有可用端点。
+
+#### 基础设施
+
+| 服务 | 集群内地址与协议 |
+| --- | --- |
+| MySQL | `tj-mysql:3306`（MySQL） |
+| PowerJob 数据库 | `powerjob-mysql:3306`（MySQL） |
+| Java 服务 Redis | `tj-redis:6379`（Redis） |
+| 小程序 Redis | `tj-mp-redis:6379`（Redis） |
+| Nacos | `http://tj-nacos:8848`（服务客户端/API）、`http://tj-nacos:8849`（控制台）、`tj-nacos:9848`（客户端 gRPC）、`tj-nacos:9849`（服务端 gRPC） |
+| RabbitMQ | `tj-rabbitmq:5672`（AMQP）、`http://tj-rabbitmq:15672`（管理界面） |
+| Elasticsearch | `http://tj-elasticsearch:9200`（REST）、`tj-elasticsearch:9300`（节点传输） |
+| Canal | `tj-canal:11111`（Canal 客户端协议） |
+| Canal Adapter | `http://tj-canal-adapter:8080`（HTTP） |
+| Seata | `tj-seata-server:8091`（事务协调）、`http://tj-seata-server:7091`（控制台） |
+| PowerJob | `http://tj-powerjob:7700`（HTTP） |
+| Sentinel | `http://tj-sentinel:8858`（控制台） |
+
+#### 可选观测服务
+
+启用观测清单后，以下地址也在 `tj` 命名空间内使用。
+
+| 服务 | 集群内地址与协议 |
+| --- | --- |
+| SkyWalking OAP | `tj-skywalking-oap:11800`（gRPC）、`http://tj-skywalking-oap:12800`（HTTP） |
+| SkyWalking UI | `http://tj-skywalking-ui:8080` |
+| Graylog | `http://tj-graylog:9000`（Web）、`tj-graylog:12201`（GELF UDP）、`tj-graylog:1514`（Syslog UDP） |
+| Graylog MongoDB | `tj-graylog-mongodb:27017`（MongoDB） |
+| Graylog OpenSearch | `http://tj-graylog-opensearch:9200` |
+
+可用以下命令查看 Service 和就绪端点，再从小程序 Redis 的 Pod 检查内部 DNS 与端口是否可达。
+
+~~~bash
 kubectl -n tj get svc
-kubectl -n tj get ingress
-kubectl -n ingress-nginx port-forward svc/ingress-nginx-controller 18088:80
-```
+kubectl -n tj get endpointslice -l kubernetes.io/service-name=course-service
+kubectl -n tj exec deployment/tj-mp-redis -- redis-cli -h tj-redis -p 6379 PING
+~~~
 
-Ingress 路由可这样验证，不依赖本机 80 端口：
+### 从本机访问
 
-```powershell
-Invoke-WebRequest http://127.0.0.1:18088/auth/v2/jwks -Headers @{ Host = 'api.localhost' }
-Invoke-WebRequest http://127.0.0.1:18088/ -Headers @{ Host = 'portal.localhost' }
-Invoke-WebRequest http://127.0.0.1:18088/ -Headers @{ Host = 'admin.localhost' }
-Invoke-WebRequest http://127.0.0.1:18088/health/ready -Headers @{ Host = 'mp-api.localhost' }
-```
+两种方式默认都创建集群内的 `ClusterIP` Service。本机入口通过下列端口转发命令单独开启。确保 `kubectl` 的上下文与部署时一致，分别在四个终端运行并保持终端打开。
 
-Nacos 管理入口可单独转发：
-
-```powershell
-kubectl -n tj port-forward svc/tj-nacos 18848:8848
-```
-
-打开 `http://127.0.0.1:18848/`，默认 `nacos/nacos`，确认共享配置、
-网关配置、Sentinel JSON 规则已经发布，服务列表只有 K8s Pod 实例。
-
-打开 Portal、Admin 和 MP BFF 健康检查：
-
-```text
+~~~bash
+kubectl -n tj port-forward svc/gateway-service 10010:10010
 kubectl -n tj port-forward svc/tj-portal 8081:80
 kubectl -n tj port-forward svc/tj-admin 8082:80
-kubectl -n tj port-forward svc/gateway-service 10010:10010
 kubectl -n tj port-forward svc/tj-mp-api 8080:8080
+~~~
 
-http://127.0.0.1:8081/
-http://127.0.0.1:8082/
-http://127.0.0.1:10010/auth/v2/jwks
-http://127.0.0.1:8080/health/ready
-```
+| 服务 | 本机入口 | Service 端口 |
+| --- | --- | --- |
+| 网关 | `http://localhost:10010` | `10010` |
+| 学生端 Portal | `http://localhost:8081` | `80` |
+| 管理端 Admin | `http://localhost:8082` | `80` |
+| 小程序 BFF | `http://localhost:8080` | `8080` |
 
-如果浏览器走端口转发，前端镜像的 `VITE_API_HOST` 必须是
-`http://localhost:10010`；如果走 Ingress，则必须是 `http://api.localhost`。
-这个地址在 Vite 构建期内联，改运行参数无效。
+默认前端镜像使用 `http://localhost:10010` 访问网关。端口转发的格式是 `本机端口:Service 端口`，默认监听本机回环地址。其他 TCP 服务也可按集群内地址表选取 Service 名和端口，例如用 `kubectl -n tj port-forward svc/tj-nacos 8849:8849` 打开 Nacos 控制台。
 
-业务验收至少覆盖：
+可以通过以下命令验证本机入口。
 
-- 未登录受保护接口返回 401，登录后返回 200；
-- 网关能获取 auth-service 的 JWKS；
-- gRPC 调用正常；
-- RabbitMQ 每个消费组只有一个预期副本；
-- Seata 全局事务可提交和回滚；
-- Canal Adapter 能写入 `course` 索引；
-- PowerJob 定时任务只触发一次。
+~~~powershell
+kubectl -n tj get pods,svc,pvc,jobs
+Invoke-RestMethod http://localhost:10010/auth/v2/jwks
+Invoke-RestMethod http://localhost:8080/health/ready
+~~~
 
----
+五个初始化 Job 应为 Complete，核心 Pod 应 Ready，PVC 应为 Bound。可访问 BFF 的 `/api/course/categories/tree` 和 `/api/course/list?pageNo=1&pageSize=1` 验证 MySQL 分类数据与 Elasticsearch 搜索链路。用 Portal 或 Admin 验证登录和刷新，再按需验收 gRPC、RabbitMQ、Seata、Canal 和 PowerJob。
 
-## 7. 从 Docker Compose 迁移数据
+### 服务器管理员
 
-只迁移容器不会迁移数据。首次切换时按以下顺序处理：
+基础应用清单默认关闭演示管理员和演示学员初始化。全新数据库需要先在 `tj` 命名空间创建 `tj-bootstrap-admin` Secret。把下面两个键放进工作区外的私有文件，用自己可用的手机号和至少 16 字符的随机密码替换示例值。
 
-1. 停止 Compose 中的业务服务，避免和 K8s Pod 同时注册到 Nacos。
-2. 备份 Docker 卷中的 MySQL、Nacos、RabbitMQ、PowerJob、MongoDB 和 OpenSearch。
-3. 先用 K8s 空数据卷启动并确认 PVC 正常。
-4. 将业务 MySQL dump 导入 `tj-mysql`。
-5. 将 PowerJob 数据库导入 `powerjob-mysql`。
-6. 如需保留 RabbitMQ 队列和消息，必须迁移 RabbitMQ 数据目录，不能只重建用户。
-7. Nacos 配置可重新导入；业务数据仍以 MySQL 为准。
+~~~dotenv
+TJ_USER_BOOTSTRAP_ADMIN_PHONE=<管理员手机号>
+TJ_USER_BOOTSTRAP_ADMIN_PASSWORD=<随机密码>
+~~~
 
-MP API 的 `mp_account` 表由 Job `tj-mp-db-init` 自动创建。BFF 只保存小程序账号、
-刷新会话和限流状态；课程、学习、订单、支付等业务数据仍由 Java 领域服务拥有。
+~~~bash
+kubectl apply -f k8s/infra/namespace.yaml
+kubectl -n tj create secret generic tj-bootstrap-admin --from-env-file=/path/to/private-admin.env
+~~~
 
-业务库示例：
+用 `k8s/apps` 部署后，用户服务在员工账号为空时创建首个管理员，可用上面的手机号登录。确认登录成功后，删除一次性的初始化 Secret 并重启用户服务，使密码退出容器环境。已有的管理员和密码会保留。
 
-```powershell
-docker compose -f docker/docker-compose.yaml stop `
-  tj-gateway tj-auth tj-user tj-course tj-data tj-exam tj-learning `
-  tj-media tj-message tj-pay tj-trade tj-search tj-remark tj-promotion
+~~~bash
+kubectl -n tj delete secret tj-bootstrap-admin
+kubectl -n tj rollout restart deployment/user-service
+~~~
 
-docker compose -f docker/docker-compose.yaml exec -T tj-mysql `
-  mysqldump -uroot -proot --databases tj_auth tj_user tj_course tj_data `
-  tj_exam tj_learning tj_media tj_message tj_pay tj_trade tj_search `
-  tj_remark tj_promotion nacos seata > backup.sql
-```
+从演示集群往服务器迁移时，通过本机端口转发登录管理端，在「个人中心」修改演示管理员密码。改密会撤销该账号的既有会话。随后应用 `k8s/apps`，确认新密码可登录后再启用公网入口。服务器模式下，用户服务会拒绝首个管理员的演示密码。迁移了演示学员数据时，也应改密或停用该演示学员。
 
-导入前先等待 K8s MySQL Ready：
+### 可选 Ingress
 
-```powershell
-kubectl -n tj rollout status statefulset/tj-mysql --timeout=10m
-Get-Content .\backup.sql -Raw | kubectl -n tj exec -i statefulset/tj-mysql `
-  -- mysql -uroot -proot
-```
+服务器部署可以用 Ingress 提供稳定的 HTTP/HTTPS 入口。入口配置在 `k8s/apps/ingress.yaml`，默认以注释形式留在应用的 Kustomize 资源列表中。准备好管理员、控制器、域名和 TLS 后，取消 `# - ingress.yaml` 这一行的注释，即可随 `kubectl apply -k k8s/apps` 应用。[服务器管理员](#服务器管理员) · [Ingress 清单](../k8s/apps/ingress.yaml)
 
-生产数据迁移应使用正式备份平台、维护窗口和回滚演练，不建议在业务流量中直接执行。
+| 方式 | 访问入口 | 生效条件 |
+| --- | --- | --- |
+| 服务器 Ingress | 客户端通过 DNS 和控制器的 80/443 端口访问，例如 `https://portal.example.com` | 控制器、DNS 和路由都就绪即可持续访问。HTTPS 使用 `tj` 命名空间内的证书 Secret |
+| 本机 `kubectl port-forward` | 执行 `kubectl` 的机器通过回环地址访问，例如 `http://localhost:8081` | 转发进程运行期间有效，适合本机调试 |
 
----
+集群已有控制器时，用 `kubectl get ingressclass` 确认类名。脚本部署可按下方示例使用站点地址重新构建。
 
-## 8. 端口转发备用入口
+~~~powershell
+./k8s/build-images.ps1 -ApiHost http://api.localhost -PortalSiteUrl http://portal.localhost -ImageTag ingress-v1
+./k8s/deploy.ps1 -IngressClass <class-name> -ImageTag ingress-v1
+~~~
 
-没有 Ingress Controller 时仍可使用：
+手动部署时，在 Bash 中执行 `export TJ_API_HOST=http://api.localhost TJ_PORTAL_SITE_URL=http://portal.localhost`，再按第 3 节构建并导入镜像。把清单中的 `ingressClassName` 填成实际类名，待应用就绪后执行 `kubectl -n tj apply -f k8s/apps/ingress.yaml`。[Ingress 清单](../k8s/apps/ingress.yaml)
 
-```powershell
-kubectl -n tj port-forward svc/tj-portal 8081:80
-kubectl -n tj port-forward svc/tj-admin 8082:80
-kubectl -n tj port-forward svc/gateway-service 10010:10010
-kubectl -n tj port-forward svc/tj-nacos 8849:8849
-```
+入口是 `portal.localhost`、`admin.localhost`、`api.localhost` 与 `mp-api.localhost`，主机名需解析到控制器入口。用非 80 端口转发控制器时，前端构建参数也需包含该端口。上传和 SSE 路由需按所选控制器配置请求大小、超时和流式代理。真实域名可在 [Ingress 清单](../k8s/apps/ingress.yaml) 配置 host 与 TLS，并用相应 HTTPS 地址重新构建前端。
 
-使用端口转发时，Portal/Admin 镜像必须按以下地址重新构建：
+从旧清单升级时，执行 `kubectl -n tj delete ingress tj-management --ignore-not-found` 移除旧管理入口。停用公开路由时，可删除 `tj-public` Ingress。
 
-```text
-VITE_API_HOST=http://localhost:10010
-```
+### 可选观测与支付
 
----
+- 脚本部署可加 `-Observability`，手动部署可执行 `kubectl apply -k k8s/observability`，启用 SkyWalking OAP/UI、Graylog、MongoDB 和 OpenSearch。管理界面可按对应的 Service 端口开启本机转发。
+- `pay-service` 默认 0 副本。创建 `tj-pay-secret`，包含 `ALIPAY_APP_ID`、`ALIPAY_MERCHANT_PRIVATE_KEY`、`ALIPAY_PUBLIC_KEY`，再执行 `kubectl -n tj scale deployment/pay-service --replicas=1`。长期启用时，在本地 Kustomize 配置中维护副本数，避免被默认清单调回 0。
+- AIGC、微信登录、短信与支付回调需要提供方凭据。AIGC 凭据通过 `tj-aigc-secret` 注入。中间件预置了学习环境账号，请在本机或可信网络访问。
 
-## 9. 配置与密钥
+## 5. 更新、诊断与数据
 
-当前 Secret `tj-runtime-secret` 使用开发弱口令：
+发布时给镜像使用新的 `-ImageTag` 并以相同标签部署。复用标签时，Kubernetes 会保留现有 Pod。网关回滚示例：
 
-- MySQL：`root/root`
-- RabbitMQ：`admin/admin123`
-- Nacos：`nacos/nacos`
-- PowerJob：`powerjob/No1Bug2Please3!`
-- Graylog：默认管理员密码仍为原 Compose 配置
+~~~powershell
+kubectl -n tj rollout history deployment/gateway-service
+kubectl -n tj rollout undo deployment/gateway-service
+kubectl -n tj rollout status deployment/gateway-service
+~~~
 
-生产部署至少需要：
+诊断初始化和运行问题：
 
-- 用 External Secrets、Vault、KMS 或云密钥服务替换 `tj-runtime-secret`；
-- 不给后端 Service 创建公网 Ingress；
-- 给 Nacos、Sentinel、PowerJob、Graylog 增加认证和访问控制；
-- 为核心入口启用 HTTPS；
-- 配置 NetworkPolicy，只允许网关调用业务服务；
-- 固定镜像 digest，并增加镜像扫描。
-
-Admin 的刷新令牌使用 HttpOnly Cookie。跨域部署时需要使用同站子域名和 HTTPS，
-否则浏览器可能拒绝 `Secure` / `SameSite=None` Cookie。生产不要直接使用
-纯 HTTP 的不同站点域名。
-
----
-
-## 10. 滚动更新与停止
-
-后端清单使用 `/actuator/health` 作为 startup/readiness，TCP 作为 liveness，
-`preStop` 等待 10 秒，`terminationGracePeriodSeconds` 为 45 秒，Spring
-配置中的优雅停机为 30 秒。
-
-Nacos 临时实例注销与 K8s Endpoint 更新存在时间差，发布时应重点检查：
-
-- 滚动期间是否出现 5xx；
-- Nacos 是否保留已退出 Pod；
-- gRPC 长连接是否需要重新建连；
-- RabbitMQ 消费端是否短暂重复消费。
-
-停止应用但保留中间件和数据：
-
-```powershell
-kubectl delete -k .\k8s\apps
-```
-
-完全删除部署会同时删除 PVC 数据，执行前必须备份：
-
-```powershell
-kubectl delete namespace tj
-```
-
----
-
-## 11. 常见故障
-
-| 现象 | 优先检查 |
-| :--- | :--- |
-| `ImagePullBackOff` / `ErrImageNeverPull` | 是否执行了 `import-images.ps1`；节点容器名称是否正确 |
-| PVC 一直 Pending | 是否有默认 StorageClass；存储类是否支持 ReadWriteOnce |
-| MySQL Pod 无权限写卷 | `fsGroup: 999` 是否被 StorageClass 支持 |
-| Nacos 起不来 | MySQL 是否 Ready；Nacos 数据库是否已初始化 |
-| 网关 40100 | auth-service 是否 Ready；Nacos 是否有 auth 实例；JWKS 是否可访问 |
-| 网关存在但业务 503 | 业务是否注册到 Nacos；Service/application name 是否一致 |
-| gRPC 连接失败 | 对应 Service 的 110xx 端口是否存在且 Pod Ready |
-| 页面正常但接口失败 | 前端 `VITE_API_HOST` 是否指向 `http://api.localhost` |
-| 登录后刷新失效 | Admin 与 API 是否同站；是否使用 HTTPS 和正确 Cookie 策略 |
-| ES/OpenSearch 启动失败 | `vm.max_map_count` 是否设置成功 |
-| Canal 不写 ES | ES init Job 是否完成；Canal Adapter 是否在 ES mapping 之后启动 |
-| Graylog 反复重启 | Mongo/OpenSearch 是否 Ready；密码 Secret 是否变化 |
-
-查看日志：
-
-```powershell
-kubectl -n tj logs deploy/gateway-service --tail=200
-kubectl -n tj logs deploy/tj-nacos --tail=200
-kubectl -n tj logs deploy/tj-elasticsearch --tail=200
+~~~powershell
 kubectl -n tj get events --sort-by=.lastTimestamp
-```
+kubectl -n tj logs job/tj-nacos-config-init
+kubectl -n tj logs job/tj-elasticsearch-init
+kubectl -n tj describe pod <pod-name>
+kubectl -n tj logs deployment/gateway-service --tail=100
+~~~
 
----
+| 现象 | 检查 |
+| --- | --- |
+| PVC Pending | 默认 StorageClass、存储容量、PVC 事件 |
+| ImagePullBackOff | 节点镜像、镜像标签、仓库可达性和凭据 |
+| Java Pod 无法启动 | Secret、Nacos Job、数据库账户 Job、容器日志 |
+| 页面能打开但请求失败 | 浏览器访问的 API 地址和前端构建参数 |
+| 更新 Secret 后仍使用旧配置 | 确认新 Secret 已应用，滚动重启依赖它的 Deployment |
 
-## 12. 验收清单
+已有数据迁移时，先备份原数据库，用新集群验证 PVC 和初始化，再选定停写窗口导入备份。
 
-- [ ] 所有 PVC 为 `Bound`。
-- [ ] 所有基础设施 Pod Ready。
-- [ ] Nacos 配置 Job 成功。
-- [ ] ES 索引 Job 成功。
-- [ ] 除无凭据的 `pay-service` 外，13 个后端、Portal、Admin、MP API 全部 Ready。
-- [ ] 有支付凭据时，`pay-service` 改为 1 副本并 Ready。
-- [ ] `tj-mp-api` Ready，且 `/health/ready` 返回 200。
-- [ ] Nacos 只显示 K8s Pod 实例。
-- [ ] `api.localhost/auth/v2/jwks` 返回 200。
-- [ ] Portal 与 Admin 页面正常加载。
-- [ ] 登录、刷新、退出正常。
-- [ ] 受保护接口未登录返回 401，登录后返回 200。
-- [ ] gRPC 调用正常。
-- [ ] RabbitMQ 消息正常且消费组不重复。
-- [ ] Seata 提交与回滚正常。
-- [ ] Canal 同步 ES 正常。
-- [ ] PowerJob 定时任务仅触发一次。
-- [ ] MP BFF OpenAPI 文件已导入 Apifox。
-- [ ] 滚动发布期间没有持续 5xx。
-- [ ] 已通过维护窗口备份并验证数据恢复。
+会话协议升级时一并更新 auth、gateway、user、Admin、Portal 和小程序 BFF。
+`k8s/generate-security-secrets.ps1` 生成独立的 `mp-gateway-signing-key`，只有 BFF 挂载委托私钥，网关挂载委托公钥。
+旧版 Portal 会话缺少服务端会话 ID，升级后需要重新登录。小程序用仍有效的刷新凭证换取包含会话 ID 的 Access Token。
+外部 HTTPS 部署应给 auth 配置 `TJ_AUTH_COOKIE_SECURE=true`，并按 Web 站点的 Origin 配置网关的 `TJ_WEB_ALLOWED_ORIGINS`。
 
----
-
-## 13. 当前清单的边界
-
-这套清单解决的是“把现有 Compose 全量搬进 Kubernetes”，不是一键变成生产高可用集群：
-
-- Nacos 使用 Standalone 单副本。
-- MySQL、RabbitMQ、MongoDB 和两套 OpenSearch/Elasticsearch 都是单副本。
-- PowerJob、Seata、Sentinel 也是单副本。
-- Ingress 默认是 HTTP，不包含证书签发。
-- Secret 是仓库内的开发弱口令。
-- 微信小程序正式请求域名必须是已备案并配置在微信后台的 HTTPS 域名。
-
-生产环境建议：
-
-- MySQL、Redis、RabbitMQ、Elasticsearch 使用云托管产品或成熟 Operator；
-- Nacos 使用集群模式并配置共享数据库；
-- Seata TC 使用独立高可用部署；
-- Ingress 配置 TLS、WAF 和可信域名；
-- 使用 GitOps 固定镜像 digest 和配置版本；
-- 为每一个有状态组件制定备份、恢复、升级与故障转移预案。
-
----
-
-## 14. Docker Desktop 历史验证记录
-
-以下记录来自之前一次 `docker-desktop` Kubernetes 验证，不代表当前工作区已经重新执行。本轮没有可用的 Kubernetes 集群，因此提交前应按本章清单重新检查：
-
-- 所有 PVC 为 `Bound`，三个初始化 Job 均 `Complete`。
-- 13 个 Java 业务后端服务 Ready；`pay-service` 因仓库没有支付宝凭据按设计保持
-  `0/0`。
-- Portal、Admin、MP BFF、Gateway、Canal Adapter、SkyWalking UI 全部 Ready。
-- Nacos 服务列表包含 13 个 K8s 业务后端服务实例。
-- 网关 `/auth/v2/jwks` 返回 HTTP 200。
-- MP BFF `/health/ready` 返回 HTTP 200，且确认依赖 Java 网关。
-- Portal、Admin 首页返回 HTTP 200。
-- ingress-nginx v1.13.3 可用，`portal.localhost`、`admin.localhost`、
-  `api.localhost`、`mp-api.localhost`、`skywalking.localhost` 五条路由
-  经端口转发实测返回 HTTP 200。
-- Canal Adapter 已连接 `example` destination，并加载 ES7 映射配置。
-
-SkyWalking Horizon UI 的本地管理员为 `admin`，密码为
-`TJ-local-Admin-2026!`。它只存在 `tj-observability-auth` Secret 中，生产环境
-必须替换为企业 LDAP/OIDC。该 UI 的 `latest` 会升级为要求 OAP 11 的 Horizon
-版本，因此当前清单完成了 OAP 9.7 兼容配置；不要直接改用浮动的 `latest`。
-
-## 15. 清理构建物
-
-清理前先确认不再需要把应用镜像导入节点。至少保留 `docs/`、`k8s/`、Dockerfile
-和源代码，以下目录与镜像都可以从源码重新生成。
-
-停止应用工作负载后删除本次构建的节点镜像和 Docker 镜像：
-
-```powershell
-kubectl -n tj scale deployment `
-  gateway-service auth-service user-service course-service data-service `
-  exam-service learning-service media-service message-service pay-service `
-  trade-service search-service remark-service promotion-service `
-  tj-mp-api tj-portal tj-admin tj-canal-adapter tj-elasticsearch `
-  tj-skywalking-oap tj-skywalking-ui --replicas=0
-
-$nodeImages = docker exec desktop-control-plane ctr -n k8s.io images ls -q |
-  Where-Object { $_ -like 'docker.io/tj/tj-*' }
-foreach ($image in $nodeImages) {
-  docker exec desktop-control-plane ctr -n k8s.io images rm $image
-}
-
-$projectImages = docker images --format '{{.Repository}}:{{.Tag}}' |
-  Where-Object { $_ -like 'tj/tj-*' }
-foreach ($image in $projectImages) { docker image rm $image }
-```
-
-清理 Canal 官方包与解压目录：
-
-```powershell
-$adapterRoot = (Resolve-Path .\docker\canal-adapter).Path
-if (-not $adapterRoot.StartsWith((Resolve-Path .).Path)) { throw '路径校验失败' }
-Remove-Item -Recurse -Force -LiteralPath (Join-Path $adapterRoot 'release')
-Remove-Item -Force -LiteralPath (Join-Path $adapterRoot 'canal.adapter-1.1.7.tar.gz')
-```
-
-清理 Maven 与 Docker 构建缓存：
-
-```powershell
-mvn clean
-docker builder prune -f
-```
-
-删除节点镜像后，Pod 重启会重新进入 `ErrImageNeverPull`；需要重新执行
-`build-images.ps1` 和 `import-images.ps1` 才能恢复。
+执行 `kubectl delete -k k8s/apps` 可停止应用并保留基础设施和 PVC。删除 `tj` 命名空间会删除 PVC，底层卷是否保留取决于存储类的回收策略。

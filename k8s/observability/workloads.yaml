@@ -36,10 +36,17 @@ spec:
         app.kubernetes.io/name: tj-skywalking-oap
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       initContainers:
         - name: wait-for-elasticsearch
           image: envoyproxy/envoy:v1.36.7
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
           command:
             - /usr/bin/bash
             - -c
@@ -47,7 +54,7 @@ spec:
       containers:
         - name: oap
           image: apache/skywalking-oap-server:9.7.0
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           ports:
             - name: grpc
               containerPort: 11800
@@ -65,31 +72,28 @@ spec:
             - name: SW_TELEMETRY
               value: prometheus
             - name: JAVA_OPTS
-              value: "-Xms512m -Xmx1536m"
+              value: "-Xms384m -Xmx1024m"
+          startupProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             tcpSocket:
               port: grpc
-            initialDelaySeconds: 45
             periodSeconds: 15
             failureThreshold: 20
           livenessProbe:
             tcpSocket:
               port: grpc
-            initialDelaySeconds: 120
             periodSeconds: 20
           resources:
             requests:
               cpu: 250m
               memory: 512Mi
             limits:
-              memory: 3Gi
-          volumeMounts:
-            - name: data
-              mountPath: /skywalking/data
-      volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: tj-skywalking-oap-data
+              memory: 1536Mi
 ---
 apiVersion: v1
 kind: Service
@@ -105,15 +109,6 @@ spec:
     - name: http
       port: 8080
       targetPort: http
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: tj-observability-auth
-type: Opaque
-stringData:
-  # 仅用于本地 Docker Desktop 环境。生产环境应改为企业 LDAP/OIDC。
-  HORIZON_AUTH_LOCAL_USERS: '[{"username":"admin","passwordHash":"$argon2id$v=19$m=65536,t=3,p=4$Z9Buz/+ak/ibxyBZWcGAEQ$yXhBJsBe2TNgZB0+0bkzfAyuRVHxjW7mogxrA/71/Kk","roles":["admin"]}]'
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -133,38 +128,38 @@ spec:
         app.kubernetes.io/name: tj-skywalking-ui
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: ui
-          image: apache/skywalking-ui:latest
-          imagePullPolicy: Never
+          image: apache/skywalking-ui:9.7.0-java17
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
-              containerPort: 8081
+              containerPort: 8080
           env:
-            - name: HORIZON_SERVER_PORT
-              value: "8081"
-            - name: HORIZON_OAP_QUERY_URL
+            - name: SW_OAP_ADDRESS
               value: http://tj-skywalking-oap:12800
-            - name: HORIZON_OAP_ADMIN_URL
-              value: http://tj-skywalking-oap:12800
-            - name: HORIZON_OAP_ZIPKIN_URL
-              value: http://tj-skywalking-oap:12800/zipkin
-            - name: HORIZON_TEMPLATES_MODE
-              value: readonly
-          envFrom:
-            - secretRef:
-                name: tj-observability-auth
+            - name: JAVA_OPTS
+              value: "-Xms128m -Xmx256m"
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
           readinessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 15
             periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
           resources:
             requests:
               cpu: 50m
-              memory: 64Mi
+              memory: 192Mi
             limits:
-              memory: 256Mi
+              memory: 512Mi
 ---
 apiVersion: v1
 kind: Service
@@ -201,20 +196,29 @@ spec:
         app.kubernetes.io/name: tj-graylog-mongodb
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 999
       containers:
         - name: mongodb
           image: mongo:6.0
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           ports:
             - name: mongodb
               containerPort: 27017
+          startupProbe:
+            tcpSocket:
+              port: mongodb
+            periodSeconds: 5
+            failureThreshold: 60
           readinessProbe:
             tcpSocket:
               port: mongodb
-            initialDelaySeconds: 15
             periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: mongodb
+            periodSeconds: 20
           resources:
             requests:
               cpu: 100m
@@ -264,12 +268,13 @@ spec:
         app.kubernetes.io/name: tj-graylog-opensearch
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 1000
       containers:
         - name: opensearch
           image: opensearchproject/opensearch:2.11.0
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 9200
@@ -280,18 +285,24 @@ spec:
               value: single-node
             - name: plugins.security.disabled
               value: "true"
+            - name: node.store.allow_mmap
+              value: "false"
             - name: OPENSEARCH_JAVA_OPTS
               value: -Xms512m -Xmx512m
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 30
             periodSeconds: 10
             failureThreshold: 30
           livenessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 90
             periodSeconds: 20
           resources:
             requests:
@@ -351,23 +362,39 @@ spec:
         app.kubernetes.io/name: tj-graylog
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1100
       initContainers:
         - name: seed-graylog-data
           image: graylog/graylog:5.2.0
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           command:
             - /bin/bash
             - -c
             - |
+              set -e
               if [ ! -f /data/config/graylog.conf ]; then
-                cp -a /usr/share/graylog/data/. /data/
+                cp -R /usr/share/graylog/data/. /data/
               fi
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
           volumeMounts:
             - name: data
               mountPath: /data
         - name: wait-for-dependencies
           image: envoyproxy/envoy:v1.36.7
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
           command:
             - /usr/bin/bash
             - -c
@@ -375,7 +402,7 @@ spec:
       containers:
         - name: graylog
           image: graylog/graylog:5.2.0
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 9000
@@ -389,31 +416,35 @@ spec:
             - name: GRAYLOG_PASSWORD_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: tj-runtime-secret
+                  name: tj-graylog-secret
                   key: GRAYLOG_PASSWORD_SECRET
             - name: GRAYLOG_ROOT_PASSWORD_SHA2
               valueFrom:
                 secretKeyRef:
-                  name: tj-runtime-secret
+                  name: tj-graylog-secret
                   key: GRAYLOG_ROOT_PASSWORD_SHA2
             - name: GRAYLOG_HTTP_EXTERNAL_URI
-              value: http://graylog.localhost/
+              value: http://localhost:9000/
             - name: GRAYLOG_ELASTICSEARCH_HOSTS
               value: http://tj-graylog-opensearch:9200
             - name: GRAYLOG_MONGODB_URI
               value: mongodb://tj-graylog-mongodb:27017/graylog
             - name: TZ
               value: Asia/Shanghai
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 60
           readinessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 60
             periodSeconds: 15
             failureThreshold: 30
           livenessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 150
             periodSeconds: 20
           resources:
             requests:

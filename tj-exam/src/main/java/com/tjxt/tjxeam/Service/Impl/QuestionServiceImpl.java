@@ -1,5 +1,8 @@
 package com.tjxt.tjxeam.Service.Impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.OrderItem;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.tjcommon.Constants.Constant;
@@ -107,13 +110,16 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
     @Override
     public PageDTO<QuestionPageVO> queryQuestionByPage(QuestionPageQuery query) {
         // 1.分页搜索
-        Page<Question> page = lambdaQuery()
+        LambdaQueryWrapper<Question> filters = Wrappers.lambdaQuery(Question.class)
                 .eq(query.getDifficulty() != null, Question::getDifficulty, query.getDifficulty())
                 .eq(query.getCreater() != null, Question::getCreater, query.getCreater())
                 .in(CollUtils.isNotEmpty(query.getTypes()), Question::getType, query.getTypes())
                 .in(CollUtils.isNotEmpty(query.getCateIds()), Question::getCateId3, query.getCateIds())
-                .like(StringUtils.isNotBlank(query.getKeyword()), Question::getName, query.getKeyword())
-                .page(query.toMpPage(Constant.DATA_FIELD_NAME_UPDATE_TIME, false));
+                .like(StringUtils.isNotBlank(query.getKeyword()), Question::getName, query.getKeyword());
+        Page<Question> paging = query.toMpPage(Constant.DATA_FIELD_NAME_UPDATE_TIME, false);
+        Page<Question> page = "use_times".equals(query.getSortBy())
+                ? baseMapper.selectPageByUsage(paging.addOrder(OrderItem.asc("q.id")), filters)
+                : baseMapper.selectPage(paging, filters);
         // 2.判空
         List<Question> records = page.getRecords();
         if (CollUtils.isEmpty(records)) {

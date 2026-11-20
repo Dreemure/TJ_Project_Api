@@ -1,7 +1,7 @@
 package com.tjxt.tjauth.Config;
 
 import com.tjxt.tjauth.Filter.JwtAuthenticationFilter;
-import com.tjxt.tjauth.Service.AdminSessionService;
+import com.tjxt.tjauth.Service.WebSessionService;
 import com.tjxt.tjauth.Utils.AuthUtils;
 import com.tjxt.tjcommon.Constants.ErrorInfo;
 import com.tjxt.tjcommon.Model.Response.R;
@@ -30,14 +30,14 @@ import java.nio.charset.StandardCharsets;
 /**
  * 认证服务安全配置（Spring Security）。
  * 职责：
- *   1. 构建 SecurityFilterChain：无状态会话 + 关闭 CSRF/表单登录/HTTP Basic/默认登出
+ *   1. 构建 SecurityFilterChain，禁用 Servlet 会话、CSRF、表单登录、HTTP Basic 和默认登出
  *   2. 白名单放行（如 /accounts/login、/accounts/refresh、/jwks），其余请求必须携带有效 access token
  *   3. 401/403 统一返回 R 格式 JSON（而不是重定向登录页或浏览器弹框）
  * 说明：
- *   - 认证由 JwtAuthenticationFilter 完成（解析 authorization 头 → 写入 SecurityContext）
+ *   - JwtAuthenticationFilter 验证令牌和 Redis 中的 Web 会话，再写入当前请求的 SecurityContext
  *   - 动态路径级权限（路径→角色，数据存 auth 库并缓存到 Redis）由 AuthCheckAspect + AuthUtils 完成，
  *     两者互补：Security 负责“是否登录”，AuthUtils 负责“是否有该路径的权限”
- *   - Gateway 侧同样只做认证与白名单，角色级鉴权不再重复下沉
+ *   - Gateway 也会检查已配置的路径权限，规则由 PrivilegeAuthorizationManager 从 Redis 快照匹配
  */
 @Slf4j
 @Configuration
@@ -48,7 +48,7 @@ public class SecurityConfig {
 
     private final AuthProperties authProperties;
     private final AuthUtils authUtils;
-    private final AdminSessionService adminSessionService;
+    private final WebSessionService webSessionService;
 
     /**
      * 认证服务安全过滤器链。
@@ -62,12 +62,12 @@ public class SecurityConfig {
         log.info("auth 服务鉴权已启用：白名单 {} 条 {}", excludePaths.length, authProperties.getExcludePath());
 
         return http
-                // 无状态 JWT：不需要 CSRF、登录页、Basic 认证与默认登出
+                // 禁用 Spring Security 的 CSRF 过滤器、表单登录、Basic 认证和默认登出
                 .csrf(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
-                // 不创建会话：身份完全来自 token
+                // Spring Security 不使用 HttpSession，Web 登录会话由 WebSessionService 管理
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // 路径授权：白名单 + 预检请求放行，其余必须认证
                 .authorizeHttpRequests(registry -> {
@@ -78,7 +78,7 @@ public class SecurityConfig {
                     registry.anyRequest().authenticated();
                 })
                 // JWT 认证过滤器：位于用户名密码认证过滤器之前
-                .addFilterBefore(new JwtAuthenticationFilter(authUtils, adminSessionService),
+                .addFilterBefore(new JwtAuthenticationFilter(authUtils, webSessionService),
                         UsernamePasswordAuthenticationFilter.class)
                 // 401 / 403 返回 R 格式 JSON
                 .exceptionHandling(handling -> handling

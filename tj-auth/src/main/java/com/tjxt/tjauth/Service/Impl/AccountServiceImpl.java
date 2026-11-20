@@ -4,7 +4,8 @@ import com.tjxt.tjauth.Config.AuthProperties;
 import com.tjxt.tjauth.Config.WxMiniappProperties;
 import com.tjxt.tjauth.Constants.AuthConstants;
 import com.tjxt.tjauth.Model.Dto.WxLoginFormDTO;
-import com.tjxt.tjauth.Service.AdminSessionService;
+import com.tjxt.tjauth.Model.Entity.AdminSession;
+import com.tjxt.tjauth.Service.WebSessionService;
 import com.tjxt.tjauth.Service.IAccountService;
 import com.tjxt.tjauth.Service.ILoginRecordService;
 import com.tjxt.tjauth.Utils.JwtIssuer;
@@ -54,7 +55,7 @@ public class AccountServiceImpl implements IAccountService {
     private final UserGrpcClient userGrpcClient;
     private final ILoginRecordService loginRecordService;
     private final AuthProperties authProperties;
-    private final AdminSessionService adminSessionService;
+    private final WebSessionService webSessionService;
     private final WxMiniappClient wxMiniappClient;
     private final WxMiniappProperties wxMiniappProperties;
 
@@ -62,6 +63,7 @@ public class AccountServiceImpl implements IAccountService {
 
     @Override
     public String login(LoginFormDTO loginDTO, boolean isStaff) {
+        long authenticatedAt = System.currentTimeMillis();
         // 1. gRPC 调用 user 服务校验账号
         LoginUserDTO detail = userGrpcClient.queryUserDetail(loginDTO, isStaff);
         if (detail == null) {
@@ -70,16 +72,10 @@ public class AccountServiceImpl implements IAccountService {
 
         // 2. 设置"记住我"标记
         detail.setRememberMe(loginDTO.getRememberMe());
+        detail.setAuthenticatedAt(authenticatedAt);
 
-        // 3. 管理端建立服务端会话；门户/小程序仍使用无状态 token
         String loginScope = isStaff ? AuthConstants.LOGIN_SCOPE_ADMIN : AuthConstants.LOGIN_SCOPE_USER;
-        String sessionId = null;
-        if (isStaff) {
-            sessionId = adminSessionService.create(detail).getId();
-        }
-
-        // 4. 生成 token（access + refresh）
-        String accessToken = generateToken(detail, loginScope, sessionId);
+        String accessToken = establishSession(detail, loginScope);
 
         // 5. 记录登录日志
         loginRecordService.loginSuccess(loginDTO.getCellPhone(), detail.getUserId());
@@ -122,6 +118,7 @@ public class AccountServiceImpl implements IAccountService {
      * 这条链路是**可用**的（不依赖 openid 落库），因为账号体系本来就是以手机号为唯一标识。
      */
     private String loginByWxPhone(WxLoginFormDTO form) {
+        long authenticatedAt = System.currentTimeMillis();
         // 1. 用微信的 phoneCode 换手机号；服务端负责获取并缓存 access_token。
         String cellPhone = wxMiniappClient.exchangePhone(form.getPhoneCode());
 
@@ -140,7 +137,8 @@ public class AccountServiceImpl implements IAccountService {
         user.setRoleId(STUDENT_ROLE_ID);
         user.setRememberMe(Boolean.TRUE.equals(form.getRememberMe()));
 
-        String accessToken = generateToken(user, AuthConstants.LOGIN_SCOPE_USER, null);
+        user.setAuthenticatedAt(authenticatedAt);
+        String accessToken = establishSession(user, AuthConstants.LOGIN_SCOPE_USER);
         loginRecordService.loginSuccess(cellPhone, userId);
         return accessToken;
     }
@@ -149,6 +147,7 @@ public class AccountServiceImpl implements IAccountService {
      * 按微信 code 登录。openid 必须已经绑定到本站学生账号。
      */
     private String loginByWxCode(WxLoginFormDTO form) {
+        long authenticatedAt = System.currentTimeMillis();
         // 1. 先用 code 换到 openid —— 这一步是有意义的：它能立刻暴露
         //    "凭据没配 / code 过期或重复使用" 这类问题，错误信息比笼统的
         //    "不支持" 有用得多（错误码翻译见 WxMiniappClient#describeError）。
@@ -162,7 +161,8 @@ public class AccountServiceImpl implements IAccountService {
         user.setUserId(userId);
         user.setRoleId(STUDENT_ROLE_ID);
         user.setRememberMe(Boolean.TRUE.equals(form.getRememberMe()));
-        String accessToken = generateToken(user, AuthConstants.LOGIN_SCOPE_USER, null);
+        user.setAuthenticatedAt(authenticatedAt);
+        String accessToken = establishSession(user, AuthConstants.LOGIN_SCOPE_USER);
         loginRecordService.loginSuccess(null, userId);
         return accessToken;
     }
@@ -178,45 +178,43 @@ public class AccountServiceImpl implements IAccountService {
     // ==================== 登出 ====================
 
     @Override
-    public void logout() {
-        revokeRefreshCookie(AuthConstants.REFRESH_HEADER);
-        revokeRefreshCookie(AuthConstants.ADMIN_REFRESH_HEADER);
-        clearRefreshCookies();
+    public void logout(String scope, LoginUserDTO principal) {
+        if (principal != null && scope.equals(principal.getLoginScope())) {
+            webSessionService.revoke(principal.getUserId(), principal.getSessionId());
+        }
+        String cookieName = refreshCookie(scope);
+        revokeRefreshCookie(scope, cookieName);
+        writeRefreshCookie(cookieName, "", 0);
     }
 
     // ==================== 刷新 token ====================
 
     @Override
     public String refreshToken(String refreshToken, boolean adminSessionRequired) {
-        // 1. 先验签但不要消费 JTI，避免错误登录端或已撤销会话误废掉有效 token
-        LoginUserDTO user = jwtIssuer.inspectRefreshToken(refreshToken);
-        if (user == null) {
+        var ticket = jwtIssuer.readRefreshTicket(refreshToken);
+        if (ticket == null) {
             throw new BadRequestException("refresh token 无效或已过期");
         }
+        LoginUserDTO user = ticket.user();
         String expectedScope = adminSessionRequired
                 ? AuthConstants.LOGIN_SCOPE_ADMIN : AuthConstants.LOGIN_SCOPE_USER;
         if (!expectedScope.equals(user.getLoginScope())) {
             throw new BadRequestException("refresh token 与登录端不匹配");
         }
-        if (adminSessionRequired && !adminSessionService.isActive(user.getSessionId())) {
-            jwtIssuer.cleanRefreshToken(refreshToken);
+        if (!jwtIssuer.isAccountSessionCurrent(user) || !webSessionService.isActive(user.getSessionId())) {
+            jwtIssuer.consumeRefreshTicket(ticket);
             throw new BadRequestException("会话已失效，请重新登录");
         }
 
-        // 2. 管理端采用一次性 refresh token；门户保持原先可重试的刷新语义。
-        if (adminSessionRequired) {
-            user = jwtIssuer.parseRefreshToken(refreshToken);
-            if (user == null) {
-                throw new BadRequestException("refresh token 已被使用或已失效");
-            }
-            var session = adminSessionService.touch(user.getSessionId());
-            if (session == null) {
-                throw new BadRequestException("会话已失效，请重新登录");
-            }
+        if (!jwtIssuer.consumeRefreshTicket(ticket)) {
+            throw new BadRequestException("refresh token 已被使用或已失效");
+        }
+        var session = webSessionService.touch(user.getSessionId());
+        if (session == null) {
+            throw new BadRequestException("会话已失效，请重新登录");
         }
 
-        // 3. 签发新的双 token
-        return generateToken(user, expectedScope, user.getSessionId());
+        return generateToken(user, expectedScope, session);
     }
 
     // ==================== 私有方法 ====================
@@ -227,32 +225,47 @@ public class AccountServiceImpl implements IAccountService {
      * @param user 登录用户信息
      * @return access token（返回给前端，用于后续请求的 Authorization 头）
      */
-    private String generateToken(LoginUserDTO user, String loginScope, String sessionId) {
-        // 1. 签发 access token
-        String accessToken = jwtIssuer.issueToken(user, loginScope, sessionId);
+    private String establishSession(LoginUserDTO user, String scope) {
+        if (!jwtIssuer.isAccountSessionCurrent(user)) {
+            throw new BadRequestException("账号状态已变更，请重新登录");
+        }
+        var session = webSessionService.create(user, AuthConstants.LOGIN_SCOPE_ADMIN.equals(scope));
+        return generateToken(user, scope, session);
+    }
 
-        // 2. 签发 refresh token（同时把 JTI 存 Redis）
-        String refreshToken = jwtIssuer.issueRefreshToken(user, loginScope, sessionId);
-
-        // 3. 写 Cookie（记住我 7 天，否则会话级）
+    private String generateToken(LoginUserDTO user, String loginScope, AdminSession session) {
+        String accessToken = jwtIssuer.issueToken(user, loginScope, session.getId());
+        String refreshToken = jwtIssuer.issueRefreshToken(user, loginScope, session.getId());
+        long remainingSeconds = Math.max(1, (session.getExpiresAt() - System.currentTimeMillis()) / 1000);
         int maxAge = Boolean.TRUE.equals(user.getRememberMe())
-                ? (int) authProperties.getJwt().getRememberMeTtl().toSeconds()
+                ? (int) Math.min(remainingSeconds, authProperties.getJwt().getRememberMeTtl().toSeconds())
                 : -1;
-        String cookieName = AuthConstants.LOGIN_SCOPE_ADMIN.equals(loginScope)
-                ? AuthConstants.ADMIN_REFRESH_HEADER
-                : AuthConstants.REFRESH_HEADER;
-        WebUtils.cookieBuilder()
-                .name(cookieName)
-                .value(refreshToken)
-                .maxAge(maxAge)
-                .httpOnly(true)
-                .build();
-
+        writeRefreshCookie(refreshCookie(loginScope), refreshToken, maxAge);
         return accessToken;
     }
 
-    /** 登出时撤销 refresh token 对应的管理端会话和 JTI。 */
-    private void revokeRefreshCookie(String cookieName) {
+    private String refreshCookie(String scope) {
+        return AuthConstants.LOGIN_SCOPE_ADMIN.equals(scope)
+                ? AuthConstants.ADMIN_REFRESH_HEADER : AuthConstants.REFRESH_HEADER;
+    }
+
+    private void writeRefreshCookie(String name, String token, int maxAge) {
+        var response = WebUtils.getResponse();
+        if (response != null) {
+            response.setHeader("Cache-Control", "no-store");
+        }
+        WebUtils.cookieBuilder()
+                .name(name)
+                .value(token)
+                .maxAge(maxAge)
+                .httpOnly(true)
+                .secure(authProperties.getJwt().isCookieSecure())
+                .sameSite("Lax")
+                .build();
+    }
+
+    /** 根据签名确认刷新 Cookie 所属会话，再撤销会话和 JTI。 */
+    private void revokeRefreshCookie(String scope, String cookieName) {
         String refreshToken = WebUtils.getCookie(cookieName);
         if (!StringUtils.hasText(refreshToken)) {
             return;
@@ -264,25 +277,10 @@ public class AccountServiceImpl implements IAccountService {
             log.debug("refresh token Cookie 解码失败，跳过服务端会话撤销");
             return;
         }
-        LoginUserDTO user = jwtIssuer.inspectRefreshToken(decodedToken);
-        if (user != null && AuthConstants.LOGIN_SCOPE_ADMIN.equals(user.getLoginScope())) {
-            adminSessionService.revoke(user.getUserId(), user.getSessionId());
+        var ticket = jwtIssuer.readRefreshTicket(decodedToken);
+        if (ticket != null && scope.equals(ticket.user().getLoginScope())) {
+            webSessionService.revoke(ticket.user().getUserId(), ticket.user().getSessionId());
+            jwtIssuer.consumeRefreshTicket(ticket);
         }
-        jwtIssuer.cleanRefreshToken(decodedToken);
-    }
-
-    private void clearRefreshCookies() {
-        WebUtils.cookieBuilder()
-                .name(AuthConstants.REFRESH_HEADER)
-                .value("")
-                .maxAge(0)
-                .httpOnly(true)
-                .build();
-        WebUtils.cookieBuilder()
-                .name(AuthConstants.ADMIN_REFRESH_HEADER)
-                .value("")
-                .maxAge(0)
-                .httpOnly(true)
-                .build();
     }
 }

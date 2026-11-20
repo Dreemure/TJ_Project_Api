@@ -6,23 +6,25 @@
 # native-image 的反射元数据。
 #
 # 关键约束：
-#   1. AOT cache 必须由与运行镜像相同版本、相同 CPU 架构的 JDK 生成；
-#      默认构建镜像和运行镜像都来自 Eclipse Temurin 25（25+36）。
+#   1. 训练和运行继承同一个 JRE 层，确保 lib/modules 和 JVM 构建一致。
+#      JDK 阶段只负责拆包。单独使用同版本的 JDK 与 JRE 也可能导致缓存被拒绝。
 #   2. Spring Boot 的 java -jar 嵌套启动器在复用 AOT cache 时可能丢失
 #      CodeSource（JDK 25 + Spring Boot 4 实测会 NPE），因此构建阶段把 fat Jar
 #      拆成 classes.jar + lib/*.jar，运行阶段使用普通 -cp 启动。
-#   3. 构建阶段只做一次 Spring context-refresh 训练，不连接真实中间件。
-#      这是“基线缓存”；生产环境若要用真实业务流量训练，可在发布流水线中替换
-#      /app/aot/app.aot 后滚动重启。
+#   3. 构建阶段隔离网络，尝试训练到 Spring context refresh。依赖中间件的
+#      服务可能提前退出；最终镜像必须通过严格缓存加载检查。
 # =============================================================================
 
-FROM eclipse-temurin:25-jdk AS aot-builder
+ARG TEMURIN_JDK_IMAGE=eclipse-temurin:25.0.5_8-jdk
+ARG TEMURIN_JRE_IMAGE=eclipse-temurin:25.0.5_8-jre
+
+FROM ${TEMURIN_JDK_IMAGE} AS app-layout
 
 ARG JAR_FILE
 COPY ${JAR_FILE} /tmp/application.jar
 
 RUN set -eux; \
-    mkdir -p /app/lib /app/aot /tmp/application /tmp/sentinel; \
+    mkdir -p /app/lib /tmp/application; \
     cd /tmp/application; \
     jar --extract --file /tmp/application.jar; \
     awk -F ': ' '/^Start-Class:/ {print $2}' META-INF/MANIFEST.MF \
@@ -34,7 +36,16 @@ RUN set -eux; \
         BOOT-INF/classpath.idx > /tmp/classpath; \
     printf '/app/classes.jar:' > /app/classpath; \
     cat /tmp/classpath >> /app/classpath; \
-    test -s /app/classpath; \
+    test -s /app/classpath
+
+FROM ${TEMURIN_JRE_IMAGE} AS java-runtime
+
+FROM java-runtime AS aot-training
+COPY --from=app-layout /app /app
+WORKDIR /app
+
+RUN --network=none set -eux; \
+    mkdir -p /app/aot /tmp/sentinel; \
     start_class="$(cat /app/start-class)"; \
     runtime_classpath="$(cat /app/classpath)"; \
     set +e; \
@@ -42,10 +53,10 @@ RUN set -eux; \
         env LOGGING_LEVEL_ROOT=OFF \
             SPRING_MAIN_BANNER_MODE=off \
             java \
+            -XX:ActiveProcessorCount=4 \
             -XX:AOTCacheOutput=/app/aot/app.aot \
             -XX:+AOTClassLinking \
             -Dspring.context.exit=onRefresh \
-            -Dspring.config.import=optional:classpath:/aot-noop.yml \
             -Dcsp.sentinel.log.dir=/tmp/sentinel \
             -cp "$runtime_classpath" \
             "$start_class" > /tmp/aot-training.log 2>&1; \
@@ -56,13 +67,18 @@ RUN set -eux; \
     test -s /app/aot/app.aot; \
     echo "AOT cache created: $(stat -c%s /app/aot/app.aot) bytes (training exit ${training_exit})"
 
-FROM eclipse-temurin:25-jre
+FROM java-runtime
 
-COPY --from=aot-builder /app /app
+COPY --from=aot-training /app /app
 COPY docker/aot-entrypoint.sh /usr/local/bin/aot-entrypoint.sh
-RUN chmod 0755 /usr/local/bin/aot-entrypoint.sh
 WORKDIR /app
 
-# JAVA_TOOL_OPTIONS（Compose / K8s）负责内存、OOM 和 AOT 开关；这里只固定
+RUN set -eux; \
+    chmod 0755 /usr/local/bin/aot-entrypoint.sh; \
+    java -XX:ActiveProcessorCount=4 \
+        -XX:AOTMode=on -XX:AOTCache=/app/aot/app.aot -Xlog:aot=info \
+        -cp "$(cat /app/classpath)" -version
+
+# Kubernetes 注入的 JAVA_TOOL_OPTIONS 负责内存、OOM 和 AOT 开关；这里只固定
 # 普通 classpath 启动入口，避免 fat-Jar 的嵌套类加载器破坏 AOT cache。
 ENTRYPOINT ["/usr/local/bin/aot-entrypoint.sh"]

@@ -2,14 +2,14 @@ package com.tjxt.tjcourse.Mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.tjxt.tjcourse.Entity.CourseEvaluation;
+import org.apache.ibatis.annotations.Insert;
 
-/**
- * 课程评价 Mapper。
- *
- * <p>全部查询都能用 MyBatis-Plus 的 Wrapper 表达（分页、按课程聚合），
- * 所以这里不写自定义 SQL —— 需要统计的地方用 {@code QueryWrapper.select("avg(score) ...")}
- * 交给数据库算，别把整表拉回内存再求平均。</p>
- *
- */
+/** 同一用户和课程的评价以数据库唯一键为准，重复提交更新原评价。 */
 public interface CourseEvaluationMapper extends BaseMapper<CourseEvaluation> {
+    @Insert("""
+            INSERT INTO course_evaluation (course_id, user_id, score, content, anonymous)
+            VALUES (#{courseId}, #{userId}, #{score}, #{content}, #{anonymous})
+            ON DUPLICATE KEY UPDATE score = #{score}, content = #{content}, anonymous = #{anonymous}
+            """)
+    void upsert(CourseEvaluation evaluation);
 }

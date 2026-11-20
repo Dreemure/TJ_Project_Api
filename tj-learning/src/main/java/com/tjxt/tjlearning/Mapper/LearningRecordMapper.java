@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.tjxt.tjlearning.Entity.LearningRecord;
 import com.tjxt.tjmicroservice.Model.Dto.IdAndNumDTO;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -15,6 +16,13 @@ import java.util.List;
  */
 public interface LearningRecordMapper extends BaseMapper<LearningRecord> {
 
+    @Select("""
+            SELECT lesson_id AS id, COUNT(*) AS num
+            FROM learning_record
+            WHERE user_id = #{userId} AND finished = 1 AND lesson_id IS NOT NULL
+              AND finish_time >= #{begin} AND finish_time < #{end}
+            GROUP BY lesson_id
+            """)
     List<IdAndNumDTO> countLearnedSections(
             @Param("userId") Long userId,
             @Param("begin") LocalDateTime begin,

@@ -1,6 +1,6 @@
 # 内部链路加密：落地方案与进度
 
-> 本文是**执行文档**：分阶段、每阶段有验证方法与回滚方式。
+> 本文记录 Kubernetes 内部 TLS 验收步骤和早期实验。
 > 风险分析与威胁模型见 [`internal-tls.md`](internal-tls.md)；
 > PKI 证书的运维（生成 / 轮换 / 生产注意事项）见 [`../docker/tls/README.md`](../docker/tls/README.md)。
 
@@ -16,7 +16,7 @@
 
 ## 1. 要覆盖的链路
 
-HTTPS 只保护到 TLS 终止点（Nginx Proxy Manager）。终止点之后全是明文：
+下面记录改造前的链路和改造目标。Kubernetes 入口可由 Ingress 终止 HTTPS。
 
 | 链路 | 现状 | 本方案 |
 | :--- | :--- | :--- |
@@ -30,21 +30,21 @@ HTTPS 只保护到 TLS 终止点（Nginx Proxy Manager）。终止点之后全�
 
 ---
 
-## 2. 分阶段落地（每阶段独立可回滚）
+## 2. 验证记录
 
-### 阶段 0：完成状态
+### 改造期间的记录
 
 | 项 | 状态 |
 | :--- | :--- |
 | PKI 生成脚本 + 自检 | ✅ 已完成并验证（14 张证书，链/SAN/EKU/PKCS#8 全部通过） |
 | `docker/tls/` 加入 `.gitignore` | ✅ 已验证私钥不会入库 |
 | Nacos 配置就位（bundle + gRPC TLS 开关） | ✅ 已完成，**默认关闭**（`TJ_TLS_ENABLED=false`） |
-| **证书链能否支撑 mTLS 握手** | ✅ **已在容器内实测通过**（见 §0.1） |
+| **证书链能否支撑 mTLS 握手** | ✅ **已在容器内实测通过**（见本节） |
 | **网关 `lb://` → https 的写法** | ✅ **已实测解决**（见 §4.1） |
-| 端口收敛覆盖文件 | ✅ 已完成并验证（见 §3） |
-| **Nacos 实例是否携带 https scheme** | ⏳ 待验证（见 §4.1 结论三，唯一剩余未决项） |
+| 业务端口收敛 | 当前由 Kubernetes Service 实现（见 §3） |
+| **Nacos 实例是否携带 https scheme** | 早期实验未覆盖，当前部署使用 Kubernetes Service DNS（见 §4.1） |
 
-### 0.1 mTLS 证书链实测结论
+### mTLS 证书链实测结论
 
 在 `eclipse-temurin:25-jre` 容器里用 `openssl s_server -Verify 1`（强制客户端证书）
 + `s_client` 做了正反两项断言，**两项都通过**：
@@ -69,129 +69,35 @@ HTTPS 只保护到 TLS 终止点（Nginx Proxy Manager）。终止点之后全�
 > 双向认证生效，Spring Boot 用的是同一套证书。
 > **Spring Boot 侧的落地（`TJ_TLS_ENABLED=true` 后能否正常启动）仍需本地起服务确认。**
 
-### 阶段 1：gRPC 单向 TLS（先加密）
 
-**为什么先做 gRPC**：它风险最高，而且**不依赖网关**（服务之间直连），
-是整条链路上最容易独立验证的一环。
+### 当前 Kubernetes 验收
 
-```powershell
-# 1) 生成证书（若还没生成）
-powershell -NoProfile -ExecutionPolicy Bypass -File docker/tls/gen-internal-pki.ps1
+默认部署由 Secret 启用业务服务的 TLS、gRPC mTLS 和 CRL 检查。网关通过业务 Service DNS 建立下游 HTTPS 连接，并出示客户端证书。Ingress 可终止公网 TLS，业务 Pod 健康探针使用独立管理端口。先按部署手册启动应用，再用单独的终端转发 auth 的 gRPC 端口。[Kubernetes 部署手册](kubernetes-deployment.md)
 
-# 2) 起服务时打开 TLS。证书目录按各服务实例的实际位置给
-$env:TJ_TLS_ENABLED = 'true'
-$env:TJ_TLS_CERT = 'file:E:/Web_Project/tjxt/TJ_Project_Api/docker/tls/auth-service.crt'
-$env:TJ_TLS_KEY  = 'file:E:/Web_Project/tjxt/TJ_Project_Api/docker/tls/auth-service.key'
-$env:TJ_TLS_CA   = 'file:E:/Web_Project/tjxt/TJ_Project_Api/docker/tls/internal-ca.crt'
-```
+~~~powershell
+kubectl -n tj port-forward svc/auth-service 11011:11011
+~~~
 
-**验证**（重点看有没有真的加密）：
+在 API 仓库根目录探测握手。第一条预期被服务端拒绝，第二条预期通过证书验证。
 
-```powershell
-# 用 openssl 当客户端探一下 gRPC 端口，能完成 TLS 握手就说明服务端开了
-openssl s_client -connect 127.0.0.1:11011 -CAfile docker/tls/internal-ca.crt -brief
-#   期望：Verification: OK / Protocol: TLSv1.3
-```
+~~~powershell
+openssl s_client -connect localhost:11011 -servername auth-service -verify_hostname auth-service -verify_return_error -alpn h2 -CAfile docker/tls/internal-ca.crt -brief
+openssl s_client -connect localhost:11011 -servername auth-service -verify_hostname auth-service -verify_return_error -alpn h2 -CAfile docker/tls/internal-ca.crt -cert docker/tls/gateway-service.crt -key docker/tls/gateway-service.key -brief
+~~~
 
-**回滚**：`TJ_TLS_ENABLED=false` 重启即可。**证书不用删**。
-
-> ⚠️ 这一步必须先让**全部**服务都开起来再去阶段 2。因为只要有一个服务还是明文，
-> 阶段 2 打开 `client-auth` 之后它就会调不通。
-
-### 阶段 2：gRPC mTLS（过渡档 → 强制档）
-
-```powershell
-# 2a) 过渡档：收证书，但放行没带证书的调用 —— 用来确认"是不是所有服务都带上证书了"
-$env:TJ_TLS_CLIENT_AUTH = 'optional'
-```
-
-观察日志确认**没有任何**"对端未提供证书"的告警后再切：
-
-```powershell
-# 2b) 强制档
-$env:TJ_TLS_CLIENT_AUTH = 'require'
-```
-
-**为什么要 `optional` 过渡**：直接从 `none` 跳到 `require`，任何一个漏配的服务立刻调不通，
-而报错是"对端未提供证书"这种**不告诉你是哪个服务**的信息。`optional` 档让你先看见问题、
-再收紧，而不是把风险和排障成本一起压到切换那一刻。
-
-**验证**：
-
-```powershell
-# 不带客户端证书去连 —— 在 require 档下应当被拒
-openssl s_client -connect 127.0.0.1:11011 -CAfile docker/tls/internal-ca.crt -brief
-#   期望：握手失败（alert certificate required / handshake failure）
-
-# 带上客户端证书 —— 应当成功
-openssl s_client -connect 127.0.0.1:11011 -CAfile docker/tls/internal-ca.crt `
-  -cert docker/tls/gateway-service.crt -key docker/tls/gateway-service.key -brief
-#   期望：Verification: OK
-```
-
-这两条正反验证是阶段 2 的**真正验收标准** —— 只看到"服务能起来"不算数，
-必须证明"没证书进不来、有证书进得来"。
-
-### 阶段 3：HTTP 单向 TLS（网关 → 业务服务）
-
-在 `shared-spring.yaml` 增加 servlet 侧开关（目前**刻意没加**，见 §4.1）：
-
-```yaml
-server:
-  ssl:
-    enabled: ${TJ_TLS_ENABLED:false}
-    bundle: internal
-```
-
-**⚠️ 前置条件**：打开之后各服务的 HTTP 端口变成 HTTPS，于是
-
-- 网关的 `lb://` 路由必须也跟着走 https（**§4.1 的唯一未决项**）；
-- **compose 里的健康检查会全部失效** —— 它们是 `cat < /dev/null > /dev/tcp/127.0.0.1/<port>`，
-  这种裸 TCP 探测在 HTTPS 端口上仍能连通所以不会误报，但换成 `curl -f http://` 的写法就会失败；
-- `server.port` 的直连调试要用 `https://`。
-
-所以阶段 3 必须与 §4.1 一起做。
-
-### 阶段 4：HTTP mTLS
-
-`server.ssl.client-auth: need`，同样按 `none → want → need` 推进。
-**收益有限**：网关到服务这条链路上，mTLS 主要防"绕过网关直连服务"，
-而那件事用**端口收敛**（§3）解决得更彻底、且零代码。
+再经网关验证业务接口。握手验证覆盖客户端证书和服务器身份，业务接口验证覆盖路由及应用的身份授权。
 
 ---
 
-## 3. 端口收敛：比 mTLS 更彻底、更便宜
+## 3. 入口和业务端口
 
-现状：`docker-compose.yaml` 把 15 个业务服务的 HTTP 端口全部 publish 到宿主机。
-只要有任一途径能连上 `1001x`，攻击者就能伪造 `user-info` —— **mTLS 之前，这是最大的洞**。
-
-**但直接删掉端口映射会破坏"服务在宿主机跑"的开发流程**（IDE 里启动需要这些端口）。
-所以不采用"直接删"，而是**加一个覆盖文件**：
-
-```bash
-# 日常开发（默认，端口可用）
-docker compose up -d
-
-# 类生产（业务服务只在 tj-spring 网络内可达）
-docker compose -f docker-compose.yaml -f docker-compose.secure.yaml up -d
-```
-
-覆盖文件是 [`docker/docker-compose.secure.yaml`](../docker/docker-compose.secure.yaml)。
-
-> ⚠️ **必须写 `ports: !reset []`，不能写 `ports: []`。**
-> Compose 合并多文件时 `ports` 的规则是**追加**（[合并规则](https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/)）：
-> `ports: []` 只是"不追加任何东西"，基文件里的映射**原样保留** ——
-> 端口依然开着，而你以为已经收敛了。`!reset []` 才是规范提供的"清除该属性"语法。
->
-> 已经用 `docker compose config` 实测确认：15 个业务服务合并后**没有任何 published 端口**，
-> 网关保留 `10010`，基础设施（MySQL/Redis/Nacos 等）不受影响。
-> 命令见覆盖文件末尾的注释 —— **改完请自己再跑一遍**，不要相信记忆。
-
-**这是本方案里投入产出比最高的一步：零代码、可回滚、直接消灭身份伪造的入口。**
+业务 HTTP 与 gRPC 通过集群内 Service 访问。开发时可用 `kubectl -n tj port-forward` 临时访问指定 Service。公开流量使用可选 Ingress 的网关和站点路由，管理界面使用端口转发。
 
 ---
 
-## 4. 未决项（动手前必须实测，不要照抄文档）
+## 4. 早期网关实验
+
+本节保留迁移前 Spring Cloud Gateway 实验结果。当前 Kubernetes 的下游 TLS 使用 Service DNS。早期实验未验证 Nacos 上报的实例 scheme。
 
 ### 4.1 网关 `lb://` → https：**已实测解决** ✅
 
@@ -284,16 +190,10 @@ BODY: downstream=TLS_HTTPS_8443          ← 网关经 HTTPS 连上后端，TLS 
 **这一条必须在真实 Nacos 环境验证**，不能照搬上面的结论 ——
 实验证明的是"网关侧的行为"，不是"Nacos 注册的内容"。
 
-### 4.2 证书路径在两种拓扑下的差异
 
-| 拓扑 | 证书应放的位置 | `TJ_TLS_CERT` 取值 |
-| :--- | :--- | :--- |
-| 服务在宿主机 | 仓库外的固定目录 | `file:E:/Web_Project/tjxt/TJ_Project_Api/docker/tls/<svc>.crt` |
-| 服务在容器 | 容器内挂载点 | `file:/app/keys/<svc>.crt` |
+### 4.2 Pod 内证书路径
 
-默认值写的是 `file:./keys/${spring.application.name}.crt`，
-即"在服务的工作目录下有一个 `keys/` 目录"。两种拓扑都不匹配，
-所以**必须显式给环境变量**，或者自己把 `docker/tls` 映射成 `keys`。
+每个服务通过 `tj-tls-<service>` Secret 把自身证书、私钥、内部 CA 和 CRL 挂载在 `/app/keys`。部署对照 [安全加固落地说明](security-hardening.md)。
 
 ---
 
@@ -339,31 +239,6 @@ BODY: downstream=TLS_HTTPS_8443          ← 网关经 HTTPS 连上后端，TLS 
 
 ## 6. 检查清单
 
-阶段 0（已完成）：
-
-- [x] PKI 脚本可重复执行且自检通过
-- [x] 私钥不入库（`git check-ignore` 验证）
-- [x] Nacos 配置就位且**默认关闭**（不影响现有启动）
-
-阶段 1 前：
-
-- [ ] 确认 `openssl` 可用（脚本会自动找 Git for Windows 自带的那个）
-- [ ] 决定证书目录在两种拓扑下的位置（§4.2）
-- [ ] 先只给**一个**服务开 gRPC TLS，验证通过再铺开
-
-阶段 2 验收（必须正反都验）：
-
-- [ ] 不带客户端证书连不上
-- [ ] 带客户端证书能连上
-- [ ] 所有服务的日志里没有"对端未提供证书"
-
-阶段 3 前：
-
-- [ ] §4.1 的网关写法已**实测**出结论
-- [ ] compose 健康检查已同步调整
-
-收尾：
-
-- [ ] 端口收敛覆盖文件到位并验证（§3）
-- [ ] 轮换演练一次（`-Force` 重签 + 滚动重启）
-- [ ] 到期告警已配置（30/14/7/1 天）
+- [ ] 用 OpenSSL 验证不带证书时握手被拒绝、携带证书时握手成功。
+- [ ] 网关访问业务接口成功，业务 Pod 的就绪探针通过。
+- [ ] 业务 Service 保持集群内访问，管理端口通过临时端口转发使用。

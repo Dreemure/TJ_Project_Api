@@ -6,4 +6,5 @@ namespace: tj
 resources:
   - nacos-config-job.yaml
   - jobs.yaml
+  - powerjob-apps-job.yaml
 

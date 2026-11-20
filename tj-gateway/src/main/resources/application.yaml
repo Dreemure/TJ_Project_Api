@@ -104,6 +104,7 @@ tj:
       - /auth/v2/accounts/refresh
       - /auth/v2/accounts/admin/refresh
       - /auth/v2/accounts/logout
+      - /auth/v2/accounts/admin/logout
       # ⚠️ 历史遗留：`/auth/v2/key/**`（`getkeyPair` / `ecdsa/sign` / `ecdsa/verify` / `sha3/hash`）
       #    这几个接口**后端从来没有实现过** —— 全仓库搜不到任何 Controller 提供它们，
       #    对应的前端工具类（Protal/Mp 的 `sha3Helper.ts`、auth 的 `Sha3Helper.java`）
@@ -121,6 +122,13 @@ tj:
       - /user/v2/students/password # 手机号 + 验证码重置密码
       # 课程详情页公开记录浏览量，不要求登录
       - POST:/course/v2/courses/*/views
+      # Portal 首页和公开课表只开放明确的读取路由。
+      - GET:/course/v2/categorys/all
+      - GET:/search/v2/courses/portal
+      - GET:/search/v2/search/trending
+      - GET:/search/v2/recommend/best
+      - GET:/search/v2/recommend/new
+      - GET:/search/v2/recommend/free
       # ---------------- 支付渠道回调（支付宝/微信服务器直接请求，必然没有 token） ----------------
       # 注意 pay-service 的路由前缀是 /pay（StripPrefix=1）；NotifyController 同时挂了
       # /notify/** 与 /v2/notify/**，两者都要放行 —— 否则渠道回调被 401 挡掉，

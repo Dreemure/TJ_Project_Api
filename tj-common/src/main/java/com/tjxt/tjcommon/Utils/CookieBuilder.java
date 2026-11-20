@@ -1,7 +1,6 @@
 package com.tjxt.tjcommon.Utils;
 
 import jakarta.servlet.http.Cookie;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.Data;
 import lombok.experimental.Accessors;
@@ -14,9 +13,8 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Cookie 构建器。
- * 职责：链式构建 Cookie，自动处理 domain 推导、UTF-8 URL 编码（防中文乱码），并写入 HttpServletResponse。
- * 使用：new CookieBuilder(request, response).setName("token").setValue("xxx").build()。
- * 注意：若未显式指定 domain，则从请求的 serverName 自动推导（取二级域名）。
+ * 链式构建 Cookie，对值进行 UTF-8 URL 编码并写入响应。
+ * 默认使用浏览器访问的主机，反向代理可以使用与该主机不同的内部服务名。
  */
 @Slf4j
 @Data
@@ -27,14 +25,14 @@ public class CookieBuilder {
     private int maxAge = -1;
     private String path = "/";
     private boolean httpOnly;
+    private boolean secure;
+    private String sameSite;
     private String name;
     private String value;
     private String domain;
-    private final HttpServletRequest request;
     private final HttpServletResponse response;
 
-    public CookieBuilder(HttpServletRequest request, HttpServletResponse response) {
-        this.request = request;
+    public CookieBuilder(HttpServletResponse response) {
         this.response = response;
     }
 
@@ -47,18 +45,18 @@ public class CookieBuilder {
             return;
         }
         Cookie cookie = new Cookie(name, URLEncoder.encode(value, charset));
-        if(StringUtils.isNotBlank(domain)) {
+        if (StringUtils.isNotBlank(domain)) {
             cookie.setDomain(domain);
-        }else if (request != null) {
-            String serverName = request.getServerName();
-            serverName = StringUtils.subAfter(serverName, ".", false);
-            cookie.setDomain("." + serverName);
         }
         cookie.setHttpOnly(httpOnly);
+        cookie.setSecure(secure);
+        if (StringUtils.isNotBlank(sameSite)) {
+            cookie.setAttribute("SameSite", sameSite);
+        }
         cookie.setMaxAge(maxAge);
         cookie.setPath(path);
-        log.debug("生成cookie，编码方式:{}，【{}={}，domain:{};maxAge={};path={};httpOnly={}】",
-                charset.name(), name, value, domain, maxAge, path, httpOnly);
+        log.debug("生成 Cookie {}，domain={}，maxAge={}，path={}，httpOnly={}",
+                name, domain, maxAge, path, httpOnly);
         response.addCookie(cookie);
     }
 

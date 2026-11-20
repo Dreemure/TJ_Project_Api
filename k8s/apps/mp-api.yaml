@@ -7,6 +7,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -21,11 +23,23 @@ spec:
         app.kubernetes.io/name: tj-mp-api
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
       terminationGracePeriodSeconds: 40
       containers:
         - name: mp-api
           image: tj/tj-mp-api:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: http
               containerPort: 8080
@@ -36,6 +50,11 @@ spec:
               value: "6379"
             - name: REDIS_DB
               value: "0"
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: TJ_MYSQL_PASSWORD
           envFrom:
             - configMapRef:
                 name: mp-api-config
@@ -80,7 +99,8 @@ spec:
       volumes:
         - name: gateway-signing-key
           secret:
-            secretName: gateway-signing-key
+            secretName: mp-gateway-signing-key
+            defaultMode: 0440
             items:
               - key: private_key.pem
                 path: private_key.pem

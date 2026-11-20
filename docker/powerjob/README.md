@@ -10,36 +10,27 @@
 
 ## 1. 控制台入口
 
+部署 Kubernetes 后，通过 Service 转发本地端口。
+
+```powershell
+kubectl -n tj port-forward svc/tj-powerjob 7700:7700
+```
+
 | 项   | 值                                                                                                    |
 | ---- | ----------------------------------------------------------------------------------------------------- |
 | 地址 | `http://127.0.0.1:7700`                                                                               |
-| 账号 | `ADMIN` / `powerjob_admin`（本仓库 `docker/docker-compose.yaml` 启动的 server）                       |
-| 容器 | `TJ-powerjob`（镜像 `powerjob/powerjob-server:latest`），DB 为 `powerjob-mysql` 里的 `powerjob-daily` |
+| 账号 | PowerJob 控制台默认账号 `ADMIN` / `powerjob_admin` |
+| 服务 | `tj-powerjob`，数据库为 `powerjob-mysql` 里的 `powerjob-daily` |
 
 ---
 
-## 2. 第一步：让「应用」先出现
+## 2. 查看应用和 Worker
 
-PowerJob 的任务必须挂在某个**应用**下，而应用是这样产生的：
+Kubernetes Job `tj-powerjob-apps-init` 等待 PowerJob Server 建表，再为缺失的 Worker 应用生成初始应用密码。重复部署会保留已有应用和密码。应用就绪后，Worker 使用 Nacos 中的 `powerjob.worker.app-name` 接入 PowerJob。
 
-> **服务启动时，worker 会用 Nacos 配置里的 `powerjob.worker.app-name` 向 server 注册，
-> 注册成功的同时 server 会自动创建同名应用。**
+部署后在控制台查看各应用的「在线机器」，再按第 3 节创建所需的定时任务。日志出现 `app(xxx) is not registered` 时，可检查 `kubectl -n tj logs job/tj-powerjob-apps-init` 以及应用名。
 
-所以正确顺序是：**先启动服务 → 控制台出现应用 → 再建任务**。
-
-判断应用有没有注册上，看服务日志（未注册时会**持续刷**这两行，但**不影响服务运行**）：
-
-```
-ERROR t.p.w.b.d.PowerJobServerDiscoveryService - [PowerJobWorker] assert appName failed, this appName is invalid, please register the appName course-service first.
-WARN  t.p.w.b.d.PowerJobServerDiscoveryService - [PowerDiscovery] assertAppName in discovery stage failed, msg: app(exam-service) is not registered! Please register the app in oms-console first.
-```
-
-> 这两行出现在 13 个健康服务的日志里是**正常现象**（只要你还没在控制台建应用/任务）。
-> 它**不是**启动失败的原因 —— 别去追它。
-
-对应关系（应用名 = 各服务 Nacos 配置里的 `powerjob.worker.app-name`）：
-
-| 应用名              | 由哪个服务启动时注册                          |
+| 应用名              | Worker 所在模块                               |
 | ------------------- | --------------------------------------------- |
 | `course-service`    | tj-course                                     |
 | `learning-service`  | tj-learning                                   |
@@ -111,7 +102,7 @@ WARN  t.p.w.b.d.PowerJobServerDiscoveryService - [PowerDiscovery] assertAppName 
 
 | 现象                                                    | 原因                                       | 处置                                                                                                    |
 | ------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| 日志持续刷 `app(xxx) is not registered!`                | 应用还没在控制台存在                       | 属正常；按第 2 节等 service 注册或手工新建应用                                                          |
+| 日志持续刷 `app(xxx) is not registered!`                | PowerJob 中缺少同名应用                       | 查看初始化 Job 日志与 Worker 配置的应用名                                                          |
 | 任务建好了但从不触发                                    | cron 为空 / 任务被禁用 / 应用没有在线机器  | 检查任务的「下次触发时间」与应用的「在线机器」                                                          |
 | 任务报 `找不到处理器`                                   | `processorInfo` 与代码里的 Bean 名不一致   | 用 `@Component("...")` 的名字；无显式命名时用类名首字母小写                                             |
 | 服务启动失败报 `No enum constant ...Protocol.http`      | 配置里 `powerjob.worker.protocol` 写了小写 | 只能是 `HTTP` / `HTTPS`（本项目 `PowerJobProperties` 默认已改为 `HTTP`，且做了 `toUpperCase()` 容错 ✓） |
@@ -132,7 +123,4 @@ WARN  t.p.w.b.d.PowerJobServerDiscoveryService - [PowerDiscovery] assertAppName 
 3. **`/appInfo/save`、`/appInfo/list` 需要控制台会话** ✗：无会话调用返回 **HTTP 200**，但 body 是
    `{"success":false,"message":"PowerJobAuthException: UserNotLoggedIn","code":"-100"}`
    → **HTTP 200 不代表业务成功**，判成功必须看 body 里的 `success` 字段 ✓（本项目据此改过脚本）。
-4. **不要试图直接往 `powerjob-daily.app_info` 插应用** ✗：`powerjob-mysql` 的 `MYSQL_ROOT_PASSWORD`
-   只在数据卷**首次初始化**时生效，运行中容器的实际口令与 env 不一致（`Access denied`）。
-5. `powerJobSpringWorker` 这个 Bean 由 `tj-common` 的 `PowerJobConfig` 创建，且带
-   `@ConditionalOnProperty(prefix="powerjob.worker", name="app-name")` ✓ —— 即**只有配了 `app-name` 的服务**才会启动 worker 并注册应用；没配的服务不会注册，也就不会有对应应用（这是设计如此，不是缺陷）。
+4. `tj-common` 的 `PowerJobConfig` 在配置了 `powerjob.worker.app-name` 的服务中创建 Worker。

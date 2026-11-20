@@ -1,6 +1,7 @@
 package com.tjxt.tjcourse.Mapper;
 
 
+import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.tjxt.tjcourse.Entity.Category3PO;
 import com.tjxt.tjcourse.Entity.Course;
@@ -20,6 +21,12 @@ import java.util.List;
  * @since 2022-07-22
  */
 public interface CourseMapper extends BaseMapper<Course> {
+
+    /** 从正式课程表读取完整 ID 集合，用于初始化布隆过滤器。 */
+    @InterceptorIgnore(illegalSql = "true")
+    @Select("SELECT id FROM course")
+    List<Long> listIdsForBloomFilter();
+
 
     /** 将 Redis 汇总出的浏览量增量累加到课程表。 */
     @Update("UPDATE course SET view_count = view_count + #{delta} WHERE id = #{courseId} AND deleted = 0")

@@ -44,10 +44,10 @@ spring:
         listenLearnSectionMessage-in-0: { destination: learning.topic, group: points.section }
         listenWriteNodeMessage-in-0: { destination: learning.topic, group: points.note }
         listenNodeGatheredMessage-in-0: { destination: learning.topic, group: points.note-gathered }
-        # 订单事件（生产端在 tj-trade，当前为空壳模块）
+        # 交易服务发送的支付成功和退款事件。
         listenLessonPay-in-0: { destination: order.topic, group: learning.lesson.pay }
         listenLessonRefund-in-0: { destination: order.topic, group: learning.lesson.refund }
-        # 点赞数变更（生产端在 tj-remark，当前为空壳模块）
+        # 互动服务发送的点赞数变更事件。
         listenReplyLikedTimesChange-in-0: { destination: like.record.topic, group: qa.liked.times }
       rabbit:
         bindings:

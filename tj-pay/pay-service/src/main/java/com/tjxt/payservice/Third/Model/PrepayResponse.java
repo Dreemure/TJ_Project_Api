@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
  *   <li>扫码支付（NATIVE）成功时 {@link #payUrl} 是给前端生成二维码的支付链接；</li>
  *   <li>小程序支付（JSAPI）成功时 {@link #payUrl} 为空，改为返回
  *       {@link #prepayId} / {@link #nonceStr} / {@link #timeStamp} / {@link #signType} /
- *       {@link #paySign} 这五个参数 —— 它们正是 {@code uni.requestPayment} 需要的入参。</li>
+ *       {@link #paySign}。BFF 将 {@code prepayId} 转成 {@code package} 后交给小程序。</li>
  * </ul>
  * 失败时用 {@link #code} / {@link #msg} / {@link #detail} 描述渠道侧的原始错误，
  * 便于排查（不要吞掉渠道的原始错误码，这是支付类问题定位的唯一线索）。</p>
@@ -31,8 +31,7 @@ public class PrepayResponse {
     private String payUrl;
 
     // ==================== 小程序支付（JSAPI）专用 ====================
-    // 这五个字段是微信"二次签名"的产物：拿到 prepay_id 后还要用商户密钥再签一次，
-    // 结果是交给小程序端调起支付面板的入参。少一个前端就调不起支付。
+    // 统一下单返回 prepay_id，后续用商户密钥生成调起支付所需的二次签名。
 
     /** 预支付交易会话标识，形如 `wx1312000000000000`（有效期 2 小时） */
     private String prepayId;

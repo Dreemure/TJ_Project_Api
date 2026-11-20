@@ -21,25 +21,23 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
+import static com.tjxt.tjcommon.Constants.AuthConstants.ACCOUNT_SESSIONS_REVOKED_AT;
 import static com.tjxt.tjcommon.Constants.AuthConstants.AUTH_ADMIN_SESSION_KEY_PREFIX;
 import static com.tjxt.tjcommon.Constants.AuthConstants.AUTH_ADMIN_USER_SESSION_KEY_PREFIX;
 
 /**
- * 管理端服务端会话仓库。
- *
- * <p>会话详情用于网关校验和在线设备展示；用户会话索引用于"查看全部会话"和
- * "退出其他设备"。门户和小程序仍保持原有的无状态 JWT 行为。</p>
+ * Web 登录会话仓库。管理端额外维护用于设备管理的用户会话索引。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class AdminSessionService {
+public class WebSessionService {
 
     private final StringRedisTemplate stringRedisTemplate;
     private final AuthProperties authProperties;
 
-    /** 创建管理端会话；TTL 与 refresh token 的生命周期保持一致。 */
-    public AdminSession create(LoginUserDTO user) {
+    /** 创建 Web 会话，过期时间从首次登录开始计算。 */
+    public AdminSession create(LoginUserDTO user, boolean admin) {
         long now = System.currentTimeMillis();
         Duration ttl = authProperties.getJwt().getRefreshTtl();
         var session = new AdminSession();
@@ -55,9 +53,10 @@ public class AdminSessionService {
         session.setUserAgent(truncate(WebUtils.getHeader("User-Agent"), 300));
 
         save(session, ttl);
-        stringRedisTemplate.opsForSet().add(userKey(user.getUserId()), session.getId());
-        stringRedisTemplate.expire(userKey(user.getUserId()),
-                ttl.plusHours(1).toMillis(), TimeUnit.MILLISECONDS);
+        if (admin) {
+            stringRedisTemplate.opsForSet().add(userKey(user.getUserId()), session.getId());
+            stringRedisTemplate.expire(userKey(user.getUserId()), ttl.plusHours(1));
+        }
         return session;
     }
 
@@ -69,26 +68,27 @@ public class AdminSessionService {
         try {
             return Boolean.TRUE.equals(stringRedisTemplate.hasKey(sessionKey(sessionId)));
         } catch (Exception e) {
-            // 管理端会话校验失败时按失效处理，避免 Redis 故障把已撤销会话重新放行。
-            log.error("管理端会话校验失败，sessionId={}", sessionId, e);
+            log.error("Web 会话校验失败，sessionId={}", sessionId, e);
             return false;
         }
     }
 
-    /** 刷新会话的最后活跃时间和绝对过期时间。 */
+    /** 只续期仍存在的会话，并保留首次登录时确定的到期时间。 */
     public AdminSession touch(String sessionId) {
         AdminSession session = find(sessionId);
         if (session == null) {
             return null;
         }
-        Duration ttl = authProperties.getJwt().getRefreshTtl();
         long now = System.currentTimeMillis();
+        long expiresAt = session.getCreatedAt() + authProperties.getJwt().getRefreshTtl().toMillis();
+        if (expiresAt <= now) {
+            return null;
+        }
         session.setLastActiveAt(now);
-        session.setExpiresAt(now + ttl.toMillis());
-        save(session, ttl);
-        stringRedisTemplate.expire(userKey(session.getUserId()),
-                ttl.plusHours(1).toMillis(), TimeUnit.MILLISECONDS);
-        return session;
+        session.setExpiresAt(expiresAt);
+        boolean updated = Boolean.TRUE.equals(stringRedisTemplate.opsForValue().setIfPresent(
+                sessionKey(sessionId), JsonUtils.toJsonStr(session), Duration.ofMillis(expiresAt - now)));
+        return updated ? session : null;
     }
 
     /** 查询某个用户仍存在的会话；顺带清理索引里的过期 ID。 */
@@ -104,6 +104,8 @@ public class AdminSessionService {
         if (values == null) {
             return List.of();
         }
+        String revokedAt = stringRedisTemplate.opsForValue().get(ACCOUNT_SESSIONS_REVOKED_AT + userId);
+        long cutoff = revokedAt == null ? 0 : Long.parseLong(revokedAt);
 
         List<AdminSessionVO> result = new ArrayList<>();
         for (int i = 0; i < sessionIds.size(); i++) {
@@ -115,7 +117,9 @@ public class AdminSessionService {
             }
             try {
                 AdminSession session = JSONUtil.toBean(json, AdminSession.class);
-                result.add(toVO(session, sessionId.equals(currentSessionId)));
+                if (session.getCreatedAt() > cutoff && session.getExpiresAt() > System.currentTimeMillis()) {
+                    result.add(toVO(session, sessionId.equals(currentSessionId)));
+                }
             } catch (Exception e) {
                 log.warn("管理端会话数据解析失败，sessionId={}", sessionId, e);
             }

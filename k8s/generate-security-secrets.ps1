@@ -1,3 +1,4 @@
+#Requires -Version 7.2
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -5,11 +6,8 @@ $envFile = Join-Path $repoRoot 'docker/.env'
 $tlsDir = Join-Path $repoRoot 'docker/tls'
 $outputPath = Join-Path $PSScriptRoot 'infra/generated-security-secret.yaml'
 
-if (-not (Test-Path $envFile)) {
-    throw 'docker/.env 不存在，请先运行 docker/scripts/generate-local-security.ps1'
-}
-if (-not (Test-Path (Join-Path $tlsDir 'internal-ca.crl'))) {
-    throw '内部 CRL 不存在，请先运行 docker/scripts/generate-local-security.ps1'
+if (-not (Test-Path $envFile) -or -not (Test-Path (Join-Path $tlsDir 'internal-ca.crl'))) {
+    & (Join-Path $repoRoot 'docker/scripts/generate-local-security.ps1')
 }
 
 $envValues = @{}
@@ -101,6 +99,52 @@ $($entries -join "`n")
 "@)
 }
 
-$content = $dbSecret + "`n---`n" + $securitySecret + "`n---`n" + ($tlsDocuments -join "`n---`n") + "`n"
+function New-SigningSecret([string]$name, [string]$keyPrefix) {
+    $privatePath = Join-Path $tlsDir "$keyPrefix-private.pem"
+    $publicPath = Join-Path $tlsDir "$keyPrefix-public.pem"
+    $rsa = [System.Security.Cryptography.RSA]::Create()
+    try {
+        if (Test-Path -LiteralPath $privatePath) {
+            $rsa.ImportFromPem([System.IO.File]::ReadAllText($privatePath))
+        } else {
+            $rsa.KeySize = 2048
+            [System.IO.File]::WriteAllText($privatePath, $rsa.ExportPkcs8PrivateKeyPem())
+        }
+        [System.IO.File]::WriteAllText($publicPath, $rsa.ExportSubjectPublicKeyInfoPem())
+    }
+    finally {
+        $rsa.Dispose()
+    }
+
+    return @"
+apiVersion: v1
+kind: Secret
+metadata:
+  name: $name
+type: Opaque
+data:
+  private_key.pem: $(To-Base64 ([System.IO.File]::ReadAllBytes($privatePath)))
+  public_key.pem: $(To-Base64 ([System.IO.File]::ReadAllBytes($publicPath)))
+"@
+}
+
+$signingSecret = New-SigningSecret 'gateway-signing-key' 'gateway-jwt'
+$mpSigningSecret = New-SigningSecret 'mp-gateway-signing-key' 'mp-gateway-jwt'
+$mpJwtPath = Join-Path $tlsDir 'mp-jwt-secret'
+if (-not (Test-Path -LiteralPath $mpJwtPath)) {
+    $mpJwt = [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+    [System.IO.File]::WriteAllText($mpJwtPath, $mpJwt)
+}
+$mpSecret = @"
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mp-api-secret
+type: Opaque
+data:
+  JWT_SECRET: $(To-Base64 ([System.IO.File]::ReadAllBytes($mpJwtPath)))
+"@
+
+$content = (@($dbSecret, $securitySecret, $signingSecret, $mpSigningSecret, $mpSecret) + $tlsDocuments) -join "`n---`n"
 [System.IO.File]::WriteAllText($outputPath, $content, [System.Text.UTF8Encoding]::new($false))
 Write-Host "Generated $outputPath"

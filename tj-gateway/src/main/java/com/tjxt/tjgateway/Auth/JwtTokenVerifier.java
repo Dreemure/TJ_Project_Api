@@ -11,6 +11,7 @@ import com.tjxt.tjcommon.Constants.ErrorInfo;
 import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
 import com.tjxt.tjcommon.Model.Response.R;
 import com.tjxt.tjgateway.Config.AuthProperties;
+import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -35,10 +36,29 @@ public class JwtTokenVerifier {
     /** 与 boundKey 绑定的验签器，公钥变化时重建 */
     private volatile JWTVerifier verifier;
     private volatile RSAPublicKey boundKey;
+    private JWTVerifier delegationVerifier;
 
     public JwtTokenVerifier(JwksPublicKeyProvider keyProvider, AuthProperties authProperties) {
         this.keyProvider = keyProvider;
         this.authProperties = authProperties;
+    }
+
+    @PostConstruct
+    void configureDelegationVerifier() {
+        RSAPublicKey key = keyProvider.getMpPublicKey();
+        if (key == null) {
+            return;
+        }
+        delegationVerifier = JWT.require(Algorithm.RSA256(key, null))
+                .withIssuer(AuthConstants.MP_GATEWAY_ISSUER)
+                .withAudience(AuthConstants.MP_GATEWAY_AUDIENCE)
+                .withClaimPresence("exp")
+                .withClaim(AuthConstants.CLAIM_TOKEN_TYPE, AuthConstants.TOKEN_TYPE_ACCESS)
+                .withClaim(AuthConstants.CLAIM_TYPE, 2)
+                .withClaim(AuthConstants.CLAIM_ROLE_ID, 2L)
+                .withClaim(AuthConstants.CLAIM_ROLE_NAME, "student")
+                .withClaim(AuthConstants.CLAIM_LOGIN_SCOPE, AuthConstants.LOGIN_SCOPE_USER)
+                .build();
     }
 
     /**
@@ -49,6 +69,13 @@ public class JwtTokenVerifier {
      */
     public R<LoginUserDTO> verify(String token) {
         if (!StringUtils.hasText(token)) {
+            return R.error(ErrorInfo.Code.INVALID_TOKEN, ErrorInfo.Msg.INVALID_TOKEN);
+        }
+        try {
+            if (AuthConstants.MP_GATEWAY_ISSUER.equals(JWT.decode(token).getIssuer())) {
+                return verifyDelegation(token);
+            }
+        } catch (JWTVerificationException e) {
             return R.error(ErrorInfo.Code.INVALID_TOKEN, ErrorInfo.Msg.INVALID_TOKEN);
         }
         JWTVerifier jwtVerifier = verifier();
@@ -79,6 +106,17 @@ public class JwtTokenVerifier {
             log.warn("token 解析异常：{}", e.getMessage());
             return R.error(ErrorInfo.Code.INVALID_TOKEN, ErrorInfo.Msg.INVALID_TOKEN);
         }
+    }
+
+    private R<LoginUserDTO> verifyDelegation(String token) {
+        if (delegationVerifier == null) {
+            return R.error(ErrorInfo.Code.INVALID_TOKEN, ErrorInfo.Msg.INVALID_TOKEN);
+        }
+        R<LoginUserDTO> result = toResult(delegationVerifier.verify(token));
+        if (result.success()) {
+            result.getData().setDelegated(true);
+        }
+        return result;
     }
 
     /**
@@ -115,7 +153,7 @@ public class JwtTokenVerifier {
     private R<LoginUserDTO> toResult(DecodedJWT jwt) {
         // refresh token 不能当 access token 使用（有效期更长，只能用于换取新的 access token）
         String tokenType = jwt.getClaim(AuthConstants.CLAIM_TOKEN_TYPE).asString();
-        if (StringUtils.hasText(tokenType) && !AuthConstants.TOKEN_TYPE_ACCESS.equals(tokenType)) {
+        if (jwt.getExpiresAt() == null || !AuthConstants.TOKEN_TYPE_ACCESS.equals(tokenType)) {
             log.debug("token 类型不是 access：{}", tokenType);
             return R.error(ErrorInfo.Code.INVALID_TOKEN, ErrorInfo.Msg.INVALID_TOKEN);
         }
@@ -131,6 +169,11 @@ public class JwtTokenVerifier {
         user.setLoginScope(StringUtils.hasText(loginScope)
                 ? loginScope : AuthConstants.LOGIN_SCOPE_USER);
         user.setSessionId(jwt.getClaim(AuthConstants.CLAIM_SESSION_ID).asString());
+        Long authenticatedAt = jwt.getClaim(AuthConstants.CLAIM_AUTHENTICATED_AT).asLong();
+        if (authenticatedAt == null && jwt.getIssuedAt() != null) {
+            authenticatedAt = jwt.getIssuedAt().getTime();
+        }
+        user.setAuthenticatedAt(authenticatedAt);
         return R.ok(user);
     }
 

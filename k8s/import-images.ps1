@@ -1,57 +1,67 @@
+#Requires -Version 7.2
+[CmdletBinding()]
 param(
-    [string]$NodeContainer = 'desktop-control-plane',
-    [switch]$IncludeIngress
+    [Parameter(Mandatory)]
+    [string]$Context,
+    [Parameter(Mandatory)]
+    [ValidateNotNullOrEmpty()]
+    [string[]]$Images,
+    [string]$NodeContainer = 'desktop-control-plane'
 )
 
 $ErrorActionPreference = 'Stop'
 
-$images = @(
-    'tj/tj-gateway:dev',
-    'tj/tj-auth:dev',
-    'tj/tj-user:dev',
-    'tj/tj-course:dev',
-    'tj/tj-data:dev',
-    'tj/tj-exam:dev',
-    'tj/tj-learning:dev',
-    'tj/tj-media:dev',
-    'tj/tj-message:dev',
-    'tj/tj-pay:dev',
-    'tj/tj-trade:dev',
-    'tj/tj-search:dev',
-    'tj/tj-remark:dev',
-    'tj/tj-promotion:dev',
-    'tj/tj-aigc:dev',
-    'tj/seata-server:2.5.0-mysql',
-    'tj/tj-elasticsearch:dev',
-    'tj/tj-mp-api:dev',
-    'tj/tj-portal:dev',
-    'tj/tj-admin:dev',
-    'tj/tj-canal-adapter:dev'
-)
-
-if ($IncludeIngress) {
-    $images += @(
-        'registry.k8s.io/ingress-nginx/controller:v1.13.3',
-        'registry.k8s.io/ingress-nginx/kube-webhook-certgen:v1.6.3'
-    )
+function Invoke-ImageTool {
+    param([string]$Tool)
+    & $Tool @args
+    if ($LASTEXITCODE -ne 0) { throw "$Tool $($args -join ' ') failed (exit $LASTEXITCODE)." }
 }
 
-$node = & docker inspect $NodeContainer --format '{{.State.Running}}'
-if ($LASTEXITCODE -ne 0 -or $node.Trim() -ne 'true') {
-    throw "Node container '$NodeContainer' is not running. Use -NodeContainer for a different Docker Desktop node."
-}
+switch -Wildcard ($Context) {
+    'kind-*' {
+        $clusterName = $Context.Substring(5)
+        $dockerApi = [version](Invoke-ImageTool docker version --format '{{.Server.APIVersion}}')
+        if ($dockerApi -lt [version]'1.48') {
+            Invoke-ImageTool kind load docker-image --name $clusterName @Images
+            break
+        }
 
-foreach ($image in $images) {
-    & docker image inspect $image *> $null
-    if ($LASTEXITCODE -ne 0) {
-        throw "Image '$image' is missing. Build it or pull it before importing."
+        # Docker's containerd store can keep a multi-platform index with only the host's layers.
+        # Export that platform so kind can import the complete archive.
+        $platform = Invoke-ImageTool docker version --format '{{.Server.Os}}/{{.Server.Arch}}'
+        $archive = Join-Path ([System.IO.Path]::GetTempPath()) "tj-kind-images-$([guid]::NewGuid()).tar"
+        Write-Host "==> Loading $($Images.Count) $platform images into kind cluster '$clusterName'"
+        try {
+            Invoke-ImageTool docker image save --platform $platform --output $archive @Images
+            Invoke-ImageTool kind load image-archive --name $clusterName $archive
+        }
+        finally {
+            Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+        }
     }
-
-    Write-Host "==> Importing $image"
-    & cmd.exe /d /s /c "docker save $image | docker exec -i $NodeContainer ctr -n k8s.io images import -"
-    if ($LASTEXITCODE -ne 0) {
-        throw "Failed to import '$image' into '$NodeContainer'."
+    'docker-desktop' {
+        $desktopNode = & docker container inspect $NodeContainer --format '{{.State.Running}}' 2>$null
+        if ($LASTEXITCODE -ne 0 -or $desktopNode -ne 'true') {
+            throw "Docker Desktop kind node '$NodeContainer' is unavailable. For a shared image store use -ImageSource Preloaded."
+        }
+        $archive = Join-Path ([System.IO.Path]::GetTempPath()) "tj-images-$([guid]::NewGuid()).tar"
+        $nodeArchive = "/tmp/tj-images-$([guid]::NewGuid()).tar"
+        try {
+            Invoke-ImageTool docker save --output $archive @Images
+            Invoke-ImageTool docker cp $archive "${NodeContainer}:$nodeArchive"
+            Invoke-ImageTool docker exec $NodeContainer ctr -n k8s.io images import $nodeArchive
+        }
+        finally {
+            Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+            & docker exec $NodeContainer rm -f $nodeArchive | Out-Null
+        }
+    }
+    default {
+        if (-not (Get-Command minikube -ErrorAction SilentlyContinue)) {
+            throw "Unsupported local context '$Context'. Use -ImageSource Registry or load the images and use -ImageSource Preloaded."
+        }
+        foreach ($image in $Images) {
+            Invoke-ImageTool minikube -p $Context image load --daemon --overwrite=true $image
+        }
     }
 }
-
-Write-Host 'Kubernetes node images are ready.'

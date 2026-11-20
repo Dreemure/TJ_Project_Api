@@ -46,6 +46,7 @@ public class AuthProperties {
         /** Refresh Token 有效期 */
         private Duration refreshTtl = Duration.ofDays(7);
         private Duration rememberMeTtl = Duration.ofDays(7);
+        private boolean cookieSecure = false;
     }
 
     @Getter

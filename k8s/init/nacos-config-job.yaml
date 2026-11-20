@@ -7,6 +7,7 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   backoffLimit: 3
+  activeDeadlineSeconds: 600
   ttlSecondsAfterFinished: 86400
   template:
     metadata:
@@ -14,11 +15,23 @@ spec:
         app.kubernetes.io/name: tj-nacos-config-init
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
       restartPolicy: Never
       containers:
         - name: publish-config
           image: mcr.microsoft.com/powershell:7.4-ubuntu-22.04
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: NACOS_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: NACOS_USERNAME
+            - name: NACOS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: NACOS_PASSWORD
           command:
             - /bin/bash
             - -c
@@ -26,8 +39,8 @@ spec:
               set -e
               pwsh -File /nacos/import-nacos.ps1 \
                 -Server http://tj-nacos:8848 \
-                -Username nacos \
-                -Password nacos \
+                -Username "$NACOS_USERNAME" \
+                -Password "$NACOS_PASSWORD" \
                 -Namespace public \
                 -Group DEFAULT_GROUP \
                 -WaitSeconds 240

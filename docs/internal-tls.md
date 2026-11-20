@@ -1,4 +1,4 @@
-# 内网链路 TLS / mTLS 改造清单（不动业务代码、不动前端、不动鉴权模型）
+# 内网链路 TLS / mTLS 改造记录
 
 > 目的：把"数据传输安全"补齐到 HTTPS 真正覆盖不到的内网那几跳。
 > 适用前提：**前端请求方式不变**（仍然只调网关同一个域名、只带 `Authorization` 头），
@@ -10,20 +10,21 @@
 > **无法使用客户端证书** —— 与服务间的问题不同，因此手段也不同。
 > 见 [`request-signing.md`](request-signing.md)；两者的分工见
 > [`security-rollout.md`](security-rollout.md) §5 的修订说明。
+>
+> 当前 Kubernetes 部署的证书生成和验收步骤见 [安全加固落地说明](security-hardening.md) 与 [部署手册](kubernetes-deployment.md)。
 
 ---
 
 ## 1. 为什么需要这一步
 
-HTTPS 的保护范围**只到 TLS 终止点为止**。本项目外部 HTTPS 终止在 Nginx Proxy Manager，
-终止点之后的链路目前都是明文：
+下表记录内网加密改造前的链路。当前 Kubernetes 可用 Ingress 终止公网 HTTPS，网关与业务服务通过内部 TLS 通信。
 
 | 内网跳                                   | 现状                                                      | 风险                                                     | 处理                                             |
 | ---------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------ |
 | 网关 → auth 的 `/jwks`（取验签公钥）     | 曾是明文 `http://host:port/jwks`                          | 中间人替换"验签公钥"→ 可伪造任意 token（比不验签更危险） | **已修**：网关默认改用本地公钥；明文拉取默认拒绝 |
 | 网关 → 各业务服务的 HTTP 路由（`lb://`） | 明文                                                      | 内网可窃听/改包；Token 也会被内网看到                    | 本清单第 2/3 步                                  |
 | 服务 ↔ 服务的 gRPC（`HTTP 端口 + 1000`） | 明文，且身份头 `user-info` 是**明文 JSON 且服务端零校验** | 谁能连上 gRPC 端口就能冒充任意用户                       | 本清单第 3 步（mTLS 是这条的前提）               |
-| 外部 → 网关                              | HTTPS（NPM 终止）                                         | —                                                        | 保持；建议补 HSTS + http→https 跳转              |
+| 外部 → 网关                              | 公网入口终止 HTTPS                                         | —                                                        | Kubernetes 可由 Ingress 终止 TLS                |
 
 结论：**"只靠 HTTPS"要成立，前提是 HTTPS 铺满每一跳**；否则内网任意一个被突破的容器/进程
 都能改包、甚至直接伪造身份。**服务之间**这里不做请求签名 —— 传输层（mTLS）已经把
@@ -38,11 +39,9 @@ HTTPS 的保护范围**只到 TLS 终止点为止**。本项目外部 HTTPS 终�
 
 1. **验签公钥钉在网关本地** —— 已完成：`tj.auth.jwt.public-key-path: classpath:keys/public_key.pem`
    （生产建议与 auth 共用挂载文件：`file:/app/keys/public_key.pem`）。
-2. **服务端口不要发布到宿主机**：`server.port` / gRPC 端口只在容器/内网可达，
-   外部只能经网关进入（`docker-compose.yaml` 里暴露的端口逐个过一遍，业务服务不 publish）。
-3. **Nacos 必须开认证**（已开：`NACOS_AUTH_ENABLE=true`），并更换默认口令（`nacos/nacos` 仍是默认值）。
-4. **数据库/缓存/中间件口令**：`docker-compose.yaml` 里 MySQL `root/root`、Redis 无密码等
-   都是默认值，生产必须换成随机强口令 + 不发布端口。
+2. 业务 HTTP 和 gRPC 使用集群内 Service。管理端口使用 `kubectl -n tj port-forward`。
+3. Nacos 启用认证。集群内学习环境凭据由 Kubernetes Secret 提供。
+4. 数据库账户通过初始化 Job 创建。业务 Pod 从单独的 Secret 键读取各自的数据库密码。
 
 ---
 
@@ -50,23 +49,11 @@ HTTPS 的保护范围**只到 TLS 终止点为止**。本项目外部 HTTPS 终�
 
 ### 3.1 生成内部 CA 与各服务证书（一次性）
 
-```bash
-# 1) 内部 CA（私钥只留在部署机 / 密钥管理系统，不进仓库）
-openssl req -x509 -newkey rsa:3072 -sha256 -days 3650 -nodes \
-  -keyout internal-ca.key -out internal-ca.crt \
-  -subj "/CN=tjxt-internal-ca"
-
-# 2) 每个服务一张证书，SAN 必须包含它的 DNS 名（= Nacos 服务名，服务间按名字互访）
-gen_svc_cert() {
-  SVC=$1
-  openssl req -newkey rsa:2048 -nodes -keyout ${SVC}.key -out ${SVC}.csr \
-    -subj "/CN=${SVC}"
-  printf "subjectAltName=DNS:%s,DNS:%s.tj-spring,DNS:localhost,IP:127.0.0.1\n" "$SVC" "$SVC" > ${SVC}.ext
-  openssl x509 -req -in ${SVC}.csr -CA internal-ca.crt -CAkey internal-ca.key \
-    -CAcreateserial -days 825 -sha256 -extfile ${SVC}.ext -out ${SVC}.crt
-}
-for s in auth-service user-service course-service trade-service gateway-service; do gen_svc_cert $s; done
+```powershell
+./k8s/generate-security-secrets.ps1
 ```
+
+服务证书的 SAN 包含 Kubernetes Service 使用的短 DNS 名。每个 Pod 挂载与其服务身份对应的 Secret。
 
 ### 3.2 每个服务装载证书（SSL Bundle，PEM 形式）
 
@@ -109,7 +96,8 @@ spring:
 
 ### 3.4 网关路由到服务改成 https
 
-> ✅ **本节结论已实测确定**（详见 [`security-rollout.md`](security-rollout.md) §4.1）：
+当前 Kubernetes 部署使用 Service DNS 指定下游 HTTPS 地址及证书校验名称。下面是迁移前基于发现客户端的实验结论（详见 [`security-rollout.md`](security-rollout.md) §4.1）。
+
 >
 > **1. `lb://服务名` 的写法不用改。** `lbs://` 不是真实存在的 scheme
 > （扫描 61 个 spring-cloud jar 零命中），照抄会得到"未知协议"的路由。
@@ -155,7 +143,7 @@ server:
 
 - **先 `optional` 观察**：既能收证书、也放行没证书的调用，看日志确认全部服务都已带证书，再切 `require`。
 - 证书里的 `CN`/SAN 就是**服务身份**，比共享密钥强：不需要在配置里散落服务间口令。
-- 轮换：证书有效期（示例 825 天）与内部 CA 的签发流程要纳入运维日历；建议到期前自动续签并支持双证书过渡。
+- 轮换：叶证书默认有效期为 90 天，操作步骤见 [内部 PKI 运维说明](../docker/tls/README.md)。
 - **gRPC 的 `user-info` 头只有在 mTLS 下才谈得上可信** —— 单向 TLS 只保证"连接加密"，
   不保证"对面是谁"；只有 mTLS 才能确认"这条 gRPC 调用确实来自受信服务"，
   否则任何能连上端口的进程都能自称任意用户。
@@ -171,7 +159,7 @@ server:
 | gRPC 服务端 TLS      | `spring.grpc.server.ssl.enabled`、`.bundle`、`.client-auth`（`NONE/OPTIONAL/REQUIRE`）、`.secure`                                               |
 | gRPC 客户端 TLS      | `spring.grpc.client.channel.<通道名>.ssl.enabled`、`.bundle`                                                                                    |
 
-待你本地确认的一项：网关 `lb://` → https 的写法（`lbs://`）是否在当前 Spring Cloud 版本下生效。
+当前集群的网关与下游握手、业务授权和健康探针按 [Kubernetes 验收步骤](security-rollout.md#当前-kubernetes-验收) 核对。
 
 ---
 

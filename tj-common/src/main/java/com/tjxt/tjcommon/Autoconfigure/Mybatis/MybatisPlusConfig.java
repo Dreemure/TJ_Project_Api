@@ -3,12 +3,15 @@ package com.tjxt.tjcommon.Autoconfigure.Mybatis;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.core.toolkit.PluginUtils;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.*;
 import com.tjxt.tjcommon.Utils.TableNameContext;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.ibatis.executor.statement.StatementHandler;
+import org.apache.ibatis.mapping.SqlCommandType;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -17,6 +20,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
+
+import java.sql.Connection;
 
 /**
  * 注册 MyBatis-Plus 插件与审计字段填充器。
@@ -63,8 +68,16 @@ public class MybatisPlusConfig {
         // 4. 乐观锁
         interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
 
-        // 5. 非法 SQL 拦截
-        interceptor.addInnerInterceptor(new IllegalSQLInnerInterceptor());
+        // 5. 更新和删除继续检查 SQL。后台列表允许不筛选，分页的 SELECT/count 可能没有 WHERE。
+        interceptor.addInnerInterceptor(new IllegalSQLInnerInterceptor() {
+            @Override
+            public void beforePrepare(StatementHandler statement, Connection connection, Integer timeout) {
+                SqlCommandType command = PluginUtils.mpStatementHandler(statement).mappedStatement().getSqlCommandType();
+                if (command == SqlCommandType.UPDATE || command == SqlCommandType.DELETE) {
+                    super.beforePrepare(statement, connection, timeout);
+                }
+            }
+        });
 
         return interceptor;
     }

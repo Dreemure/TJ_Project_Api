@@ -1,0 +1,34 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../apps
+
+patches:
+  - target:
+      kind: Deployment
+      name: user-service
+    patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: user-service
+      spec:
+        template:
+          spec:
+            containers:
+              - name: user-service
+                env:
+                  - name: TJ_USER_DEMO_ADMIN_ENABLED
+                    value: "true"
+                  - name: TJ_USER_DEMO_STUDENT_ENABLED
+                    value: "true"
+  - target:
+      kind: Ingress
+      name: tj-public
+    patch: |
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: tj-public

@@ -7,6 +7,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -21,23 +23,34 @@ spec:
         app.kubernetes.io/name: tj-portal
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: portal
           image: tj/tj-portal:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
           ports:
             - name: http
               containerPort: 80
+          startupProbe:
+            httpGet:
+              path: /index.html
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
           readinessProbe:
             httpGet:
-              path: /
+              path: /index.html
               port: http
-            initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /index.html
               port: http
-            initialDelaySeconds: 15
             periodSeconds: 20
           resources:
             requests:
@@ -70,6 +83,8 @@ metadata:
     app.kubernetes.io/part-of: tj
 spec:
   replicas: 1
+  revisionHistoryLimit: 3
+  minReadySeconds: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -84,23 +99,34 @@ spec:
         app.kubernetes.io/name: tj-admin
         app.kubernetes.io/part-of: tj
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: admin
           image: tj/tj-admin:dev
-          imagePullPolicy: Never
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
           ports:
             - name: http
               containerPort: 80
+          startupProbe:
+            httpGet:
+              path: /index.html
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
           readinessProbe:
             httpGet:
-              path: /
+              path: /index.html
               port: http
-            initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /index.html
               port: http
-            initialDelaySeconds: 15
             periodSeconds: 20
           resources:
             requests:

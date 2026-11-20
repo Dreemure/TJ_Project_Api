@@ -207,7 +207,7 @@ public class WebUtils {
      * @return CookieBuilder
      */
     public static CookieBuilder cookieBuilder(){
-        return new CookieBuilder(getRequest(), getResponse());
+        return new CookieBuilder(getResponse());
     }
 
     /**

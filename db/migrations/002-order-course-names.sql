@@ -1,0 +1,22 @@
+-- Earlier split imports decoded the UTF-8 seed strings as latin1.
+-- Match the seed row and exact damaged bytes to restore its original snapshot.
+SET NAMES utf8mb4;
+
+UPDATE tj_trade.order_detail AS detail
+JOIN (
+    SELECT 2 AS course_id, _utf8mb4'课程2' AS original_name
+    UNION ALL SELECT 3, _utf8mb4'课程3'
+    UNION ALL SELECT 4, _utf8mb4'课程4'
+    UNION ALL SELECT 1549025085494521857, _utf8mb4'java泛型'
+    UNION ALL SELECT 1589905661084430337, _utf8mb4'可能是史上最全的微服务技术栈课程'
+) AS seed ON detail.course_id = seed.course_id
+SET detail.name = seed.original_name, detail.update_time = detail.update_time
+WHERE detail.id IN (
+    1564802575625117697, 1564802575641894913, 1564813681781424129, 1564813681789812737,
+    1564813681798201345, 1564890487339466754, 1564890487347855362, 1564936237138165761,
+    1564936237150748674, 1564966779736895489, 1564966779757867010, 1564972284895084545,
+    1564976544919633921, 1564976544928022530, 1585094425212628994, 1585120177966587905,
+    1585159438023565314, 1585167987554402305, 1589930049877413889, 1597502690467774465
+)
+AND CAST(detail.name AS BINARY) =
+    CAST(CONVERT(CONVERT(CAST(seed.original_name AS BINARY) USING latin1) USING utf8mb4) AS BINARY);

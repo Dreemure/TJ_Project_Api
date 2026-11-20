@@ -141,20 +141,14 @@ Write-Host ''
 # 1. Service inventory
 # ---------------------------------------------------------------------------
 <#
-  The certificate CN must equal the *service name*, because that single name is used for
-  three things in this project and they must agree:
+  The certificate CN must equal the *service name*, which is also used for:
     * Nacos service discovery  -> spring.application.name
     * gRPC channel name        -> spring.grpc.client.channel.<name>.target
-    * compose network DNS name -> the compose service name
-  So the certificate SAN just reuses that same set of names.
 
   Why so many SAN entries:
-    * <svc>                 -> reached by service name inside the compose network (main case)
-    * <svc>.tj-spring       -> fully-qualified form with the custom network name
-    * localhost / 127.0.0.1 -> the DEBUG topology, where services run on the host and only
-                               infrastructure runs in Docker. There clients connect to
-                               127.0.0.1:<port>; omit these SANs and the handshake fails with
-                               a hostname-mismatch error that looks nothing like a config bug.
+    * <svc>                 -> service identity used for certificate verification
+    * <svc>.tj-spring       -> legacy alias kept for existing certificate consumers
+    * localhost / 127.0.0.1 -> local debugging
 #>
 $services = @(
     'gateway-service',

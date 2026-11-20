@@ -1,6 +1,25 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿[CmdletBinding()]
+param([string]$MpApiProject)
+
+$ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
+if (-not $MpApiProject) {
+    $mpCandidates = @(
+        (Join-Path $repoRoot 'TJ_Project_Mp_Api')
+        (Join-Path (Split-Path -Parent $repoRoot) 'TJ_Project_Mp_Api')
+    )
+    $MpApiProject = $mpCandidates | Where-Object {
+        Test-Path (Join-Path $_ 'db/migrations/001_mp_tables.sql') -PathType Leaf
+    } | Select-Object -First 1
+}
+if (-not $MpApiProject) {
+    throw '找不到小程序 API 的数据库迁移文件。请检出 TJ_Project_Mp_Api，或通过 -MpApiProject 指定项目目录。'
+}
+$mpDbInitPath = Join-Path $MpApiProject 'db/migrations/001_mp_tables.sql'
+if (-not (Test-Path -LiteralPath $mpDbInitPath -PathType Leaf)) {
+    throw "找不到小程序 API 的数据库迁移文件 $mpDbInitPath"
+}
 
 function ConvertTo-YamlBlock {
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
@@ -35,30 +54,6 @@ $($entries -join "`n")
 "@
 }
 
-function New-SecretDocument {
-    param(
-        [Parameter(Mandatory)][string]$Name,
-        [Parameter(Mandatory)][hashtable]$Values
-    )
-
-    $entries = foreach ($key in ($Values.Keys | Sort-Object)) {
-        "  ${key}: |-"
-        ConvertTo-YamlBlock -Text ([string]$Values[$key])
-    }
-
-    return @"
-apiVersion: v1
-kind: Secret
-metadata:
-  name: $Name
-  labels:
-    app.kubernetes.io/part-of: tj
-type: Opaque
-stringData:
-$($entries -join "`n")
-"@
-}
-
 function Split-SqlChunks {
     param(
         [Parameter(Mandatory)][string]$Text,
@@ -80,6 +75,7 @@ function Split-SqlChunks {
         if ($current.Length -ge $MaxChars -and $trimmed.EndsWith(';')) {
             $chunks.Add($current.ToString())
             [void]$current.Clear()
+            [void]$current.AppendLine('SET NAMES utf8mb4;')
             if ($currentDatabaseStatement) {
                 [void]$current.AppendLine($currentDatabaseStatement)
             }
@@ -102,6 +98,44 @@ Get-ChildItem $nacosDirectory -File |
         $nacosFiles[$_.Name] = Get-Content -Raw -Encoding utf8 $_.FullName
     }
 
+# A Nacos instance can advertise a Pod IP, whereas the service certificate
+# identifies its Kubernetes Service. Use the Service DNS name for gateway
+# traffic and let Kubernetes select a ready backend.
+$gatewayConfig = $nacosFiles['gateway-service.yaml'] -replace "`r`n", "`n"
+$routePattern = '(?m)^([ \t]+)uri: lb://([a-z0-9-]+)(?:[ \t]+#.*)?\n\1predicates: \[Path=(/[a-z0-9-]+)/\*\*\](?:[ \t]+#.*)?$'
+$swaggerRoutes = [ordered]@{}
+$gatewayConfig = [regex]::Replace($gatewayConfig, $routePattern, {
+    param($route)
+
+    $indent = $route.Groups[1].Value
+    $service = $route.Groups[2].Value
+    $prefix = $route.Groups[3].Value
+    $serviceConfig = $nacosFiles["$service.yaml"]
+    $port = [regex]::Match($serviceConfig, '(?m)^server:\r?\n  port: ([0-9]+)\s*$')
+    if (-not $port.Success) {
+        throw "Cannot find the HTTP port for $service in its Nacos configuration."
+    }
+    if (-not $swaggerRoutes.Contains($service)) {
+        $swaggerRoutes[$service] = $prefix
+    }
+    return "${indent}uri: https://${service}:$($port.Groups[1].Value)`n${indent}predicates: [Path=$prefix/**]"
+})
+if ($swaggerRoutes.Count -eq 0 -or $gatewayConfig -match '(?m)^[ \t]+uri: lb://') {
+    throw 'Some Nacos gateway routes could not be converted to Kubernetes Service URLs.'
+}
+
+# Knife4j's automatic aggregation only considers lb:// routes.
+$swaggerConfig = foreach ($service in $swaggerRoutes.Keys) {
+    $prefix = $swaggerRoutes[$service]
+    "      - name: $service"
+    "        service-name: $service"
+    "        url: $prefix/v3/api-docs"
+    "        context-path: $prefix"
+}
+$knife4jConfig = "knife4j:`n  gateway:`n    enabled: true`n    strategy: manual`n    routes:`n" + ($swaggerConfig -join "`n")
+$gatewayConfig = $gatewayConfig -replace '(?m)^knife4j:\n(?:[ \t]+[^\n]*\n)+', ($knife4jConfig + "`n")
+$nacosFiles['gateway-service.yaml'] = $gatewayConfig
+
 $schemaChunks = Split-SqlChunks -Text (Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'db/schema.sql'))
 $databaseInitDocuments = for ($i = 0; $i -lt $schemaChunks.Count; $i++) {
     New-ConfigMapDocument -Name ("database-init-sql-{0:D2}" -f ($i + 1)) -Files @{
@@ -109,20 +143,11 @@ $databaseInitDocuments = for ($i = 0; $i -lt $schemaChunks.Count; $i++) {
     }
 }
 
-$mpDbInitPath = Join-Path $repoRoot 'TJ_Project_Mp_Api/db/migrations/001_mp_tables.sql'
-$mpDbDocuments = if (Test-Path $mpDbInitPath) {
-    @(New-ConfigMapDocument -Name 'mp-db-init' -Files @{
-        '001_mp_tables.sql' = Get-Content -Raw -Encoding utf8 $mpDbInitPath
-    })
-} else {
-    @(New-ConfigMapDocument -Name 'mp-db-init' -Files @{
-        '001_mp_tables.sql' = 'SELECT 1;'
-    })
-}
-
 $documents = @(
     $databaseInitDocuments
-    $mpDbDocuments
+    (New-ConfigMapDocument -Name 'mp-db-init' -Files @{
+        '001_mp_tables.sql' = Get-Content -Raw -Encoding utf8 $mpDbInitPath
+    }),
     (New-ConfigMapDocument -Name 'nacos-config-source' -Files $nacosFiles),
     (New-ConfigMapDocument -Name 'seata-config' -Files @{
         'application.yml' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'docker/seata/application.yml')
@@ -146,16 +171,10 @@ $documents = @(
     }),
     (New-ConfigMapDocument -Name 'db-service-users' -Files @{
         'init-service-users.sh' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'docker/mysql/init-service-users.sh')
-    }),
-    (New-SecretDocument -Name 'mp-api-secret' -Values @{
-        JWT_SECRET = 'mp-dev-only-change-me-3e9f98a945c141189560e775ae3098f5'
-        MYSQL_PASSWORD = 'root'
-        REDIS_PASSWORD = ''
-        WX_MINIAPP_APPID = ''
-        WX_MINIAPP_SECRET = ''
-    }),
-    (New-SecretDocument -Name 'gateway-signing-key' -Values @{
-        'private_key.pem' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'tj-auth/src/main/resources/keys/private_key.pem')
+        '001-course-evaluation-replies.sql' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'db/migrations/001-course-evaluation-replies.sql')
+        '002-order-course-names.sql' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'db/migrations/002-order-course-names.sql')
+        '003-today-metrics.sql' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'db/migrations/003-today-metrics.sql')
+        '004-dashboard-metrics.sql' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'db/migrations/004-dashboard-metrics.sql')
     })
 )
 

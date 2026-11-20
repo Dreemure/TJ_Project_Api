@@ -7,7 +7,7 @@
 
 ## 1. 先说结论：原来的配置有两个问题
 
-改造前，`docker-compose.yaml` 里 15 个服务统一写死了 `JAVA_TOOL_OPTIONS: '-Xmx512m'`，
+早期部署给 15 个服务统一设置了 `JAVA_TOOL_OPTIONS: '-Xmx512m'`，
 并且**没有任何容器内存限制**。两个问题：
 
 ### 问题一：硬编码 `-Xmx` 让"容器内存限制"失去意义
@@ -120,22 +120,17 @@ JDK 25 默认 **G1**，对 200~400MB 的堆完全够用，且延迟表现优于 
 - 没有 `limits.memory` 时，`MaxRAMPercentage=60` 会算出 39GB 堆；
 - 有了上限，同一个参数就变得安全且可预测。
 
-```bash
-# 想自己复现（需要本地有 eclipse-temurin:25-jre）
-docker run --rm --memory=384m eclipse-temurin:25-jre \
-  java -XX:MaxRAMPercentage=55 -XX:+PrintFlagsFinal -version 2>&1 | grep -i maxheap
-```
+可使用当前 JVM 的启动日志和 Pod 内存限制复核，再按工作负载独立调整。
 
 ---
 
 ## 4. 怎么调一个服务的内存
 
 1. **先看真实占用**再动，不要凭感觉：
-   ```bash
-   docker stats --no-stream          # 看 MEM USAGE / MEM LIMIT
-   # 或看持续峰值：
-   docker stats TJ-course
-   ```
+   ~~~bash
+   kubectl -n tj top pods             # 集群装有 Metrics Server 时
+   kubectl -n tj describe pod <pod>   # 查看资源限制与终止原因
+   ~~~
    关注两点：**堆**是否接近上限（GC 频繁）、**非堆**是否逼近"上限 − 堆"。
 
 2. **堆不够的信号**：GC 日志里 Full GC 频繁、`OutOfMemoryError: Java heap space`。
@@ -161,15 +156,15 @@ JAVA_TOOL_OPTIONS: '... -Xlog:gc*:file=/tmp/gc.log:time,uptime,level,tags:fileco
 
 ## 5. 其他启动与运行时手段
 
-| 手段 | 收益 | 为什么暂不做 |
+| 手段 | 收益 | 项目配置 |
 | :--- | :--- | :--- |
-| **JDK 25 AOT cache**（`-XX:AOTCache`） | 缓存类加载、链接和初始方法画像，缩短启动预热 | **已启用**；需要在镜像构建期训练，且 JDK、classpath、CPU 架构必须匹配 |
+| **JDK 25 AOT cache**（`-XX:AOTCache`） | 缓存类加载、链接和初始方法画像，缩短启动预热 | 构建镜像时离线训练，镜像构建通过严格加载检查后才会完成 |
 | **分层编译调优**（`-XX:TieredStopAtLevel=1`） | 启动更快 | 会牺牲稳态性能，只适合"启动即销毁"的场景 |
-| **`-XX:ActiveProcessorCount=N`** | 限制 JVM 看到的核数 | 容器已按 cgroup 正确上报 CPU；手工限制反而拖慢启动 |
+| **`-XX:ActiveProcessorCount=N`** | 限制 JVM 按 CPU 核数初始化的线程池 | Kubernetes 学习环境设置为 4，降低大核数节点上的线程内存开销 |
 
 ### JDK 25 AOT cache（本项目已启用）
 
-运行参数由 Compose / K8s 统一注入：
+运行参数由 Kubernetes 统一注入：
 
 ```text
 -XX:AOTCache=/app/aot/app.aot
@@ -177,9 +172,9 @@ JAVA_TOOL_OPTIONS: '... -Xlog:gc*:file=/tmp/gc.log:time,uptime,level,tags:fileco
 
 构建流程在 [`docker/Dockerfile.service`](../docker/Dockerfile.service) 中：
 
-1. 用 `eclipse-temurin:25-jdk` 拆开 Spring Boot fat Jar；
-2. 以一次 Spring context-refresh 作为训练运行，生成 `/app/aot/app.aot`；
-3. 运行镜像只加载缓存，不重新训练。
+1. JDK 阶段用 `jar` 拆开 Spring Boot fat Jar。
+2. 训练阶段和最终镜像从同一个 Temurin 25.0.5+8 JRE 阶段继承。训练在隔离网络的环境里生成 `/app/aot/app.aot`，以 Spring context refresh 为目标。依赖外部中间件的服务可能只录到部分启动过程，构建日志会记录训练退出码。
+3. 最终镜像用应用的完整 classpath 和 `-XX:AOTMode=on -Xlog:aot=info` 检查缓存能否加载。检查失败会中断镜像构建。
 
 这里必须使用普通 classpath（`classes.jar + lib/*.jar`），不能直接
 `java -jar app.jar`。实测 JDK 25 + Spring Boot 4 在复用缓存时，嵌套 Jar 启动器
@@ -188,9 +183,20 @@ JAVA_TOOL_OPTIONS: '... -Xlog:gc*:file=/tmp/gc.log:time,uptime,level,tags:fileco
 
 AOT cache 不是跨版本通用的文件：
 
-- 构建 JDK 与运行 JDK 必须是同一版本/构建号，默认都是 Temurin 25+36；
-- 应用 Jar 或依赖变化后必须重新构建镜像和缓存；
-- 缓存训练的线程数、CPU 架构应与目标环境一致。
+- 训练和生产运行需要相同的 Java 运行时文件。即使 Temurin JDK 和 JRE 的构建号相同，二者的 `lib/modules` 也可能不同。
+- 应用 Jar、依赖或 Java 运行时变化后，重新构建镜像和缓存。
+- 训练与默认 Kubernetes 配置都使用 `-XX:ActiveProcessorCount=4`。在目标 CPU 架构上构建相应镜像。
+
+验证 Pod 时可临时在 `JDK_JAVA_OPTIONS` 里追加 `-XX:AOTMode=on -Xlog:aot=info`，用启动日志确认 `Using AOT-linked classes: true`。对照组用同一镜像和资源限制，将 `AOTMode` 改为 `off`。分别比较容器启动到 Pod Ready 的时间和 Spring Boot 的启动耗时。
+
+2026-11-19 在单节点 kind 学习集群对网关和课程服务各测了一次开、关。两组都使用同一份试点镜像 `aot-runtime-v1`，开启组的 Pod 均确认加载了预链接类。
+
+| 服务 | Spring Boot 启动（关 → 开） | Pod Ready（关 → 开） |
+| :--- | :--- | :--- |
+| 网关 | 3.564 秒 → 1.914 秒 | 5 秒 → 5 秒 |
+| 课程 | 6.910 秒 → 5.665 秒 | 10 秒 → 10 秒 |
+
+两种模式在相同的探针检查轮次就绪。Spring 启动日志记录的耗时更细，这组单次结果只代表本次试点。
 
 这份构建期缓存属于“基线训练”，已经能覆盖 Spring、HTTP/Netty、代理和大部分
 框架类的加载。若要把收益继续做大，可在发布流水线里启动应用并跑一遍真实业务流量，

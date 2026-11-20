@@ -7,59 +7,66 @@ import com.tjxt.tjdata.Model.Dto.Top10DataSetDTO;
 import com.tjxt.tjdata.Model.Po.CourseInfo;
 import com.tjxt.tjdata.Model.Vo.Top10DataVO;
 import com.tjxt.tjdata.Service.ITop10Service;
-import com.tjxt.tjdata.Utils.DataUtils;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
+@RequiredArgsConstructor
 public class ITop10ServiceImpl implements ITop10Service {
+    private static final RowMapper<CourseInfo> COURSE_ROW = (row, index) -> {
+        CourseInfo course = new CourseInfo();
+        course.setName(row.getString("name"));
+        course.setCategory(row.getString("category"));
+        course.setNewStuNum(row.getInt("student_count"));
+        course.setOrderAmount(row.getDouble("paid_amount_cents"));
+        return course;
+    };
 
-    @Autowired
-    private StringRedisTemplate redisTemplate;
+    private final StringRedisTemplate redisTemplate;
+    private final JdbcTemplate jdbcTemplate;
 
     @Override
     public Top10DataVO getTop10Data() {
-        // 1.数据redis存储key
-        String key = RedisConstants.KEY_TOP10 + DataUtils.getVersion(1);
-        // 2.获取数据
-        Object originData = redisTemplate.opsForValue().get(key);
-        // 2.1.数据判空
-        if (originData == null) {
-            return new Top10DataVO();
+        String snapshot = redisTemplate.opsForValue().get(RedisConstants.KEY_TOP10 + "0");
+        Top10DataVO result = new Top10DataVO();
+        if (snapshot != null) {
+            List<CourseInfo> rows = JsonUtils.toList(snapshot, CourseInfo.class);
+            result.setHot(rows.stream().filter(row -> row.getNewStuNum() != null && row.getNewStuNum() > 0)
+                    .sorted(Comparator.comparing(CourseInfo::getNewStuNum).reversed()).limit(10).toList());
+            result.setHotSales(rows.stream().filter(row -> row.getOrderAmount() != null && row.getOrderAmount() > 0)
+                    .sorted(Comparator.comparing(CourseInfo::getOrderAmount).reversed()).limit(10).toList());
+            return result;
         }
-        // 3.数据转换成课程信息
-        List<CourseInfo> data = JsonUtils.toList(originData.toString(), CourseInfo.class);
-        // 4.数据组装
-        Top10DataVO top10DataVO = new Top10DataVO();
-        // 4.1.设置热门课程
-        top10DataVO.setHot(data.stream()
-                .sorted(Comparator.comparing(CourseInfo::getNewStuNum).reversed())
-                .limit(10)
-                .collect(Collectors.toList()));
-        // 4.2.设置热销课程
-        top10DataVO.setHotSales(data.stream()
-                .sorted(Comparator.comparing(CourseInfo::getOrderAmount).reversed())
-                .limit(10)
-                .collect(Collectors.toList()));
-        return top10DataVO;
+
+        String cached = redisTemplate.opsForValue().get(RedisConstants.KEY_TOP10_AGGREGATE);
+        if (cached != null) {
+            return JsonUtils.toBean(cached, Top10DataVO.class);
+        }
+
+        result.setHot(jdbcTemplate.query("""
+                SELECT name, category, student_count, paid_amount_cents FROM dashboard_course_totals
+                WHERE student_count > 0 ORDER BY student_count DESC, course_id LIMIT 10
+                """, COURSE_ROW));
+        result.setHotSales(jdbcTemplate.query("""
+                SELECT name, category, student_count, paid_amount_cents FROM dashboard_course_totals
+                WHERE paid_amount_cents > 0 ORDER BY paid_amount_cents DESC, course_id LIMIT 10
+                """, COURSE_ROW));
+        redisTemplate.opsForValue().set(RedisConstants.KEY_TOP10_AGGREGATE,
+                JsonUtils.toJsonStr(result), Duration.ofSeconds(30));
+        return result;
     }
 
     @Override
     public void setTop10Data(Top10DataSetDTO top10DataSetDTO) {
-        // 1.数据redis存储key
         String key = RedisConstants.KEY_TOP10 + top10DataSetDTO.getVersion();
-        // 2.数据转化
-        List<CourseInfo> courseInfoList = BeanUtils.copyList(top10DataSetDTO.getData(), CourseInfo.class);
-
-        //3.新增或重置数据
-        redisTemplate.opsForValue().set(
-                key,
-                JsonUtils.toJsonStr(courseInfoList)
-        );
+        List<CourseInfo> rows = BeanUtils.copyList(top10DataSetDTO.getData(), CourseInfo.class);
+        redisTemplate.opsForValue().set(key, JsonUtils.toJsonStr(rows));
     }
 }

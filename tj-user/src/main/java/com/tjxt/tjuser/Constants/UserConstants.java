@@ -14,6 +14,9 @@ public interface UserConstants {
     /** 新增用户（员工/老师）以及重置密码时使用的默认密码 */
     String DEFAULT_PASSWORD = "123456";
 
+    long INITIAL_ADMIN_ID = 1L;
+    String DEMO_ADMIN_PASSWORD = "admin";
+
     /** 学生角色id（与 auth 服务 tj_auth.role 中的记录对应） */
     Long STUDENT_ROLE_ID = 2L;
     /** 学生角色名称，用于 myInfo 直接给出角色名，省一次远程调用 */

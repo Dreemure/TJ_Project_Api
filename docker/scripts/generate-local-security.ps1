@@ -43,7 +43,6 @@ if ((Test-Path $envFile) -and -not $Force) {
     )
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add('# 本文件由 docker/scripts/generate-local-security.ps1 生成，禁止提交。')
-    $lines.Add("TJ_MYSQL_ROOT_PASSWORD=$(New-DatabasePassword)")
     foreach ($service in $services) {
         $lines.Add("TJ_${service}_DB_PASSWORD=$(New-DatabasePassword)")
     }
@@ -69,20 +68,6 @@ if ($LASTEXITCODE -ne 0) {
 & (Join-Path $tlsDir 'manage-internal-crl.ps1') -Generate
 if ($LASTEXITCODE -ne 0) {
     throw '内部 CRL 生成失败'
-}
-
-$services = @(
-    'gateway-service', 'auth-service', 'user-service', 'course-service', 'data-service',
-    'exam-service', 'learning-service', 'media-service', 'message-service', 'pay-service',
-    'trade-service', 'search-service', 'remark-service', 'promotion-service'
-)
-foreach ($service in $services) {
-    $runtimeDir = Join-Path $tlsDir "runtime/$service"
-    New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
-    Copy-Item -LiteralPath (Join-Path $tlsDir 'internal-ca.crt') -Destination $runtimeDir -Force
-    Copy-Item -LiteralPath (Join-Path $tlsDir 'internal-ca.crl') -Destination $runtimeDir -Force
-    Copy-Item -LiteralPath (Join-Path $tlsDir "$service.crt") -Destination $runtimeDir -Force
-    Copy-Item -LiteralPath (Join-Path $tlsDir "$service.key") -Destination $runtimeDir -Force
 }
 
 Write-Host '[+] 本地安全材料已就绪'

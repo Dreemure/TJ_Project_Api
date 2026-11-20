@@ -68,7 +68,7 @@
 | **支付回调验签** | `IPayNotifyVerifier` / `PayNotifyVerifier` 用渠道密钥验签 | 没有"信任回调就算成功"的低级错误 |
 | **内部 PKI 的证书实践正确** | CA RSA-3072 + 叶子 ECDSA P-256、EKU 含 clientAuth、SAN 完整、生成后自检、私钥 PKCS#8 | 细节都对，且**每服务一张证书**（不是共用），这是 mTLS 授权的前提 |
 | **凭据走环境变量占位** | `${TJ_MYSQL_PASSWORD:...}` | 形式上支持外部注入（问题在默认值，见下） |
-| **Docker 内网暴露面已收敛** | `docker-compose.secure.yaml` 用 `!reset []` 清空 15 个服务的发布端口 | 内网服务不暴露到宿主机 |
+| **内网服务仅在集群内开放** | Kubernetes Service 使用 ClusterIP 或 Headless，公开路由由可选 Ingress 提供 | 业务端口和管理面留在集群内 |
 
 ---
 
@@ -123,13 +123,13 @@ password: ${TJ_MYSQL_PASSWORD:root}
 
 | 部件 | 接入前 | 现在 | 位置 |
 |:--|:--:|:--:|:--|
-| Dashboard 容器 | ✅ | ✅ | `docker/docker-compose.yaml` 的 `tj-sentinel`（`bladex/sentinel-dashboard:1.8.6`，账号 `sentinel/sentinel`，宿主机 `:8858`） |
+| Dashboard | ✅ | ✅ | `k8s/infra/middleware.yaml` 的 `tj-sentinel`，本地使用 `kubectl -n tj port-forward svc/tj-sentinel 8858:8858` |
 | 网关限流适配器 | ✅ | ✅ | `tj-gateway/pom.xml` → `spring-cloud-alibaba-sentinel-gateway` |
 | **踩坑修复** | ✅ | ✅ | pom 里显式引入 `sentinel-datasource-extension:1.8.9`。原因：`spring-cloud-alibaba-sentinel-datasource` 把它标成 `<optional>true</optional>`，**不会传递依赖**，缺了网关启动就 `NoClassDefFoundError: com/alibaba/csp/sentinel/datasource/Converter`（容器里复现过） |
 | **`spring-cloud-starter-alibaba-sentinel`** | ❌ **缺** | ✅ **已补** | **这是本次发现的关键缺口**：缺它时 `spring.cloud.sentinel.*` 的属性绑定与 dashboard 心跳（`sentinel-transport-simple-http`）都不存在 —— 配置**不报错、也不生效** |
 | 网关 Sentinel 配置 | ❌ | ✅ | `docker/nacos/gateway-service.yaml` + `tj-gateway/src/main/resources/application.yaml` |
 | 限流规则 | ❌ | ✅ | `docker/nacos/gateway-sentinel-{api,flow}.json`（5 组 / 5 条） |
-| 容器内 dashboard 地址 | ❌ | ✅ | compose 里 `SENTINEL_DASHBOARD: tj-sentinel:8858` |
+| 集群内 Dashboard 地址 | ❌ | ✅ | `k8s/infra/common-config.yaml` 的 `SENTINEL_DASHBOARD: tj-sentinel:8858` |
 
 **规则覆盖**：登录（10 QPS **按客户端 IP**）、验证码（3 次/60 秒 **按客户端 IP**，防短信轰炸）、
 支付下单（20 QPS）、交易（30 QPS）、读接口（300 QPS 防爬）。

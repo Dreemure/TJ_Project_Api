@@ -12,6 +12,7 @@ import com.tjxt.tjcommon.Utils.UserContext;
 import com.tjxt.tjmicroservice.Client.CourseGrpcClient;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseFullInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseSimpleInfoDTO;
+import com.tjxt.tjmicroservice.Constants.CourseStatus;
 import com.tjxt.tjtrade.Config.TradeProperties;
 import com.tjxt.tjtrade.Entity.Cart;
 import com.tjxt.tjtrade.Mapper.CartMapper;
@@ -113,12 +114,12 @@ public class CartServiceImpl extends ServiceImpl<CartMapper, Cart> implements IC
         List<Long> courseIds = carts.stream().map(Cart::getCourseId).collect(Collectors.toList());
         List<CourseSimpleInfoDTO> courseSimpleInfos = courseClient.getSimpleInfoList(courseIds);
         if (CollUtils.isEmpty(courseSimpleInfos)) {
-            // 课程服务不可用或课程都已下架：仍然返回购物车条目本体，只是没有"现价/过期"信息
             log.warn("查询购物车中的课程信息为空，courseIds={}", courseIds);
-            return carts.stream().map(c -> BeanUtils.toBean(c, CartVO.class)).collect(Collectors.toList());
         }
-        Map<Long, CourseSimpleInfoDTO> map = courseSimpleInfos.stream()
-                .collect(Collectors.toMap(CourseSimpleInfoDTO::getId, c -> c, (a, b) -> a));
+        Map<Long, CourseSimpleInfoDTO> map = CollUtils.isEmpty(courseSimpleInfos)
+                ? Map.of()
+                : courseSimpleInfos.stream()
+                        .collect(Collectors.toMap(CourseSimpleInfoDTO::getId, c -> c, (a, b) -> a));
 
         // 4.组织 vo
         List<CartVO> list = new ArrayList<>(carts.size());
@@ -129,13 +130,21 @@ public class CartServiceImpl extends ServiceImpl<CartMapper, Cart> implements IC
             // 4.2.获取最新的课程信息（可能查不到，需判空）
             CourseSimpleInfoDTO info = map.get(cart.getCourseId());
             if (info == null) {
+                vo.setNowPrice(cart.getPrice());
                 vo.setExpired(true);
                 continue;
             }
+            if (StringUtils.isNotBlank(info.getName())) {
+                vo.setCourseName(info.getName());
+            }
+            if (StringUtils.isNotBlank(info.getCoverUrl())) {
+                vo.setCoverUrl(info.getCoverUrl());
+            }
             vo.setNowPrice(info.getPrice());
             vo.setCourseValidDate(info.getPurchaseEndTime());
-            vo.setExpired(info.getPurchaseEndTime() != null
-                    && info.getPurchaseEndTime().isBefore(LocalDateTime.now()));
+            vo.setExpired(!CourseStatus.SHELF.equalsValue(info.getStatus())
+                    || (info.getPurchaseEndTime() != null
+                        && !info.getPurchaseEndTime().isAfter(LocalDateTime.now())));
         }
         // 5.排序：未过期的在前，同组内新加入的（id 大）在前
         // 注意：老项目写的是 comparing(expired).reversed().thenComparingLong(id).reversed()，
