@@ -24,6 +24,8 @@
 
 ## 快速开始（Kubernetes）
 
+按模块查 YAML、读字段和跟踪请求路径，见 [K8s 学习指南](k8s/README.md)和 [YAML 字段字典](k8s/yaml-field-reference.md)。
+
 在同一目录检出后端、`TJ_Project_Admin`、`TJ_Project_Protal` 和
 `TJ_Project_Mp_Api`。准备 JDK 25、Maven、PowerShell 7.2+、OpenSSL、Docker Compose v2、kubectl
 和一个带默认 StorageClass 的本地 Kubernetes 集群。在本仓库依次运行。
@@ -131,6 +133,7 @@ mvn -pl tj-search -am test -DexcludedGroups= -Dgroups=integration
 | [`docs/security-hardening.md`](docs/security-hardening.md) | **安全加固**：独立数据库账号、mTLS、CRL、安全头、CSP 与字段加密 |
 | [`docs/local-development.md`](docs/local-development.md) | **Docker 本地依赖环境**：36 个服务、启动顺序、环境变量清单、重置数据库 |
 | [`docs/kubernetes-summary.md`](docs/kubernetes-summary.md) | **镜像构建与 Kubernetes 教学**：Dockerfile、镜像、容器、Pod 的关系 |
+| [`docs/github-actions-reference.md`](docs/github-actions-reference.md) | **GitHub Actions 与 Dependabot 字典**，包括 CI 作业、触发规则和依赖更新配置 |
 | [`docs/public-repository.md`](docs/public-repository.md) | **公开仓库前检查**：代码来源、许可证、密钥清理、历史检查和 GitHub 可见性修改步骤 |
 | [`docs/authentication.md`](docs/authentication.md) | **认证与鉴权**：职责分工、端到端流程、Token 设计、白名单与路由前缀、权限表、排查手册 |
 | [`docs/mq.md`](docs/mq.md) | **消息队列（RabbitMQ）**：接线模型、八条硬规则、全量绑定现状矩阵、排查手册、新增事件 checklist |
