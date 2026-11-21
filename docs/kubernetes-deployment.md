@@ -2,6 +2,7 @@
 
 部署默认使用 `tj` 命名空间，运行网关、Java 业务服务、Portal、Admin、小程序 BFF 和中间件。微信小程序本体由微信开发者工具构建和上传。
 
+- [准备环境](#1-准备环境)
 - [脚本部署](#2-脚本部署)
 - [手动部署](#3-手动部署)
 - [访问与验证](#4-访问与验证)
@@ -10,9 +11,107 @@
 
 ## 1. 准备环境
 
-- 两种方式都需要 OpenSSL、kubectl、JDK 25、Maven 和 Docker Compose v2。脚本部署使用 PowerShell 7.2+，手动示例使用 Bash 和 kind。
-- 一个 Linux 节点的 Kubernetes 学习集群，例如 Docker Desktop Kubernetes、minikube 或 kind。节点需要默认 StorageClass 支持 `ReadWriteOnce`，并能拉取中间件镜像。考虑到十多个 JVM 和多个存储服务，建议以 8 vCPU、16 GiB 节点内存起步，并留出镜像和 PVC 空间。
-- 后端、`TJ_Project_Admin`、`TJ_Project_Protal`、`TJ_Project_Mp_Api` 默认位于同一父目录。可用 `-AdminProject`、`-PortalProject`、`-MpApiProject` 指定构建上下文。
+云上生产环境通常使用云服务商提供的托管 Kubernetes，例如阿里云 ACK，云厂商维护控制面，团队配置工作节点、网络和存储。[ACK 托管集群](https://www.alibabacloud.com/help/en/ack/ack-managed-and-ack-dedicated/user-guide/ack-cluster-overview/)
+
+### 1.1 安装工具和准备源码
+
+这个项目使用 Linux 容器，本机学习用一个 Linux 节点即可。在 Windows 上本机建集群时，可以选择 Docker Desktop 的 WSL 2 后端，满足 Hyper-V 要求的电脑也可以选择 Hyper-V 后端。WSL 2 是本地运行 Linux 容器的一种选择。若从 Windows 管理已有的 Linux 集群或 ACK 集群，使用 `kubectl`、该集群的 kubeconfig 和到 API Server 的网络连接即可。[Docker Desktop 后端](https://docs.docker.com/desktop/setup/install/windows-install/) · [Kubernetes 集群访问配置](https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/)
+
+- Windows 选择 **WSL 2 后端**时，确认已开启硬件虚拟化。尚未安装 WSL 时，可以在管理员 PowerShell 里运行 `wsl --install` 并重启，随后安装 Docker Desktop。[安装 WSL](https://learn.microsoft.com/en-us/windows/wsl/install) · [安装 Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/)
+- 从源码构建并部署时，准备 JDK 25、Maven、OpenSSL、kubectl 和带 Docker Compose v2 的 Docker。执行 `mvn -v` 确认 Maven 使用 JDK 25，再执行 `docker compose version`、`kubectl version --client` 和 `openssl version` 确认工具可用。脚本使用 PowerShell 7.2+（`pwsh`），手动部署示例使用 Bash 和 kind。
+- 全量构建默认要求后端、`TJ_Project_Admin`、`TJ_Project_Protal` 和 `TJ_Project_Mp_Api` 位于同一父目录。也可以用 `-AdminProject`、`-PortalProject`、`-MpApiProject` 指定构建目录。
+
+### 1.2 分配 CPU、内存和磁盘
+
+全量启动包含十多个 JVM 和多个存储服务，建议从 **8 vCPU、约 16 GiB 节点内存**起步，同时给宿主机和 Kubernetes 系统组件留出余量。创建集群后用 `kubectl describe nodes` 查看 `Capacity` 和 `Allocatable`，后者是节点实际可分配给 Pod 的资源。
+
+Windows 使用 Docker Desktop 的 WSL 2 后端时，先用 `wsl --status` 查看 WSL 状态，并在 Docker Desktop 的 **Settings → General** 确认使用 WSL 2 引擎。编辑 `%USERPROFILE%\.wslconfig`，已有 `[wsl2]` 段时在该段内修改。宿主机资源充足时可参考下面的分配。这里给 WSL 2 设置 18 GB 内存上限，为节点约 16 GiB 的目标留出系统开销。
+
+~~~ini
+[wsl2]
+processors=8
+memory=18GB
+~~~
+
+保存已有 WSL 会话的工作，再执行 `wsl --shutdown` 并重新启动 Docker Desktop，使设置生效。macOS 或 Windows Hyper-V 后端可以在 Docker Desktop 的 **Settings → Resources → Advanced** 分配资源。[WSL 配置](https://learn.microsoft.com/en-us/windows/wsl/wsl-config) · [Docker Desktop 资源设置](https://docs.docker.com/desktop/settings-and-maintenance/settings/)
+
+本项目的基础 PVC 当前共声明 39 GiB。用这个值估算存储，再给容器镜像、构建缓存和运行中的数据留余量。Docker Desktop 用户检查其数据磁盘所在的宿主机分区，可以在 **Settings → Resources → Advanced** 查看或调整磁盘镜像位置。[项目 PVC 清单](../k8s/infra/storage.yaml) · [Docker Desktop WSL 2 数据目录](https://docs.docker.com/desktop/features/wsl/)
+
+### 1.3 创建一个单节点学习集群
+
+下面任选一种。用 Docker Desktop 时，先确认 `docker info --format '{{.OSType}}'` 输出 `linux`。
+
+| 方式 | 如何创建 | kubectl 上下文 |
+| --- | --- | --- |
+| **Docker Desktop Kubernetes** | 在 Dashboard 的 **Kubernetes** 中选 **Create cluster**，选择 **kind**，节点数设为 **1**。如界面提供 **Show system containers**，可在创建时打开，方便确认脚本导入镜像所用的节点容器。[Docker Desktop Kubernetes](https://docs.docker.com/desktop/use-desktop/kubernetes/) | `docker-desktop` |
+| **独立 kind** | 安装 kind 并启动 Docker，执行 `kind create cluster --name tj-learning --wait 5m`。默认创建一个节点，节点使用容器引擎可用的 CPU、内存和磁盘。[kind 快速开始](https://kind.sigs.k8s.io/docs/user/quick-start/) | `kind-tj-learning` |
+| **minikube** | 安装 minikube 并启动 Docker，执行 `minikube start -p tj-learning --driver=docker --cpus=8 --memory=16g`。[minikube start](https://minikube.sigs.k8s.io/docs/commands/start/) | `tj-learning` |
+
+在 Windows 上可以直接从 PowerShell 运行 `kind.exe`。它通过 Docker 创建充当 Kubernetes 节点的 Linux 容器。用 Docker Desktop 时，节点容器所在的 Linux 环境由 Docker Desktop 的后端提供，例如 WSL 2 或 Hyper-V。按 Docker Desktop 所选后端准备环境即可。[kind 节点容器](https://kind.sigs.k8s.io/) · [Docker Desktop 后端](https://docs.docker.com/desktop/setup/install/windows-install/)
+
+### 1.4 验证节点、镜像拉取和存储
+
+在 PowerShell 中查询上一步创建的集群。替换 `$kubeContext` 后，下面的命令都使用同一个上下文。
+
+~~~powershell
+kubectl config get-contexts
+$kubeContext = 'docker-desktop'  # 独立 kind 或 minikube 使用上表中的值
+kubectl --context $kubeContext wait --for=condition=Ready node --all --timeout=120s
+kubectl --context $kubeContext get nodes -L kubernetes.io/os,kubernetes.io/arch
+kubectl --context $kubeContext describe nodes
+kubectl --context $kubeContext get storageclass
+~~~
+
+应看到一个 `Ready` 的 Linux 节点，且某个 StorageClass 标有 `(default)`。项目的 PVC 省略了 `storageClassName`，会使用这个默认类。如果默认类缺失，先检查集群自带的存储分配器。minikube 可用 `minikube -p tj-learning addons list` 查看 `storage-provisioner` 和 `default-storageclass`，需要时用 `minikube -p tj-learning addons enable <插件名>` 启用。存储类采用 `WaitForFirstConsumer` 时，PVC 会在有 Pod 使用它后才绑定。[minikube 存储](https://minikube.sigs.k8s.io/docs/handbook/persistent_volumes/) · [StorageClass 与卷绑定](https://kubernetes.io/docs/concepts/storage/storage-classes/#volume-binding-mode)
+
+可以在学习集群中用下面的临时 Pod 同时验证两件事。它会拉取项目使用的 `redis:7-alpine` 镜像，并向一个由默认 StorageClass 分配的 `ReadWriteOnce` 卷写入文件。
+
+~~~powershell
+@'
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tj-local-env-check
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 128Mi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tj-local-env-check
+spec:
+  restartPolicy: Never
+  containers:
+    - name: check
+      image: redis:7-alpine
+      imagePullPolicy: Always
+      command: ["sh", "-c", "touch /check/ready && sleep 600"]
+      readinessProbe:
+        exec:
+          command: ["test", "-f", "/check/ready"]
+        periodSeconds: 2
+      volumeMounts:
+        - name: test-volume
+          mountPath: /check
+  volumes:
+    - name: test-volume
+      persistentVolumeClaim:
+        claimName: tj-local-env-check
+'@ | kubectl --context $kubeContext -n default apply -f -
+
+kubectl --context $kubeContext -n default wait --for=condition=Ready pod/tj-local-env-check --timeout=120s
+kubectl --context $kubeContext -n default get pod/tj-local-env-check pvc/tj-local-env-check
+kubectl --context $kubeContext -n default exec tj-local-env-check -- ls /check/ready
+~~~
+
+预期 Pod 就绪、PVC 为 `Bound`、最后一条命令打印 `/check/ready`。如果出现 `ImagePullBackOff`，用 `kubectl --context $kubeContext -n default describe pod tj-local-env-check` 查看节点拉取镜像的错误。如果 PVC 一直 `Pending`，用同样的上下文和命名空间执行 `describe pvc tj-local-env-check`，查看默认 StorageClass 和分配器的事件。检查结束后可以删除这两个测试资源。
+
+~~~powershell
+kubectl --context $kubeContext -n default delete pod/tj-local-env-check pvc/tj-local-env-check
+~~~
 
 ## 2. 脚本部署
 
