@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.tjxt.tjcommon.Autoconfigure.Mybatis.MybatisPlusConfig;
+import com.tjxt.tjcommon.Exceptions.OptimisticLockConflictException;
 import com.tjxt.tjcourse.Entity.Course;
 import com.tjxt.tjcourse.Entity.CourseDraft;
 import com.tjxt.tjcourse.Mapper.CourseDraftMapper;
@@ -14,11 +15,20 @@ import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.sql.SQLException;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class CourseOptimisticLockTest {
     private SqlSessionFactory factory;
@@ -106,6 +116,39 @@ class CourseOptimisticLockTest {
             assertEquals(9L, stored.getViewCount());
             assertEquals(48, stored.getScore());
         }
+    }
+
+    @Test
+    void republishLocksFormalCourseBeforeUpdatingDraft() {
+        var courseMapper = mock(CourseMapper.class);
+        var draftMapper = mock(CourseDraftMapper.class);
+        when(courseMapper.exists(any())).thenReturn(true);
+        when(courseMapper.selectOne(any())).thenReturn(new Course().setId(1L));
+        var service = new CourseDraftServiceImpl();
+        ReflectionTestUtils.setField(service, "courseMapper", courseMapper);
+        ReflectionTestUtils.setField(service, "baseMapper", draftMapper);
+
+        assertThrows(OptimisticLockConflictException.class, () -> service.upShelf(1L, 1));
+
+        var order = inOrder(courseMapper, draftMapper);
+        order.verify(courseMapper).exists(any());
+        order.verify(courseMapper).selectOne(argThat(query -> query.getSqlSegment().endsWith("FOR UPDATE")));
+        order.verify(draftMapper).updateById(argThat((CourseDraft draft) -> draft.getVersion() == 1));
+    }
+
+    @Test
+    void firstPublicationDoesNotLockAnAbsentFormalCourseRow() {
+        var courseMapper = mock(CourseMapper.class);
+        var draftMapper = mock(CourseDraftMapper.class);
+        var service = new CourseDraftServiceImpl();
+        ReflectionTestUtils.setField(service, "courseMapper", courseMapper);
+        ReflectionTestUtils.setField(service, "baseMapper", draftMapper);
+
+        assertThrows(OptimisticLockConflictException.class, () -> service.upShelf(1L, 1));
+
+        verify(courseMapper).exists(any());
+        verify(courseMapper, never()).selectOne(any());
+        verify(draftMapper).updateById(argThat((CourseDraft draft) -> draft.getVersion() == 1));
     }
 
     private CourseDraft readDraft(CourseDraftMapper mapper) {

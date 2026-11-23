@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
+import com.tjxt.tjcommon.Exceptions.DbException;
 import com.tjxt.tjcommon.Exceptions.ForbiddenException;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
 import com.tjxt.tjcommon.Utils.AssertUtils;
@@ -190,24 +191,29 @@ public class ExamRecordServiceImpl extends ServiceImpl<ExamRecordMapper, ExamRec
                     .setCreateTime(commitTime));
         }
 
-        // 4.幂等保护：极端情况下（上次事务未彻底回滚等）残留的旧明细先清掉，
-        //    避免同一道题在批阅详情里出现两行
-        recordDetailService.remove(new LambdaQueryWrapper<ExamRecordDetail>()
-                .eq(ExamRecordDetail::getRecordId, record.getId()));
-        if (CollUtils.isNotEmpty(details)) {
-            recordDetailService.saveBatch(details);
+        // 4.先抢占交卷资格。只有一方能更新未交卷记录，失败方不能删除或覆盖明细。
+        boolean passed = isPassed(score, totalScore);
+        boolean committed = lambdaUpdate()
+                .eq(ExamRecord::getId, record.getId())
+                .eq(ExamRecord::getUserId, userId)
+                .isNull(ExamRecord::getCommitTime)
+                .set(ExamRecord::getScore, score)
+                .set(ExamRecord::getTotalScore, totalScore)
+                .set(ExamRecord::getPassed, passed)
+                .set(ExamRecord::getDuration, calcDuration(record.getCreateTime(), commitTime))
+                .set(ExamRecord::getCommitTime, commitTime)
+                .set(ExamRecord::getUpdateTime, commitTime)
+                .update();
+        if (!committed) {
+            throw new BadRequestException(ExamErrorInfo.EXAM_RECORD_COMMITTED);
         }
 
-        // 5.回填成绩：得分/总分/是否通过/时长/交卷时间
-        boolean passed = isPassed(score, totalScore);
-        record.setScore(score)
-                .setTotalScore(totalScore)
-                .setPassed(passed)
-                .setDuration(calcDuration(record.getCreateTime(), commitTime))
-                .setCommitTime(commitTime)
-                .setUpdateTime(commitTime);
-        updateById(record);
-
+        // 5.交卷状态和明细在同一事务保存，明细写入异常会回滚交卷状态。
+        recordDetailService.remove(new LambdaQueryWrapper<ExamRecordDetail>()
+                .eq(ExamRecordDetail::getRecordId, record.getId()));
+        if (CollUtils.isNotEmpty(details) && !recordDetailService.saveBatch(details)) {
+            throw new DbException("保存考试作答明细失败");
+        }
         return new ExamResultVO().setScore(score).setPassed(passed);
     }
 
