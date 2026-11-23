@@ -349,16 +349,18 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
     @GlobalTransactional(timeoutMills = 60000, rollbackFor = Exception.class)
     @Transactional(propagation = Propagation.REQUIRED, rollbackFor = {DbException.class, Exception.class})
     public void upShelf(Long id, Integer version) {
+        // 重新上架与下架、自动完结都先锁正式课程，再操作草稿。
+        // 首次上架无需锁尚不存在的正式课程行，避免在 InnoDB 中持有间隙锁。
+        var courseQuery = Wrappers.lambdaQuery(Course.class).eq(Course::getId, id);
+        Course course = courseMapper.exists(courseQuery)
+                ? courseMapper.selectOne(courseQuery.last("FOR UPDATE"))
+                : null;
         updateDraft(new CourseDraft().setId(id), version);
-        // 1.信息获取
-        //1.1获取上架的课程草稿信息
         CourseDraft courseDraft = baseMapper.selectById(id);
-        //1.2获取课程信息
-        Course course = courseMapper.selectById(id);
         boolean isFirstUpShelf = (course == null);
 
         // 2.校验课程
-        checkBeforeUpShelf(id);
+        checkBeforeUpShelf(id, courseDraft, course);
 
         //3.计算每个章节的课时视频时长
         Map<Long, Integer> mediaDurations = courseCatalogueDraftService.calculateMediaDuration(id);
@@ -431,10 +433,10 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
 
     @Transactional(readOnly = true)
     public void checkBeforeUpShelf(Long id) {
-        //1.获取上架的课程草稿信息
-        CourseDraft courseDraft = baseMapper.selectById(id);
-        //1.1.获取课程信息
-        Course course = courseMapper.selectById(id);
+        checkBeforeUpShelf(id, baseMapper.selectById(id), courseMapper.selectById(id));
+    }
+
+    private void checkBeforeUpShelf(Long id, CourseDraft courseDraft, Course course) {
         //2.课程校验
         //2.1.课程上架幂等校验
         if (courseDraft == null && course != null) {

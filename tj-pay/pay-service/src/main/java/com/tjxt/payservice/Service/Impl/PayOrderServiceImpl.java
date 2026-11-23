@@ -2,6 +2,7 @@ package com.tjxt.payservice.Service.Impl;
 
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.baomidou.mybatisplus.extension.conditions.update.LambdaUpdateChainWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.paydomain.Constants.PayConstants;
@@ -93,7 +94,7 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
                 payApplyDTO.getOrderInfo(), payOrder.getPayOrderNo().toString(), payOrder.getAmount());
 
         // 4.更新支付链接等信息到数据库（无论成功失败都要落结果码，便于排障）
-        updatePayResult2DB(prepayResponse, payOrder.getId());
+        savePrepayResult(prepayResponse, payOrder, true);
 
         if (!prepayResponse.isSuccess()) {
             log.error("预创建支付单失败，详情：{}", prepayResponse.getDetail());
@@ -135,7 +136,7 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
                 payOrder.getAmount(), openId);
 
         // 4.落库（无论成功失败都写结果码，便于排障）
-        updateMiniAppPayResult2DB(prepayResponse, payOrder.getId());
+        savePrepayResult(prepayResponse, payOrder, false);
 
         if (!prepayResponse.isSuccess()) {
             log.error("小程序预创建支付单失败，详情：{}", prepayResponse.getDetail());
@@ -146,43 +147,26 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
         return prepayResponse;
     }
 
-    /**
-     * 小程序下单结果的落库。
-     *
-     * <p>与 {@link #updatePayResult2DB} 的差异：**不写 `qr_code_url`** ——
-     * 小程序支付没有二维码，写进去会让对账逻辑误以为"链接已生成"而跳过重新下单。
-     * 同样保留"落库失败不影响下单返回"的有意设计（异常只记日志）。</p>
-     */
-    private void updateMiniAppPayResult2DB(PrepayResponse prepayResponse, Long payOrderId) {
+    /** 保存当前渠道的预支付结果。扫码支付同时记录二维码链接。 */
+    private void savePrepayResult(PrepayResponse prepayResponse, PayOrder payOrder, boolean includeQrCode) {
+        boolean updated;
         try {
-            lambdaUpdate()
+            updated = updateCurrentPayAttempt(payOrder)
+                    .set(includeQrCode && prepayResponse.isSuccess(), PayOrder::getQrCodeUrl, prepayResponse.getPayUrl())
                     .set(prepayResponse.isSuccess(), PayOrder::getStatus, PayStatus.WAIT_BUYER_PAY.getValue())
                     .set(!prepayResponse.isSuccess(), PayOrder::getResultCode, prepayResponse.getCode())
                     .set(!prepayResponse.isSuccess(), PayOrder::getResultMsg, prepayResponse.getMsg())
-                    .eq(PayOrder::getId, payOrderId)
-                    .update();
-        } catch (Exception e) {
-            log.error("更新小程序支付单结果到数据时发生异常", e);
-        }
-    }
-
-    /**
-     * 把渠道下单结果写回支付单。
-     * <p>成功：写二维码链接 + 状态置「待支付」；失败：只写结果码/结果信息（状态保持「待提交」）。
-     * 老代码在这里 try/catch 吞掉异常：这是"结果落库失败不能影响下单返回"的有意设计，
-     * 保留原样（异常会被日志记录）。</p>
-     */
-    private void updatePayResult2DB(PrepayResponse prepayResponse, Long payOrderId) {
-        try {
-            lambdaUpdate()
-                    .set(prepayResponse.isSuccess(), PayOrder::getQrCodeUrl, prepayResponse.getPayUrl())
-                    .set(prepayResponse.isSuccess(), PayOrder::getStatus, PayStatus.WAIT_BUYER_PAY.getValue())
-                    .set(!prepayResponse.isSuccess(), PayOrder::getResultCode, prepayResponse.getCode())
-                    .set(!prepayResponse.isSuccess(), PayOrder::getResultMsg, prepayResponse.getMsg())
-                    .eq(PayOrder::getId, payOrderId)
                     .update();
         } catch (Exception e) {
             log.error("更新支付单结果到数据时发生异常", e);
+            return;
+        }
+        if (!updated) {
+            var current = queryByBizOrderNo(payOrder.getBizOrderNo());
+            ensurePayOrderIsOpen(current);
+            if (!StringUtils.equals(current.getPayChannelCode(), payOrder.getPayChannelCode())) {
+                throw new BizIllegalException(PayErrorInfo.CREATE_PAY_ORDER_FAILED);
+            }
         }
     }
 
@@ -218,29 +202,43 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
             save(payOrder);
             return payOrder;
         }
-        // 3.旧单已经存在，判断是否支付成功
-        if (PayStatus.TRADE_SUCCESS.equalsValue(oldOrder.getStatus())) {
-            // 已经支付成功，抛出异常（终态，不可重开）
-            throw new BizIllegalException(PAY_ORDER_ALREADY_PAY_CODE, PAY_ORDER_ALREADY_PAY);
-        }
-        // 4.旧单已经存在，判断是否已经关闭
-        if (PayStatus.TRADE_CLOSED.equalsValue(oldOrder.getStatus())) {
-            // 已经关闭，抛出异常（终态）
-            throw new BizIllegalException(PAY_ORDER_ALREADY_CLOSE_CODE, PAY_ORDER_ALREADY_CLOSE);
-        }
-        // 5.旧单已经存在，判断支付渠道是否一致
+        ensurePayOrderIsOpen(oldOrder);
+        // 旧单未结束时可复用原 id 和支付单号切换渠道。
         if (!StringUtils.equals(oldOrder.getPayChannelCode(), payApplyDTO.getPayChannelCode())) {
-            // 支付渠道不一致，需要重置数据，然后重新申请支付单（复用原 id 与原 payOrderNo，
-            // 因为 payOrderNo 已被旧渠道占位，换渠道只是重新下单，不改单号）
             PayOrder payOrder = buildPayOrder(payApplyDTO);
             payOrder.setId(oldOrder.getId());
             payOrder.setQrCodeUrl("");
-            updateById(payOrder);
+            if (!updateCurrentPayAttempt(oldOrder).update(payOrder)) {
+                ensurePayOrderIsOpen(queryByBizOrderNo(payApplyDTO.getBizOrderNo()));
+                throw new BizIllegalException(PayErrorInfo.CREATE_PAY_ORDER_FAILED);
+            }
             payOrder.setPayOrderNo(oldOrder.getPayOrderNo());
             return payOrder;
         }
-        // 6.旧单已经存在，且可能是未支付或未提交，且支付渠道一致，直接返回旧数据
         return oldOrder;
+    }
+
+    private void ensurePayOrderIsOpen(PayOrder payOrder) {
+        if (payOrder == null) {
+            throw new BizIllegalException(PAY_ORDER_NOT_FOUND);
+        }
+        if (payOrder.success()) {
+            throw new BizIllegalException(PAY_ORDER_ALREADY_PAY_CODE, PAY_ORDER_ALREADY_PAY);
+        }
+        if (payOrder.closed()) {
+            throw new BizIllegalException(PAY_ORDER_ALREADY_CLOSE_CODE, PAY_ORDER_ALREADY_CLOSE);
+        }
+    }
+
+    private LambdaUpdateChainWrapper<PayOrder> updateOpenPayOrder(Long id) {
+        return lambdaUpdate()
+                .eq(PayOrder::getId, id)
+                .in(PayOrder::getStatus, PayStatus.NOT_COMMIT.getValue(), PayStatus.WAIT_BUYER_PAY.getValue());
+    }
+
+    private LambdaUpdateChainWrapper<PayOrder> updateCurrentPayAttempt(PayOrder payOrder) {
+        return updateOpenPayOrder(payOrder.getId())
+                .eq(PayOrder::getPayChannelCode, payOrder.getPayChannelCode());
     }
 
     @Override
@@ -292,14 +290,11 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
     public boolean markPayOrderSuccess(Long id, LocalDateTime successTime) {
         // 状态机 + 乐观锁：只有「待提交/待支付」才能改成「支付成功」，
         // 因此重复回调时 update 影响 0 行，返回 false，天然幂等。
-        return lambdaUpdate()
+        return updateOpenPayOrder(id)
                 .set(PayOrder::getStatus, PayStatus.TRADE_SUCCESS.getValue())
                 // 置为「回调进行中」：表示还需要通知业务端（后续由业务端确认后改 SUCCESS）
                 .set(PayOrder::getNotifyStatus, NotifyStatus.CALLING.getValue())
                 .set(PayOrder::getPaySuccessTime, successTime)
-                .eq(PayOrder::getId, id)
-                // 支付状态的乐观锁判断
-                .in(PayOrder::getStatus, PayStatus.NOT_COMMIT.getValue(), PayStatus.WAIT_BUYER_PAY.getValue())
                 .update();
     }
 
@@ -350,12 +345,16 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
 
     @Override
     public void retryNotify(PayOrder payOrder) {
+        notifyPaymentSuccess(payOrder, payOrder.getPaySuccessTime());
+    }
+
+    private void notifyPaymentSuccess(PayOrder payOrder, LocalDateTime successTime) {
         PayResultDTO message = PayResultDTO.builder()
                 .status(PayResultDTO.SUCCESS)
                 .payOrderNo(payOrder.getPayOrderNo())
                 .bizOrderId(payOrder.getBizOrderNo())
                 .payChannel(payOrder.getPayChannelCode())
-                .successTime(payOrder.getPaySuccessTime())
+                .successTime(successTime)
                 .build();
         if (mqHelper.send(MqConstants.Binding.PAY_SUCCESS_OUT, message)) {
             markNotifyDelivered(payOrder.getId());
@@ -372,79 +371,48 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
         if (payService == null) {
             log.error("支付渠道不存在，业务单号：{}", payOrder.getBizOrderNo());
             // 异常订单，需要关闭支付单
-            closeOrder(payOrder.getId());
+            closeOrder(updateCurrentPayAttempt(payOrder));
             return;
         }
         // 2.判断订单是否超时
-        if (payOrder.getPayOverTime() != null && payOrder.getPayOverTime().isBefore(LocalDateTime.now())) {
+        LocalDateTime now = LocalDateTime.now();
+        if (payOrder.getPayOverTime() != null && payOrder.getPayOverTime().isBefore(now)) {
             log.debug("支付单{}已经超时，关闭订单", payOrder.getPayOrderNo());
-            closeOrder(payOrder.getId());
+            closeOrder(updateCurrentPayAttempt(payOrder).lt(PayOrder::getPayOverTime, now));
             return;
         }
         // 3.查询支付状态
         PayStatusResponse response = payService.queryPayOrderStatus(payOrder.getPayOrderNo().toString());
         Integer payStatus = response.getPayStatus();
-        // 3.1.判断是否查询失败或者正在支付
-        //     （PayStatus.WAIT_BUYER_PAY.equalsValue(null) 为 false，所以这里必须显式判空）
-        if (!response.isSuccess() || payStatus == null || PayStatus.WAIT_BUYER_PAY.equalsValue(payStatus)) {
-            // 查询异常或正在支付，结束
+        boolean paid = PayStatus.TRADE_SUCCESS.equalsValue(payStatus);
+        if (!response.isSuccess() || (!paid && !PayStatus.TRADE_CLOSED.equalsValue(payStatus))) {
             return;
         }
-        // 3.2.判断支付状态是否变更
-        if (payStatus.equals(payOrder.getStatus())) {
-            // 支付状态没有变更
-            return;
-        }
-        // 3.3.状态是支付成功或失败，直接更新订单状态
-        updatePayStatus2DB(response, payOrder.getId());
-        // 3.4.判断状态是否是成功，成功需要发送MQ消息通知业务端
-        if (PayStatus.TRADE_SUCCESS.equalsValue(response.getPayStatus())) {
-            boolean sent = mqHelper.send(
-                    MqConstants.Binding.PAY_SUCCESS_OUT,
-                    PayResultDTO.builder()
-                            // status 补为 SUCCESS：0 是保留值（见类注释第 4 条）
-                            .status(PayResultDTO.SUCCESS)
-                            .payOrderNo(payOrder.getPayOrderNo())
-                            .bizOrderId(payOrder.getBizOrderNo())
-                            .payChannel(payOrder.getPayChannelCode())
-                            .successTime(response.getSuccessTime())
-                            .build()
-            );
-            if (sent) {
-                markNotifyDelivered(payOrder.getId());
-            } else {
-                markNotifyFailed(payOrder.getId());
-            }
+        // 回调和对账都从未结束状态迁移，只有本次更新成功时才发支付成功通知。
+        if (updatePayStatus2DB(response, payOrder, paid) && paid) {
+            notifyPaymentSuccess(payOrder, response.getSuccessTime());
         }
     }
 
-    /**
-     * 把渠道查询到的状态写回支付单。
-     * <p>与老代码一致：这里的更新<b>不带状态条件</b>（对账场景下渠道状态是权威结果），
-     * 失败只记日志不抛出，避免一个坏单子中断整批对账。</p>
-     */
-    private void updatePayStatus2DB(PayStatusResponse response, Long id) {
+    private boolean updatePayStatus2DB(PayStatusResponse response, PayOrder payOrder, boolean paid) {
         try {
-            lambdaUpdate()
+            return updateCurrentPayAttempt(payOrder)
                     .set(PayOrder::getStatus, response.getPayStatus())
-                    .set(PayStatus.TRADE_SUCCESS.equalsValue(response.getPayStatus()),
-                            PayOrder::getNotifyStatus, NotifyStatus.CALLING.getValue())
+                    .set(paid, PayOrder::getNotifyStatus, NotifyStatus.CALLING.getValue())
+                    .set(paid, PayOrder::getPaySuccessTime, response.getSuccessTime())
                     .set(PayOrder::getResultCode, response.getCode() == null ? "" : response.getCode())
                     .set(PayOrder::getResultMsg, response.getMsg() == null ? "" : response.getMsg())
-                    .eq(PayOrder::getId, id)
                     .update();
         } catch (Exception e) {
-            log.error("更新支付单结果到数据时发生异常", e);
+            log.error("对账结果落库失败，支付单号：{}", payOrder.getPayOrderNo(), e);
+            return false;
         }
     }
 
     /**
      * 关闭支付单（超时或渠道不存在）。
      */
-    private void closeOrder(Long id) {
-        PayOrder payOrder = new PayOrder();
-        payOrder.setId(id);
-        payOrder.setStatus(PayStatus.TRADE_CLOSED.getValue());
-        updateById(payOrder);
+    private void closeOrder(LambdaUpdateChainWrapper<PayOrder> update) {
+        update.set(PayOrder::getStatus, PayStatus.TRADE_CLOSED.getValue()).update();
     }
 }
