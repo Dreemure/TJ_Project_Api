@@ -143,6 +143,7 @@ mvn -pl tj-search -am test -DexcludedGroups= -Dgroups=integration
 | [`docs/media.md`](docs/media.md) | 媒资模块：OSS V2 + VOD V2 分工、**播放地址契约（前端必读）**、上传流程、配置 |
 | [`docs/internal-tls.md`](docs/internal-tls.md) | 内部传输安全：现状风险清单、端口收敛、内部 TLS、mTLS 落地步骤 |
 | [`docs/data-plane-tls.md`](docs/data-plane-tls.md) | **数据面加密**：MySQL / Redis / RabbitMQ / ES / Nacos 的 TLS 做法、默认档与验证记录 |
+| [`docs/crypto-algorithms.md`](docs/crypto-algorithms.md) | **密码学算法清单**：ES256（ECDSA P-256 + SHA-256）用在哪、RSA（RS256）用在哪、换算法的代价 |
 | [`docs/ingress-tls.md`](docs/ingress-tls.md) | **公网入口 TLS**：需要什么、三条证书路线（Let's Encrypt / 已有证书 / 自签）、启用与验证、常见坑、离线演练 |
 | [`docs/security-rollout.md`](docs/security-rollout.md) | **内部加密落地方案**：分阶段步骤与验收标准、端口收敛、未决项；请求签名的取舍演变（当时不做 → 后来做上） |
 | [`docs/jvm-tuning.md`](docs/jvm-tuning.md) | **JVM 调优**：JDK 25 AOT cache、每服务内存预算、`MaxRAMPercentage` 与 cgroup 感知 |
