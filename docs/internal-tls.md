@@ -16,6 +16,9 @@
 > 在纠结「继续用本机制，还是换成 Service Mesh」？先读
 > [`service-mesh.md`](service-mesh.md)：它用三个实验讲清服务间 mTLS 的四个旋钮，
 > 再对比 mesh 能替换什么、本项目怎么迁移与试点。
+>
+> 想知道「服务之间具体怎么接线」（服务端/客户端/授权/验证分别要做什么），
+> 见 [`mtls-between-services.md`](mtls-between-services.md)。
 
 ---
 

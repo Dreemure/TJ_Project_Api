@@ -54,6 +54,9 @@ printf 'GET /users/v1/profile HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r
 
 ### 1.3 然后你就知道 mesh 在替你做什么
 
+> 想先看「服务之间具体怎么接线」（服务端/客户端/授权/验证），
+> 见配套文档 [`mtls-between-services.md`](mtls-between-services.md)。
+
 Mesh 把上面的「签发、分发、轮换、校验、授权」全部搬进数据面代理（Envoy），
 把身份从「你们自己定的 CN」换成 **SPIFFE**：
 
