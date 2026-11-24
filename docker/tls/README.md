@@ -21,7 +21,7 @@
 
 **为什么"每服务一张证书"而不是共用一张**：证书里的 CN/SAN 就是**服务身份**。
 共用一张等于所有服务共用一个身份，任何一个容器被攻破就能冒充全部 —— 那正是要防的
-（谁能连上 gRPC 端口就能伪造任意用户）。分成 14 张之后，被攻破的 `remark-service`
+（谁能连上 gRPC 端口就能伪造任意用户）。分成每服务一张之后，被攻破的 `remark-service`
 无法冒充 `auth-service`。
 
 **为什么用私有 CA 而不是自签证书**：自签证书之间无法互相验证，只能把每张证书的指纹
@@ -60,7 +60,7 @@ docker/tls/
 ├── internal-ca.key      # ⚠️ 内部 CA 私钥（信任根，绝密）
 ├── gateway-service.crt  # 各服务证书（公开）
 ├── gateway-service.key  # ⚠️ 各服务私钥（绝密）
-└── …                    # 共 14 张
+└── …                    # 共 18 张：15 个 Java 服务 + redis / rabbitmq / elasticsearch
 ```
 
 已确认 `docker/tls/*` 被 `.gitignore` 排除（只放行脚本与本文档）。

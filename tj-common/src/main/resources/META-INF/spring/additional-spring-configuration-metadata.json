@@ -1,6 +1,11 @@
 {
   "groups": [
     {
+      "name": "tj.security.internal-tls",
+      "type": "com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor",
+      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor"
+    },
+    {
       "name": "tj.swagger",
       "type": "com.tjxt.tjcommon.Autoconfigure.Swagger.Knife4jConfiguration",
       "sourceType": "com.tjxt.tjcommon.Autoconfigure.Swagger.SwaggerConfigProperties"
@@ -12,6 +17,76 @@
     }
   ],
   "properties": [
+    {
+      "name": "tj.security.internal-tls.mode",
+      "type": "java.lang.String",
+      "description": "内部链路 TLS 开关模式：auto（看证书是否存在，默认）、on（强制启用）、off（强制明文）。也可用环境变量 TJ_TLS_MODE。",
+      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor",
+      "defaultValue": "auto"
+    },
+    {
+      "name": "tj.security.internal-tls.enabled",
+      "type": "java.lang.Boolean",
+      "description": "显式启用/禁用内部链路 TLS；设置后不再做证书探测。等价于环境变量 TJ_TLS_ENABLED。",
+      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor"
+    },
+    {
+      "name": "tj.security.internal-tls.key-directory",
+      "type": "java.lang.String",
+      "description": "证书钥匙目录。默认依次查找 keys/ 与 docker/tls/；目录内需有 internal-ca.crt、<spring.application.name>.crt、<spring.application.name>.key 三件套。",
+      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor",
+      "defaultValue": "keys"
+    },
+    {
+      "name": "tj.security.internal-tls.certificate-path",
+      "type": "java.lang.String",
+      "description": "启动时探测到的服务证书真实路径（只读，由 InternalTlsEnvironmentPostProcessor 写入），证书到期监控与排查时使用。",
+      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor"
+    },
+    {
+      "name": "tj.security.internal-tls.ca-path",
+      "type": "java.lang.String",
+      "description": "启动时探测到的内部 CA 路径（只读，由 InternalTlsEnvironmentPostProcessor 写入）。",
+      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor"
+    },
+    {
+      "name": "tj.security.internal-tls.warn-before-days",
+      "type": "java.lang.Long",
+      "description": "证书剩余天数低于该值时，监控打 WARN 并把状态标为 WARNING；默认 30 天，够走一次轮换。",
+      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.TlsMonitorProperties",
+      "defaultValue": 30
+    },
+    {
+      "name": "tj.security.public-tls.enabled",
+      "type": "java.lang.Boolean",
+      "description": "是否启用公网入口证书的定时检查（连上去看实际出示的证书）。默认 false，未配置端点时不应产生外连。",
+      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.PublicTlsCheckProperties",
+      "defaultValue": false
+    },
+    {
+      "name": "tj.security.public-tls.endpoints",
+      "type": "java.util.List<java.lang.String>",
+      "description": "要探测的入口端点，格式 host:port（端口省略即 443）；需要覆盖 SNI 时写 host:port@sni-host，便于集群内直连 Ingress 控制器。"
+    },
+    {
+      "name": "tj.security.public-tls.warn-before-days",
+      "type": "java.lang.Long",
+      "description": "入口证书剩余天数低于该值时告警，默认 30 天。",
+      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.PublicTlsCheckProperties",
+      "defaultValue": 30
+    },
+    {
+      "name": "tj.security.public-tls.check-interval",
+      "type": "java.time.Duration",
+      "description": "探测间隔，默认 6 小时。",
+      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.PublicTlsCheckProperties"
+    },
+    {
+      "name": "tj.security.public-tls.timeout",
+      "type": "java.time.Duration",
+      "description": "单次探测的连接+握手超时，默认 5 秒。",
+      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.PublicTlsCheckProperties"
+    },
     {
       "name": "tj.swagger.enable",
       "type": "java.lang.Boolean",

@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Generate the internal mTLS PKI for TJ_Project_Api: one private CA + one certificate per service.
 
@@ -167,6 +167,20 @@ $services = @(
     'promotion-service',
     'aigc-service'
 )
+
+<#
+  数据面（中间件）的证书也在同一套 CA 下签发：
+
+    redis         -> Redis 的 TLS 服务端证书
+    rabbitmq      -> RabbitMQ 的 TLS 监听（AMQP 与 TLS 管理台）
+    elasticsearch -> Elasticsearch 的 HTTP / transport TLS
+
+  为什么必须放进这个脚本：否则它们的证书只能手工 openssl 生成，
+  既不可重复、也不参与统一的到期检查，CA 轮换时更是没人记得换它们。
+  放进来的代价只是多三个文件，收益是"一次生成、一起检查、一起轮换"。
+#>
+$dataPlaneServices = @('redis', 'rabbitmq', 'elasticsearch')
+$services += $dataPlaneServices
 
 # ---------------------------------------------------------------------------
 # 2. Prepare output directory
@@ -351,13 +365,25 @@ crlDistributionPoints=URI:file:///app/keys/internal-ca.crl
       "neither RSA, DSA nor EC PrivateKey" style error, which reads like a path or password
       problem and sends you looking in entirely the wrong place. Verified the hard way.
     #>
-    Invoke-OpenSsl -What "$svc key generation" -Arguments @(
-        'ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', $key
-    )
-    Invoke-OpenSsl -What "$svc PKCS#8 conversion" -Arguments @(
-        'pkcs8', '-topk8', '-nocrypt', '-in', $key, '-out', "$key.p8"
-    )
-    Move-Item "$key.p8" $key -Force
+    <#
+      Elasticsearch 例外：用 RSA-2048 而不是 EC P-256。
+      ES 的 TLS 对 EC 私钥的支持不像 RSA 那样稳妥，而证书生成失败在 ES 里表现为
+      "启动时 TLS 初始化报错"，很容易被误判成配置问题。数据面其他两项（redis/rabbitmq）
+      沿用 EC，业务服务也沿用 EC。
+    #>
+    if ($svc -eq 'elasticsearch') {
+        Invoke-OpenSsl -What "$svc key generation (RSA)" -Arguments @(
+            'genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048', '-out', $key
+        )
+    } else {
+        Invoke-OpenSsl -What "$svc key generation" -Arguments @(
+            'ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', $key
+        )
+        Invoke-OpenSsl -What "$svc PKCS#8 conversion" -Arguments @(
+            'pkcs8', '-topk8', '-nocrypt', '-in', $key, '-out', "$key.p8"
+        )
+        Move-Item "$key.p8" $key -Force
+    }
 
     Invoke-OpenSsl -What "$svc CSR" -Arguments @(
         'req', '-new', '-key', $key, '-out', $csr, '-subj', "/CN=$svc/O=TJ_Project_Api"

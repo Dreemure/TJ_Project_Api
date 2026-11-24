@@ -10,13 +10,15 @@ spring:
   # 目的：把 HTTPS 覆盖不到的两跳补上 —— 网关 → 业务服务的 HTTP、以及服务 ↔ 服务的 gRPC
   #      （见 docs/internal-tls.md、docs/security-rollout.md）。
   #
-  # ⚠️ 这里是「配置就位、默认关闭」：`enabled` 全部来自环境变量且默认为 false。
-  #    为什么不做成默认开启：证书是**运行时材料**（docker/tls/，已被 .gitignore 排除），
-  #    仓库里没有它。默认开启会让"克隆下来直接启动"必然失败，而且报错是
-  #    "找不到证书文件"，看起来像配置写错了。默认关闭 + 显式开启，是更安全的默认值。
+  # ⚠️ 这里是「配置就位、开关自动」：`enabled` 全部来自环境变量，默认 false；
+  #    而 tj-common 的 InternalTlsEnvironmentPostProcessor 会在启动前做一件事 ——
+  #    钥匙目录里 CA + 服务证书 + 私钥齐全时，把 TJ_TLS_ENABLED 置为 true 并补齐下面的具体键，
+  #    缺任何一件就维持明文。也就是「有证书就加密，没证书照旧能跑」。
+  #    显式设置 TJ_TLS_ENABLED（k8s 的 tj-security-secret 就是）时以显式值为准，探测不参与。
   #
   # ⚠️ ssl.bundle 这一段即使 TLS 关着也可以留着：Spring Boot 只有在**真的引用某个 bundle**
   #    时才会去读那些文件，未引用时不会因为文件不存在而启动失败。
+  #    唯一的例外是下面那条 spring.autoconfigure.exclude —— 见那里的说明。
   ssl:
     bundle:
       pem:
@@ -35,6 +37,14 @@ spring:
             # 内部 CA：用来校验**对端**证书。只需信这一张，就能验证任意服务 ——
             # 这正是用私有 CA 而不是一堆自签证书的原因（新增服务不用改别人的配置）。
             certificate: ${TJ_TLS_CA:file:./keys/internal-ca.crt}
+
+  autoconfigure:
+    # SSL 指标的自动配置会在启动时**主动读取每一个 bundle 里的证书文件**
+    # （SslInfo 构造时遍历 SslBundles），于是「定义了 bundle 但还没放证书」会直接启动失败，
+    # 报的是文件不存在，看起来像 TLS 配错 —— 这恰好会砸掉「没证书也能跑」这条保证。
+    # k8s 的 tj-common-config 里一直用 SPRING_AUTOCONFIGURE_EXCLUDE 关掉它，这里保持同一处理。
+    # 代价只是没有证书过期时间的 metrics，与证书本身是否生效无关。
+    exclude: org.springframework.boot.micrometer.metrics.autoconfigure.ssl.SslMetricsAutoConfiguration
 
   # ==================== gRPC 客户端 / 服务端 TLS ====================
   grpc:
@@ -168,6 +178,15 @@ tj:
         default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline';
         script-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self';
         frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'
+
+    # 公网入口（Ingress）证书的定时检查，默认关闭。
+    # 入口证书在 Ingress 的 Secret 里，应用拿不到文件，只能连上去看**实际出示**的证书 ——
+    # 这同时能发现"Secret 换了但控制器没热加载"这类问题。详见 docs/ingress-tls.md。
+    # 端点格式 host:port（端口省略即 443）；需要覆盖 SNI 时写 host:port@sni-host。
+    public-tls:
+      enabled: ${TJ_PUBLIC_TLS_ENABLED:false}
+      endpoints: ${TJ_PUBLIC_TLS_ENDPOINTS:}
+      warn-before-days: ${TJ_PUBLIC_TLS_WARN_DAYS:30}
 
   # gRPC 调用方身份授权与 CRL 吊销检查。
   mtls:

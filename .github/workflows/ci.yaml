@@ -74,6 +74,13 @@ jobs:
         with:
           version: v1.36.1
 
+      # Nacos 的种子配置只有一个事实来源：docker/nacos/。
+      # k8s/infra/nacos-config-source.yaml 是它的生成物；两者不一致说明
+      # 「改了源文件却忘了重新生成」，而后果是集群初始化出来的配置和本地导入的不一样，
+      # 表现为"某个开关在集群里怎么配都不生效"，极难排查 —— 所以在这里直接卡住。
+      - name: Check Nacos config is generated from source
+        run: node scripts/generate-nacos-configmap.mjs --check
+
       - name: Render Kubernetes manifests
         run: |
           kubectl kustomize k8s > /dev/null

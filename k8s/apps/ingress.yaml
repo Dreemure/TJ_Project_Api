@@ -3,6 +3,10 @@
 # 本机 port-forward 由 kubectl 在执行机器的回环地址提供，终端关闭后连接结束。
 # 使用 apps 基础清单部署服务器。已有演示管理员需先改密并撤销原会话。
 # 服务器部署时，把下方四个 .localhost 域名换成实际域名，并按需启用 TLS。
+#
+# ⚠️ TLS 这一跳是**刻意关闭**的：启用需要真实域名与证书，写死会让"克隆下来直接部署"失败。
+#    完整步骤（三条证书路线、后端协议、HSTS、离线演练）见 docs/ingress-tls.md。
+#    只想练手、没有公网服务器时，用自签证书 + curl --resolve 也能完整验证这一跳。
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

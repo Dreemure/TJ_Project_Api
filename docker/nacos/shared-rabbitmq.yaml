@@ -6,6 +6,13 @@ spring:
     password: ${TJ_RABBITMQ_PASSWORD:admin123}
     virtual-host: /
     connection-timeout: 5s
+    # 数据面加密：默认关闭（保证任何环境都能直接跑），用 TJ_DATA_PLANE_TLS=true 一键全开，
+    # 或用 TJ_RABBITMQ_SSL_ENABLED 单独控制。
+    # ⚠️ 这里**不写** ssl.bundle：bundle 由启动时探测按开关注入。
+    #    原因很具体——spring.rabbitmq.ssl.bundle 一旦存在，Spring AMQP 就会强制 TLS，
+    #    即使 ssl.enabled=false 也关不掉；静态写死会让"默认明文"变成假的。
+    ssl:
+      enabled: ${TJ_RABBITMQ_SSL_ENABLED:${TJ_DATA_PLANE_TLS:false}}
   cloud:
     stream:
       default:

@@ -87,54 +87,18 @@ function Split-SqlChunks {
     return $chunks
 }
 
-$nacosDirectory = Join-Path $repoRoot 'docker/nacos'
-$nacosFiles = @{}
-Get-ChildItem $nacosDirectory -File |
-    Where-Object {
-        $_.Extension -in @('.yaml', '.json', '.ps1') -and
-        $_.Name -notlike 'application*'
-    } |
-    ForEach-Object {
-        $nacosFiles[$_.Name] = Get-Content -Raw -Encoding utf8 $_.FullName
-    }
-
-# A Nacos instance can advertise a Pod IP, whereas the service certificate
-# identifies its Kubernetes Service. Use the Service DNS name for gateway
-# traffic and let Kubernetes select a ready backend.
-$gatewayConfig = $nacosFiles['gateway-service.yaml'] -replace "`r`n", "`n"
-$routePattern = '(?m)^([ \t]+)uri: lb://([a-z0-9-]+)(?:[ \t]+#.*)?\n\1predicates: \[Path=(/[a-z0-9-]+)/\*\*\](?:[ \t]+#.*)?$'
-$swaggerRoutes = [ordered]@{}
-$gatewayConfig = [regex]::Replace($gatewayConfig, $routePattern, {
-    param($route)
-
-    $indent = $route.Groups[1].Value
-    $service = $route.Groups[2].Value
-    $prefix = $route.Groups[3].Value
-    $serviceConfig = $nacosFiles["$service.yaml"]
-    $port = [regex]::Match($serviceConfig, '(?m)^server:\r?\n  port: ([0-9]+)\s*$')
-    if (-not $port.Success) {
-        throw "Cannot find the HTTP port for $service in its Nacos configuration."
-    }
-    if (-not $swaggerRoutes.Contains($service)) {
-        $swaggerRoutes[$service] = $prefix
-    }
-    return "${indent}uri: https://${service}:$($port.Groups[1].Value)`n${indent}predicates: [Path=$prefix/**]"
-})
-if ($swaggerRoutes.Count -eq 0 -or $gatewayConfig -match '(?m)^[ \t]+uri: lb://') {
-    throw 'Some Nacos gateway routes could not be converted to Kubernetes Service URLs.'
-}
-
-# Knife4j's automatic aggregation only considers lb:// routes.
-$swaggerConfig = foreach ($service in $swaggerRoutes.Keys) {
-    $prefix = $swaggerRoutes[$service]
-    "      - name: $service"
-    "        service-name: $service"
-    "        url: $prefix/v3/api-docs"
-    "        context-path: $prefix"
-}
-$knife4jConfig = "knife4j:`n  gateway:`n    enabled: true`n    strategy: manual`n    routes:`n" + ($swaggerConfig -join "`n")
-$gatewayConfig = $gatewayConfig -replace '(?m)^knife4j:\n(?:[ \t]+[^\n]*\n)+', ($knife4jConfig + "`n")
-$nacosFiles['gateway-service.yaml'] = $gatewayConfig
+# ===========================================================================
+# Nacos 配置**不在本脚本里生成**。
+#
+# 它有自己的唯一事实来源和生成器：docker/nacos/ → scripts/generate-nacos-configmap.mjs
+#   - 本脚本产出的 platform-config.yaml 只负责 SQL / canal / seata / elasticsearch 等
+#     "与 Nacos 无关"的 ConfigMap；
+#   - Nacos 的 ConfigMap 在 k8s/infra/nacos-config-source.yaml，由上面的 Script 单独生成，
+#     因为 k8s 版还要把网关路由从 lb:// 改写成 https://服务名:端口（Pod IP 不在证书 SAN 里）。
+#     CI 用 `node scripts/generate-nacos-configmap.mjs --check` 卡住漂移。
+#
+# 所以改完 docker/nacos/ 下的配置后，记得跑一次 Node 生成器，而**不是**只跑本脚本。
+# ===========================================================================
 
 $schemaChunks = Split-SqlChunks -Text (Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'db/schema.sql'))
 $databaseInitDocuments = for ($i = 0; $i -lt $schemaChunks.Count; $i++) {
@@ -148,7 +112,6 @@ $documents = @(
     (New-ConfigMapDocument -Name 'mp-db-init' -Files @{
         '001_mp_tables.sql' = Get-Content -Raw -Encoding utf8 $mpDbInitPath
     }),
-    (New-ConfigMapDocument -Name 'nacos-config-source' -Files $nacosFiles),
     (New-ConfigMapDocument -Name 'seata-config' -Files @{
         'application.yml' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'docker/seata/application.yml')
     }),

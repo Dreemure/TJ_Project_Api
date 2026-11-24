@@ -51,6 +51,11 @@ docker/tls/*
 !docker/tls/manage-internal-crl.ps1
 !docker/tls/README.md
 
+# keys/ 是 InternalTlsEnvironmentPostProcessor 的**默认钥匙目录**（见 docs/internal-tls.md §0）：
+# 把服务证书/私钥放到仓库根的这个目录里，本地启动就会自动启用 TLS。
+# 同样属于运行时密钥材料，绝不能入库 —— 漏了这条，一次随手 cp 就会把 CA 私钥提交上去。
+keys/
+
 # 本地数据库密码、字段加密密钥和 TLS 开关
 docker/.env
 k8s/infra/generated-security-secret.yaml
