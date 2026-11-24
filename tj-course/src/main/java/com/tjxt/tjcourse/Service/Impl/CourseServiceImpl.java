@@ -15,6 +15,7 @@ import com.tjxt.tjcommon.Utils.*;
 import com.tjxt.tjcourse.Constants.CourseErrorInfo;
 import com.tjxt.tjcourse.Constants.CourseStatus;
 import com.tjxt.tjcourse.Constants.CourseCacheKeys;
+import com.tjxt.tjcourse.Cache.CourseCacheInvalidator;
 import com.tjxt.tjcourse.Entity.Category;
 import com.tjxt.tjcourse.Entity.Category3PO;
 import com.tjxt.tjcourse.Entity.Course;
@@ -56,7 +57,7 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
-        implements ICourseService, CourseCommandService {
+        implements ICourseService {
 
     private static final Duration COURSE_INFO_TTL = Duration.ofMinutes(15);
     private static final Duration COURSE_CATALOGUE_TTL = Duration.ofMinutes(30);
@@ -66,6 +67,9 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
 
     @Autowired
     private RedisCacheHelper cacheHelper;
+
+    @Autowired
+    private CourseCacheInvalidator cacheInvalidator;
 
     @Autowired
     private CourseIdBloomFilter courseIdBloomFilter;
@@ -145,7 +149,7 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
         if (baseMapper.updateById(course) != 1) {
             throw new OptimisticLockConflictException();
         }
-        invalidateCourseCaches(id);
+        cacheInvalidator.invalidateCourse(id);
     }
 
     @Override
@@ -194,17 +198,6 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
         //5.返回数据
         return courseDTO;
 
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public void delete(Long id, Integer version) {
-        courseDraftCommandService.advanceVersion(id, version);
-        //1.删除草稿信息
-        courseDraftCommandService.delete(id);
-        invalidateCourseCaches(id);
-        //2.发送删除草稿mq
-        mqHelper.send(MqConstants.Binding.COURSE_DELETE_OUT, id);
     }
 
     @Override
@@ -409,7 +402,7 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
             if (baseMapper.updateById(update) == 1) {
                 finishedCourses.add(course);
                 courseDraftCommandService.delete(course.getId());
-                invalidateCourseCaches(course.getId());
+                cacheInvalidator.invalidateCourse(course.getId());
             }
         }
         if (!finishedCourses.isEmpty()) {
@@ -544,12 +537,6 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
             cateIdAndNumMap.compute(course.getThirdCateId(), (k, thirdCateNum) -> thirdCateNum == null ? 1 : thirdCateNum + 1);
         }
         return cateIdAndNumMap;
-    }
-
-    private void invalidateCourseCaches(Long courseId) {
-        List<String> keys = new ArrayList<>(CourseCacheKeys.allOfCourse(courseId));
-        keys.addAll(CourseCacheKeys.categoryAggregates());
-        cacheHelper.evictAllAfterCommit(keys);
     }
 }
 
