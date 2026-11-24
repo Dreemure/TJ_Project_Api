@@ -4812,51 +4812,69 @@ data:
 
       # ==================== gRPC 客户端 / 服务端 TLS ====================
       grpc:
-        # 客户端：每个通道都启用 TLS（通道名 = 目标服务名，见上面的 channel 段）
+        # 客户端：通道名对应目标服务，每个通道分别配置 deadline 和 TLS。
         client:
           channel:
             auth-service:
               target: ${TJ_GRPC_AUTH_TARGET:static://127.0.0.1:11011}
+              default:
+                deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
               ssl:
                 enabled: ${TJ_TLS_ENABLED:false}
                 bundle: internal
             user-service:
               target: ${TJ_GRPC_USER_TARGET:static://127.0.0.1:11012}
+              default:
+                deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
               ssl:
                 enabled: ${TJ_TLS_ENABLED:false}
                 bundle: internal
             course-service:
               target: ${TJ_GRPC_COURSE_TARGET:static://127.0.0.1:11013}
+              default:
+                deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
               ssl:
                 enabled: ${TJ_TLS_ENABLED:false}
                 bundle: internal
             learning-service:
               target: ${TJ_GRPC_LEARNING_TARGET:static://127.0.0.1:11016}
+              default:
+                deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
               ssl:
                 enabled: ${TJ_TLS_ENABLED:false}
                 bundle: internal
             exam-service:
               target: ${TJ_GRPC_EXAM_TARGET:static://127.0.0.1:11015}
+              default:
+                deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
               ssl:
                 enabled: ${TJ_TLS_ENABLED:false}
                 bundle: internal
             promotion-service:
               target: ${TJ_GRPC_PROMOTION_TARGET:static://127.0.0.1:11023}
+              default:
+                deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
               ssl:
                 enabled: ${TJ_TLS_ENABLED:false}
                 bundle: internal
             remark-service:
               target: ${TJ_GRPC_REMARK_TARGET:static://127.0.0.1:11022}
+              default:
+                deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
               ssl:
                 enabled: ${TJ_TLS_ENABLED:false}
                 bundle: internal
             search-service:
               target: ${TJ_GRPC_SEARCH_TARGET:static://127.0.0.1:11021}
+              default:
+                deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
               ssl:
                 enabled: ${TJ_TLS_ENABLED:false}
                 bundle: internal
             trade-service:
               target: ${TJ_GRPC_TRADE_TARGET:static://127.0.0.1:11020}
+              default:
+                deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
               ssl:
                 enabled: ${TJ_TLS_ENABLED:false}
                 bundle: internal
@@ -4864,12 +4882,16 @@ data:
             # （异步短信走 MQ，见 shared-rabbitmq.yaml 的 sms-out-0）
             message-service:
               target: ${TJ_GRPC_MESSAGE_TARGET:static://127.0.0.1:11018}
+              default:
+                deadline: ${TJ_GRPC_MESSAGE_DEADLINE:15s}
               ssl:
                 enabled: ${TJ_TLS_ENABLED:false}
                 bundle: internal
             # 支付服务：pay-api 的 PayGrpcClient 走这个通道（trade 下单/退款会调它）
             pay-service:
               target: ${TJ_GRPC_PAY_TARGET:static://127.0.0.1:11019}
+              default:
+                deadline: ${TJ_GRPC_PAY_DEADLINE:15s}
               ssl:
                 enabled: ${TJ_TLS_ENABLED:false}
                 bundle: internal

@@ -97,6 +97,24 @@ spring:
 **Docker 部署**：用环境变量把地址换成容器名，例如 `TJ_GRPC_USER_TARGET=static://tj-user:11012`
 （完整变量清单见 [`local-development.md`](local-development.md) §5）。
 
+### 2.3 RPC 超时
+
+保留 `BlockingV2Stub`。目前的 RPC 都是一次请求、一次响应，调用方通常要拿到结果才能继续。订单扣券和课程发布中的题库更新也在现有的 Seata 全局事务内，调用结果和异常会影响后续步骤及回滚。同步调用沿用这些控制流。即使调用方运行在虚拟线程上，也需要 deadline 来限制等下游响应的时间。
+
+在 [`shared-spring.yaml`](../docker/nacos/shared-spring.yaml) 给 11 个命名通道分别配置 `spring.grpc.client.channel.<通道名>.default.deadline`。通道名取自 `@ImportGrpcClients` 的 `target`。Spring Boot 按命名通道读取配置，每个通道的 `default.deadline` 都需要填写。
+
+| 通道 | 默认超时 | 调整变量 |
+| :--- | :--- | :--- |
+| 9 个内部通道（见 §2.2） | `5s` | `TJ_GRPC_DEFAULT_DEADLINE` |
+| `message-service` | `15s` | `TJ_GRPC_MESSAGE_DEADLINE` |
+| `pay-service` | `15s` | `TJ_GRPC_PAY_DEADLINE` |
+
+支付和同步短信可能等待第三方响应，因此给这两个通道更长的预算。以上数值用于起步，部署时可根据调用链预算和压测延迟调整。已有的预下单调用显式设置了 `withDeadlineAfter(15, SECONDS)`，这次调用优先使用自己的 15 秒。
+
+K8s 使用 [`platform-config.yaml`](../k8s/infra/platform-config.yaml) 中的同一份配置。更新环境时，将共享配置发布到 Nacos，然后重启调用方，让客户端用新配置创建通道。也可以在调用方环境中覆盖对应变量。
+
+deadline 到期时，gRPC 客户端返回 `DEADLINE_EXCEEDED`。支付、扣券等写操作超时后，远端可能已经执行，按对应业务的状态查询、幂等或补偿流程处理。这里仅设置单次调用的等待上限。 [gRPC Deadline 指南](https://grpc.io/docs/guides/deadlines/)
+
 ---
 
 ## 3. 服务端
@@ -155,6 +173,7 @@ HTTP 的 `UserContextFilter` 与 gRPC 的 `UserRelayServerInterceptor`
 | :--- | :--- |
 | 编译不过："未报告的异常错误 `StatusException`" | 见 §2.1：`BlockingV2Stub` 抛的是 checked 异常，`catch` 里要带上 `StatusException` |
 | 启动日志有 WARN，说某通道退回 `localhost:9090` | 该通道没在 `shared-spring.yaml` 配 `target`，或环境变量名写错 |
+| gRPC 层返回 `DEADLINE_EXCEEDED` | 按通道和方法查实际 deadline，对照客户端耗时与服务端日志，定位网络、排队、数据库或第三方调用耗时（见 §2.3） |
 | 调用方收到 `UNIMPLEMENTED` | 目标服务的 gRPC 服务端没实现（见 §3 的进度表），或实现类没被组件扫描到 |
 | `UserContext.getUser()` 恒为 null（且不报错） | ① 该服务没声明 `spring-boot-starter-security`（见 `architecture.md` §7.4）；② 新增的上下文边界只写了一个 `UserContext`（见 §4） |
 | 服务在容器里连不上下游 | 容器里的 `127.0.0.1` 指容器自己；用 `TJ_GRPC_<下游>_TARGET=static://<服务名>:<端口>` 覆盖 |
