@@ -31,8 +31,8 @@ public interface ICourseService extends IService<Course> {
 
     CourseDTO getCourseDTOById(Long id);
 
-
-    void delete(Long id, Integer version);
+    // 删除课程的写入口已迁到 CourseCommandService（实现类 CourseCommandServiceImpl），
+    // 这里不再暴露 delete，避免兼容入口被误当成写模型。
 
     /**
      * 根据条件查询课程简单信息
@@ -92,10 +92,14 @@ public interface ICourseService extends IService<Course> {
     List<Course> queryByCategoryIdAndLevel(Long categoryId, Integer level);
 
     /**
-     * 校验名称是否存在，或者被其他课程占用
+     * 校验名称是否存在，或者被其他课程占用。
+     *
      * @param name 课程名称
      * @param id 当前课程名称
+     * @deprecated 读侧已迁到 {@link CourseQueryService#checkName(String, Long)}；
+     *             这里只为尚未迁移的内部调用保留，新代码不要再依赖。
      */
+    @Deprecated
     NameExistVO checkName(String name, Long id);
 
     /**

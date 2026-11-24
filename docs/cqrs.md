@@ -1,36 +1,123 @@
 # 轻量级 CQRS 约定
 
-本项目采用按职责拆分的轻量级 CQRS。写入和查询共享领域模型、仓储接口和基础设施，不额外引入事件溯源或两套数据库。
+> **定位**：这是 **CQS（命令/查询职责分离）+ 专用查询 SQL**，不是完整 CQRS——
+> 同库、同事务、无事件溯源、无独立读模型。目标只有一个：
+> **读侧 SQL 可控，写侧不被查询组装的噪声污染。**
 
-## 两个服务职责
+---
 
-- `CommandService` 负责事务、业务规则和聚合一致性。写服务可以使用 MyBatis-Plus 的通用 Mapper 完成简单持久化，但不负责复杂分页结果的组装。
-- `QueryService` 只读数据。它使用专用 `QueryMapper` 和 XML，直接将查询行映射为 DTO，不调用写服务，也不通过查询接口修改数据。
+## 0. 现状（先说清楚范围）
 
-## 当前落地
+**只有 `course-service` 一个模块完成了落地**，其余模块仍是"查询写在 `ServiceImpl` 里"。
 
-课程管理分页已经完成第一批拆分：
+| 模块 | 独立 QueryService | 专用 QueryMapper | 状态 |
+| :--- | :--- | :--- | :--- |
+| course | ✅ Course / CourseDraft | ✅ 2 个 + XML | **已落地（本文档的样板）** |
+| trade / pay / learning / user / exam / message / promotion / remark / media / search / aigc / auth / data / gateway | ❌ | 多数只有实体 Mapper 的 XML | 未迁移 |
 
-- `CourseController` 的 `/page` 只调用 `CourseQueryService`。
-- 课程名称校验也由 `CourseQueryService` 统一读取正式课程和草稿课程。
-- `CourseQueryMapper` 直接查询正式课程或草稿课程，并在 SQL 中完成分类名称和课程字段的组合。
-- `CourseDraftQueryMapper` 负责草稿名称校验和分类统计，聚合查询放在 XML 中执行。
-- `CourseQueryServiceImpl` 是独立的只读实现，只补充用户名称、报名人数等只读数据，然后返回 `CoursePageVO`。
-- `CourseCommandService` 承接正式课程删除，事务和版本校验仍由 `CourseServiceImpl` 负责。
-- `CourseDraftCommandService` 承接草稿保存、版本递增、上架和下架，`CourseDraftQueryServiceImpl` 承接草稿基础信息、版本读取和上架前校验。
-- 原来位于写服务中的两段分页查询已经移除，避免写服务继续承担复杂查询组装。
+> ⚠️ 容易误判：很多模块有 `Model/Query/*PageQuery`（`OrderPageQuery`、`NotePageQuery`…），
+> 那**只是查询参数对象**（多数 `extends PageQuery`），不代表用了 CQRS。
+> 真正的标志是「有没有独立的 `QueryService` + `QueryMapper`」。
 
-## 新增模块的实现方式
+---
 
-1. 需要写入时，在对应模块定义 `XxxCommandService`，把事务边界、状态变化、版本校验和领域规则放在实现类中。
-2. 需要复杂查询时，定义 `XxxQueryMapper`、查询行模型和 `XxxQueryService`。SQL 放到 `resources/mapper` 下的 XML，不硬套通用 `BaseMapper`。
-3. 查询服务只依赖 QueryMapper、只读客户端和 DTO 映射逻辑。它不能依赖 CommandService，也不能在查询过程中写库、发起写操作或修改聚合。
-4. 简单的单实体查询可以保留在领域服务中。只要查询需要多表连接、统计、分页或跨服务补充，就迁移到专用 QueryMapper。
+## 1. 两个职责
 
-## 配置要求
+- **CommandService**：事务边界、状态变化、版本校验、副作用（缓存失效、发 MQ）。接口 `extends CommandService` 标记。
+- **QueryService**：只读。使用专用 `QueryMapper` + XML，直接映射查询行模型，不调用写服务、不在查询中写库。接口 `extends QueryService` 标记。
 
-课程服务通过 `mybatis-plus.mapper-locations` 加载 `classpath*:/mapper/**/*.xml`。写侧的 MyBatis-Plus Mapper 与读侧的 XML Mapper 可以共存，使用同一数据源和同一事务基础设施。
+实现类命名固定：
 
-后续迁移按接口入口逐步进行。每迁移一个查询入口，都应删除写服务中的旧查询实现，并补充编译检查和接口回归验证，避免两套查询逻辑继续产生差异。
+```
+Service/Impl/CourseCommandServiceImpl implements CourseCommandService
+Service/Impl/CourseQueryServiceImpl   implements CourseQueryService
+```
 
-`ICourseService` 和 `ICourseDraftService` 仍保留给课程内部 gRPC、目录保存和定时任务使用，它们是现有调用方的兼容入口。管理端课程分页、草稿基础信息、草稿版本读取、上架前校验以及课程写操作已经通过新的读写接口进入。课程草稿查询请求已经由独立的 `CourseDraftQueryServiceImpl` 提供，兼容入口只供尚未迁移的内部调用使用。
+---
+
+## 2. 约定有强制保障（本次新增）
+
+以前这些约定只写在文档里，没有编译期或测试期保障。现在由两个测试把关：
+
+### `CqrsConventionTest`（反射扫包）
+
+- `*CommandService` 接口必须 `extends com.tjxt.tjcommon.Cqrs.CommandService`
+- `*QueryService` 接口必须 `extends com.tjxt.tjcommon.Cqrs.QueryService`
+- `*QueryServiceImpl` 必须实现 `QueryService`，且类或方法上必须有 `@Transactional(readOnly = true)`
+- `*QueryServiceImpl` 的字段与构造器参数**不得**是 `CommandService` 类型（查询侧依赖写侧 = 退化开始）
+
+### `CourseQueryMapperXmlTest`（MyBatis 解析，不需要数据库）
+
+- XML 能被 `XMLMapperBuilder` 解析
+- `selectPublishedPage` / `selectDraftPage` / `countPublishedByName` 三个语句存在，且 namespace 与接口一致
+
+它拦住的是"改 XML 改错 id/namespace，上线后第一次点分页才 500"这类问题。
+
+---
+
+## 3. 命令侧：写入口独立
+
+- `CourseCommandServiceImpl` 承接课程删除：版本校验 → 删除草稿 → 失效缓存 → 发 `COURSE_DELETE_OUT`。
+- `ICourseService.delete` **已移除**：兼容入口不再暴露写方法，避免有人把它当写模型用。
+- `ICourseService.checkName` 标记 `@Deprecated`，指向 `CourseQueryService#checkName`。
+
+> 为什么不在 `CourseServiceImpl` 里注入 `CourseCommandService` 做转发：
+> `CourseDraftCommandService` 的实现依赖 `ICourseService`，反向注入会形成 Spring 循环依赖。
+
+---
+
+## 4. 读侧：允许降级，允许短缓存
+
+课程分页需要补充两个跨服务字段：更新人姓名（user）、报名人数（trade）。规则：
+
+1. **降级优先**：`user` / `trade` 调用失败时，列表照常返回，只是缺少附加字段；日志记 WARN。
+   分页接口的可用性**不得**依赖另外两个服务。
+2. **短 TTL 缓存**：按「本页涉及的 id 集合」缓存补充结果——姓名 60s、报名人数 30s。
+3. **降级结果缓存 5s**：避免一次故障被缓存成"长时间没数据"。
+4. **缓存故障回源**：`RedisCacheHelper` 抛错时直接查 gRPC，不把缓存错误放大成读接口错误。
+
+---
+
+## 5. 写后读一致性约定（现在就要写下来）
+
+当前读写同库、同事务，**强一致**，写完立刻查一定能看到。
+
+一旦将来给读侧接了**读副本或 ES 读模型**，必须遵守：
+
+1. **写后 N 秒内**（建议 1s）的读请求走主库；或
+2. 读接口带 `version` 参数时，按版本号判断是否已同步，未同步回退主库；
+3. 不允许在"刚保存 → 立刻列表刷新"路径上直接读从库（这是最终一致最典型的坑）。
+
+---
+
+## 6. 迁移清单（按优先级）
+
+| 顺序 | 模块 | 入口 | 理由 |
+| :--- | :--- | :--- | :--- |
+| 1 | trade | 订单分页 / 退款列表 | 查询最重、字段最多、最容易被写服务污染 |
+| 2 | learning | 笔记 / 问答分页 | 多表 + 统计 |
+| 3 | user | 用户管理分页 | 多条件筛选 |
+| 4 | exam / message / promotion | 各自管理端分页 | 相对简单，可当练习 |
+
+每迁移一个入口的步骤：
+
+1. 定义 `XxxQueryMapper` + 查询行模型 + XML（不硬套 `BaseMapper`）；
+2. 定义 `XxxQueryService` + 实现（`@Transactional(readOnly=true)`，只依赖 Mapper / 只读客户端）；
+3. Controller 只调用新查询服务；
+4. **删除写服务里的旧查询实现**，避免两套 SQL 长期并存、结果悄悄不一致；
+5. 补一条 `CourseQueryMapperXmlTest` 式契约测试 + 接口回归。
+
+---
+
+## 7. 本次清理记录
+
+- 删除未使用的 `Model/Query/CoursePageQuery`（与 `Model/Dto/CoursePageQuery` 同名，容易误用；唯一在用的在 Dto 包）。
+- 新增 `CourseCacheInvalidator`：写侧与兼容入口共用同一套缓存失效逻辑，避免键变更时漏改。
+- 新增 `CqrsConventionTest` / `CourseQueryMapperXmlTest`。
+
+---
+
+## 8. 配置要求
+
+`mybatis-plus.mapper-locations: classpath*:/mapper/**/*.xml`（课程服务已配置）。
+写侧 MyBatis-Plus Mapper 与读侧 XML Mapper 共存，共享同一数据源与事务基础设施。
