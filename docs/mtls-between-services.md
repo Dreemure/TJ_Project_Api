@@ -133,6 +133,37 @@ spring:
 | 有效期 | 叶证书 90~365 天，CA 更长 | CA 先过期，表现为"叶子没过期但链验证失败" |
 | 轮换 | 短有效期 + 自动化；文件在启动时加载，轮换后需重启（或 Boot 的 `reload-on-update`） | 手工轮换忘改一处 → 部分调用失败 |
 
+### 3.1 CN 是什么（以及为什么不能只看 CN）
+
+**CN = Common Name**，是证书「主体（Subject）」里的一个字段。Subject 是一串
+Distinguished Name（DN），形如：
+
+```
+subject=CN=course-service, O=TJ_Project_Api
+```
+
+三个常见误解：
+
+1. **CN 不是主机名校验的依据。** 现代 TLS 校验「你连的地址是不是它」看的是
+   **SAN（Subject Alternative Name）**，不是 CN（RFC 6125、CA/Browser Forum 都已放弃 CN 作为主机名校验）。
+   SAN 可以同时放多个名字（DNS + IP），CN 只能放一个。
+2. **本项目里两者分工明确**：
+   - **TLS 握手**：客户端校验 **SAN** 是否包含自己连接的主机名（连 `course-service` 就看 DNS SAN）；
+   - **应用授权**：服务端从对端证书里取 **CN**（`course-service`），判断"哪个服务在调我"。
+3. **CN 可以随便写，但只有被你的 CA 签过才可信。** 所以授权的前提是"信任链里只有内部 CA"，
+   而不是"CN 看起来对"。
+
+看一张证书到底写了什么：
+
+```bash
+openssl x509 -in docker/tls/course-service.crt -noout -subject -ext subjectAltName
+# subject=CN=course-service, O=TJ_Project_Api
+# DNS:course-service, DNS:course-service.tj-spring, DNS:localhost, IP Address:127.0.0.1
+```
+
+> 结论：**SAN 决定"握手能不能成"，CN 决定"业务允不允许"**。
+> 只签 CN 不写 SAN，一定会失败在握手阶段；只信 CN 不看 CA，等于没做认证。
+
 ---
 
 ## 4. 授权：mTLS 只证明"有证书"，不证明"能做什么"
@@ -215,3 +246,76 @@ openssl s_client -connect host:port -CAfile internal-ca.crt \
 授权：  证书 CN / SAN → 允许清单（应用层）
 验证：  没证书失败、带证书成功、关校验应失败、越权应 403
 ```
+
+---
+
+## 9. 本项目实例：每个服务怎么用 mTLS
+
+### 9.1 每个服务同时是服务端和客户端
+
+| 角色 | 它要做什么 | 项目里由谁完成 |
+| :--- | :--- | :--- |
+| **服务端**（被别人调） | 出示自己的证书；用 CA 验证调用方；按 CN 放行 | 启动器自动配 `server.ssl` 与 `spring.grpc.server.ssl`；HTTP 走 `MtlsCallerVerificationFilter`，gRPC 走 `ServiceIdentityServerInterceptor` |
+| **客户端**（调别人） | 信任内部 CA；出示**自己的**证书 | bundle 同时带 truststore + keystore；配了 `spring.grpc.client.channel.*.target` 的通道，启动器自动补 `ssl.enabled=true` + bundle |
+
+> 每个服务**只有一张证书**，它天然代表自己：course 调 user 时出示的就是 `course-service.crt`，
+> user 侧看到的 CN 就是 `course-service`。不需要"每次调用选身份"。
+
+### 9.2 一次跨服务调用的完整链路
+
+```text
+浏览器 ──HTTP + JWT──> 网关（入站不要求客户端证书：浏览器拿不到）
+  网关出示 gateway-service.crt ──HTTPS──> course-service:10013
+    course 的 filter：验链 + CN=gateway-service → 放行
+  course 出示 course-service.crt ──gRPC/TLS──> user-service:11012
+    user 的拦截器：验链 + CN 在允许清单 → 放行
+```
+
+每一跳都是同一件事：**客户端出示自己的证书，服务端用 CA 验链 + 按 CN 授权**。
+
+### 9.3 调用矩阵（按注入的 gRPC 客户端整理）
+
+| 服务 | 它调用的下游（全部 gRPC + mTLS） |
+| :--- | :--- |
+| gateway | 所有服务（HTTP + mTLS） |
+| auth | user |
+| user | course、trade |
+| course | user、trade、learning、exam |
+| trade | user、course、pay、promotion |
+| learning | course、user、message、remark、search |
+| exam | course、user |
+| media | course、learning、user |
+| message | user |
+| remark | course、learning、message |
+| search | course、user |
+| aigc | course、search、trade |
+
+**没有纯消费者**：上表每一行的服务，既在左侧被别人调，也在右侧调别人。
+
+### 9.4 身份语义：证书代表服务，不代表用户
+
+| 问题 | 由谁回答 |
+| :--- | :--- |
+| "这个请求是哪个**服务**发来的？" | mTLS 证书的 **CN**（`ServiceIdentityServerInterceptor` / `MtlsCallerVerificationFilter`） |
+| "这个请求是哪个**用户**发的？" | JWT → `user-info` 头 → `@PreAuthorize` |
+| "这个用户能不能做这件事？" | 业务鉴权（角色/权限），与 mTLS 无关 |
+
+**这两层不能互相替代**：mTLS 防"别的服务冒充"，JWT 防"别的用户冒充"。
+
+### 9.5 新增一个服务 / 一条调用的清单
+
+1. `gen-internal-pki.ps1` 给它签证书（SAN 含服务名 + localhost + 127.0.0.1）；
+2. 证书放进 key 目录（本地 `docker/tls/`，k8s `/app/keys`）；
+3. 它要调别人：在 Nacos 配 `spring.grpc.client.channel.<name>.target`（启动器自动补 SSL）；
+4. 别人要调它：把调用方 CN 加进允许清单（HTTP 默认只有 `gateway-service`）；
+5. 启动后确认日志：`内部链路 TLS 已启用` + `mTLS 已启用`；
+6. 验证：不带证书 → `alert certificate required`；带证书 → OK；越权 CN → 403。
+
+### 9.6 四个最容易搞错的点
+
+1. 只配服务端、客户端不出示证书 → `require` 直接拒（表现为握手失败，不是 403）；
+2. 用 IP 连接但证书 SAN 没写 IP → `No subject alternative names matching`；
+3. 把 mTLS 当用户认证 → 服务内越权照样发生；
+4. 管理端口也加密 → 9001 探针失败，Pod 永远不 Ready。
+
+---
