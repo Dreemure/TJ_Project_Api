@@ -102,6 +102,46 @@ management:
 - 继续只暴露 `health`；
 - 上 Service Mesh 时把 9001 排除出 sidecar（`traffic.sidecar.istio.io/excludeInboundPorts: "9001"`），否则探针会被代理拦。
 
+### 1.2.1 Actuator 是什么（管理端口上跑的就是它）
+
+**Spring Boot Actuator 是框架自带的「运维接口层」**：不写业务，只给应用外挂一组只读的
+标准 HTTP 端点，让平台能问应用几个问题——还活着吗？能接流量吗？指标多少？证书还剩几天？
+
+路径固定为 `/actuator/<端点名>`：
+
+| 端点 | 回答什么 | 本项目是否暴露 |
+| :--- | :--- | :--- |
+| `health` | 应用与依赖（DB / Redis / MQ）是否正常 | ✅ 只暴露这一个 |
+| `info` | 构建信息、版本 | ❌ |
+| `prometheus` / `metrics` | JVM、HTTP、连接池、自定义指标 | ❌（需要时再加） |
+| `env` / `configprops` | 生效的配置 | ❌（敏感） |
+| `heapdump` / `threaddump` | 排障 | ❌（敏感） |
+| `loggers` | 运行时调日志级别 | ❌ |
+| `tls` / `tls-public` | **本项目自定义**：内部证书剩余天数 / 公网入口证书探测 | ❌（只在管理端口可达） |
+
+暴露范围由 `management.endpoints.web.exposure.include` 控制——本项目配的是 `health`，
+**其余端点即使存在也访问不到**。
+
+**liveness 与 readiness 不是一回事：**
+
+| 探针 | 回答的问题 | 失败后果 |
+| :--- | :--- | :--- |
+| `liveness` | 进程还活着吗？ | **重启** Pod |
+| `readiness` | 现在能接流量吗？ | 从 Service **摘流量**，不重启 |
+
+所以 liveness 不能依赖数据库（DB 挂了不该重启应用），readiness 才适合检查依赖。
+
+**本项目通过它做三件事：**
+
+1. 探针：`/actuator/health/liveness`、`/actuator/health/readiness`（由 `MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED=true` 开分组）；
+2. 依赖健康：`health` 里的 `db` / `redis` / `rabbit` 组件，用来验证加密链路真的连通；
+3. 自定义端点：`TlsCertificateMonitor` 挂在 `/actuator/tls`（内部证书剩余天数），
+   `PublicTlsCertificateMonitor` 挂在 `/actuator/tls-public`（公网入口证书探测），
+   对应指标 `tls_certificate_remaining_days` / `tls_public_certificate_remaining_days`。
+
+**安全边界**：Actuator 是给平台看的，不是给用户看的——独立端口、只暴露 `health`、
+不挂 Service/Ingress、用 HTTP 由网络边界保护。
+
 ### 1.3 gRPC 服务端
 
 ```yaml
