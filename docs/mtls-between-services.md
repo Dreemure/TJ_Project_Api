@@ -50,9 +50,32 @@ spring:
 - `client-auth: want`：没证书也握手成功，**必须再叠一层应用授权**（见第 4 节）；
 - 私钥是 SEC1（`BEGIN EC PRIVATE KEY`）会启动失败，先 `openssl pkcs8 -topk8 -nocrypt` 转一次。
 
-### 1.2 管理端口不要加密
+### 1.2 管理端口不要加密（但它到底是哪个端口）
 
-探针通常走 HTTP 管理端口，加密会让 kubelet 直接失败：
+本项目的**一个服务有三个端口**，别混：
+
+| 端口 | 配置项 | 用途 | 谁访问 |
+| :--- | :--- | :--- | :--- |
+| **1001x** | `server.port` | 业务 HTTP（网关/前端最终到这里） | 网关、外部 |
+| **1101x** | `spring.grpc.server.port` | gRPC（服务之间） | 其他服务 |
+| **9001** | `management.server.port` | **Actuator 管理端口**，只跑 `/actuator/**` | kubelet 探针、监控 |
+
+k8s 里的接线（见 [backend-services.yaml](../k8s/apps/backend-services.yaml)）：
+
+```yaml
+ports:
+  - containerPort: 9001
+    name: health
+env:
+  - name: MANAGEMENT_SERVER_PORT                    # "9001"
+  - name: MANAGEMENT_SERVER_SSL_ENABLED             # "false"
+  - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED # "true"（开 liveness/readiness 分组）
+  - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE # "health"（只暴露健康检查）
+probes:
+  httpGet: { path: /actuator/health/liveness, port: health }
+```
+
+因此配置上必须保持：
 
 ```yaml
 management:
@@ -61,6 +84,23 @@ management:
     ssl:
       enabled: false     # 健康检查走明文，只在内网/本机
 ```
+
+**为什么不能加密：**
+
+1. **kubelet 的探针是明文 HTTP**。9001 开了 TLS，`httpGet` 立刻失败 → Pod 永远不 Ready → 滚动更新卡死；
+2. **它不对外暴露**：9001 没有挂到 Service/Ingress，只有 kubelet 与集群内监控能访问；真正的攻击面在业务端口；
+3. **只暴露 `health`**：`env`、`heapdump` 这类敏感端点没开，管理端口本身很窄。
+
+**两个容易混的点：**
+
+- 本地直接 `java -jar` 且没设 `MANAGEMENT_SERVER_PORT` 时，Actuator 会挂在**业务端口**上（所以你 curl `1001x/actuator/health` 是通的）；k8s 里才是独立的 9001；
+- 管理端口 ≠ 管理后台页面，它只是 health / info / prometheus 这类端点。
+
+**要给它加保护时**，正确姿势不是加 TLS：
+
+- 用 `exec` 探针或 NetworkPolicy 限制来源；
+- 继续只暴露 `health`；
+- 上 Service Mesh 时把 9001 排除出 sidecar（`traffic.sidecar.istio.io/excludeInboundPorts: "9001"`），否则探针会被代理拦。
 
 ### 1.3 gRPC 服务端
 
