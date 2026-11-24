@@ -13,11 +13,17 @@ spring:
 
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_search?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_search?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
     username: ${TJ_MYSQL_USERNAME:tj_search}
     password: ${TJ_MYSQL_PASSWORD:}
   elasticsearch:
+    # 默认明文（保证任何环境能跑）。要全加密时设置：
+    #   TJ_ELASTICSEARCH_URIS=https://127.0.0.1:9200
+    #   TJ_ELASTICSEARCH_PASSWORD=***
+    # 内部 TLS 开启时会自动带上 spring.elasticsearch.ssl.bundle=internal 做 CA 校验。
     uris: ${TJ_ELASTICSEARCH_URIS:http://127.0.0.1:9200}
+    username: ${TJ_ELASTICSEARCH_USERNAME:elastic}
+    password: ${TJ_ELASTICSEARCH_PASSWORD:}
 
   cloud:
     stream:

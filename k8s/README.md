@@ -38,9 +38,9 @@
 | --- | --- |
 | 镜像、副本、Pod 资源、探针和集群端口 | 在 `apps/backend-services.yaml` 里找 `course-service` 的 Deployment 和 Service |
 | Spring 的应用名、Nacos 地址和配置导入 | 模块下的 [application.yaml](../tj-course/src/main/resources/application.yaml)，位置通常是 `src/main/resources/application.yaml` |
-| 应用读取的业务配置和共享 Spring 配置 | 源文件在 [docker/nacos/](../docker/nacos/)，搜索同名 Data ID。K8s 版本可在 [infra/platform-config.yaml](infra/platform-config.yaml) 的 `nacos-config-source` 中查看 |
+| 应用读取的业务配置和共享 Spring 配置 | 源文件在 [docker/nacos/](../docker/nacos/)，搜索同名 Data ID。K8s 版本由 [scripts/generate-nacos-configmap.mjs](../scripts/generate-nacos-configmap.mjs) 生成到 [infra/nacos-config-source.yaml](infra/nacos-config-source.yaml)，**不要手工编辑** |
 
-[generate-backend-services.ps1](generate-backend-services.ps1) 生成合并的 Java 服务清单。长期修改这 13 个服务的镜像、端口或通用 Pod 设置，从脚本里的服务定义和模板改起。[generate-platform-config.ps1](generate-platform-config.ps1) 将 Nacos 配置、SQL 和中间件配置打包成 ConfigMap，其中网关路由会转换成 K8s Service 地址。初始化 Job 把 Nacos 配置导入配置中心，Spring 启动后再读取。[Nacos 初始化清单](init/nacos-config-job.yaml)
+[generate-backend-services.ps1](generate-backend-services.ps1) 生成合并的 Java 服务清单。长期修改这 13 个服务的镜像、端口或通用 Pod 设置，从脚本里的服务定义和模板改起。[generate-platform-config.ps1](generate-platform-config.ps1) 把 SQL 与中间件配置打包成 ConfigMap；**Nacos 配置不在这里**，它由 `node scripts/generate-nacos-configmap.mjs` 单独生成（网关路由会转换成 K8s Service 地址，因为 Pod IP 不在服务证书的 SAN 里）。两者都由 CI 校验产物与源文件一致。初始化 Job 把 Nacos 配置导入配置中心，Spring 启动后再读取。[Nacos 初始化清单](init/nacos-config-job.yaml)
 
 ## 从零编写的顺序
 
@@ -80,7 +80,7 @@ api.localhost/course/v2/categorys/getAllOfOneLevel
   → Service 选择就绪的课程 Pod，Controller 处理 /v2/categorys/getAllOfOneLevel
 ~~~
 
-每一跳都能在仓库定位。域名在 Ingress 中，业务路由在 `nacos-config-source` 的 `gateway-service.yaml` 中，课程 Pod 的选择器和端口在课程 Service 中。遇到陌生字段，按这一段资源的 `kind` 查字典。[Ingress](apps/ingress.yaml) · [网关路由](infra/platform-config.yaml) · [课程清单](apps/backend-services.yaml) · [字段字典](yaml-field-reference.md)
+每一跳都能在仓库定位。域名在 Ingress 中，业务路由在 `nacos-config-source` 的 `gateway-service.yaml` 中，课程 Pod 的选择器和端口在课程 Service 中。遇到陌生字段，按这一段资源的 `kind` 查字典。[Ingress](apps/ingress.yaml) · [网关路由](infra/nacos-config-source.yaml) · [课程清单](apps/backend-services.yaml) · [字段字典](yaml-field-reference.md)
 
 ## 目录和文件索引
 
@@ -120,7 +120,7 @@ api.localhost/course/v2/categorys/getAllOfOneLevel
 | --- | --- |
 | [infra/common-config.yaml](infra/common-config.yaml) | 将前一步的地址写进 `tj-common-config`，例如 `NACOS_SERVER: tj-nacos:8848` 和 MySQL 的主机与端口，同时提供学习环境的运行 Secret。应用在 `envFrom` 引用它们 |
 | [generate-security-secrets.ps1](generate-security-secrets.ps1) | 生成 Pod 和 Job 引用的 Secret，例如 `tj-db-service-secrets` 和课程 TLS Secret。清单通过 Secret 名和键取得值 |
-| [init/nacos-config-job.yaml](init/nacos-config-job.yaml) | 读取 `platform-config.yaml` 中名为 `nacos-config-source` 的 ConfigMap，把里面的 `course-service.yaml`、`gateway-service.yaml` 等配置发布到 `tj-nacos:8848`。应用启动后按 Data ID 读取 |
+| [init/nacos-config-job.yaml](init/nacos-config-job.yaml) | 挂载 [infra/nacos-config-source.yaml](infra/nacos-config-source.yaml) 生成的 ConfigMap，把里面的 `course-service.yaml`、`gateway-service.yaml` 等配置发布到 `tj-nacos:8848`。应用启动后按 Data ID 读取 |
 | [init/jobs.yaml](init/jobs.yaml) · [init/powerjob-apps-job.yaml](init/powerjob-apps-job.yaml) | 使用已确定的 MySQL、Elasticsearch 和 PowerJob 数据库地址，完成数据库账户、小程序表、搜索索引和 PowerJob 应用的初始化 |
 
 ### 4. 写 Pod 模板，再用 Service 接住流量
@@ -137,7 +137,7 @@ api.localhost/course/v2/categorys/getAllOfOneLevel
 
 | 要解决的问题 | 文件怎样引用前面的资源 |
 | --- | --- |
-| 业务请求转给哪个模块 | 网关的 Nacos 配置按 `/course/**` 匹配请求。生成的 K8s 版本把课程规则的 `uri` 写成 `https://course-service:10013`，这里用的是课程 **Service 的名称和端口**。[网关配置源](../docker/nacos/gateway-service.yaml) · [生成后的网关配置](infra/platform-config.yaml) |
+| 业务请求转给哪个模块 | 网关的 Nacos 配置按 `/course/**` 匹配请求。生成的 K8s 版本把课程规则的 `uri` 写成 `https://course-service:10013`，这里用的是课程 **Service 的名称和端口**。[网关配置源](../docker/nacos/gateway-service.yaml) · [生成后的网关配置](infra/nacos-config-source.yaml) |
 | 外部域名进哪个入口 | Ingress 的 `api.localhost` 规则引用 **网关 Service**，所以填 `backend.service.name: gateway-service` 和 `backend.service.port.number: 10010`。其他域名同样引用 Portal、Admin 和 BFF 的 Service。[apps/ingress.yaml](apps/ingress.yaml) |
 | 哪些 Pod 允许入口流量 | NetworkPolicy 使用这些入口应用的 **Pod 标签和具名 `http` 端口**。确定了应用标签和端口后就能写策略，部署时策略随 `infra/` 应用。[infra/network-policy.yaml](infra/network-policy.yaml) |
 
@@ -157,6 +157,7 @@ api.localhost/course/v2/categorys/getAllOfOneLevel
 | 脚本 | 用途 |
 | --- | --- |
 | [build-images.ps1](build-images.ps1) / [import-images.ps1](import-images.ps1) | 通过 Docker Compose 构建应用镜像，将本地镜像导入支持的学习集群 |
-| [generate-backend-services.ps1](generate-backend-services.ps1) / [generate-platform-config.ps1](generate-platform-config.ps1) | 从服务定义和仓库配置源生成 `apps/backend-services.yaml` 和 `infra/platform-config.yaml` |
+| [generate-backend-services.ps1](generate-backend-services.ps1) / [generate-platform-config.ps1](generate-platform-config.ps1) | 从服务定义和仓库配置源生成 `apps/backend-services.yaml` 和 `infra/platform-config.yaml`（SQL / canal / seata 等） |
+| [../scripts/generate-nacos-configmap.mjs](../scripts/generate-nacos-configmap.mjs) | 从 `docker/nacos/` 生成 `infra/nacos-config-source.yaml`（Nacos 种子配置）；CI 用 `--check` 校验漂移 |
 
 部署命令与前置条件见[快速开始](../README.md#快速开始kubernetes)和[部署手册](../docs/kubernetes-deployment.md)。

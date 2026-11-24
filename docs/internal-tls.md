@@ -15,6 +15,158 @@
 
 ---
 
+## 0. 现在的默认行为：有证书就加密，没证书照旧能跑
+
+**这一节是 2026-11 的更新，优先级高于下面所有"手工开开关"的旧描述。**
+
+开关不再靠人记：`tj-common` 里的
+`InternalTlsEnvironmentPostProcessor`（启动前执行）会看钥匙目录说话。
+
+| 钥匙目录里有什么              | 结果                                                          |
+| ----------------------------- | ------------------------------------------------------------- |
+| CA + 服务证书 + 私钥，三件套齐 | **自动启用 mTLS**：HTTP 服务端、gRPC 服务端/客户端、网关下游全部加密并互相验身份 |
+| 缺任意一件（或目录不存在）     | **自动退回明文**，打一行 INFO 说明缺哪一件，服务照常启动         |
+
+**默认档是 mTLS，不是「只加密」。** 单向 TLS 只保证线路被加密、不保证对面是谁，
+而 gRPC 上的 `user-info` 头是明文 JSON —— 只要谁都能连上 1101x 端口，就能自称任意用户。
+所以证书齐了之后的默认取值是：
+
+| 位置 | 默认 | 理由 |
+| :--- | :--- | :--- |
+| gRPC 服务端 | `client-auth=require` | 服务之间都走 bundle，天然都带证书；没有证书直接握手失败 |
+| 业务 HTTP 端口 | `client-auth=want` | 探针/端口转发不能带证书，身份交给应用层过滤器 |
+| 应用层调用方授权 | `tj.mtls.enabled=true` | 按证书 CN 判断「谁能调我」，默认只放行 `gateway-service` |
+| **网关入站** | `client-auth=none` | 浏览器/小程序/`mp-api` 拿不到客户端证书；网关对**下游**仍是 mTLS |
+
+临时退回「只加密」排查时：`TJ_TLS_CLIENT_AUTH=none`、`TJ_HTTP_CLIENT_AUTH=none`、
+`TJ_MTLS_ENABLED=false`；`/actuator/**` 始终豁免证书要求，探针不受影响。
+
+> ### ⚠️ 证书必须「全量补齐」或「一个都不要放」，不要只补一部分
+>
+> 探测是**逐服务**判断的：有证书的服务会按 mTLS 去连下游，而没证书的下游仍然监听明文，
+> 于是那一次 gRPC 调用直接失败在握手阶段（`SSLHandshakeException` / `tlsv13 alert certificate required`）。
+>
+> 这个半吊子状态比**全明文**更难排查：链路里一部分通、一部分不通，报错都在 TLS 层，
+> 看起来像"证书配错了"，实际只是"还有服务没发证书"。
+>
+> 所以 `docker/tls/` 里应该是完整的 **15 套**（14 个业务服务 + 网关），
+> 或者干脆清空、让所有服务一起回到明文。本地一次性生成：
+>
+> ```powershell
+> ./docker/scripts/generate-local-security.ps1   # 生成 14 张服务证书 + 内部 CA（需要 openssl）
+> ```
+>
+> 检查当前覆盖了多少套（少一个都算不完整）：
+>
+> ```powershell
+> Get-ChildItem docker/tls/*.crt |
+>   Where-Object { $_.BaseName -ne 'internal-ca' } |
+>   Select-Object -ExpandProperty BaseName
+> ```
+
+查找顺序（都可以用变量覆盖）：
+
+1. `--tj.security.internal-tls.key-directory=...` / `TJ_TLS_KEY_DIR`；
+2. 都没设时依次看 `keys/` → `docker/tls/`（后者正是
+   `docker/tls/gen-internal-pki.ps1` 的默认输出目录，所以本地跑服务不必再设路径）；
+3. 显式给了 `TJ_TLS_CA` / `TJ_TLS_CERT` / `TJ_TLS_KEY` 时以显式值为准。
+
+三种模式：`tj.security.internal-tls.mode`（或 `TJ_TLS_MODE`）取 `auto`（默认）/ `on` / `off`。
+`off` 用于排查"是不是 TLS 造成的"，`on` 用于"证书在、但我要它现在就开"。
+
+**显式开关永远优先**：只要环境里已经有 `TJ_TLS_ENABLED`（k8s 的 `tj-security-secret`
+一直这么设），探测就不会参与 —— 所以**已部署环境的行为与改造前完全一致**，
+自动探测只作用于"没人设过"的环境（本地、新环境）。
+
+### 为什么这样设计
+
+- **默认关闭 + 手工开**在实践中等于"永远明文"：本地没人去设那个变量。
+- **默认开启**又会让"克隆下来直接启动"必然失败（证书是运行时材料，不进仓库）。
+- 所以判据不是"默认值取哪个"，而是**证书在不在**：加密能力与部署物料绑定，而不是与人记不记得绑定。
+
+### 本地怎么用
+
+```powershell
+# 一次性：生成内部 CA + 15 套服务证书（14 个业务服务 + 网关，写到 docker/tls/，已被 .gitignore 排除）
+./docker/scripts/generate-local-security.ps1
+
+# 之后直接启动任意服务即可 —— 自动探测会找到 docker/tls/
+java -jar tj-auth/target/tj-auth-0.0.1-SNAPSHOT.jar
+```
+
+启动日志里会有一行写明当前是 `已启用（探测到完整证书三件套（docker/tls））`
+还是 `未启用（缺少 … ）`。自签证书浏览器会告警，属预期。
+
+### 刻意不碰的边界
+
+- **管理端口保持明文**：k8s 探针是 `httpGet :9001/actuator/health/*`，
+  把管理端口也加密等于让 Pod 永远不 Ready。
+- **数据库 / Redis / RabbitMQ / Elasticsearch 的 TLS** 是各自客户端的事，不走本机制。
+  默认档：MySQL 强制 TLS，其余明文；用 `TJ_DATA_PLANE_TLS=true` 一键切到数据面全加密。
+  详见 [`data-plane-tls.md`](data-plane-tls.md)。Nacos 自身的 8848/9848 仍是明文（社区版限制）。
+- **公网入口**（Ingress）需要域名和证书，见 [`ingress-tls.md`](ingress-tls.md)
+  —— 这一跳不经过本机制，得单独启用。
+
+### 怎么验证它真的生效
+
+自动化测试（随 `mvn test` 跑）：
+
+- `tj-common` 的 `InternalTlsHttpsIntegrationTest` 起真实 Tomcat 做四项断言：
+  证书齐全时 `https` 能通、同一端口上的明文请求拿不到业务响应（证明真的加密了）、
+  缺证书时 `http` 能通且一个 TLS 键都没写、显式 `TJ_TLS_ENABLED=false` 时听人的。
+- `tj-common` 的 `InternalTlsEnvironmentPostProcessorTest` 覆盖 auto/on/off 与「缺哪一件」的组合，
+  并断言启用时 HTTP / gRPC / 网关下游 / Nacos 注册这几处的配置键都被写上。
+- `tj-gateway` 的 `UpstreamTlsConfigTest` 验证同一套 PEM 能被 Netty 解析成下游客户端上下文；
+  `LoadBalancerTlsSchemeTest` 验证 `secure=true` 的实例会被解析成 `https://`。
+
+另外做过一次手工端到端验收（真实网关进程，不在 CI 里）：本机起一个**要求客户端证书**的
+HTTPS 下游，网关用 `lb://` 路由 + 内部 CA/客户端证书去调它，返回
+`TLS_OK caller=gateway-service` —— 说明「选协议、信任内部 CA、出示客户端证书」三件事
+同时成立；把同样的配置去掉后失败于 `PKIX path building failed`，正反对照成立。
+
+### 真实环境实测记录（2026-11，Docker 全套）
+
+环境：Nacos 3.1.1（standalone + 鉴权）、MySQL 8.4（`db/schema.sql` 初始化）、本机 Redis，
+跑起来 **user-service / auth-service / gateway** 三个真实服务。
+
+跑通的链路：
+
+| 验证项 | 证据 |
+| :--- | :--- |
+| 服务自身 HTTPS | 日志 `Tomcat started on port 10012 (https)`；明文请求打同一端口返回 400 |
+| gRPC 服务端 TLS | `openssl s_client -connect 127.0.0.1:11012` → `Peer certificate: CN=user-service`、`Verification: OK` |
+| gRPC 客户端 TLS | auth 的登录流程（`userGrpcClient.queryUserDetail`）到达业务层，返回「登录信息有误」而非 TLS 错误 |
+| 网关 → 服务 `lb://` 自动 https | Nacos 实例 metadata `secure=true`；网关确实以 HTTPS 连接下游（见下面的坑 1） |
+| **mTLS 是默认档，且真的在拦** | 三服务不开任何额外开关直接启动：gRPC 不带客户端证书 → `tlsv13 alert certificate required`（alert 116）；直连服务 HTTP 不带证书 → `403 {"msg":"缺少客户端证书"}`（应用层 CN 授权） |
+| **网关入站不受 mTLS 影响** | 网关 `client-auth=none`，无证书的请求仍能进来；它用自己的客户端证书去调下游，服务侧按 CN=`gateway-service` 放行 |
+| 全链路 | `网关 → auth →（gRPC mTLS）→ user` 到达业务层；`网关 → user` 的请求通过 CN 授权后才进入业务代码 |
+| 证书到期监控 | 启动打出一行 `内部 TLS 证书有效，剩余 364 天（到期 …）` |
+
+**实测踩到的两个坑（生产环境同样会踩）**：
+
+1. **Nacos 注册的 IP 必须在证书 SAN 里。**
+   本机默认把第一个非回环地址（这里是 IPv6）注册进 Nacos，而证书 SAN 只有
+   `127.0.0.1` / 服务名 → 网关 `lb://` 握手失败：
+   `No subject alternative names matching IP address 2408:... found`。
+   三种解法任选：用 **Service DNS** 作为目标（k8s 的 `gateway-service.yaml` 就写
+   `https://服务名:端口`，正是为了这个）、给证书加该 IP 的 SAN、或
+   `spring.cloud.nacos.discovery.ip` 把注册地址固定下来。
+   **这也解释了为什么 k8s 的路由不直接用 `lb://`：`lb://` 会把实例 IP 当目标，
+   而证书是签给服务名的。**
+2. **网关取 JWKS 这一跳也要 https（或者本地钉公钥）。**
+   auth 已经是 https 时，网关若仍走 `http://auth-service.../jwks` 会失败。
+   k8s 一直用 `tj.auth.jwt.public-key-path` 钉住本地公钥，本地实测也必须这么配。
+
+> 顺带排除一个误会：gRPC health 探针在**明文**实例上也会刷
+> `Connection refused`，与 TLS 无关，是既有噪音，不在本次改造范围内。
+
+> **Nacos 种子配置已收敛为单一来源**：`docker/nacos/` → `scripts/generate-nacos-configmap.mjs`
+> → `k8s/infra/nacos-config-source.yaml`（原来它还内嵌在 `platform-config.yaml` 里，靠手同步）。
+> CI 用 `--check` 卡住漂移。这样「本地导入了新配置、集群里还是旧配置」这类问题不会再出现 ——
+> 而它恰好会表现为「某个 TLS 开关在集群里怎么配都不生效」，是最难查的一类。
+
+---
+
 ## 1. 为什么需要这一步
 
 下表记录内网加密改造前的链路。当前 Kubernetes 可用 Ingress 终止公网 HTTPS，网关与业务服务通过内部 TLS 通信。

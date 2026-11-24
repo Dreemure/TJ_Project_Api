@@ -39,6 +39,7 @@
 | PKI 生成脚本 + 自检 | ✅ 已完成并验证（14 张证书，链/SAN/EKU/PKCS#8 全部通过） |
 | `docker/tls/` 加入 `.gitignore` | ✅ 已验证私钥不会入库 |
 | Nacos 配置就位（bundle + gRPC TLS 开关） | ✅ 已完成，**默认关闭**（`TJ_TLS_ENABLED=false`） |
+| **自动探测：证书齐自动加密、缺证书自动明文** | ✅ 已实现并有端到端测试（`InternalTlsEnvironmentPostProcessor` + `InternalTlsHttpsIntegrationTest`） |
 | **证书链能否支撑 mTLS 握手** | ✅ **已在容器内实测通过**（见本节） |
 | **网关 `lb://` → https 的写法** | ✅ **已实测解决**（见 §4.1） |
 | 业务端口收敛 | 当前由 Kubernetes Service 实现（见 §3） |
@@ -67,7 +68,9 @@
 > ⚠️ 本次验证的是**证书链与 EKU 配置**，不是"Spring Boot 配好了没有"。
 > 证书链的有效性与 HTTP 客户端实现无关 —— openssl 能证明链可用、EKU 正确、
 > 双向认证生效，Spring Boot 用的是同一套证书。
-> **Spring Boot 侧的落地（`TJ_TLS_ENABLED=true` 后能否正常启动）仍需本地起服务确认。**
+> **Spring Boot 侧的落地已由自动化测试覆盖**：`tj-common` 的 `InternalTlsHttpsIntegrationTest`
+> 用 keytool 现场签发证书起真实 Tomcat，断言 `server.ssl` 真的把端口切到了 HTTPS；
+> `tj-gateway` 的 `UpstreamTlsConfigTest` 断言同一套 PEM 能被 Netty 解析成下游客户端上下文。
 
 
 ### 当前 Kubernetes 验收
@@ -239,6 +242,9 @@ BODY: downstream=TLS_HTTPS_8443          ← 网关经 HTTPS 连上后端，TLS 
 
 ## 6. 检查清单
 
-- [ ] 用 OpenSSL 验证不带证书时握手被拒绝、携带证书时握手成功。
-- [ ] 网关访问业务接口成功，业务 Pod 的就绪探针通过。
+- [x] 用 OpenSSL 验证不带证书时握手被拒绝、携带证书时握手成功。
+      （2026-11 实测：`openssl s_client` 不带客户端证书 → `alert certificate required`，alert 116）
+- [x] 网关访问业务接口成功，业务 Pod 的就绪探针通过。
+      （2026-11 实测：经网关 `https://127.0.0.1:10010` 调用 user / auth 均到达业务层；
+      k8s 探针走独立管理端口，不受 TLS 影响）
 - [ ] 业务 Service 保持集群内访问，管理端口通过临时端口转发使用。

@@ -97,6 +97,9 @@ password: ${TJ_MYSQL_PASSWORD:root}
 
 **证据**：
 - `docker/nacos/shared-spring.yaml` 里所有 TLS 开关默认 `false`（`TJ_TLS_ENABLED:false`）；
+  ⚠️ **后续更新**：现在改成了"看证书说话" —— 钥匙目录里证书齐全就自动加密，
+  缺证书才退回明文（见 [`internal-tls.md`](internal-tls.md) §0）。也就是说，
+  **本缺口是否还成立，取决于部署时有没有放证书**，而不是取决于有没有人记得设开关。
 - 网关校验 JWT 后把用户身份**写成请求头**透传（`UserInfoRelayFilter`），下游**信任该头**。
 
 **具体后果**：在同一个 Docker 网络里，任何能发起请求的进程只要带上

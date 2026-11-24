@@ -141,8 +141,16 @@ knife4j:
 
 ## 6. 配置发布
 
-`docker/nacos/` 下的 YAML 由 `k8s/generate-platform-config.ps1` 生成 Kubernetes ConfigMap，
-再由 Job `tj-nacos-config-init` 发布。集群环境的网关路由通过 Service DNS 和 mTLS 访问后端。
+`docker/nacos/` 下的 YAML 是**唯一事实来源**。它由
+`node scripts/generate-nacos-configmap.mjs` 生成 Kubernetes ConfigMap
+（`k8s/infra/nacos-config-source.yaml`），再由 Job `tj-nacos-config-init` 发布。
+集群环境的网关路由通过 Service DNS 和 mTLS 访问后端：生成时会把 `lb://服务名`
+改写成 `https://服务名:端口`，因为 Pod IP 不在服务证书的 SAN 里，用 `lb://` 会握手失败于主机名校验。
+
+> 这一块以前内嵌在 `k8s/infra/platform-config.yaml` 里、和 `docker/nacos/` 各存一份，
+> 只能靠人同步。现在 `platform-config.yaml` 只放 SQL / canal / seata 等与 Nacos 无关的 ConfigMap，
+> CI 用 `node scripts/generate-nacos-configmap.mjs --check` 卡住漂移 ——
+> 改了源文件却忘了重新生成，CI 直接失败，而不是在集群里出现"配置怎么都不生效"。
 
 脚本行为（几个不显然的点）：
 
@@ -152,13 +160,19 @@ knife4j:
 - 排除 `application*` 文件，dataId = 文件名，group 默认 `DEFAULT_GROUP`。
 
 ```powershell
-# 更新 ConfigMap 后重新运行 Nacos Job
-./k8s/generate-platform-config.ps1
-kubectl -n tj apply -f k8s/infra/platform-config.yaml
+# 1) 改了 docker/nacos/ 之后：重新生成 ConfigMap 并更新到集群
+node scripts/generate-nacos-configmap.mjs
+kubectl -n tj apply -f k8s/infra/nacos-config-source.yaml
+
+# 2) 重跑 Nacos 发布 Job
 kubectl delete job -n tj tj-nacos-config-init --ignore-not-found=true
 kubectl apply -f k8s/init/nacos-config-job.yaml -n tj
 kubectl wait job -n tj tj-nacos-config-init --for=condition=complete --timeout=10m
 ```
+
+> 如果这次同时改了 `db/schema.sql` 或 canal / seata 的配置，再跑一次
+> `./k8s/generate-platform-config.ps1` 并 apply `k8s/infra/platform-config.yaml`。
+> 两个脚本互不覆盖：`platform-config.yaml` 已经不再包含 Nacos 配置。
 
 ---
 

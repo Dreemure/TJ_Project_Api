@@ -9,6 +9,9 @@ resources:
   - common-config.yaml
   - mp-api-config.yaml
   - platform-config.yaml
+  # Nacos 的种子配置：由 docker/nacos/ 生成（scripts/generate-nacos-configmap.mjs），
+  # 不要手工编辑。CI 用 `node scripts/generate-nacos-configmap.mjs --check` 卡住漂移。
+  - nacos-config-source.yaml
   - storage.yaml
   - databases.yaml
   - middleware.yaml
