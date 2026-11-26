@@ -111,6 +111,22 @@ key 相同**，value 里放 Rabbit 专属字段；两张表靠同名 key 拼成�
 | 管什么 | 交换机名（destination）、消费组（group） | routingKey、exchange 类型、DLQ、延迟 |
 | 换 Kafka | 仍然这么写 | 整段作废（Kafka 没有 routingKey） |
 
+**`group` 和 `routingKey` 不是一回事。** 两个都写在消费端，但回答两个不同的问题：
+
+| | 回答什么 | 改它会怎样 |
+| :--- | :--- | :--- |
+| `group` | 这条队列**归谁、叫什么**：队列名 `<destination>.<group>`；同 group 的多个实例竞争消费同一条队列，不同 group 各收一份 | 相当于换工位：会新建一条队列，老队列还在 |
+| `binding-routing-key` | 这条队列**收什么**：登记在"队列 → 交换机"的绑定上，交换机按它筛消息 | 还是那条队列，但接的消息集合变了（可能重复或漏收） |
+
+对称关系：
+
+| | 决定"发到哪" | 决定"收什么 / 归谁" |
+| :--- | :--- | :--- |
+| 生产端 | `destination` = 交换机 | `routing-key-expression` = 标签 |
+| 消费端 | `destination` + `group` = 队列名 | `binding-routing-key` = 筛子 |
+
+一句话：**group 决定"筐是谁的"，routingKey 决定"什么消息能掉进这个筐"。**
+
 逐字拆一条（Spring 接受点分键，下面等价于嵌套写法）：
 
 ```yaml
