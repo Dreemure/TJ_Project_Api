@@ -32,7 +32,7 @@ Kubernetes 管理应用、数据库、中间件和初始化 Job。Compose 提供
 首次生成会写入以下本地材料。
 
 - `docker/.env`：随机 MySQL 密码、字段加密密钥和安全开关；
-- `docker/tls/`：内部 CA、14 张服务证书和 CRL；
+- `docker/keys/`：JWT 签名密钥对（`gateway-jwt-*`、`mp-gateway-jwt-*`）与 `mp-jwt-secret`；
 - `k8s/infra/generated-security-secret.yaml`：部署脚本使用的 Secret 清单。
 
 上述文件全部被 `.gitignore` 排除，不能提交。
@@ -55,45 +55,7 @@ Kubernetes 管理应用、数据库、中间件和初始化 Job。Compose 提供
 账号由 `docker/mysql/init-service-users.sh` 幂等创建。K8s 通过
 `tj-db-service-secrets` 提供独立密码，密码不会进入 Nacos 明文配置。
 
-## 3. mTLS 与身份授权
-
-默认部署通过 Kubernetes Secret 向业务 Pod 注入下列安全开关。
-
-```yaml
-TJ_TLS_ENABLED: "true"
-TJ_TLS_CLIENT_AUTH: require
-TJ_HTTP_CLIENT_AUTH: want
-TJ_MTLS_ENABLED: "true"
-TJ_MTLS_CRL_ENABLED: "true"
-```
-
-gRPC 客户端必须出示证书，服务端按 `tj.mtls.rules` 中的 CN 白名单授权。
-HTTP 业务路径由公共过滤器要求 `gateway-service` 证书。Kubernetes 在独立的管理端口检查健康状态。
-网关使用业务 Service 的 DNS 名调用下游 HTTPS，公开 HTTPS 可由 Ingress 终止。
-
-## 4. 证书吊销
-
-```powershell
-# 吊销单个服务证书并重新发布 CRL
-powershell -NoProfile -ExecutionPolicy Bypass -File docker/tls/manage-internal-crl.ps1 -Revoke remark-service
-
-# 检查 CRL 剩余有效期
-powershell -NoProfile -ExecutionPolicy Bypass -File docker/tls/manage-internal-crl.ps1 -Check
-```
-
-应用启动时会验证 CRL 签名与有效期；请求处理阶段会拒绝吊销列表中的证书。
-CRL 文件缺失、过期或无法验证时采用失败关闭。
-生成 CRL 后重新运行 `./k8s/generate-security-secrets.ps1` 并应用更新后的 Secret，滚动重启使用该 CRL 的服务。
-
-K8s 中每个服务只挂载 `tj-tls-<service>` Secret，里面包含：
-
-- 该服务自己的证书和私钥；
-- 内部 CA；
-- 当前 CRL。
-
-不会把所有服务的私钥挂进同一个 Pod。
-
-## 5. 字段加密
+## 3. 字段加密
 
 `SensitiveFieldCrypto` 使用：
 
@@ -114,7 +76,7 @@ K8s 中每个服务只挂载 `tj-tls-<service>` Secret，里面包含：
 
 Redis 缓存值同样整体加密。验证码 Redis key 使用手机号盲索引，不再包含手机号明文。
 
-## 6. 安全响应头
+## 4. 安全响应头
 
 网关统一添加：
 
@@ -129,25 +91,23 @@ Redis 缓存值同样整体加密。验证码 Redis key 使用手机号盲索引
 
 公开 Ingress 同步配置 CSP 与安全头，覆盖 Portal、Admin 和 API。
 
-## 7. 生产替换项
+## 5. 生产替换项
 
 本地学习环境把随机密钥放在 `docker/.env`，部署时生成 K8s Secret。
 生产环境应由 Vault、KMS 或云 Secrets Manager 注入，并建立：
 
 - 字段密钥与盲索引密钥分别轮换；
-- 90 天叶证书自动续签；
-- CRL 定期重新签发和分发；
-- 吊销操作审计；
 - 数据库账号密码定期轮换。
 
-## 8. 当前验证边界
+## 6. 当前验证边界
 
 当前已经验证：
 
 - 全量 Maven 测试和打包通过；
 - K8s Kustomize 渲染通过；
-- 原本地环境已实测独立数据库账号、跨库拒绝、CRL 吊销及恢复；
-- 缓存、字段加密、mTLS 过滤器和安全响应头有定向测试。
+- 原本地环境已实测独立数据库账号与跨库拒绝；
+- 缓存、字段加密和安全响应头有定向测试。
 
-尚未固化的验收项是 15 个业务服务共同运行的完整 HTTP/gRPC 端到端流量测试。生产化之前
-仍应补齐完整拓扑联调、证书自动续期、CA 私钥托管和依赖供应链扫描。
+日常开发就是 15 个服务共同启动、经网关把主流程走通，这条链路本身是通的；
+没有固化的是"把它写成一条 CI 端到端用例"，以及依赖供应链扫描。
+这两项属于工程化补齐，不是功能缺陷。

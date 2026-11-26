@@ -195,12 +195,12 @@ MSYS_NO_PATHCONV=1 docker exec desktop-control-plane ctr -n k8s.io images import
 
 ### 3.2 创建数据库和应用 Secret
 
-仅在首次部署时生成密钥。材料放在 Git 忽略的 `docker/tls/manual/`。更新已有集群时沿用原有 Secret 和证书。换掉字段加密、盲索引密钥或数据库密码会影响现有数据访问。
+仅在首次部署时生成密钥。材料放在 Git 忽略的 `docker/keys/manual/`。更新已有集群时沿用原有 Secret 和证书。换掉字段加密、盲索引密钥或数据库密码会影响现有数据访问。
 
 ~~~bash
 kubectl apply -f k8s/infra/namespace.yaml
-mkdir -p docker/tls/manual
-cd docker/tls/manual
+mkdir -p docker/keys/manual
+cd docker/keys/manual
 umask 077
 
 printf '%s\n' \
@@ -222,14 +222,7 @@ printf '%s\n' \
 printf '%s\n' \
   'TJ_FIELD_ENCRYPTION_ENABLED=true' \
   "TJ_FIELD_ENCRYPTION_KEY=$(openssl rand -base64 32)" \
-  "TJ_FIELD_BLIND_INDEX_KEY=$(openssl rand -base64 32)" \
-  'TJ_TLS_ENABLED=true' \
-  'TJ_TLS_CLIENT_AUTH=require' \
-  'TJ_HTTP_CLIENT_AUTH=want' \
-  'TJ_MTLS_ENABLED=true' \
-  'TJ_MTLS_CRL_ENABLED=true' \
-  'TJ_TLS_CA=file:/app/keys/internal-ca.crt' \
-  'TJ_TLS_CRL=file:/app/keys/internal-ca.crl' > security.env
+  "TJ_FIELD_BLIND_INDEX_KEY=$(openssl rand -base64 32)" > security.env
 
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out gateway-jwt-private.pem
 openssl pkey -in gateway-jwt-private.pem -pubout -out gateway-jwt-public.pem
@@ -248,80 +241,11 @@ kubectl -n tj create secret generic mp-api-secret --from-file=JWT_SECRET=mp-jwt-
 
 `tj-runtime-secret` 由基础设施清单创建，包含学习环境使用的 Nacos、MySQL 等账号配置。
 
-### 3.3 为内部服务签发证书
+### 3.3 内部证书（已移除）
 
-仍在 `docker/tls/manual/` 中，将下面内容保存成 `ca.cnf`。每个 Java 服务用自己的证书，证书名称与 Kubernetes Service 的 DNS 名一致。证书同时含有服务端和客户端用途。
-
-~~~ini
-[ ca ]
-default_ca = internal_ca
-
-[ internal_ca ]
-certificate = internal-ca.crt
-private_key = internal-ca.key
-database = index.txt
-new_certs_dir = issued
-serial = serial
-crlnumber = crlnumber
-default_md = sha256
-default_days = 90
-default_crl_days = 30
-policy = service_identity
-copy_extensions = copy
-x509_extensions = service_cert
-crl_extensions = crl_ext
-
-[ service_identity ]
-commonName = supplied
-
-[ service_cert ]
-basicConstraints = critical,CA:FALSE
-keyUsage = critical,digitalSignature
-extendedKeyUsage = serverAuth,clientAuth
-subjectKeyIdentifier = hash
-authorityKeyIdentifier = keyid,issuer
-
-[ crl_ext ]
-authorityKeyIdentifier = keyid:always
-~~~
-
-首次生成内部 CA。Git Bash 下给 `openssl req` 加的 `MSYS_NO_PATHCONV=1` 用于保留 `/CN=...` 的原样参数。
-
-~~~bash
-mkdir -p issued
-touch index.txt
-printf '1000\n' > serial
-printf '1000\n' > crlnumber
-
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out internal-ca.key
-MSYS_NO_PATHCONV=1 openssl req -new -x509 -key internal-ca.key -sha256 -days 3650 \
-  -subj '/CN=tjxt-internal-ca' -out internal-ca.crt \
-  -addext 'basicConstraints=critical,CA:TRUE' \
-  -addext 'keyUsage=critical,keyCertSign,cRLSign' \
-  -addext 'subjectKeyIdentifier=hash'
-openssl ca -config ca.cnf -gencrl -out internal-ca.crl
-~~~
-
-逐个将 `service` 改成对应服务名并执行下面这组命令。完整清单为 `gateway-service`、`auth-service`、`user-service`、`course-service`、`data-service`、`exam-service`、`learning-service`、`media-service`、`message-service`、`pay-service`、`trade-service`、`search-service`、`remark-service`、`promotion-service`、`aigc-service`。支付默认 0 副本，预先创建它的证书便于后续启用。
-
-~~~bash
-service=auth-service
-openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "${service}.key"
-MSYS_NO_PATHCONV=1 openssl req -new -key "${service}.key" -out "${service}.csr" \
-  -subj "/CN=${service}" \
-  -addext "subjectAltName=DNS:${service},DNS:${service}.tj.svc,DNS:${service}.tj.svc.cluster.local"
-openssl ca -config ca.cnf -batch -notext -in "${service}.csr" -out "${service}.crt"
-
-openssl verify -CAfile internal-ca.crt -CRLfile internal-ca.crl -crl_check \
-  -purpose sslserver -verify_hostname "$service" "${service}.crt"
-openssl verify -CAfile internal-ca.crt -purpose sslclient "${service}.crt"
-
-kubectl -n tj create secret generic "tj-tls-${service}" \
-  --from-file=internal-ca.crt --from-file=internal-ca.crl \
-  --from-file="${service}.crt" --from-file="${service}.key"
-~~~
-
-CA 私钥留在本地。集群中的 TLS Secret 只含 CA 证书、CRL 和单个服务的证书及私钥。CRL 有效期为 30 天，到期前用同一个 CA 生成新 CRL，并同步到各服务的 TLS Secret。服务证书默认 90 天，到期前重签。
+2026-11 起内部链路 mTLS 已整体删除：**部署时不再需要签发任何服务证书，
+`k8s/apps` 里也没有 `tj-tls-*` Secret 与 `/app/keys` 挂载**。
+需要重做时，证书生成的原始命令在 git 历史（2026-11 之前的本文档版本）里。
 
 ### 3.4 依次应用基础设施、初始化和应用清单
 
