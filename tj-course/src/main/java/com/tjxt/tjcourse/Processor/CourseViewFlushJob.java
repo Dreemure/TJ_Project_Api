@@ -1,4 +1,4 @@
-package com.tjxt.tjcourse.Handler;
+package com.tjxt.tjcourse.Processor;
 
 import com.tjxt.tjcourse.Service.Impl.CourseViewFlushService;
 import com.tjxt.tjcourse.Utils.CourseViewCounter;
