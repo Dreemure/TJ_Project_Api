@@ -35,18 +35,38 @@ channel.basicPublish(exchangeName, routingKey, body)
                                               └ 没有匹配 → 丢弃（不报错）
 ```
 
-topic 交换机的 key 规则（本项目除 `sms.direct` 外都是 topic）：
-`note.new` 精确一段、`note.*` 一段通配、`note.#` 多段通配、`#` 全收。
-所以一条消息可能被 0/1/多条队列各收一份；匹配不上就静默消失。
+**匹配规则：只有出现通配符时，"段"才有意义。**
 
-举个例子。`learning.topic` 上挂了两条队列，各自登记了一个"我想接什么 key"：
+topic 交换机按**点分段**比较，`*` 和 `#` 是通配符：
 
-| 队列 | 自己登记的 key（`binding-routing-key`） |
-| :--- | :--- |
-| `learning.topic.points.note` | `note.new` |
-| `learning.topic.points.reply` | `reply.new` |
+| 写法 | 含义 | 匹配范围 |
+| :--- | :--- | :--- |
+| `note.new` | 没有通配符 → **整串相等** | 只匹配 `note.new`；不匹配 `note.new.extra`，也不匹配 `note.old` |
+| `note.*` | `*` = 正好一段 | 匹配 `note.new`、`note.old`；不匹配 `note.a.b` |
+| `note.#` | `#` = 零到多段 | 匹配 `note`、`note.new`、`note.a.b` |
+| `#` | 任意 | 全部 |
 
-同一个交换机收进三条消息，唯一发生的事就是**字符串匹配**：
+**"一段"就是两个点之间（或开头/结尾之间）的那串字符**：
+`section.learned` 是两段（`section` + `learned`），`note.new` 也是两段（`note` + `new`）。
+
+> ⚠️ 本项目所有 key 都**不含通配符**，所以实际行为就是"整串相等"。
+> `note.new` 里的点只是命名习惯（`<对象>.<动作>`），不会让 `note` 单独匹配到别的东西。
+
+**一个交换机上挂了哪些 key。**
+
+`learning.topic` 被 learning 服务的 5 组事件共用。生产端发出什么、消费端谁在收：
+
+| 事件 | 生产端发出的 key | 消费端队列 | 队列登记的 key |
+| :--- | :--- | :--- | :--- |
+| 发布回复 | `reply.new` | `learning.topic.points.reply` | `reply.new` |
+| 签到 | `sign.in` | `learning.topic.points.sign-in` | `sign.in` |
+| 学完小节 | `section.learned` | `learning.topic.points.section` | `section.learned` |
+| 发布笔记 | `note.new` | `learning.topic.points.note` | `note.new` |
+| 笔记被收藏 | `note.gathered` | `learning.topic.points.note-gathered` | `note.gathered` |
+
+左右两列是同一个字符串，但这是**配置上的巧合，不是引用关系** —— 交换机只做字符串比对。
+
+拿三条消息走一遍：
 
 | 消息带的 routingKey | 进 note 队列 | 进 reply 队列 | 结果 |
 | :--- | :--- | :--- | :--- |
@@ -54,16 +74,37 @@ topic 交换机的 key 规则（本项目除 `sms.direct` 外都是 topic）：
 | `reply.new` | ❌ | ✅ | 只进 reply |
 | `note.old` | ❌ | ❌ | 丢弃，不报错 |
 
-反过来，如果消费端偷懒不配 `binding-routing-key`，默认值是 `#`（匹配一切），
-那么上面两列就会**都变成 ✅** —— 这就是"重复消费"的来源。
+反过来，如果消费端偷懒不配 `binding-routing-key`，默认值 `#` 会让每条队列
+都收到全部消息 —— 这就是"重复消费"的来源。
 
 **所以 routingKey 不是地址、不指向任何对象**：它唯一的作用，是让交换机拿去和
 "队列登记的 key"做一次匹配。发布方和订阅方互不认识，靠这一个字符串对上暗号。
 
 ### 0.2 配置怎么读
 
-代码里只写绑定名，`(交换机, key)` 全在配置里。两组配置是
-**SCSt 通用模型** 与 **Rabbit 专属旋钮** 的分层，绑定名是它们的关联键：
+**视角一：这就是一张 Map。**
+
+`spring.cloud.stream.bindings` 下面每一项都是「绑定名 → 一组属性」：
+
+```yaml
+writeNote-out-0: { destination: learning.topic }
+```
+
+等价于：
+
+```json
+{ "writeNote-out-0": { "destination": "learning.topic" } }
+```
+
+- **key** = 绑定名，代码 `send("writeNote-out-0", ...)` 用的就是它；
+- **value** = 这个绑定的属性对象；`destination` 是其中一个**字段**（不是方法），
+  意思是"这个绑定的通用目标"——Rabbit 下填交换机名，Kafka 下填 topic 名。
+
+所以 `noteGathered-out-0: { destination: learning.topic }` 读作：
+"给名为 `noteGathered-out-0` 的绑定，设置通用目标为 `learning.topic`"。
+
+**视角二：两组配置分工。** `spring.cloud.stream.rabbit.bindings` 是**另一张 Map，
+key 相同**，value 里放 Rabbit 专属字段；两张表靠同名 key 拼成一个完整绑定。
 
 | | `spring.cloud.stream.bindings.<名>` | `spring.cloud.stream.rabbit.bindings.<名>` |
 | :--- | :--- | :--- |
