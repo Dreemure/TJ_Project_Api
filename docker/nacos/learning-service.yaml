@@ -18,49 +18,149 @@ spring:
 
   cloud:
     stream:
-      # 参与绑定的函数（纯 Stream 函数式）。函数名必须与各消费端的 @Bean 方法名一致，
-      # 因为输入绑定名 = <函数名>-in-0：
-      #   LearningPointsConsumer  : listenWriteReplyMessage / listenSignInMessage
-      #                             listenLearnSectionMessage / listenWriteNodeMessage / listenNodeGatheredMessage
-      #   LessonChangeListener    : listenLessonPay / listenLessonRefund
-      #   LikeTimesChangeListener : listenReplyLikedTimesChange
+      # ==================== 注册消费者函数 ====================
+      # Spring 启动时，@Bean 方法会返回 Consumer 对象并存入 Spring 容器。
+      # definition 告诉 SCST，需要从容器中找到哪些 Consumer 对象，
+      # 并为这些对象建立 MQ 消费者绑定。
+      #
+      # SCST 默认按照「Bean名称-in-0」生成消费者的输入绑定名。
+      # 例如：
+      # Java Bean：listenWriteReplyMessage
+      # 输入绑定名：listenWriteReplyMessage-in-0
+      #
+      # 当对应队列收到消息时，SCST 会自动调用 Consumer 的 accept()，
+      # 执行我们在 Lambda 表达式中提前写好的业务逻辑。
+      # 默认 AUTO 确认模式下，消费逻辑正常执行结束后由框架进行 ACK。
+      # 不需要我们手动调用消费者，也不需要手动发送 ACK。
+      #
+      # 多个消费者函数之间使用分号 ; 分隔。
       function:
         definition: 'listenWriteReplyMessage;listenSignInMessage;listenLearnSectionMessage;listenWriteNodeMessage;listenNodeGatheredMessage;listenLessonPay;listenLessonRefund;listenReplyLikedTimesChange'
       bindings:
-        # ==================== 生产者 ====================
-        # 这一层只写「绑定名 → 交换机」。routingKey / exchangeType 是 Rabbit binder 专有属性，
-        # 必须写在下面 spring.cloud.stream.rabbit.bindings 里，写在这一层是无效配置。
+        # ==================== 生产者绑定 ====================
+        # 生产者通过 StreamBridge.send("绑定名", 消息内容) 发送消息。
+        # SCST 根据绑定名找到对应的 destination（目标交换机）。
+        #
+        # 例如：
+        # streamBridge.send("writeReply-out-0", userId);
+        #
+        # SCST 会将消息发送到 learning.topic 交换机，
+        # 并根据下方 rabbit.bindings 的配置携带对应的 Routing Key。
+        #
+        # 生产者不需要知道队列名称，也不需要知道消费者是谁。
+        # 它只负责将携带 Routing Key 的消息发送到指定交换机。
+        #
+        # 此处五个生产者共用同一个交换机，
+        # 但通过不同的 Routing Key 区分不同业务的消息。
         writeReply-out-0: { destination: learning.topic }
         signIn-out-0: { destination: learning.topic }
         learnSection-out-0: { destination: learning.topic }
         writeNote-out-0: { destination: learning.topic }
         noteGathered-out-0: { destination: learning.topic }
 
-        # ==================== 消费者 ====================
-        # group 决定队列名 = destination.group。5 个积分消费者各关心一个 routing key，
-        # 必须用 5 个不同 group：共用 group 就是共用一条队列，消息会在处理器之间轮询、落到错误的处理器上。
+        # ==================== 消费者绑定 ====================
+        # 消费者绑定负责建立 Java Consumer 与 RabbitMQ 队列的关系。
+        #
+        # destination：队列绑定到哪个交换机。
+        # group：消费组，默认用于和 destination 拼接成队列名称。
+        #
+        # 默认队列名称 = destination + "." + group
+        #
+        # 例如：
+        # destination = learning.topic
+        # group       = points.reply
+        # 最终队列名   = learning.topic.points.reply
+        #
+        # SCST 会监听这个队列，当队列收到消息时，
+        # 自动调用 listenWriteReplyMessage 对应的 Consumer 对象。
+        #
+        # 至于这个队列能够收到什么消息，
+        # 则由下方 rabbit.bindings 中的 binding-routing-key 决定。
+        #
+        # 不同业务使用不同的 group，是为了建立独立的队列。
+        # 如果 destination 和 group 都相同，就会共用同一个队列。
+        # 同一队列中的多个消费者会竞争消费消息，
+        # RabbitMQ 不会再次根据 Routing Key 区分消费者，
+        # 因此消息可能被错误的业务处理器消费。
+
+        # 回复问答：增加5积分
         listenWriteReplyMessage-in-0: { destination: learning.topic, group: points.reply }
+
+        # 用户签到：根据签到消息中的积分值增加积分
         listenSignInMessage-in-0: { destination: learning.topic, group: points.sign-in }
+
+        # 学习小节：增加10积分
         listenLearnSectionMessage-in-0: { destination: learning.topic, group: points.section }
+
+        # 编写笔记：增加3积分
         listenWriteNodeMessage-in-0: { destination: learning.topic, group: points.note }
+
+        # 笔记被采集：增加2积分
         listenNodeGatheredMessage-in-0: { destination: learning.topic, group: points.note-gathered }
+
+
         # 交易服务发送的支付成功和退款事件。
         listenLessonPay-in-0: { destination: order.topic, group: learning.lesson.pay }
         listenLessonRefund-in-0: { destination: order.topic, group: learning.lesson.refund }
+
         # 互动服务发送的点赞数变更事件。
         listenReplyLikedTimesChange-in-0: { destination: like.record.topic, group: qa.liked.times }
       rabbit:
+        # 上面的 bindings 是 SCST 的通用配置。
+        # 此处的 rabbit.bindings 是 RabbitMQ 专属配置。
+        #
+        # 两部分通过相同的绑定名称进行关联，
+        # 共同组成一个完整的生产者或消费者绑定。
+        #
+        # 通用配置负责指定交换机、消费组等信息。
+        # RabbitMQ 专属配置负责指定 Routing Key 等信息。
         bindings:
-          # ==================== 生产者 routingKey ====================
+          # ==================== 生产者 Routing Key ====================
+          # routing-key-expression：指定生产者发送消息时携带的 Key。
+          #
+          # 例如 writeReply-out-0：
+          # 上方配置指定交换机为 learning.topic，
+          # 此处配置指定发送消息时携带的 Key 为 reply.new。
+          #
+          # RabbitMQ 的交换机收到消息后，
+          # 根据消息携带的 Key 匹配各个队列的绑定规则，
+          # 将消息投递到所有符合规则的队列。
+          #
+          # Key 只是我们自行约定的字符串，并不直接代表消费者名称。
+          # 生产者与消费者之间不存在固定的一对一关系。
+          #
+          # routing-key-expression 使用 SpEL 表达式，
+          # 因此固定字符串需要保留内层单引号。
           writeReply-out-0: { producer: { routing-key-expression: "'reply.new'" } }
           signIn-out-0: { producer: { routing-key-expression: "'sign.in'" } }
           learnSection-out-0: { producer: { routing-key-expression: "'section.learned'" } }
           writeNote-out-0: { producer: { routing-key-expression: "'note.new'" } }
           noteGathered-out-0: { producer: { routing-key-expression: "'note.gathered'" } }
 
-          # ==================== 消费者 bindingRoutingKey ====================
-          # 默认是 "#"（把队列绑到交换机上收全部消息）。不收敛的话每条队列都会收到
-          # 该交换机上的所有消息，积分会被重复发放。
+          # ==================== 消费者 Binding Routing Key ====================
+          # binding-routing-key：规定交换机允许什么 Key 的消息进入队列。
+          #
+          # 例如 listenWriteReplyMessage-in-0：
+          # 上方配置决定了它监听的队列：
+          # learning.topic.points.reply
+          #
+          # 此处配置 binding-routing-key 为 reply.new，
+          # 表示该队列通过这条绑定规则接收 reply.new 类型的消息。
+          #
+          # 当生产者发送的 Routing Key 与队列的绑定规则匹配时，
+          # RabbitMQ 就会将消息投递到该队列。
+          # SCST 再从队列接收消息，并调用对应的 Consumer。
+          #
+          # 注意：Key 的匹配发生在交换机到队列之间，
+          # 而不是消费者从队列中取出消息之后。
+          #
+          # 一个 Key 可以匹配多个队列，一个队列也可以绑定多个 Key。
+          # 因此生产者和消费者之间并不是一对一的固定关系。
+          #
+          # 默认绑定规则为 "#"（通常的非分区 Topic 交换机场景），
+          # 表示接收该交换机上的所有消息。
+          # 如果不明确指定绑定规则，不同业务的队列可能收到错误的消息，
+          # 导致积分错误发放、重复发放或消息类型转换失败。
           listenWriteReplyMessage-in-0: { consumer: { binding-routing-key: 'reply.new' } }
           listenSignInMessage-in-0: { consumer: { binding-routing-key: 'sign.in' } }
           listenLearnSectionMessage-in-0: { consumer: { binding-routing-key: 'section.learned' } }
@@ -68,8 +168,22 @@ spring:
           listenNodeGatheredMessage-in-0: { consumer: { binding-routing-key: 'note.gathered' } }
           listenLessonPay-in-0: { consumer: { binding-routing-key: 'order.pay' } }
           listenLessonRefund-in-0: { consumer: { binding-routing-key: 'order.refund' } }
-          listenReplyLikedTimesChange-in-0:
-            { consumer: { binding-routing-key: 'QA.times.changed' } }
+          listenReplyLikedTimesChange-in-0: { consumer: { binding-routing-key: 'QA.times.changed' } }
+
+            # ==================== 完整消息通信流程 ====================
+            #
+            # 1. 生产者通过 StreamBridge 和绑定名称发送消息。
+            # 2. SCST 根据绑定配置获得交换机和 Routing Key。
+            # 3. 消息携带 Routing Key 进入 RabbitMQ 交换机。
+            # 4. 交换机根据 Key 匹配队列的 binding-routing-key。
+            # 5. 消息进入所有符合匹配规则的队列。
+            # 6. SCST 通过消费者绑定从队列中接收消息。
+            # 7. SCST 调用提前注册到 Spring 容器的 Consumer 对象。
+            # 8. Consumer 执行 accept()，进而执行 Lambda 中的业务逻辑。
+            # 9. 默认 AUTO 模式下，消费逻辑正常结束后由框架发送 ACK。
+            #
+           # 整个过程中，生产者不需要知道消费者的存在，
+           # 消费者也不需要知道消息是由哪个生产者发送的。
 
 powerjob:
   worker:
