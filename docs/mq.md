@@ -104,12 +104,39 @@ writeNote-out-0: { destination: learning.topic }
 "给名为 `noteGathered-out-0` 的绑定，设置通用目标为 `learning.topic`"。
 
 **视角二：两组配置分工。** `spring.cloud.stream.rabbit.bindings` 是**另一张 Map，
-key 相同**，value 里放 Rabbit 专属字段；两张表靠同名 key 拼成一个完整绑定。
+key 相同**，value 里放 Rabbit 专属字段。
 
 | | `spring.cloud.stream.bindings.<名>` | `spring.cloud.stream.rabbit.bindings.<名>` |
 | :--- | :--- | :--- |
 | 管什么 | 交换机名（destination）、消费组（group） | routingKey、exchange 类型、DLQ、延迟 |
 | 换 Kafka | 仍然这么写 | 整段作废（Kafka 没有 routingKey） |
+
+**两张表怎么合作：同一个名字被查两次。**
+
+```
+function.definition = listenWriteReplyMessage
+        │ 推导出绑定名 listenWriteReplyMessage-in-0
+        ▼
+   ┌──────────────────────────────────────────────┐
+   │ ① 核心表 bindings.<名>        → destination/group  │  建 exchange / queue / binding
+   │ ② 扩展表 rabbit.bindings.<名> → binding-routing-key │  队列绑交换机时用哪个 key
+   └──────────────────────────────────────────────┘
+        │ 创建这条绑定时按同名各读一次，分别装进两个对象，一起交给 binder
+        ▼
+   RabbitBinder 真正在 broker 上建出 exchange / queue / binding
+```
+
+所以不是"两张表各自配了一份名字"，而是**绑定名是主键，框架拿它分别在两张表里各查一次**：
+① 决定这条绑定**是什么**（发到哪、归哪个组），② 决定这条绑定在 Rabbit 上**怎么做**（用哪个
+routingKey、交换机类型、要不要死信队列）。发送/消费时 binder 用的就是 ② 里的参数。
+
+两条实用推论：
+
+- **只有 ① 没有 ②**：绑定正常建立，② 里的字段全部走 Rabbit 默认值（最容易踩：routingKey 退化成交换机名）。
+- **只有 ② 没有 ①**：这条绑定**不会被创建**（没有 destination 就不知道该发到哪），那段配置是废的。
+
+`default` 是个特殊名字，作为兜底模板逐字段被具体绑定覆盖 —— 本项目用它统一设置
+`rabbit.bindings.default.consumer.auto-bind-dlq: true`。
 
 **`group` 和 `routingKey` 不是一回事。** 两个都写在消费端，但回答两个不同的问题：
 
