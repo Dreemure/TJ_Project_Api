@@ -9,6 +9,83 @@
 >
 > 📌 **时效性**：§3–§5 已于 2026-10-12 按代码与 `docker/nacos/*.yaml` 复核并刷新
 > （上一版有多处"生产者为空"的结论已过时，见 §3 的说明）。
+> §0 为 2026-11-26 新增的概念说明（交换机 / routingKey / 两组配置的关系），不影响原有结论。
+
+---
+
+## 0. 概念速查：交换机、routingKey、配置怎么读
+
+### 0.1 消息怎么走
+
+发布一条消息的 API 只有三个参数，**exchange 就是交换机**：
+
+```
+channel.basicPublish(exchangeName, routingKey, body)
+                      └ 发到哪家分拣站   └ 包裹上贴的标签
+```
+
+- **交换机**：具名分拣站，本身不存消息；生产者只知道它的名字。
+- **routingKey**：随消息走的字符串标签，决定这条消息"应该"进哪些队列。
+- **binding**：事先挂在交换机上的规则："匹配这个 key 的消息，投到那条队列"。
+- **队列**：真正存消息的地方，一个消费者（组）只从自己的队列取。
+
+```
+生产者 ──消息(带 routingKey)──> exchange ──按 binding 分拣──> 队列 A/B/… ──> 消费者
+                                              └ 没有匹配 → 丢弃（不报错）
+```
+
+topic 交换机的 key 规则（本项目除 `sms.direct` 外都是 topic）：
+`note.new` 精确一段、`note.*` 一段通配、`note.#` 多段通配、`#` 全收。
+所以一条消息可能被 0/1/多条队列各收一份；匹配不上就静默消失。
+
+### 0.2 配置怎么读
+
+代码里只写绑定名，`(交换机, key)` 全在配置里。两组配置是
+**SCSt 通用模型** 与 **Rabbit 专属旋钮** 的分层，绑定名是它们的关联键：
+
+| | `spring.cloud.stream.bindings.<名>` | `spring.cloud.stream.rabbit.bindings.<名>` |
+| :--- | :--- | :--- |
+| 管什么 | 交换机名（destination）、消费组（group） | routingKey、exchange 类型、DLQ、延迟 |
+| 换 Kafka | 仍然这么写 | 整段作废（Kafka 没有 routingKey） |
+
+逐字拆一条（Spring 接受点分键，下面等价于嵌套写法）：
+
+```yaml
+spring.cloud.stream.bindings.writeNote-out-0: { destination: learning.topic }
+spring.cloud.stream.rabbit.bindings.writeNote-out-0:
+  producer: { routing-key-expression: "'note.new'" }
+```
+
+| 片段 | 含义 |
+| :--- | :--- |
+| `writeNote-out-0` | 绑定名；代码 `mqHelper.send("writeNote-out-0", ...)` 用它 |
+| `destination` | 通用"目标"；Rabbit 下 = **交换机名**，Kafka 下 = topic 名 |
+| `learning.topic` | 自起的交换机名。`.` 是命名习惯，`topic` 后缀只是提醒类型 |
+| `producer` | 生产侧配置块；入站绑定改看 `consumer` |
+| `routing-key-expression` | 发送时算出 routingKey 的 SpEL 表达式 |
+| `"'note.new'"` | 字符串字面量，求值 = `note.new`（YAML 剥外层引号，内层单引号是 SpEL 语法） |
+
+完整流转（配置见 `learning-service.yaml`）：
+
+```
+send("writeNote-out-0") → exchange learning.topic，标签 note.new
+  → 队列 learning.topic.points.note（group=points.note，以 note.new 绑上）
+  → listenWriteNodeMessage 消费
+```
+
+三个默认值（不配就出事）：
+
+- 生产端不配 `routing-key-expression`：key = destination（`learning.topic`），
+  消费端按 `note.new` 绑的队列收不到；
+- 消费端不配 `binding-routing-key`：默认 `#` 全收，同一交换机上的队列都会收到 → 重复消费；
+- `exchange-type` 默认 `topic`，生产/消费两侧必须一致，否则 `PRECONDITION_FAILED`。
+
+### 0.3 排错四条
+
+1. 绑定名是否与 yaml 完全一致？写错会临时建同名交换机，消息进黑洞。
+2. 队列建出来了吗？`rabbitmqctl list_queues name messages`。
+3. 队列绑了什么 key？`rabbitmqctl list_bindings` 看 `routing_key` 列。
+4. 生产端 key 与队列 key 在 topic 规则下匹配吗？
 
 ---
 

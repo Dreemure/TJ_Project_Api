@@ -1,8 +1,8 @@
 # 公网入口 TLS：让「外部 → Ingress → 网关」这一跳也加密
 
-> 本文只讲**入口**这一跳。服务之间的加密与身份见 [`internal-tls.md`](internal-tls.md)；
+> 本文只讲**入口**这一跳。
 > 浏览器 → 网关的请求签名见 [`request-signing.md`](request-signing.md)。
-> 三者是叠加关系，不是替代关系。
+> 两者是叠加关系，不是替代关系。
 
 ---
 
@@ -163,32 +163,12 @@ spec:
 
 ## 4. 网关那边要不要也开 TLS？
 
-默认**不要**。当前设计是「Ingress 终止 TLS，集群内 Ingress → 网关走 HTTP」，
+不要。当前设计是「Ingress 终止 TLS，集群内 Ingress → 网关走 HTTP」，
 理由很简单：网关在集群内，这一段不经过外网。
 
-如果威胁模型把集群内网络也算进来（多租户集群、网络策略不完善），可以两边都加密：
-
-```yaml
-# k8s/apps/gateway.yaml：去掉 TJ_TLS_ENABLED=false，让它按证书自动启用 HTTPS
-- name: TJ_TLS_ENABLED
-  value: "true"
-```
-
-并在 Ingress 上加一条注解，告诉控制器用 HTTPS 回源：
-
-```yaml
-metadata:
-  annotations:
-    nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
-```
-
-> ⚠️ 两者必须**同时**改。只开网关 TLS 不改注解，控制器会拿 `http://` 去连 443/HTTPS 端口，
-> 报错是 `502 Bad Gateway`，而日志里看到的是 "connection reset"，
-> 很容易误判成「证书配错了」。
->
-> 另外网关的证书来自 `tj-tls-gateway-service` Secret（见
-> [`internal-tls.md`](internal-tls.md)），开启后它的入站仍是 `client-auth=none`
-> （浏览器拿不到客户端证书），这一点不会因为开了 Ingress TLS 而改变。
+网关自身的 TLS 能力已在 2026-11 随内部链路 mTLS 一起删除，没有可开的开关。
+如果哪天要把集群内这一段也加密，正确做法是上 Service Mesh（在数据面代理里做），
+而不是把证书塞回业务进程。
 
 ---
 
@@ -260,8 +240,8 @@ kind 的入口是 `127.0.0.1:80/443`（`kind` 配置文件里做了端口映射�
 | :--- | :--- | :--- |
 | 证书签出来了，浏览器仍报 `NET::ERR_CERT_COMMON_NAME_INVALID` | 证书 SAN 里没有访问用的那个域名（常见于少了 `www`） | 重新签发时把要用的域名全列进 SAN |
 | `kubectl get certificate` 一直 `False` | HTTP-01 校验失败：80 端口不通、或域名还没解析到控制器 | 先 `curl http://域名/.well-known/acme-challenge/...` 排查；演练先用 staging |
-| 网关开了 TLS 后全站 502 | 漏了 `backend-protocol: HTTPS` | 见第 4 节的成对修改 |
-| 浏览器证书选择框弹出来 | 误给网关入站配了 `client-auth=want/need` | 网关入站保持 `none`（见 `internal-tls.md`） |
+| 网关开了 TLS 后全站 502 | 漏了 `backend-protocol: HTTPS` | 网关自身不再支持开 TLS，入口只用 Ingress 终止 |
+| 浏览器证书选择框弹出来 | 误给网关入站配了 `client-auth=want/need` | 网关入站不要求客户端证书（浏览器拿不到） |
 | 上传大文件失败 | 默认 body 大小被控制器限制 | [ingress.yaml](../k8s/apps/ingress.yaml) 已有 `proxy-body-size: "0"`，换控制器时别丢 |
 | 小程序真机报「不在合法域名列表」 | 微信要求受信任 CA + 后台配置 request 合法域名 | 用正式证书，并在微信公众平台登记域名 |
 | 前端/`mp-api` 连不上 | 它们的 base URL 还是 `http://` | 改成 `https://`；Node 侧用 `NODE_EXTRA_CA_CERTS` 信任内部 CA（自签时） |

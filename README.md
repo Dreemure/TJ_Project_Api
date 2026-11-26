@@ -141,16 +141,10 @@ mvn -pl tj-search -am test -DexcludedGroups= -Dgroups=integration
 | [`docs/grpc.md`](docs/grpc.md) | gRPC：Stub 选型与 checked 异常、双 `UserContext`、通道配置、当前实现进度 |
 | [`docs/database.md`](docs/database.md) | 数据库：14 个业务库的分工、表结构来源、Canal→ES 同步、ER 图 |
 | [`docs/media.md`](docs/media.md) | 媒资模块：OSS V2 + VOD V2 分工、**播放地址契约（前端必读）**、上传流程、配置 |
-| [`docs/internal-tls.md`](docs/internal-tls.md) | 内部传输安全：现状风险清单、端口收敛、内部 TLS、mTLS 落地步骤 |
-| [`docs/data-plane-tls.md`](docs/data-plane-tls.md) | **数据面加密**：MySQL / Redis / RabbitMQ / ES / Nacos 的 TLS 做法、默认档与验证记录 |
 | [`docs/crypto-algorithms.md`](docs/crypto-algorithms.md) | **密码学算法清单**：ES256（ECDSA P-256 + SHA-256）用在哪、RSA（RS256）用在哪、换算法的代价 |
-| [`docs/service-mesh.md`](docs/service-mesh.md) | **Service Mesh 对比与迁移**：先搞懂服务间 mTLS 的四个旋钮和实验，再看 mesh 能替换什么、本项目怎么迁、怎么试点 |
-| [`docs/mtls-between-services.md`](docs/mtls-between-services.md) | **服务间 mTLS 落地**：服务端/客户端/授权/验证分别怎么接线（Spring Boot、HttpClient、gRPC） |
 | [`docs/ingress-tls.md`](docs/ingress-tls.md) | **公网入口 TLS**：需要什么、三条证书路线（Let's Encrypt / 已有证书 / 自签）、启用与验证、常见坑、离线演练 |
-| [`docs/security-rollout.md`](docs/security-rollout.md) | **内部加密落地方案**：分阶段步骤与验收标准、端口收敛、未决项；请求签名的取舍演变（当时不做 → 后来做上） |
 | [`docs/jvm-tuning.md`](docs/jvm-tuning.md) | **JVM 调优**：JDK 25 AOT cache、每服务内存预算、`MaxRAMPercentage` 与 cgroup 感知 |
 | [`docs/graalvm.md`](docs/graalvm.md) | **GraalVM**：JDK 25 AOT cache 与 native image 的区别、本项目的硬阻塞 |
-| [`docker/tls/README.md`](docker/tls/README.md) | 内部 PKI（mTLS 证书）：生成 / 属性说明 / 轮换 / 生产注意事项 |
 | [`docs/rollout.md`](docs/rollout.md) | 发布顺序：契约演进与滚动发布、回滚、检查清单 |
 
 ---

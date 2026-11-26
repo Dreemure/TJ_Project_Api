@@ -20,7 +20,8 @@
 | **C. GraalVM 工具集**（`native-image-agent` 等） | ⚠️ 只在真要做 B 时才需要 | 低 |
 
 > ℹ️ **当前状态：本机尚未安装 GraalVM（Phase 1 未执行）。**
-> 安装脚本 [`tools/install-graalvm.ps1`](../tools/install-graalvm.ps1) 已就绪并通过校验，
+> GraalVM 安装脚本**不在本仓库**（`tools/` 目录从未入库），下面命令里的
+> `tools/install-graalvm.ps1` 需要你自行准备，或者直接按官方文档装。
 > 但实测环境的网络从 GitHub Releases 拉 320MB 会**中途断开**，多次尝试未能下完。
 > 这不影响任何现有功能 —— 项目继续跑在 OpenJDK 25 上（`E:\jdk-25+36`），
 > 容器镜像固定为 Eclipse Temurin 25，并已启用 JDK 25 AOT cache。脚本现已支持**断点续传 + 重试**，
