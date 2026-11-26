@@ -1,6 +1,6 @@
 package com.tjxt.tjcourse.Service.Impl;
 
-import com.tjxt.tjcourse.Handler.CourseViewFlushJob;
+import com.tjxt.tjcourse.Processor.CourseViewFlushJob;
 import com.tjxt.tjcourse.Utils.CourseViewCounter;
 import org.junit.jupiter.api.Test;
 

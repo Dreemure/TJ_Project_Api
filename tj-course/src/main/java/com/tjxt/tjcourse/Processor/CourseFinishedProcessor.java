@@ -1,4 +1,4 @@
-package com.tjxt.tjcourse.Handler;
+package com.tjxt.tjcourse.Processor;
 
 import com.tjxt.tjcourse.Service.ICourseService;
 import lombok.extern.slf4j.Slf4j;
