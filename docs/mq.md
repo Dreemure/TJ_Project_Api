@@ -9,54 +9,42 @@
 >
 > 📌 **时效性**：§3–§5 已于 2026-10-12 按代码与 `docker/nacos/*.yaml` 复核并刷新
 > （上一版有多处"生产者为空"的结论已过时，见 §3 的说明）。
-> §0 为 2026-11-26 新增的概念说明（交换机 / routingKey / 两组配置的关系），不影响原有结论。
+> §0 为 2026-11-26 新增的概念说明（用快递比喻讲交换机 / routingKey / 绑定，以及配置怎么读）。
 
 ---
 
-## 0. 概念速查：交换机、routingKey、配置怎么读
+## 0. 用快递理解：交换机、routingKey、绑定
 
-### 0.1 消息怎么走
+### 0.1 五个角色
 
-发布一条消息的 API 只有三个参数，**exchange 就是交换机**：
-
-```
-channel.basicPublish(exchangeName, routingKey, body)
-                      └ 发到哪家分拣站   └ 包裹上贴的标签
-```
-
-- **交换机**：具名分拣站，本身不存消息；生产者只知道它的名字(指定用哪个交换机)。
-- **routingKey**：随消息走的字符串标签。交换机拿它和绑定规则比对，决定这条消息进哪些队列
-  （可能 0 条，也可能多条）。它**不指定队列**，队列是由消费端的 binding 决定的。
-- **binding**：事先挂在交换机上的规则："匹配这个 key 的消息，投到那条队列"。
-- **队列**：真正存消息的地方，一个消费者（组）只从自己的队列取。
-
-```
-生产者 ──消息(带 routingKey)──> exchange ──按 binding 分拣──> 队列 A/B/… ──> 消费者
-                                              └ 没有匹配 → 丢弃（不报错）
-```
-
-**匹配规则：只有出现通配符时，"段"才有意义。**
-
-topic 交换机按**点分段**比较，`*` 和 `#` 是通配符：
-
-| 写法 | 含义 | 匹配范围 |
+| 快递里 | MQ 里 | 说明 |
 | :--- | :--- | :--- |
-| `note.new` | 没有通配符 → **整串相等** | 只匹配 `note.new`；不匹配 `note.new.extra`，也不匹配 `note.old` |
-| `note.*` | `*` = 正好一段 | 匹配 `note.new`、`note.old`；不匹配 `note.a.b` |
-| `note.#` | `#` = 零到多段 | 匹配 `note`、`note.new`、`note.a.b` |
-| `#` | 任意 | 全部 |
+| 寄件人 | 生产者 | 把包裹交给分拣中心 |
+| 包裹上的**分区码**（如 `note.new`） | routingKey | 分拣依据，不指向任何车厢 |
+| 分拣中心 | exchange（交换机） | 按墙上的线路牌分拣，不存包裹 |
+| 墙上的**线路牌** | binding | 连接分拣中心和某节车厢的那条线 |
+| 车厢 | queue | 真正存包裹 |
+| 派送员 | consumer | 从车厢取包裹处理 |
 
-**"一段"就是两个点之间（或开头/结尾之间）的那串字符**：
-`section.learned` 是两段（`section` + `learned`），`note.new` 也是两段（`note` + `new`）。
+```
+寄件人 ──包裹(码=note.new)──> 分拣中心 ══[线路牌: 只收 note.new]══> 车厢 ──> 派送员
+                                              └ 没有牌匹配 → 包裹被丢（不报错）
+```
 
-> ⚠️ 本项目所有 key 都**不含通配符**，所以实际行为就是"整串相等"。
-> `note.new` 里的点只是命名习惯（`<对象>.<动作>`），不会让 `note` 单独匹配到别的东西。
+**关键：`binding-routing-key` 不是车厢的属性，而是"分拣中心 ↔ 车厢"这条连线的条件。**
+所以关系不是 `交换机 → 队列 → key`，而是：
 
-**一个交换机上挂了哪些 key。**
+```
+交换机 ──[binding：条件就是 binding-routing-key]──> 队列
+```
 
-`learning.topic` 被 learning 服务的 5 组事件共用。生产端发出什么、消费端谁在收：
+车厢本身只认 FIFO、不认码；码在包裹进车厢那一刻就用完了。
 
-| 事件 | 生产端发出的 key | 消费端队列 | 队列登记的 key |
+### 0.2 本项目里的具体值
+
+`learning.topic` 是分拣中心；`<destination>.<group>` 是车厢名；牌上的码是 `binding-routing-key`：
+
+| 事件 | 生产端写的码 | 车厢（队列） | 线路牌上的码 |
 | :--- | :--- | :--- | :--- |
 | 发布回复 | `reply.new` | `learning.topic.points.reply` | `reply.new` |
 | 签到 | `sign.in` | `learning.topic.points.sign-in` | `sign.in` |
@@ -64,148 +52,57 @@ topic 交换机按**点分段**比较，`*` 和 `#` 是通配符：
 | 发布笔记 | `note.new` | `learning.topic.points.note` | `note.new` |
 | 笔记被收藏 | `note.gathered` | `learning.topic.points.note-gathered` | `note.gathered` |
 
-左右两列是同一个字符串，但这是**配置上的巧合，不是引用关系** —— 交换机只做字符串比对。
+左右两列是同一个字符串，但**没有引用关系**，只是配置上恰好一致。
 
-拿三条消息走一遍：
+topic 分拣规则：`*` 顶一段、`#` 顶零到多段；**不带通配符就是整串相等**
+（`note.new` 是两段，但按整串比，不做前缀匹配）。
 
-| 消息带的 routingKey | 进 note 队列 | 进 reply 队列 | 结果 |
-| :--- | :--- | :--- | :--- |
-| `note.new` | ✅ | ❌ | 只进 note |
-| `reply.new` | ❌ | ✅ | 只进 reply |
-| `note.old` | ❌ | ❌ | 丢弃，不报错 |
+> ⚠️ 常见误解：多个派送员共用一个车厢，再按码分工。做不到 —— 车厢里没有码，
+> 多个派送员只会轮着取。要一类货一个派送员，就配多节车厢（多个 group）。
 
-反过来，如果消费端偷懒不配 `binding-routing-key`，默认值 `#` 会让每条队列
-都收到全部消息 —— 这就是"重复消费"的来源。
+### 0.3 配置怎么读
 
-**所以 routingKey 不是地址、不指向任何对象**：它唯一的作用，是让交换机拿去和
-"队列登记的 key"做一次匹配。发布方和订阅方互不认识，靠这一个字符串对上暗号。
-
-### 0.2 配置怎么读
-
-**视角一：这就是一张 Map。**
-
-`spring.cloud.stream.bindings` 下面每一项都是「绑定名 → 一组属性」：
+**这是一张 Map。** `spring.cloud.stream.bindings` 下每项 = 绑定名 → 属性：
 
 ```yaml
 writeNote-out-0: { destination: learning.topic }
+# 等价于 { "writeNote-out-0": { "destination": "learning.topic" } }
 ```
 
-等价于：
+`destination` 是字段（不是方法）：去哪个分拣中心 —— Rabbit 下填交换机名。
 
-```json
-{ "writeNote-out-0": { "destination": "learning.topic" } }
-```
-
-- **key** = 绑定名，代码 `send("writeNote-out-0", ...)` 用的就是它；
-- **value** = 这个绑定的属性对象；`destination` 是其中一个**字段**（不是方法），
-  意思是"这个绑定的通用目标"——Rabbit 下填交换机名，Kafka 下填 topic 名。
-
-所以 `noteGathered-out-0: { destination: learning.topic }` 读作：
-"给名为 `noteGathered-out-0` 的绑定，设置通用目标为 `learning.topic`"。
-
-**视角二：两组配置分工。** `spring.cloud.stream.rabbit.bindings` 是**另一张 Map，
-key 相同**，value 里放 Rabbit 专属字段。
+**两张表，绑定名是主键**，建绑定时各查一次：
 
 | | `spring.cloud.stream.bindings.<名>` | `spring.cloud.stream.rabbit.bindings.<名>` |
 | :--- | :--- | :--- |
-| 管什么 | 交换机名（destination）、消费组（group） | routingKey、exchange 类型、DLQ、延迟 |
+| 管什么 | 分拣中心（destination）、车厢归属（group） | 码怎么来、牌怎么挂、中心类型、死信箱、延迟 |
 | 换 Kafka | 仍然这么写 | 整段作废（Kafka 没有 routingKey） |
 
-**两张表怎么合作：同一个名字被查两次。**
+`group` 与 `binding-routing-key` 的区别：
 
-```
-function.definition = listenWriteReplyMessage
-        │ 推导出绑定名 listenWriteReplyMessage-in-0
-        ▼
-   ┌──────────────────────────────────────────────┐
-   │ ① 核心表 bindings.<名>        → destination/group  │  建 exchange / queue / binding
-   │ ② 扩展表 rabbit.bindings.<名> → binding-routing-key │  队列绑交换机时用哪个 key
-   └──────────────────────────────────────────────┘
-        │ 创建这条绑定时按同名各读一次，分别装进两个对象，一起交给 binder
-        ▼
-   RabbitBinder 真正在 broker 上建出 exchange / queue / binding
-```
-
-所以不是"两张表各自配了一份名字"，而是**绑定名是主键，框架拿它分别在两张表里各查一次**：
-① 决定这条绑定**是什么**（发到哪、归哪个组），② 决定这条绑定在 Rabbit 上**怎么做**（用哪个
-routingKey、交换机类型、要不要死信队列）。发送/消费时 binder 用的就是 ② 里的参数。
-
-两条实用推论：
-
-- **只有 ① 没有 ②**：绑定正常建立，② 里的字段全部走 Rabbit 默认值（最容易踩：routingKey 退化成交换机名）。
-- **只有 ② 没有 ①**：这条绑定**不会被创建**（没有 destination 就不知道该发到哪），那段配置是废的。
-
-`default` 是个特殊名字，作为兜底模板逐字段被具体绑定覆盖 —— 本项目用它统一设置
-`rabbit.bindings.default.consumer.auto-bind-dlq: true`。
-
-> 一个比喻：**核心表决定"隧道通向哪"**（发到哪个交换机、出口是哪个队列），
-> **Rabbit 表决定"隧道是什么形状、里面怎么跑车"**（车上的标签 routingKey、分岔规则
-> exchangeType、事故通道 DLQ、定时发车 delayed）。
-> 注意不是"先建隧道再配置通车"——两张表在建隧道的那一刻一起被读，
-> 所以 `exchange-type`、`delayed-exchange` 这类字段其实参与的是"建隧道"本身。
-
-**`group` 和 `routingKey` 不是一回事。** 两个都写在消费端，但回答两个不同的问题：
-
-| | 回答什么 | 改它会怎样 |
+| | 回答 | 改它 |
 | :--- | :--- | :--- |
-| `group` | 这条队列**归谁、叫什么**：队列名 `<destination>.<group>`；同 group 的多个实例竞争消费同一条队列，不同 group 各收一份 | 相当于换工位：会新建一条队列，老队列还在 |
-| `binding-routing-key` | 这条队列**收什么**：登记在"队列 → 交换机"的绑定上，交换机按它筛消息 | 还是那条队列，但接的消息集合变了（可能重复或漏收） |
+| `group` | 车厢是谁的、叫什么 | 相当于换车：新建一节，老车还在 |
+| `binding-routing-key` | 车厢门口挂什么牌（收哪些码） | 还是同一节车，但收的货变了（可能重复或漏收） |
 
-对称关系：
+对称记：
 
-| | 决定"发到哪" | 决定"收什么 / 归谁" |
+| | 决定"去哪" | 决定"收什么 / 归谁" |
 | :--- | :--- | :--- |
-| 生产端 | `destination` = 交换机 | `routing-key-expression` = 标签 |
-| 消费端 | `destination` + `group` = 队列名 | `binding-routing-key` = 筛子 |
+| 生产端 | `destination` = 分拣中心 | `routing-key-expression` = 码 |
+| 消费端 | `destination` + `group` = 车厢名 | `binding-routing-key` = 牌 |
 
-一句话：**group 决定"筐是谁的"，routingKey 决定"什么消息能掉进这个筐"。**
+`routing-key-expression: "'note.new'"` 是 SpEL：外层双引号给 YAML，内层单引号表示字符串字面量；
+写成 `note.new` 会被当成"取 note 的 new 属性"。
 
-> ⚠️ **常见误解：以为"多个消费者听同一条队列，再用 routingKey 分给对应的人"。**
-> 做不到 —— `binding-routing-key` 作用在**交换机 → 队列**这一步。消息一旦进了队列，
-> 队列里就只有 FIFO，没有"类型"了；同一条队列上的多个消费者是**竞争关系**（轮询拿消息），
-> 不会按 routingKey 再过滤一次。
->
-> 想让 4 类消息各归一个处理器，正确做法是 **4 条队列（4 个 group）**，每条队列在绑定时
-> 登记各自的那个 key。项目里 learning 服务给 5 个事件配 5 个 `points.*` 组，就是这个原因。
+默认值：生产端不配码 → 码 = destination；消费端不挂牌 → `#` 全收；`exchange-type` 默认 `topic`，两侧必须一致。
 
-逐字拆一条（Spring 接受点分键，下面等价于嵌套写法）：
+### 0.4 排错
 
-```yaml
-spring.cloud.stream.bindings.writeNote-out-0: { destination: learning.topic }
-spring.cloud.stream.rabbit.bindings.writeNote-out-0:
-  producer: { routing-key-expression: "'note.new'" }
-```
-
-| 片段 | 含义 |
-| :--- | :--- |
-| `writeNote-out-0` | 绑定名；代码 `mqHelper.send("writeNote-out-0", ...)` 用它 |
-| `destination` | 通用"目标"；Rabbit 下 = **交换机名**，Kafka 下 = topic 名 |
-| `learning.topic` | 自起的交换机名。`.` 是命名习惯，`topic` 后缀只是提醒类型 |
-| `producer` | 生产侧配置块；入站绑定改看 `consumer` |
-| `routing-key-expression` | 发送时算出 routingKey 的 SpEL 表达式 |
-| `"'note.new'"` | 字符串字面量，求值 = `note.new`（YAML 剥外层引号，内层单引号是 SpEL 语法） |
-
-完整流转（配置见 `learning-service.yaml`）：
-
-```
-send("writeNote-out-0") → exchange learning.topic，标签 note.new
-  → 队列 learning.topic.points.note（group=points.note，以 note.new 绑上）
-  → listenWriteNodeMessage 消费
-```
-
-三个默认值（不配就出事）：
-
-- 生产端不配 `routing-key-expression`：key = destination（`learning.topic`），
-  消费端按 `note.new` 绑的队列收不到；
-- 消费端不配 `binding-routing-key`：默认 `#` 全收，同一交换机上的队列都会收到 → 重复消费；
-- `exchange-type` 默认 `topic`，生产/消费两侧必须一致，否则 `PRECONDITION_FAILED`。
-
-### 0.3 排错四条
-
-1. 绑定名是否与 yaml 完全一致？写错会临时建同名交换机，消息进黑洞。
-2. 队列建出来了吗？`rabbitmqctl list_queues name messages`。
-3. 队列绑了什么 key？`rabbitmqctl list_bindings` 看 `routing_key` 列。
-4. 生产端 key 与队列 key 在 topic 规则下匹配吗？
+1. 绑定名拼对了吗？写错会临时建一个同名分拣中心，包裹进黑洞。
+2. 车厢建出来了吗？`rabbitmqctl list_queues name messages`。
+3. 牌挂对了吗？`rabbitmqctl list_bindings` 看 `routing_key` 列。
+4. 写的码与牌在 topic 规则下匹配吗？
 
 ---
 
