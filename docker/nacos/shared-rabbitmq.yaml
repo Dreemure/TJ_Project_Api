@@ -8,9 +8,10 @@ spring:
     connection-timeout: 5s
     # 数据面加密：默认关闭（保证任何环境都能直接跑），用 TJ_DATA_PLANE_TLS=true 一键全开，
     # 或用 TJ_RABBITMQ_SSL_ENABLED 单独控制。
-    # ⚠️ 这里**不写** ssl.bundle：bundle 由启动时探测按开关注入。
-    #    原因很具体——spring.rabbitmq.ssl.bundle 一旦存在，Spring AMQP 就会强制 TLS，
-    #    即使 ssl.enabled=false 也关不掉；静态写死会让"默认明文"变成假的。
+    # ⚠️ 2026-11：原来由启动时探测自动注入 ssl.bundle 的那段实现已删除。
+    #    现在开这个开关只会用 **JVM 默认信任库** 校验证书。
+    #    另外仍要注意：spring.rabbitmq.ssl.bundle 一旦存在，Spring AMQP 就会强制 TLS，
+    #    即使 ssl.enabled=false 也关不掉（所以这里不静态写死 bundle）。
     ssl:
       enabled: ${TJ_RABBITMQ_SSL_ENABLED:${TJ_DATA_PLANE_TLS:false}}
   cloud:

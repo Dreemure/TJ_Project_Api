@@ -3,12 +3,15 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $envFile = Join-Path $repoRoot 'docker/.env'
-$tlsDir = Join-Path $repoRoot 'docker/tls'
+$keyDir = Join-Path $repoRoot 'docker/keys'
 $outputPath = Join-Path $PSScriptRoot 'infra/generated-security-secret.yaml'
 
-if (-not (Test-Path $envFile) -or -not (Test-Path (Join-Path $tlsDir 'internal-ca.crl'))) {
+if (-not (Test-Path $envFile)) {
     & (Join-Path $repoRoot 'docker/scripts/generate-local-security.ps1')
 }
+
+# docker/keys 已被整个 gitignore，新克隆的仓库里不存在；JWT 密钥对就写在这里。
+New-Item -ItemType Directory -Force -Path $keyDir | Out-Null
 
 $envValues = @{}
 Get-Content $envFile | ForEach-Object {
@@ -61,47 +64,11 @@ stringData:
   TJ_FIELD_ENCRYPTION_ENABLED: "true"
   TJ_FIELD_ENCRYPTION_KEY: "$(Require-EnvValue 'TJ_FIELD_ENCRYPTION_KEY')"
   TJ_FIELD_BLIND_INDEX_KEY: "$(Require-EnvValue 'TJ_FIELD_BLIND_INDEX_KEY')"
-  TJ_TLS_ENABLED: "true"
-  TJ_TLS_CLIENT_AUTH: "require"
-  TJ_HTTP_CLIENT_AUTH: "want"
-  TJ_MTLS_ENABLED: "true"
-  TJ_MTLS_CRL_ENABLED: "true"
-  TJ_TLS_CA: "file:/app/keys/internal-ca.crt"
-  TJ_TLS_CRL: "file:/app/keys/internal-ca.crl"
 "@
 
-$serviceNames = @(
-    'gateway-service', 'auth-service', 'user-service', 'course-service', 'data-service',
-    'exam-service', 'learning-service', 'media-service', 'message-service', 'pay-service',
-    'trade-service', 'search-service', 'remark-service', 'promotion-service', 'aigc-service'
-)
-$tlsDocuments = New-Object System.Collections.Generic.List[string]
-foreach ($service in $serviceNames) {
-    $entries = New-Object System.Collections.Generic.List[string]
-    foreach ($name in @('internal-ca.crt', 'internal-ca.crl')) {
-        $path = Join-Path $tlsDir $name
-        $entries.Add("  ${name}: $(To-Base64 ([System.IO.File]::ReadAllBytes($path)))")
-    }
-    foreach ($extension in @('crt', 'key')) {
-        $name = "$service.$extension"
-        $path = Join-Path $tlsDir $name
-        if (-not (Test-Path $path)) { throw "TLS 文件不存在：$path" }
-        $entries.Add("  ${name}: $(To-Base64 ([System.IO.File]::ReadAllBytes($path)))")
-    }
-    $tlsDocuments.Add(@"
-apiVersion: v1
-kind: Secret
-metadata:
-  name: tj-tls-$service
-type: Opaque
-data:
-$($entries -join "`n")
-"@)
-}
-
 function New-SigningSecret([string]$name, [string]$keyPrefix) {
-    $privatePath = Join-Path $tlsDir "$keyPrefix-private.pem"
-    $publicPath = Join-Path $tlsDir "$keyPrefix-public.pem"
+    $privatePath = Join-Path $keyDir "$keyPrefix-private.pem"
+    $publicPath = Join-Path $keyDir "$keyPrefix-public.pem"
     $rsa = [System.Security.Cryptography.RSA]::Create()
     try {
         if (Test-Path -LiteralPath $privatePath) {
@@ -130,7 +97,7 @@ data:
 
 $signingSecret = New-SigningSecret 'gateway-signing-key' 'gateway-jwt'
 $mpSigningSecret = New-SigningSecret 'mp-gateway-signing-key' 'mp-gateway-jwt'
-$mpJwtPath = Join-Path $tlsDir 'mp-jwt-secret'
+$mpJwtPath = Join-Path $keyDir 'mp-jwt-secret'
 if (-not (Test-Path -LiteralPath $mpJwtPath)) {
     $mpJwt = [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
     [System.IO.File]::WriteAllText($mpJwtPath, $mpJwt)
@@ -145,6 +112,6 @@ data:
   JWT_SECRET: $(To-Base64 ([System.IO.File]::ReadAllBytes($mpJwtPath)))
 "@
 
-$content = (@($dbSecret, $securitySecret, $signingSecret, $mpSigningSecret, $mpSecret) + $tlsDocuments) -join "`n---`n"
+$content = @($dbSecret, $securitySecret, $signingSecret, $mpSigningSecret, $mpSecret) -join "`n---`n"
 [System.IO.File]::WriteAllText($outputPath, $content, [System.Text.UTF8Encoding]::new($false))
 Write-Host "Generated $outputPath"

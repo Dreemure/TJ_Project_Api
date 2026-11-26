@@ -110,19 +110,12 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
             - name: gateway-signing-key
               mountPath: /run/secrets/gateway-private-key
               readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-auth-service
-            defaultMode: 0440
         - name: gateway-signing-key
           secret:
             secretName: gateway-signing-key
@@ -271,16 +264,9 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-user-service
-            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -409,16 +395,9 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-course-service
-            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -547,16 +526,9 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-data-service
-            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -685,16 +657,9 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-exam-service
-            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -823,16 +788,9 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-learning-service
-            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -961,16 +919,9 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-media-service
-            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -1099,16 +1050,9 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-message-service
-            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -1240,16 +1184,9 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-pay-service
-            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -1378,16 +1315,9 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-trade-service
-            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -1516,16 +1446,9 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-search-service
-            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -1654,16 +1577,9 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-remark-service
-            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service
@@ -1792,16 +1708,9 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-promotion-service
-            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service

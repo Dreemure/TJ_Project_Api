@@ -1,11 +1,6 @@
 {
   "groups": [
     {
-      "name": "tj.security.internal-tls",
-      "type": "com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor",
-      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor"
-    },
-    {
       "name": "tj.swagger",
       "type": "com.tjxt.tjcommon.Autoconfigure.Swagger.Knife4jConfiguration",
       "sourceType": "com.tjxt.tjcommon.Autoconfigure.Swagger.SwaggerConfigProperties"
@@ -17,45 +12,6 @@
     }
   ],
   "properties": [
-    {
-      "name": "tj.security.internal-tls.mode",
-      "type": "java.lang.String",
-      "description": "内部链路 TLS 开关模式：auto（看证书是否存在，默认）、on（强制启用）、off（强制明文）。也可用环境变量 TJ_TLS_MODE。",
-      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor",
-      "defaultValue": "auto"
-    },
-    {
-      "name": "tj.security.internal-tls.enabled",
-      "type": "java.lang.Boolean",
-      "description": "显式启用/禁用内部链路 TLS；设置后不再做证书探测。等价于环境变量 TJ_TLS_ENABLED。",
-      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor"
-    },
-    {
-      "name": "tj.security.internal-tls.key-directory",
-      "type": "java.lang.String",
-      "description": "证书钥匙目录。默认依次查找 keys/ 与 docker/tls/；目录内需有 internal-ca.crt、<spring.application.name>.crt、<spring.application.name>.key 三件套。",
-      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor",
-      "defaultValue": "keys"
-    },
-    {
-      "name": "tj.security.internal-tls.certificate-path",
-      "type": "java.lang.String",
-      "description": "启动时探测到的服务证书真实路径（只读，由 InternalTlsEnvironmentPostProcessor 写入），证书到期监控与排查时使用。",
-      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor"
-    },
-    {
-      "name": "tj.security.internal-tls.ca-path",
-      "type": "java.lang.String",
-      "description": "启动时探测到的内部 CA 路径（只读，由 InternalTlsEnvironmentPostProcessor 写入）。",
-      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor"
-    },
-    {
-      "name": "tj.security.internal-tls.warn-before-days",
-      "type": "java.lang.Long",
-      "description": "证书剩余天数低于该值时，监控打 WARN 并把状态标为 WARNING；默认 30 天，够走一次轮换。",
-      "sourceType": "com.tjxt.tjcommon.Autoconfigure.Security.TlsMonitorProperties",
-      "defaultValue": 30
-    },
     {
       "name": "tj.security.public-tls.enabled",
       "type": "java.lang.Boolean",

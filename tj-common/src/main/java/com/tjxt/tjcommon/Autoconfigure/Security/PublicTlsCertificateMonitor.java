@@ -149,16 +149,31 @@ public class PublicTlsCertificateMonitor implements InitializingBean, Disposable
             X509Certificate certificate = fetch(hostPort, sni, trustManager);
             Instant notAfter = certificate.getNotAfter().toInstant();
             Instant now = Instant.now();
-            long days = TlsCertificateMonitor.daysUntil(notAfter, now);
+            long days = daysUntil(notAfter, now);
             return new EndpointReport(endpoint,
                     certificate.getSubjectX500Principal().getName(),
                     notAfter,
-                    TlsCertificateMonitor.status(days, warnBeforeDays, notAfter, now),
+                    status(days, warnBeforeDays, notAfter, now),
                     days,
                     null);
         } catch (Exception ex) {
             return EndpointReport.unavailable(endpoint, describe(ex));
         }
+    }
+
+    /** 纯函数：给定剩余天数与阈值判定状态，便于单测覆盖边界。 */
+    private static String status(long daysRemaining, long warnDays, Instant notAfter, Instant now) {
+        if (notAfter.isBefore(now)) {
+            return "EXPIRED";
+        }
+        if (daysRemaining <= 0) {
+            return "WARNING";
+        }
+        return daysRemaining <= warnDays ? "WARNING" : "OK";
+    }
+
+    private static long daysUntil(Instant notAfter, Instant now) {
+        return Duration.between(now, notAfter).toDays();
     }
 
     private X509Certificate fetch(HostPort hostPort, String sni, CapturingTrustManager trustManager)

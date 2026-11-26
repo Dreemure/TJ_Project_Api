@@ -6,156 +6,63 @@ spring:
   main:
     banner-mode: off
 
-  # ==================== 内部链路 TLS / mTLS ====================
-  # 目的：把 HTTPS 覆盖不到的两跳补上 —— 网关 → 业务服务的 HTTP、以及服务 ↔ 服务的 gRPC
-  #      （见 docs/internal-tls.md、docs/security-rollout.md）。
-  #
-  # ⚠️ 这里是「配置就位、开关自动」：`enabled` 全部来自环境变量，默认 false；
-  #    而 tj-common 的 InternalTlsEnvironmentPostProcessor 会在启动前做一件事 ——
-  #    钥匙目录里 CA + 服务证书 + 私钥齐全时，把 TJ_TLS_ENABLED 置为 true 并补齐下面的具体键，
-  #    缺任何一件就维持明文。也就是「有证书就加密，没证书照旧能跑」。
-  #    显式设置 TJ_TLS_ENABLED（k8s 的 tj-security-secret 就是）时以显式值为准，探测不参与。
-  #
-  # ⚠️ ssl.bundle 这一段即使 TLS 关着也可以留着：Spring Boot 只有在**真的引用某个 bundle**
-  #    时才会去读那些文件，未引用时不会因为文件不存在而启动失败。
-  #    唯一的例外是下面那条 spring.autoconfigure.exclude —— 见那里的说明。
-  ssl:
-    bundle:
-      pem:
-        # bundle 名，下面 server / grpc 各协议都引用它
-        internal:
-          keystore:
-            # 证书路径按“服务名”取：每个服务一张证书，CN/SAN 就是它的服务名
-            # （生成脚本 docker/tls/gen-internal-pki.ps1）
-            certificate: ${TJ_TLS_CERT:file:./keys/${spring.application.name}.crt}
-            # 私钥必须是 **PKCS#8**（-----BEGIN PRIVATE KEY-----）。
-            # 用 openssl ecparam 直接产出的是 SEC1（BEGIN EC PRIVATE KEY），
-            # Spring Boot 读不了，报 "Could not load private key"，看着像路径/口令问题。
-            # 生成脚本里已经把 SEC1 → PKCS#8 的转换固化了，并在自检里校验。
-            private-key: ${TJ_TLS_KEY:file:./keys/${spring.application.name}.key}
-          truststore:
-            # 内部 CA：用来校验**对端**证书。只需信这一张，就能验证任意服务 ——
-            # 这正是用私有 CA 而不是一堆自签证书的原因（新增服务不用改别人的配置）。
-            certificate: ${TJ_TLS_CA:file:./keys/internal-ca.crt}
-
-  autoconfigure:
-    # SSL 指标的自动配置会在启动时**主动读取每一个 bundle 里的证书文件**
-    # （SslInfo 构造时遍历 SslBundles），于是「定义了 bundle 但还没放证书」会直接启动失败，
-    # 报的是文件不存在，看起来像 TLS 配错 —— 这恰好会砸掉「没证书也能跑」这条保证。
-    # k8s 的 tj-common-config 里一直用 SPRING_AUTOCONFIGURE_EXCLUDE 关掉它，这里保持同一处理。
-    # 代价只是没有证书过期时间的 metrics，与证书本身是否生效无关。
-    exclude: org.springframework.boot.micrometer.metrics.autoconfigure.ssl.SslMetricsAutoConfiguration
-
-  # ==================== gRPC 客户端 / 服务端 TLS ====================
+  # ==================== gRPC 客户端 ====================
+  # 通道名对应目标服务，每个通道分别配置 deadline。
+  # 内部链路 TLS/mTLS 已于 2026-11 整体移除，内网固定明文。
   grpc:
-    # 客户端：通道名对应目标服务，每个通道分别配置 deadline 和 TLS。
+    # 客户端：通道名对应目标服务，每个通道分别配置 deadline。
     client:
       channel:
         auth-service:
           target: ${TJ_GRPC_AUTH_TARGET:static://127.0.0.1:11011}
           default:
             deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-          ssl:
-            enabled: ${TJ_TLS_ENABLED:false}
-            bundle: internal
         user-service:
           target: ${TJ_GRPC_USER_TARGET:static://127.0.0.1:11012}
           default:
             deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-          ssl:
-            enabled: ${TJ_TLS_ENABLED:false}
-            bundle: internal
         course-service:
           target: ${TJ_GRPC_COURSE_TARGET:static://127.0.0.1:11013}
           default:
             deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-          ssl:
-            enabled: ${TJ_TLS_ENABLED:false}
-            bundle: internal
         learning-service:
           target: ${TJ_GRPC_LEARNING_TARGET:static://127.0.0.1:11016}
           default:
             deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-          ssl:
-            enabled: ${TJ_TLS_ENABLED:false}
-            bundle: internal
         exam-service:
           target: ${TJ_GRPC_EXAM_TARGET:static://127.0.0.1:11015}
           default:
             deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-          ssl:
-            enabled: ${TJ_TLS_ENABLED:false}
-            bundle: internal
         promotion-service:
           target: ${TJ_GRPC_PROMOTION_TARGET:static://127.0.0.1:11023}
           default:
             deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-          ssl:
-            enabled: ${TJ_TLS_ENABLED:false}
-            bundle: internal
         remark-service:
           target: ${TJ_GRPC_REMARK_TARGET:static://127.0.0.1:11022}
           default:
             deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-          ssl:
-            enabled: ${TJ_TLS_ENABLED:false}
-            bundle: internal
         search-service:
           target: ${TJ_GRPC_SEARCH_TARGET:static://127.0.0.1:11021}
           default:
             deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-          ssl:
-            enabled: ${TJ_TLS_ENABLED:false}
-            bundle: internal
         trade-service:
           target: ${TJ_GRPC_TRADE_TARGET:static://127.0.0.1:11020}
           default:
             deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-          ssl:
-            enabled: ${TJ_TLS_ENABLED:false}
-            bundle: internal
         # 消息服务：message-api 的同步短信客户端（SyncSmsClient）走这个通道
         # （异步短信走 MQ，见 shared-rabbitmq.yaml 的 sms-out-0）
         message-service:
           target: ${TJ_GRPC_MESSAGE_TARGET:static://127.0.0.1:11018}
           default:
             deadline: ${TJ_GRPC_MESSAGE_DEADLINE:15s}
-          ssl:
-            enabled: ${TJ_TLS_ENABLED:false}
-            bundle: internal
         # 支付服务：pay-api 的 PayGrpcClient 走这个通道（trade 下单/退款会调它）
         pay-service:
           target: ${TJ_GRPC_PAY_TARGET:static://127.0.0.1:11019}
           default:
             deadline: ${TJ_GRPC_PAY_DEADLINE:15s}
-          ssl:
-            enabled: ${TJ_TLS_ENABLED:false}
-            bundle: internal
-
-    # 服务端：各服务自己的 gRPC 监听（端口在各自 *-service.yaml 里 = HTTP + 1000）
-    server:
-      ssl:
-        enabled: ${TJ_TLS_ENABLED:false}
-        bundle: internal
-        # none → 单向 TLS（只加密）
-        # optional → 收证书但放行不带证书的调用（**切换期观察档**）
-        # need / require → 强制 mTLS
-        #
-        # ⚠️ 务必按 none → optional → require 的顺序推进：直接从 none 跳到 require，
-        #    任何一个还没配好证书的服务都会立刻调不通，而且报错是"对端未提供证书"，
-        #    很难一眼看出是哪个服务没配。
-        client-auth: ${TJ_TLS_CLIENT_AUTH:none}
-  cloud:
-    nacos:
-      discovery:
-        secure: ${TJ_TLS_ENABLED:false}
 
 server:
   shutdown: graceful
-  ssl:
-    enabled: ${TJ_TLS_ENABLED:false}
-    bundle: internal
-    client-auth: ${TJ_HTTP_CLIENT_AUTH:none}
 
 # ==================== API 文档（Knife4j / springdoc） ====================
 # 说明：
@@ -187,63 +94,6 @@ tj:
       enabled: ${TJ_PUBLIC_TLS_ENABLED:false}
       endpoints: ${TJ_PUBLIC_TLS_ENDPOINTS:}
       warn-before-days: ${TJ_PUBLIC_TLS_WARN_DAYS:30}
-
-  # gRPC 调用方身份授权与 CRL 吊销检查。
-  mtls:
-    enabled: ${TJ_MTLS_ENABLED:false}
-    require-certificate: true
-    require-client-certificate: true
-    crl-enabled: ${TJ_MTLS_CRL_ENABLED:false}
-    crl-file: ${TJ_TLS_CRL:file:./keys/internal-ca.crl}
-    ca-certificate: ${TJ_TLS_CA:file:./keys/internal-ca.crt}
-    crl-refresh-interval: 5m
-    http-allowed-callers:
-      - gateway-service
-    rules:
-      AuthService:
-        - user-service
-        - trade-service
-      UserService:
-        - auth-service
-        - course-service
-        - exam-service
-        - learning-service
-        - media-service
-        - message-service
-        - search-service
-        - trade-service
-      CourseService:
-        - aigc-service
-        - user-service
-        - learning-service
-        - media-service
-        - exam-service
-        - trade-service
-        - search-service
-        - remark-service
-        - promotion-service
-      LearningService:
-        - course-service
-        - media-service
-        - remark-service
-      ExamService:
-        - course-service
-      PromotionService:
-        - trade-service
-      RemarkService:
-        - learning-service
-      SearchService:
-        - aigc-service
-        - learning-service
-      TradeService:
-        - aigc-service
-        - user-service
-        - course-service
-      MessageService:
-        - learning-service
-        - remark-service
-      PayService:
-        - trade-service
 
   swagger:
     enable: true # 开启文档装配

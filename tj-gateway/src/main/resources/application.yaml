@@ -65,17 +65,7 @@ spring:
       discovery: { namespace: public, group: DEFAULT_GROUP }
       config: { namespace: public, group: DEFAULT_GROUP, file-extension: yaml }
 
-gw:
-  upstream-tls:
-    # 网关 → 业务服务的下游 TLS/mTLS。
-    # ⚠️ 通常不用手工设这个开关：tj-common 的 InternalTlsEnvironmentPostProcessor
-    #    在探测到证书三件套时会自动把 enabled 与下面三个路径一起补上（见 docs/internal-tls.md §0）。
-    #    这里保留显式写法，是为了让 k8s 那种「网关自己不开 TLS、但下游要 mTLS」的部署能单独打开
-    #    （k8s 用 TJ_GATEWAY_UPSTREAM_MTLS=true 覆盖）。
-    enabled: ${TJ_GATEWAY_UPSTREAM_MTLS:false}
-    ca: ${TJ_TLS_CA:file:./keys/internal-ca.crt}
-    client-certificate: ${TJ_TLS_CERT:file:./keys/gateway-service.crt}
-    client-key: ${TJ_TLS_KEY:file:./keys/gateway-service.key}
+# 网关 → 业务服务走明文 HTTP（内部链路 mTLS 已于 2026-11 整体移除）。
 
 # ==================== 网关鉴权配置 ====================
 # ⚠️ 本节是 docker/nacos/gateway-service.yaml 里同一节配置的**本地副本**：

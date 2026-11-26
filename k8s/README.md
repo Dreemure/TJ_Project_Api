@@ -119,7 +119,7 @@ api.localhost/course/v2/categorys/getAllOfOneLevel
 | 接着读或写的文件 | 它引用了前面什么 |
 | --- | --- |
 | [infra/common-config.yaml](infra/common-config.yaml) | 将前一步的地址写进 `tj-common-config`，例如 `NACOS_SERVER: tj-nacos:8848` 和 MySQL 的主机与端口，同时提供学习环境的运行 Secret。应用在 `envFrom` 引用它们 |
-| [generate-security-secrets.ps1](generate-security-secrets.ps1) | 生成 Pod 和 Job 引用的 Secret，例如 `tj-db-service-secrets` 和课程 TLS Secret。清单通过 Secret 名和键取得值 |
+| [generate-security-secrets.ps1](generate-security-secrets.ps1) | 生成 Pod 和 Job 引用的 Secret，例如 `tj-db-service-secrets`、JWT 签名密钥与 mp-api 密钥（TLS 证书 Secret 已于 2026-11 移除）。清单通过 Secret 名和键取得值 |
 | [init/nacos-config-job.yaml](init/nacos-config-job.yaml) | 挂载 [infra/nacos-config-source.yaml](infra/nacos-config-source.yaml) 生成的 ConfigMap，把里面的 `course-service.yaml`、`gateway-service.yaml` 等配置发布到 `tj-nacos:8848`。应用启动后按 Data ID 读取 |
 | [init/jobs.yaml](init/jobs.yaml) · [init/powerjob-apps-job.yaml](init/powerjob-apps-job.yaml) | 使用已确定的 MySQL、Elasticsearch 和 PowerJob 数据库地址，完成数据库账户、小程序表、搜索索引和 PowerJob 应用的初始化 |
 

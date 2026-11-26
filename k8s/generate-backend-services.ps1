@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 
 # 逻辑服务名同时用作 Nacos application name 和 Kubernetes Service name。
 # 启动阶段需给 Spring、gRPC、MQ 和 PowerJob worker 一并预留内存。
@@ -193,17 +193,10 @@ spec:
                 command: ["sh", "-c", "sleep 10"]
           volumeMounts:
             - name: logs
-              mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true$extraMounts
+              mountPath: /app/logs$extraMounts
       volumes:
         - name: logs
-          emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-$($app.Name)
-            defaultMode: 0440$extraVolumes
+          emptyDir: {}$extraVolumes
 ---
 apiVersion: v1
 kind: Service
