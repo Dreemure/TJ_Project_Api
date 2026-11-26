@@ -138,6 +138,12 @@ routingKey、交换机类型、要不要死信队列）。发送/消费时 binde
 `default` 是个特殊名字，作为兜底模板逐字段被具体绑定覆盖 —— 本项目用它统一设置
 `rabbit.bindings.default.consumer.auto-bind-dlq: true`。
 
+> 一个比喻：**核心表决定"隧道通向哪"**（发到哪个交换机、出口是哪个队列），
+> **Rabbit 表决定"隧道是什么形状、里面怎么跑车"**（车上的标签 routingKey、分岔规则
+> exchangeType、事故通道 DLQ、定时发车 delayed）。
+> 注意不是"先建隧道再配置通车"——两张表在建隧道的那一刻一起被读，
+> 所以 `exchange-type`、`delayed-exchange` 这类字段其实参与的是"建隧道"本身。
+
 **`group` 和 `routingKey` 不是一回事。** 两个都写在消费端，但回答两个不同的问题：
 
 | | 回答什么 | 改它会怎样 |
