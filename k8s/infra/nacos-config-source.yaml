@@ -37,7 +37,7 @@ data:
 
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
-        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_auth?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_auth?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_auth}
         password: ${TJ_MYSQL_PASSWORD:}
         #  environment:   部署时添加环境变量示例，每一个${}引入都需要添加
@@ -161,7 +161,7 @@ data:
 
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
-        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_course?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_course?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_course}
         password: ${TJ_MYSQL_PASSWORD:}
       cloud:
@@ -244,7 +244,7 @@ data:
         allow-circular-references: true
       datasource: # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
         driver-class-name: com.mysql.cj.jdbc.Driver
-        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_data?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_data?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_data}
         password: ${TJ_MYSQL_PASSWORD:}
       grpc:
@@ -267,7 +267,7 @@ data:
 
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
-        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_exam?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_exam?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_exam}
         password: ${TJ_MYSQL_PASSWORD:}
 
@@ -618,13 +618,7 @@ data:
             url: /promotion/v3/api-docs
             context-path: /promotion
 
-    # 网关调用业务服务时使用 mTLS。证书路径由安全部署覆盖文件注入。
-    gw:
-      upstream-tls:
-        enabled: ${TJ_GATEWAY_UPSTREAM_MTLS:false}
-        ca: ${TJ_TLS_CA:file:/app/keys/internal-ca.crt}
-        client-certificate: ${TJ_TLS_CERT:file:/app/keys/gateway-service.crt}
-        client-key: ${TJ_TLS_KEY:file:/app/keys/gateway-service.key}
+    # 网关 → 业务服务走明文 HTTP（内部链路 mTLS 已于 2026-11 整体移除）。
 
     # ==================== 网关鉴权（响应式 Spring Security + JWT 验签） ====================
     # ⚠️ 本节与 tj-gateway/src/main/resources/application.yaml 的 tj.auth 是**同一份配置的两个副本**：
@@ -877,7 +871,7 @@ data:
         allow-circular-references: true
       datasource: # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
         driver-class-name: com.mysql.cj.jdbc.Driver
-        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_learning?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_learning?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_learning}
         password: ${TJ_MYSQL_PASSWORD:}
       grpc:
@@ -965,7 +959,7 @@ data:
 
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
-        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_media?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_media?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_media}
         password: ${TJ_MYSQL_PASSWORD:}
 
@@ -1030,7 +1024,7 @@ data:
 
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
-        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_message?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_message?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_message}
         password: ${TJ_MYSQL_PASSWORD:}
       cloud:
@@ -1061,9 +1055,13 @@ data:
 
     tj:
       sms:
-        access-key-id: ${ALIYUN_SMS_ACCESS_KEY_ID:}
-        access-key-secret: ${ALIYUN_SMS_ACCESS_KEY_SECRET:}
-        sign-name: ${ALIYUN_SMS_SIGN_NAME:}
+        # 与 message-service 的 AliProperties（@ConfigurationProperties(prefix = "tj.sms.ali")）对应。
+        # 2026-11 修正：原来写成 tj.sms.access-key-id / sign-name，代码读的是 tj.sms.ali.access-id /
+        # access-secret，于是阿里云短信客户端一直拿着 null 凭证 —— 位置对上了才会真的生效。
+        # sign-name 已删除：短信签名和模板按库里的 MessageTemplate 记录取，不来自配置。
+        ali:
+          access-id: ${ALIYUN_SMS_ACCESS_KEY_ID:}
+          access-secret: ${ALIYUN_SMS_ACCESS_KEY_SECRET:}
 
       swagger:
         package-path: com.tjxt.messageservice # 本服务 Controller 所在包（文档按包分组扫描）
@@ -1079,8 +1077,8 @@ data:
 
     spring:
       main:
-        # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
-        # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
+        # Boot 2.6+ 默认禁止循环引用；旧项目使用的是 Boot 2.x，并且依赖这些循环引用
+        # 保留为 true，以保持移植保真度（课程模块存在 category <-> course service 的循环依赖）
         allow-circular-references: true
       grpc:
         # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
@@ -1089,7 +1087,7 @@ data:
 
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
-        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_pay?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_pay?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_pay}
         password: ${TJ_MYSQL_PASSWORD:}
       cloud:
@@ -1158,7 +1156,7 @@ data:
         allow-circular-references: true
       datasource: # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
         driver-class-name: com.mysql.cj.jdbc.Driver
-        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_promotion?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_promotion?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_promotion}
         password: ${TJ_MYSQL_PASSWORD:}
       grpc:
@@ -1222,7 +1220,7 @@ data:
         allow-circular-references: true
       datasource: # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
         driver-class-name: com.mysql.cj.jdbc.Driver
-        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_remark?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_remark?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_remark}
         password: ${TJ_MYSQL_PASSWORD:}
       grpc:
@@ -1280,14 +1278,15 @@ data:
 
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
-        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_search?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_search?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_search}
         password: ${TJ_MYSQL_PASSWORD:}
       elasticsearch:
         # 默认明文（保证任何环境能跑）。要全加密时设置：
         #   TJ_ELASTICSEARCH_URIS=https://127.0.0.1:9200
         #   TJ_ELASTICSEARCH_PASSWORD=***
-        # 内部 TLS 开启时会自动带上 spring.elasticsearch.ssl.bundle=internal 做 CA 校验。
+        # 内部 TLS 自动注入 bundle 的那段实现已于 2026-11 删除；
+        # 现在走 https 时必须自己补 spring.elasticsearch.ssl.bundle，否则 ElasticsearchConfig 会直接报错。
         uris: ${TJ_ELASTICSEARCH_URIS:http://127.0.0.1:9200}
         username: ${TJ_ELASTICSEARCH_USERNAME:elastic}
         password: ${TJ_ELASTICSEARCH_PASSWORD:}
@@ -1370,9 +1369,10 @@ data:
         connection-timeout: 5s
         # 数据面加密：默认关闭（保证任何环境都能直接跑），用 TJ_DATA_PLANE_TLS=true 一键全开，
         # 或用 TJ_RABBITMQ_SSL_ENABLED 单独控制。
-        # ⚠️ 这里**不写** ssl.bundle：bundle 由启动时探测按开关注入。
-        #    原因很具体——spring.rabbitmq.ssl.bundle 一旦存在，Spring AMQP 就会强制 TLS，
-        #    即使 ssl.enabled=false 也关不掉；静态写死会让"默认明文"变成假的。
+        # ⚠️ 2026-11：原来由启动时探测自动注入 ssl.bundle 的那段实现已删除。
+        #    现在开这个开关只会用 **JVM 默认信任库** 校验证书。
+        #    另外仍要注意：spring.rabbitmq.ssl.bundle 一旦存在，Spring AMQP 就会强制 TLS，
+        #    即使 ssl.enabled=false 也关不掉（所以这里不静态写死 bundle）。
         ssl:
           enabled: ${TJ_RABBITMQ_SSL_ENABLED:${TJ_DATA_PLANE_TLS:false}}
       cloud:
@@ -1410,8 +1410,9 @@ data:
           timeout: 3s
           # 数据面加密：默认关闭（保证任何环境都能直接跑），用 TJ_DATA_PLANE_TLS=true 一键全开，
           # 或用 TJ_REDIS_SSL_ENABLED 单独控制。
-          # ⚠️ 这里**不写** ssl.bundle：bundle 由启动时探测按开关注入（InternalTlsEnvironmentPostProcessor），
-          #    因为 RabbitMQ 的 bundle 一旦存在就会强制 TLS，静态写死会让"默认明文"失真。
+          # ⚠️ 2026-11：原来由启动时探测自动注入 ssl.bundle=internal 的那段实现已删除。
+          #    现在开这个开关只会用 **JVM 默认信任库** 校验证书 —— 用内部 CA 签的 Redis
+          #    需要你自己在服务配置里补 spring.data.redis.ssl.bundle。
           ssl:
             enabled: ${TJ_REDIS_SSL_ENABLED:${TJ_DATA_PLANE_TLS:false}}
           lettuce:
@@ -1439,156 +1440,63 @@ data:
       main:
         banner-mode: off
 
-      # ==================== 内部链路 TLS / mTLS ====================
-      # 目的：把 HTTPS 覆盖不到的两跳补上 —— 网关 → 业务服务的 HTTP、以及服务 ↔ 服务的 gRPC
-      #      （见 docs/internal-tls.md、docs/security-rollout.md）。
-      #
-      # ⚠️ 这里是「配置就位、开关自动」：`enabled` 全部来自环境变量，默认 false；
-      #    而 tj-common 的 InternalTlsEnvironmentPostProcessor 会在启动前做一件事 ——
-      #    钥匙目录里 CA + 服务证书 + 私钥齐全时，把 TJ_TLS_ENABLED 置为 true 并补齐下面的具体键，
-      #    缺任何一件就维持明文。也就是「有证书就加密，没证书照旧能跑」。
-      #    显式设置 TJ_TLS_ENABLED（k8s 的 tj-security-secret 就是）时以显式值为准，探测不参与。
-      #
-      # ⚠️ ssl.bundle 这一段即使 TLS 关着也可以留着：Spring Boot 只有在**真的引用某个 bundle**
-      #    时才会去读那些文件，未引用时不会因为文件不存在而启动失败。
-      #    唯一的例外是下面那条 spring.autoconfigure.exclude —— 见那里的说明。
-      ssl:
-        bundle:
-          pem:
-            # bundle 名，下面 server / grpc 各协议都引用它
-            internal:
-              keystore:
-                # 证书路径按“服务名”取：每个服务一张证书，CN/SAN 就是它的服务名
-                # （生成脚本 docker/tls/gen-internal-pki.ps1）
-                certificate: ${TJ_TLS_CERT:file:./keys/${spring.application.name}.crt}
-                # 私钥必须是 **PKCS#8**（-----BEGIN PRIVATE KEY-----）。
-                # 用 openssl ecparam 直接产出的是 SEC1（BEGIN EC PRIVATE KEY），
-                # Spring Boot 读不了，报 "Could not load private key"，看着像路径/口令问题。
-                # 生成脚本里已经把 SEC1 → PKCS#8 的转换固化了，并在自检里校验。
-                private-key: ${TJ_TLS_KEY:file:./keys/${spring.application.name}.key}
-              truststore:
-                # 内部 CA：用来校验**对端**证书。只需信这一张，就能验证任意服务 ——
-                # 这正是用私有 CA 而不是一堆自签证书的原因（新增服务不用改别人的配置）。
-                certificate: ${TJ_TLS_CA:file:./keys/internal-ca.crt}
-
-      autoconfigure:
-        # SSL 指标的自动配置会在启动时**主动读取每一个 bundle 里的证书文件**
-        # （SslInfo 构造时遍历 SslBundles），于是「定义了 bundle 但还没放证书」会直接启动失败，
-        # 报的是文件不存在，看起来像 TLS 配错 —— 这恰好会砸掉「没证书也能跑」这条保证。
-        # k8s 的 tj-common-config 里一直用 SPRING_AUTOCONFIGURE_EXCLUDE 关掉它，这里保持同一处理。
-        # 代价只是没有证书过期时间的 metrics，与证书本身是否生效无关。
-        exclude: org.springframework.boot.micrometer.metrics.autoconfigure.ssl.SslMetricsAutoConfiguration
-
-      # ==================== gRPC 客户端 / 服务端 TLS ====================
+      # ==================== gRPC 客户端 ====================
+      # 通道名对应目标服务，每个通道分别配置 deadline。
+      # 内部链路 TLS/mTLS 已于 2026-11 整体移除，内网固定明文。
       grpc:
-        # 客户端：通道名对应目标服务，每个通道分别配置 deadline 和 TLS。
+        # 客户端：通道名对应目标服务，每个通道分别配置 deadline。
         client:
           channel:
             auth-service:
               target: ${TJ_GRPC_AUTH_TARGET:static://127.0.0.1:11011}
               default:
                 deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-              ssl:
-                enabled: ${TJ_TLS_ENABLED:false}
-                bundle: internal
             user-service:
               target: ${TJ_GRPC_USER_TARGET:static://127.0.0.1:11012}
               default:
                 deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-              ssl:
-                enabled: ${TJ_TLS_ENABLED:false}
-                bundle: internal
             course-service:
               target: ${TJ_GRPC_COURSE_TARGET:static://127.0.0.1:11013}
               default:
                 deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-              ssl:
-                enabled: ${TJ_TLS_ENABLED:false}
-                bundle: internal
             learning-service:
               target: ${TJ_GRPC_LEARNING_TARGET:static://127.0.0.1:11016}
               default:
                 deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-              ssl:
-                enabled: ${TJ_TLS_ENABLED:false}
-                bundle: internal
             exam-service:
               target: ${TJ_GRPC_EXAM_TARGET:static://127.0.0.1:11015}
               default:
                 deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-              ssl:
-                enabled: ${TJ_TLS_ENABLED:false}
-                bundle: internal
             promotion-service:
               target: ${TJ_GRPC_PROMOTION_TARGET:static://127.0.0.1:11023}
               default:
                 deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-              ssl:
-                enabled: ${TJ_TLS_ENABLED:false}
-                bundle: internal
             remark-service:
               target: ${TJ_GRPC_REMARK_TARGET:static://127.0.0.1:11022}
               default:
                 deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-              ssl:
-                enabled: ${TJ_TLS_ENABLED:false}
-                bundle: internal
             search-service:
               target: ${TJ_GRPC_SEARCH_TARGET:static://127.0.0.1:11021}
               default:
                 deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-              ssl:
-                enabled: ${TJ_TLS_ENABLED:false}
-                bundle: internal
             trade-service:
               target: ${TJ_GRPC_TRADE_TARGET:static://127.0.0.1:11020}
               default:
                 deadline: ${TJ_GRPC_DEFAULT_DEADLINE:5s}
-              ssl:
-                enabled: ${TJ_TLS_ENABLED:false}
-                bundle: internal
             # 消息服务：message-api 的同步短信客户端（SyncSmsClient）走这个通道
             # （异步短信走 MQ，见 shared-rabbitmq.yaml 的 sms-out-0）
             message-service:
               target: ${TJ_GRPC_MESSAGE_TARGET:static://127.0.0.1:11018}
               default:
                 deadline: ${TJ_GRPC_MESSAGE_DEADLINE:15s}
-              ssl:
-                enabled: ${TJ_TLS_ENABLED:false}
-                bundle: internal
             # 支付服务：pay-api 的 PayGrpcClient 走这个通道（trade 下单/退款会调它）
             pay-service:
               target: ${TJ_GRPC_PAY_TARGET:static://127.0.0.1:11019}
               default:
                 deadline: ${TJ_GRPC_PAY_DEADLINE:15s}
-              ssl:
-                enabled: ${TJ_TLS_ENABLED:false}
-                bundle: internal
-
-        # 服务端：各服务自己的 gRPC 监听（端口在各自 *-service.yaml 里 = HTTP + 1000）
-        server:
-          ssl:
-            enabled: ${TJ_TLS_ENABLED:false}
-            bundle: internal
-            # none → 单向 TLS（只加密）
-            # optional → 收证书但放行不带证书的调用（**切换期观察档**）
-            # need / require → 强制 mTLS
-            #
-            # ⚠️ 务必按 none → optional → require 的顺序推进：直接从 none 跳到 require，
-            #    任何一个还没配好证书的服务都会立刻调不通，而且报错是"对端未提供证书"，
-            #    很难一眼看出是哪个服务没配。
-            client-auth: ${TJ_TLS_CLIENT_AUTH:none}
-      cloud:
-        nacos:
-          discovery:
-            secure: ${TJ_TLS_ENABLED:false}
 
     server:
       shutdown: graceful
-      ssl:
-        enabled: ${TJ_TLS_ENABLED:false}
-        bundle: internal
-        client-auth: ${TJ_HTTP_CLIENT_AUTH:none}
 
     # ==================== API 文档（Knife4j / springdoc） ====================
     # 说明：
@@ -1621,63 +1529,6 @@ data:
           endpoints: ${TJ_PUBLIC_TLS_ENDPOINTS:}
           warn-before-days: ${TJ_PUBLIC_TLS_WARN_DAYS:30}
 
-      # gRPC 调用方身份授权与 CRL 吊销检查。
-      mtls:
-        enabled: ${TJ_MTLS_ENABLED:false}
-        require-certificate: true
-        require-client-certificate: true
-        crl-enabled: ${TJ_MTLS_CRL_ENABLED:false}
-        crl-file: ${TJ_TLS_CRL:file:./keys/internal-ca.crl}
-        ca-certificate: ${TJ_TLS_CA:file:./keys/internal-ca.crt}
-        crl-refresh-interval: 5m
-        http-allowed-callers:
-          - gateway-service
-        rules:
-          AuthService:
-            - user-service
-            - trade-service
-          UserService:
-            - auth-service
-            - course-service
-            - exam-service
-            - learning-service
-            - media-service
-            - message-service
-            - search-service
-            - trade-service
-          CourseService:
-            - aigc-service
-            - user-service
-            - learning-service
-            - media-service
-            - exam-service
-            - trade-service
-            - search-service
-            - remark-service
-            - promotion-service
-          LearningService:
-            - course-service
-            - media-service
-            - remark-service
-          ExamService:
-            - course-service
-          PromotionService:
-            - trade-service
-          RemarkService:
-            - learning-service
-          SearchService:
-            - aigc-service
-            - learning-service
-          TradeService:
-            - aigc-service
-            - user-service
-            - course-service
-          MessageService:
-            - learning-service
-            - remark-service
-          PayService:
-            - trade-service
-
       swagger:
         enable: true # 开启文档装配
         enable-response-wrap: true # 接口返回值统一按 R<T> 展示
@@ -1707,7 +1558,7 @@ data:
 
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
-        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_trade?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_trade?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_trade}
         password: ${TJ_MYSQL_PASSWORD:}
       cloud:
@@ -1796,7 +1647,7 @@ data:
 
       datasource:
         driver-class-name: com.mysql.cj.jdbc.Driver
-        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_user?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_user?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_user}
         password: ${TJ_MYSQL_PASSWORD:}
     tj:

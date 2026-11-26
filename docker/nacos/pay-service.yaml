@@ -3,8 +3,8 @@ server:
 
 spring:
   main:
-    # Boot 2.6+ forbids circular references by default; the legacy project was Boot 2.x and relied on them.
-    # Kept true to preserve porting fidelity (course module has a category <-> course service cycle).
+    # Boot 2.6+ 默认禁止循环引用；旧项目使用的是 Boot 2.x，并且依赖这些循环引用
+    # 保留为 true，以保持移植保真度（课程模块存在 category <-> course service 的循环依赖）
     allow-circular-references: true
   grpc:
     # 本服务 gRPC 服务端端口（约定 = HTTP 端口 + 1000，可被 TJ_GRPC_<服务>_PORT 覆盖）
@@ -13,7 +13,7 @@ spring:
 
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_pay?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_pay?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: ${TJ_MYSQL_USERNAME:tj_pay}
     password: ${TJ_MYSQL_PASSWORD:}
   cloud:

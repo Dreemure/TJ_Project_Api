@@ -13,7 +13,7 @@ spring:
 
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_message?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_message?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: ${TJ_MYSQL_USERNAME:tj_message}
     password: ${TJ_MYSQL_PASSWORD:}
   cloud:
@@ -44,9 +44,13 @@ spring:
 
 tj:
   sms:
-    access-key-id: ${ALIYUN_SMS_ACCESS_KEY_ID:}
-    access-key-secret: ${ALIYUN_SMS_ACCESS_KEY_SECRET:}
-    sign-name: ${ALIYUN_SMS_SIGN_NAME:}
+    # 与 message-service 的 AliProperties（@ConfigurationProperties(prefix = "tj.sms.ali")）对应。
+    # 2026-11 修正：原来写成 tj.sms.access-key-id / sign-name，代码读的是 tj.sms.ali.access-id /
+    # access-secret，于是阿里云短信客户端一直拿着 null 凭证 —— 位置对上了才会真的生效。
+    # sign-name 已删除：短信签名和模板按库里的 MessageTemplate 记录取，不来自配置。
+    ali:
+      access-id: ${ALIYUN_SMS_ACCESS_KEY_ID:}
+      access-secret: ${ALIYUN_SMS_ACCESS_KEY_SECRET:}
 
   swagger:
     package-path: com.tjxt.messageservice # 本服务 Controller 所在包（文档按包分组扫描）

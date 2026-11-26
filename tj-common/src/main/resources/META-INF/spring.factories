@@ -1,9 +1,0 @@
-# 启动前的环境后处理（不是自动配置：Spring 只从 spring.factories 加载这个扩展点）。
-#
-# 注意键名必须是 org.springframework.boot.EnvironmentPostProcessor（Boot 4 的新接口）；
-# 旧的 org.springframework.boot.env.EnvironmentPostProcessor 在 4.2 会被删除。
-#
-# InternalTlsEnvironmentPostProcessor 在 ConfigData 全部就位之后决定内部链路是否启用 TLS：
-# 有证书就加密，没证书就维持明文。见 docs/internal-tls.md「自动探测」一节。
-org.springframework.boot.EnvironmentPostProcessor=\
-com.tjxt.tjcommon.Autoconfigure.Security.InternalTlsEnvironmentPostProcessor

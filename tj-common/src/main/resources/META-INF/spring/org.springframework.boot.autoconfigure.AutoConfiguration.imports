@@ -7,8 +7,6 @@ com.tjxt.tjcommon.Autoconfigure.Mq.MqConfig
 com.tjxt.tjcommon.Autoconfigure.Redisson.RedissonConfig
 com.tjxt.tjcommon.Autoconfigure.Cache.RedisCacheAutoConfiguration
 com.tjxt.tjcommon.Autoconfigure.Security.FieldEncryptionAutoConfiguration
-com.tjxt.tjcommon.Autoconfigure.Security.MtlsSecurityAutoConfiguration
 com.tjxt.tjcommon.Autoconfigure.Security.PublicTlsCheckAutoConfiguration
-com.tjxt.tjcommon.Autoconfigure.Security.TlsMonitorAutoConfiguration
 com.tjxt.tjcommon.Autoconfigure.VirtualThread.VirtualThreadConfig
 com.tjxt.tjcommon.Autoconfigure.PowerJob.PowerJobConfig

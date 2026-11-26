@@ -39,7 +39,7 @@ import org.springframework.util.StringUtils;
  *     username: ${TJ_ELASTICSEARCH_USERNAME:}
  *     password: ${TJ_ELASTICSEARCH_PASSWORD:}
  *     ssl:
- *       bundle: internal      # 由 internal-tls 机制在启用 TLS 时写入
+ *       bundle: internal      # 可选：自己配置 SSL Bundle 名字
  * </pre>
  */
 @Slf4j
@@ -107,7 +107,7 @@ public class ElasticsearchConfig {
         String bundleName = properties.getSsl() == null ? null : properties.getSsl().getBundle();
         if (!StringUtils.hasText(bundleName)) {
             throw new IllegalStateException("ES 节点使用 https，但没有配置 spring.elasticsearch.ssl.bundle："
-                    + "无法校验服务端证书。请由 internal-tls 机制提供 bundle，或显式改回 http");
+                    + "无法校验服务端证书。请显式配置 bundle，或改回 http");
         }
         SslBundles sslBundles = sslBundlesProvider.getIfAvailable();
         if (sslBundles == null) {

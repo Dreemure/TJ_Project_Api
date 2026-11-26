@@ -40,20 +40,14 @@ build/
 # 各服务运行/测试时由日志组件生成的日志目录（如 logs/course-service.log），不入库
 logs/
 
-### 内部 PKI（mTLS 证书与私钥）###
-# docker/tls/ 由 docker/tls/gen-internal-pki.ps1 生成，包含内部 CA 私钥与各服务私钥。
-#   ⚠️ 这些是**运行时密钥材料**，不是代码：入库等于把整套信任根公开 ——
-#      任何拿到 internal-ca.key 的人都能签发被所有服务信任的证书，
-#      从而冒充任意服务（包括网关）。生产环境应由 Vault / KMS 托管并只在部署时下发。
-#   保留 gen-internal-pki.ps1 本身（生成脚本要入库，产物不要）。
-docker/tls/*
-!docker/tls/gen-internal-pki.ps1
-!docker/tls/manage-internal-crl.ps1
-!docker/tls/README.md
+### 本地密钥材料（JWT 签名密钥等）###
+# docker/keys/ 只放本地生成的密钥对（gateway-jwt-*.pem、mp-gateway-jwt-*.pem、mp-jwt-secret）。
+# 内部 PKI（CA / 服务证书 / CRL）已于 2026-11 随链路 mTLS 一起删除，生成脚本也不再入库。
+#   ⚠️ 这些都是**运行时密钥材料**，不是代码：入库等于把签名私钥公开。
+docker/keys/
 
-# keys/ 是 InternalTlsEnvironmentPostProcessor 的**默认钥匙目录**（见 docs/internal-tls.md §0）：
-# 把服务证书/私钥放到仓库根的这个目录里，本地启动就会自动启用 TLS。
-# 同样属于运行时密钥材料，绝不能入库 —— 漏了这条，一次随手 cp 就会把 CA 私钥提交上去。
+# keys/ 曾是内部链路 TLS 的默认钥匙目录，现已被代码和配置完全弃用；
+# 仍然忽略它，避免有人按旧文档把证书私钥随手放进来提交上去。
 keys/
 
 # 本地数据库密码、字段加密密钥和 TLS 开关

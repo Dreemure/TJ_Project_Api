@@ -7,8 +7,9 @@ spring:
       timeout: 3s
       # 数据面加密：默认关闭（保证任何环境都能直接跑），用 TJ_DATA_PLANE_TLS=true 一键全开，
       # 或用 TJ_REDIS_SSL_ENABLED 单独控制。
-      # ⚠️ 这里**不写** ssl.bundle：bundle 由启动时探测按开关注入（InternalTlsEnvironmentPostProcessor），
-      #    因为 RabbitMQ 的 bundle 一旦存在就会强制 TLS，静态写死会让"默认明文"失真。
+      # ⚠️ 2026-11：原来由启动时探测自动注入 ssl.bundle=internal 的那段实现已删除。
+      #    现在开这个开关只会用 **JVM 默认信任库** 校验证书 —— 用内部 CA 签的 Redis
+      #    需要你自己在服务配置里补 spring.data.redis.ssl.bundle。
       ssl:
         enabled: ${TJ_REDIS_SSL_ENABLED:${TJ_DATA_PLANE_TLS:false}}
       lettuce:

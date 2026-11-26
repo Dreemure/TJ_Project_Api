@@ -112,16 +112,9 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-aigc-service
-            defaultMode: 0440
 ---
 apiVersion: v1
 kind: Service

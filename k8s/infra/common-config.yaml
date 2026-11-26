@@ -20,13 +20,8 @@ data:
   TJ_SEATA_HOST: tj-seata-server
   TJ_SEATA_PORT: "8091"
   TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
-  # Spring Boot 4 的 SSL 指标自动配置会读取 ssl.bundle 中的证书文件，
-  # 即使业务 TLS 默认关闭也会因证书缺失而启动失败。关闭这个可选指标，
-  # 业务 TLS 仍由 TJ_TLS_ENABLED 控制。
-  SPRING_AUTOCONFIGURE_EXCLUDE: org.springframework.boot.micrometer.metrics.autoconfigure.ssl.SslMetricsAutoConfiguration
-  MANAGEMENT_HEALTH_SSL_ENABLED: "false"
 
-  # gRPC 客户端使用 Kubernetes Service DNS，与服务证书中的 DNS 名称一致。
+  # gRPC 客户端使用 Kubernetes Service DNS。
   TJ_GRPC_AUTH_TARGET: static://auth-service:11011
   TJ_GRPC_USER_TARGET: static://user-service:11012
   TJ_GRPC_COURSE_TARGET: static://course-service:11013

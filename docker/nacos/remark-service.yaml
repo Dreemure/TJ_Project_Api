@@ -8,7 +8,7 @@ spring:
     allow-circular-references: true
   datasource: # 本服务的业务库（与其他服务一致，走 tj-mysql 容器）
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_remark?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&sslMode=REQUIRED&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_remark?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: ${TJ_MYSQL_USERNAME:tj_remark}
     password: ${TJ_MYSQL_PASSWORD:}
   grpc:

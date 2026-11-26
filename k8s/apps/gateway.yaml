@@ -61,11 +61,6 @@ spec:
               value: health
             - name: JDK_JAVA_OPTIONS
               value: -Duser.home=/app/logs
-            # Ingress 可终止公网 TLS。网关到后端使用独立的 mTLS 客户端。
-            - name: TJ_TLS_ENABLED
-              value: "false"
-            - name: TJ_GATEWAY_UPSTREAM_MTLS
-              value: "true"
           resources:
             requests:
               cpu: 100m
@@ -100,9 +95,6 @@ spec:
           volumeMounts:
             - name: logs
               mountPath: /app/logs
-            - name: tls
-              mountPath: /app/keys
-              readOnly: true
             - name: gateway-public-key
               mountPath: /run/secrets/gateway-public-key
               readOnly: true
@@ -112,10 +104,6 @@ spec:
       volumes:
         - name: logs
           emptyDir: {}
-        - name: tls
-          secret:
-            secretName: tj-tls-gateway-service
-            defaultMode: 0440
         - name: mp-gateway-public-key
           secret:
             secretName: mp-gateway-signing-key
