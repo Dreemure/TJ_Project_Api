@@ -40,6 +40,17 @@
 3. `routingKey` 与 `binding-routing-key` 是**两个独立字符串**，分别在生产和消费端配置，
    靠字符串匹配（topic 规则）对上，没有引用关系。
 
+**匹配发生的时机**：消费端启动时，只是把 key **登记**成 broker 上的一条绑定
+（`rabbitmqctl list_bindings` 里的一行：`exchange` + `queue` + `routing_key`）。
+真正比对发生在**发布消息时**，由 exchange 拿消息的 routingKey 去和每条绑定的 key 比。
+消费者从头到尾没有被"查询"，也不参与匹配 —— 它只负责把规则提前贴好、然后从队列取货。
+
+```
+启动（消费端）：EXCHANGE learning.topic ←—binding(key=reply.new)— queue learning.topic.points.reply
+发布（生产端）：basicPublish("learning.topic", "reply.new", body)
+                └ exchange 用自己的绑定列表比对 → 命中 reply.new 那条 → 投进对应 queue
+```
+
 ### 0.2 本项目实例
 
 `learning.topic` 这个 exchange 上，learning 服务的 5 组事件各有一条 queue：
