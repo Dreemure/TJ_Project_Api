@@ -496,51 +496,51 @@ data:
               # ====================================================================================
               routes:
                 - id: aigc
-                  uri: https://aigc-service:10024
+                  uri: http://aigc-service:10024
                   predicates: [Path=/aigc/**]
                   metadata: { response-timeout: 180000 }
                 - id: media # 路由的唯一标识，随便起，不重复即可
-                  uri: https://media-service:10017
+                  uri: http://media-service:10017
                   predicates: [Path=/media/**]
                 - id: auth
-                  uri: https://auth-service:10011
+                  uri: http://auth-service:10011
                   predicates: [Path=/auth/**]
                   filters: [PreserveHostHeader]
                 - id: data
-                  uri: https://data-service:10014
+                  uri: http://data-service:10014
                   predicates: [Path=/data/**]
                 - id: message
-                  uri: https://message-service:10018
+                  uri: http://message-service:10018
                   predicates: [Path=/message/**]
                 - id: user
-                  uri: https://user-service:10012
+                  uri: http://user-service:10012
                   predicates: [Path=/user/**]
                 - id: course
-                  uri: https://course-service:10013
+                  uri: http://course-service:10013
                   predicates: [Path=/course/**]
                 - id: order
-                  uri: https://trade-service:10020
+                  uri: http://trade-service:10020
                   predicates: [Path=/order/**]
                 - id: search
-                  uri: https://search-service:10021
+                  uri: http://search-service:10021
                   predicates: [Path=/search/**]
                 - id: learning
-                  uri: https://learning-service:10016
+                  uri: http://learning-service:10016
                   predicates: [Path=/learning/**]
                 - id: pay
-                  uri: https://pay-service:10019
+                  uri: http://pay-service:10019
                   predicates: [Path=/pay/**]
                 - id: trade
-                  uri: https://trade-service:10020
+                  uri: http://trade-service:10020
                   predicates: [Path=/trade/**]
                 - id: exam
-                  uri: https://exam-service:10015
+                  uri: http://exam-service:10015
                   predicates: [Path=/exam/**]
                 - id: remark
-                  uri: https://remark-service:10022
+                  uri: http://remark-service:10022
                   predicates: [Path=/remark/**]
                 - id: promotion
-                  uri: https://promotion-service:10023
+                  uri: http://promotion-service:10023
                   predicates: [Path=/promotion/**]
 
               default-filters:

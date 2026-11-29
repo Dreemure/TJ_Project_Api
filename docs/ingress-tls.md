@@ -1,4 +1,4 @@
-# 公网入口 TLS：让「外部 → Ingress → 网关」这一跳也加密
+# 公网入口 TLS
 
 > 本文只讲**入口**这一跳。
 > 浏览器 → 网关的请求签名见 [`request-signing.md`](request-signing.md)。
@@ -14,7 +14,7 @@
 | :--- | :--- | :--- |
 | [k8s/apps/ingress.yaml](../k8s/apps/ingress.yaml) | `tls:` 整段被注释，域名是 `*.localhost` | 启用 TLS 需要真实域名与证书；写死在清单里会让「克隆下来直接部署」失败 |
 | [k8s/apps/kustomization.yaml](../k8s/apps/kustomization.yaml) | `ingress.yaml` 被注释 | 入口属于可选资源，控制器不一定已安装 |
-| 网关自身 | k8s 里 `TJ_TLS_ENABLED=false`，监听 HTTP | 让 Ingress 终止 TLS，集群内这一段由 Ingress 负责 |
+| 网关自身 | 监听 HTTP | Ingress 终止外部 TLS 后通过 HTTP 转发到网关 |
 
 所以本文是一条**上线前要执行的清单**，而不是已经生效的配置。
 
@@ -240,11 +240,10 @@ kind 的入口是 `127.0.0.1:80/443`（`kind` 配置文件里做了端口映射�
 | :--- | :--- | :--- |
 | 证书签出来了，浏览器仍报 `NET::ERR_CERT_COMMON_NAME_INVALID` | 证书 SAN 里没有访问用的那个域名（常见于少了 `www`） | 重新签发时把要用的域名全列进 SAN |
 | `kubectl get certificate` 一直 `False` | HTTP-01 校验失败：80 端口不通、或域名还没解析到控制器 | 先 `curl http://域名/.well-known/acme-challenge/...` 排查；演练先用 staging |
-| 网关开了 TLS 后全站 502 | 漏了 `backend-protocol: HTTPS` | 网关自身不再支持开 TLS，入口只用 Ingress 终止 |
-| 浏览器证书选择框弹出来 | 误给网关入站配了 `client-auth=want/need` | 网关入站不要求客户端证书（浏览器拿不到） |
+| Ingress 转发到网关时返回 502 | 入口配置把上游协议改成了 HTTPS | 将 Ingress 到网关的上游协议设为 HTTP |
 | 上传大文件失败 | 默认 body 大小被控制器限制 | [ingress.yaml](../k8s/apps/ingress.yaml) 已有 `proxy-body-size: "0"`，换控制器时别丢 |
 | 小程序真机报「不在合法域名列表」 | 微信要求受信任 CA + 后台配置 request 合法域名 | 用正式证书，并在微信公众平台登记域名 |
-| 前端/`mp-api` 连不上 | 它们的 base URL 还是 `http://` | 改成 `https://`；Node 侧用 `NODE_EXTRA_CA_CERTS` 信任内部 CA（自签时） |
+| 浏览器或小程序无法访问已启用 HTTPS 的入口 | 客户端仍在使用旧入口地址 | 更新为 Ingress 的 HTTPS 地址。集群内 BFF 通过 Service DNS 调用网关 |
 | 证书到期没发现 | 外部证书没有自动监控 | 已内置定时探测，见第 8 节；用 cert-manager 的话还可以看 `Certificate` 的 `status.renewalTime` |
 | gRPC 想走同一个入口 | 明文 HTTP/2 与 TLS 的路径不同 | gRPC 需要单独配置（`ssl-passthrough` 或独立的 gRPC 入口），本项目 gRPC 只在集群内，不对外 |
 

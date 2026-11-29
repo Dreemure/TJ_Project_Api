@@ -40,7 +40,7 @@
 | Spring 的应用名、Nacos 地址和配置导入 | 模块下的 [application.yaml](../tj-course/src/main/resources/application.yaml)，位置通常是 `src/main/resources/application.yaml` |
 | 应用读取的业务配置和共享 Spring 配置 | 源文件在 [docker/nacos/](../docker/nacos/)，搜索同名 Data ID。K8s 版本由 [scripts/generate-nacos-configmap.mjs](../scripts/generate-nacos-configmap.mjs) 生成到 [infra/nacos-config-source.yaml](infra/nacos-config-source.yaml)，**不要手工编辑** |
 
-[generate-backend-services.ps1](generate-backend-services.ps1) 生成合并的 Java 服务清单。长期修改这 13 个服务的镜像、端口或通用 Pod 设置，从脚本里的服务定义和模板改起。[generate-platform-config.ps1](generate-platform-config.ps1) 把 SQL 与中间件配置打包成 ConfigMap；**Nacos 配置不在这里**，它由 `node scripts/generate-nacos-configmap.mjs` 单独生成（网关路由会转换成 K8s Service 地址，因为 Pod IP 不在服务证书的 SAN 里）。两者都由 CI 校验产物与源文件一致。初始化 Job 把 Nacos 配置导入配置中心，Spring 启动后再读取。[Nacos 初始化清单](init/nacos-config-job.yaml)
+[generate-backend-services.ps1](generate-backend-services.ps1) 生成合并的 Java 服务清单。长期修改这 13 个服务的镜像、端口或通用 Pod 设置，从脚本里的服务定义和模板改起。[generate-platform-config.ps1](generate-platform-config.ps1) 把 SQL 与中间件配置打包成 ConfigMap。`node scripts/generate-nacos-configmap.mjs` 生成 Nacos 配置并将网关路由转换为 Kubernetes Service 的 HTTP 地址。CI 检查生成文件与源文件是否一致，初始化 Job 将 Nacos 配置导入配置中心。[Nacos 初始化清单](init/nacos-config-job.yaml)
 
 ## 从零编写的顺序
 
@@ -76,7 +76,7 @@ kubectl -n tj logs deployment/course-service --tail=80
 api.localhost/course/v2/categorys/getAllOfOneLevel
   → Ingress Controller 将 api.localhost 交给 gateway-service:10010
   → Spring Cloud Gateway 匹配 /course/** 并去掉 /course 前缀
-  → 访问 https://course-service:10013
+  → 访问 http://course-service:10013
   → Service 选择就绪的课程 Pod，Controller 处理 /v2/categorys/getAllOfOneLevel
 ~~~
 
@@ -137,7 +137,7 @@ api.localhost/course/v2/categorys/getAllOfOneLevel
 
 | 要解决的问题 | 文件怎样引用前面的资源 |
 | --- | --- |
-| 业务请求转给哪个模块 | 网关的 Nacos 配置按 `/course/**` 匹配请求。生成的 K8s 版本把课程规则的 `uri` 写成 `https://course-service:10013`，这里用的是课程 **Service 的名称和端口**。[网关配置源](../docker/nacos/gateway-service.yaml) · [生成后的网关配置](infra/nacos-config-source.yaml) |
+| 业务请求转给哪个模块 | 网关的 Nacos 配置按 `/course/**` 匹配请求。生成的 K8s 版本把课程规则的 `uri` 写成 `http://course-service:10013`，这里用的是课程 **Service 的名称和端口**。[网关配置源](../docker/nacos/gateway-service.yaml) · [生成后的网关配置](infra/nacos-config-source.yaml) |
 | 外部域名进哪个入口 | Ingress 的 `api.localhost` 规则引用 **网关 Service**，所以填 `backend.service.name: gateway-service` 和 `backend.service.port.number: 10010`。其他域名同样引用 Portal、Admin 和 BFF 的 Service。[apps/ingress.yaml](apps/ingress.yaml) |
 | 哪些 Pod 允许入口流量 | NetworkPolicy 使用这些入口应用的 **Pod 标签和具名 `http` 端口**。确定了应用标签和端口后就能写策略，部署时策略随 `infra/` 应用。[infra/network-policy.yaml](infra/network-policy.yaml) |
 

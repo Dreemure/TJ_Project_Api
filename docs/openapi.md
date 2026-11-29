@@ -14,4 +14,4 @@
 node scripts/export-openapi.mjs <context-name>
 ~~~
 
-省略上下文时使用 kubectl 当前上下文，默认命名空间为 `tj`。脚本需要读取 Deployment、Service 以及在网关 Pod 中执行命令的权限。导出时使用网关现有的 mTLS 客户端证书，接口文档访问策略保持原样。
+省略上下文时使用 kubectl 当前上下文，默认命名空间为 `tj`。脚本需要读取 Deployment、Service 以及在网关 Pod 中执行命令的权限。导出器在网关 Pod 中使用内部 HTTP 请求各服务的 `/v3/api-docs`。

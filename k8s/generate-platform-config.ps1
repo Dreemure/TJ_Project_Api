@@ -94,7 +94,7 @@ function Split-SqlChunks {
 #   - 本脚本产出的 platform-config.yaml 只负责 SQL / canal / seata / elasticsearch 等
 #     "与 Nacos 无关"的 ConfigMap；
 #   - Nacos 的 ConfigMap 在 k8s/infra/nacos-config-source.yaml，由上面的 Script 单独生成，
-#     因为 k8s 版还要把网关路由从 lb:// 改写成 https://服务名:端口（Pod IP 不在证书 SAN 里）。
+#     k8s 版把网关路由从 lb:// 改写成 http://服务名:端口，通过 Service DNS 访问后端。
 #     CI 用 `node scripts/generate-nacos-configmap.mjs --check` 卡住漂移。
 #
 # 所以改完 docker/nacos/ 下的配置后，记得跑一次 Node 生成器，而**不是**只跑本脚本。
