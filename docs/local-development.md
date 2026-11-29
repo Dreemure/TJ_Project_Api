@@ -19,4 +19,4 @@ kubectl -n tj logs job/tj-elasticsearch-init
 kubectl -n tj port-forward svc/tj-elasticsearch 9200:9200
 ~~~
 
-在 IDE 调试时通过端口转发访问中间件，并覆盖应用配置中的对应地址。依赖 Service DNS、内部 mTLS 或 Nacos 注册的集成验证在集群内运行。
+在 IDE 调试时通过端口转发访问中间件，并覆盖应用配置中的对应地址。依赖 Service DNS 或 Nacos 注册的集成验证在集群内运行。

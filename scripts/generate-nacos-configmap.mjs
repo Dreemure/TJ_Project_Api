@@ -74,10 +74,8 @@ function toBlock(content) {
 /**
  * k8s 版与本地导入版**并不完全相同**，这点很容易被忽略：
  *
- * 1. 网关路由要把 `lb://服务名` 改写成 `https://服务名:端口`。
- *    原因是 k8s 里 Pod IP 不在服务证书的 SAN 里，而 `<服务名>` 这种 Service DNS 名在 ——
- *    用 `lb://` 会让网关拿 Pod IP 去连 TLS 端口，握手直接失败于主机名校验。
- *    （本地导出时保留 `lb://`，那里证书 SAN 带了 127.0.0.1，且 Nacos 会回传 secure 标记。）
+ * 1. 网关路由把 `lb://服务名` 改写成 `http://服务名:端口`，由 Kubernetes Service
+ *    选择后端 Pod。内部 HTTP 服务已移除 TLS，生成地址必须与实际监听协议一致。
  * 2. Knife4j 的自动聚合只认 `lb://` 路由，改写之后要手工列出文档地址。
  *
  * 这段逻辑原来在 k8s/generate-platform-config.ps1 里；搬到这里是为了让
@@ -97,7 +95,7 @@ function toKubernetesGateway(gatewayYaml, servicePorts) {
       seen.add(service);
       order.push({ service, prefix });
     }
-    return `${indent}uri: https://${service}:${port}\n${indent}predicates: [Path=${prefix}/**]`;
+    return `${indent}uri: http://${service}:${port}\n${indent}predicates: [Path=${prefix}/**]`;
   });
 
   if (order.length === 0 || /^[ \t]+uri: lb:\/\//m.test(rewritten)) {
@@ -121,7 +119,7 @@ function toKubernetesGateway(gatewayYaml, servicePorts) {
   return rewritten.replace(/^knife4j:\n(?:[ \t]+[^\n]*\n)+/m, `${knife4j}\n`);
 }
 
-/** 各服务自己的 HTTP 端口，用于把 lb:// 改写成 https://服务名:端口。 */
+/** 各服务自己的 HTTP 端口，用于把 lb:// 改写成 http://服务名:端口。 */
 function servicePorts(contents) {
   const ports = new Map();
   for (const [name, content] of Object.entries(contents)) {

@@ -144,8 +144,7 @@ knife4j:
 `docker/nacos/` 下的 YAML 是**唯一事实来源**。它由
 `node scripts/generate-nacos-configmap.mjs` 生成 Kubernetes ConfigMap
 （`k8s/infra/nacos-config-source.yaml`），再由 Job `tj-nacos-config-init` 发布。
-集群环境的网关路由通过 Service DNS 和 mTLS 访问后端：生成时会把 `lb://服务名`
-改写成 `https://服务名:端口`，因为 Pod IP 不在服务证书的 SAN 里，用 `lb://` 会握手失败于主机名校验。
+生成集群配置时会把 `lb://服务名` 改写成 `http://服务名:端口`，由 Kubernetes Service 将 HTTP 请求转给后端 Pod。
 
 > 这一块以前内嵌在 `k8s/infra/platform-config.yaml` 里、和 `docker/nacos/` 各存一份，
 > 只能靠人同步。现在 `platform-config.yaml` 只放 SQL / canal / seata 等与 Nacos 无关的 ConfigMap，

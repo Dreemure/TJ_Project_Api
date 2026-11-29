@@ -3,15 +3,14 @@
 本项目按“本地学习环境也能一键启用”的方式落地以下安全能力：
 
 - 每个业务服务独立数据库账号，只授权自己的数据库；
-- 服务间 gRPC mTLS，并按证书 CN 限制调用方；
-- 网关到业务服务 HTTP mTLS；
-- 本地 CRL 证书吊销检查；
 - 网关和公开 Ingress 安全响应头与 CSP；
 - 手机号、邮箱、QQ、地区字段 AES-256-GCM 加密；
 - 手机号 HMAC 盲索引，支持密文存储下的精确查询；
 - Redis 缓存值同样使用 AES-GCM 加密。
 
 ## 0. 当前部署边界
+
+集群内网关以 HTTP 访问业务服务，业务 gRPC 使用明文连接。内部 mTLS、证书身份校验与 CRL 检查已经移除。Kubernetes Service 和 NetworkPolicy 定义网络访问范围，启用公开 Ingress 时可由控制器终止外部 HTTPS。 [入口 TLS](ingress-tls.md) · [网络策略](../k8s/infra/network-policy.yaml)
 
 Kubernetes 管理应用、数据库、中间件和初始化 Job。Compose 提供镜像构建清单。首次部署从 API 仓库根目录运行以下命令。
 

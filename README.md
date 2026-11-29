@@ -130,7 +130,7 @@ mvn -pl tj-search -am test -DexcludedGroups= -Dgroups=integration
 | [`docs/architecture.md`](docs/architecture.md) | 整体架构：模块依赖关系、一次请求的完整链路、包结构与自动装配约定 |
 | [`docs/configuration.md`](docs/configuration.md) | **Nacos 配置体系**：18 个配置文件的分工、优先级、`shared-*` 该放什么 |
 | [`docs/cache.md`](docs/cache.md) | **Redis 缓存策略**：TTL 抖动、空值墓碑、并发重建、业务缓存与监控指标 |
-| [`docs/security-hardening.md`](docs/security-hardening.md) | **安全加固**：独立数据库账号、mTLS、CRL、安全头、CSP 与字段加密 |
+| [`docs/security-hardening.md`](docs/security-hardening.md) | **安全加固**：独立数据库账号、集群内网边界、安全响应头与字段加密 |
 | [`docs/local-development.md`](docs/local-development.md) | **Docker 本地依赖环境**：36 个服务、启动顺序、环境变量清单、重置数据库 |
 | [`docs/kubernetes-summary.md`](docs/kubernetes-summary.md) | **镜像构建与 Kubernetes 教学**：Dockerfile、镜像、容器、Pod 的关系 |
 | [`docs/github-actions-reference.md`](docs/github-actions-reference.md) | **GitHub Actions 与 Dependabot 字典**，包括 CI 作业、触发规则和依赖更新配置 |

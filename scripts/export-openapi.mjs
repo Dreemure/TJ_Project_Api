@@ -35,15 +35,13 @@ function kubectl(args) {
 }
 
 function readServiceDoc(service, port) {
-  // 在网关 Pod 内复用现有 mTLS 客户端证书，私钥始终留在集群内。
-  const request = `printf 'GET /v3/api-docs HTTP/1.0\\r\\nHost: ${service}\\r\\nConnection: close\\r\\n\\r\\n'`;
-  const tls = [
-    'openssl s_client -quiet -ign_eof -ignore_unexpected_eof -verify_return_error',
-    `-verify_hostname ${service} -connect ${service}:${port}`,
-    '-CAfile /app/keys/internal-ca.crt',
-    '-cert /app/keys/gateway-service.crt -key /app/keys/gateway-service.key',
-  ].join(' ');
-  const response = kubectl(['exec', 'deployment/gateway-service', '--', 'sh', '-c', `${request} | ${tls} 2>/dev/null`]);
+  // 使用服务镜像已有的 Bash 和 timeout，通过集群内 HTTP 读取文档。
+  const request = [
+    `exec 3<>/dev/tcp/${service}/${port}`,
+    `printf 'GET /v3/api-docs HTTP/1.0\\r\\nHost: ${service}\\r\\nConnection: close\\r\\n\\r\\n' >&3`,
+    'cat <&3',
+  ].join('\n');
+  const response = kubectl(['exec', 'deployment/gateway-service', '--', 'timeout', '15', 'bash', '-e', '-c', request]);
   const separator = /\r?\n\r?\n/.exec(response);
   if (!separator || !/^HTTP\/1\.[01] 200\b/.test(response)) {
     throw new Error(`${service} Springdoc 请求失败（${response.split('\n', 1)[0].trim()}）`);

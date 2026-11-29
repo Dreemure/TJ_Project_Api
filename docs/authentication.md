@@ -48,7 +48,7 @@ auth-service: AccountServiceImpl
   ▼
 [UserInfoRelayFilter] 剥离客户端伪造的 user-info，注入 Base64(JSON(LoginUserDTO))
   ▼
-路由转发（Kubernetes Service DNS，双向 TLS，StripPrefix=1）→ 业务服务
+路由转发（Kubernetes Service DNS，HTTP，StripPrefix=1）→ 业务服务
   ▼
 [UserContextFilter] 解 user-info → SecurityContext（ROLE_*）+ UserContext → @PreAuthorize / gRPC 透传
 ```

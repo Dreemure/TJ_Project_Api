@@ -249,7 +249,7 @@ kubectl -n tj create secret generic mp-api-secret --from-file=JWT_SECRET=mp-jwt-
 
 ### 3.4 依次应用基础设施、初始化和应用清单
 
-回到后端仓库根目录。仓库已包含生成好的 ConfigMap 和应用清单，可直接使用。发布 Nacos 配置时使用 `k8s/infra` 中的 ConfigMap，其中的网关路由使用与证书匹配的 Service DNS。
+回到后端仓库根目录。Nacos 初始化 Job 会发布 `k8s/infra` 中的配置，网关启动后通过 Service DNS 使用 HTTP 访问后端。
 
 ~~~bash
 cd ../../..
@@ -286,25 +286,25 @@ Portal 和 Admin 的 API 请求由浏览器发起。镜像构建参数 `TJ_API_H
 
 #### 应用
 
-通过网关调用业务接口时，使用网关地址加对应前缀。例如课程分类接口是 `http://gateway-service:10010/course/v2/categorys/getAllOfOneLevel`，网关转发时会移除 `/course`。直连 Java 业务服务使用下表的内部 HTTPS 或 gRPC 端口，沿用内部 CA、双向 TLS 和服务身份配置。Spring gRPC 的目标地址示例为 `static://course-service:11013`。
+通过网关调用业务接口时，使用网关地址加对应前缀。例如课程分类接口是 `http://gateway-service:10010/course/v2/categorys/getAllOfOneLevel`，网关转发时会移除 `/course`。直连 Java 业务服务使用下表中的 HTTP 或 gRPC 端口。Spring gRPC 的目标地址示例为 `static://course-service:11013`。
 
 | 服务 | Web 地址 | gRPC 地址 | 网关前缀 |
 | --- | --- | --- | --- |
 | 网关 | `http://gateway-service:10010` | — | — |
-| 认证 | `https://auth-service:10011` | `auth-service:11011` | `/auth` |
-| 用户 | `https://user-service:10012` | `user-service:11012` | `/user` |
-| 课程 | `https://course-service:10013` | `course-service:11013` | `/course` |
-| 数据 | `https://data-service:10014` | `data-service:11014` | `/data` |
-| 考试 | `https://exam-service:10015` | `exam-service:11015` | `/exam` |
-| 学习 | `https://learning-service:10016` | `learning-service:11016` | `/learning` |
-| 媒资 | `https://media-service:10017` | `media-service:11017` | `/media` |
-| 消息 | `https://message-service:10018` | `message-service:11018` | `/message` |
-| 支付 | `https://pay-service:10019` | `pay-service:11019` | `/pay` |
-| 交易 | `https://trade-service:10020` | `trade-service:11020` | `/trade`、`/order` |
-| 搜索 | `https://search-service:10021` | `search-service:11021` | `/search` |
-| 评价与收藏 | `https://remark-service:10022` | `remark-service:11022` | `/remark` |
-| 营销 | `https://promotion-service:10023` | `promotion-service:11023` | `/promotion` |
-| 学习助手 | `https://aigc-service:10024` | `aigc-service:11024` | `/aigc` |
+| 认证 | `http://auth-service:10011` | `auth-service:11011` | `/auth` |
+| 用户 | `http://user-service:10012` | `user-service:11012` | `/user` |
+| 课程 | `http://course-service:10013` | `course-service:11013` | `/course` |
+| 数据 | `http://data-service:10014` | `data-service:11014` | `/data` |
+| 考试 | `http://exam-service:10015` | `exam-service:11015` | `/exam` |
+| 学习 | `http://learning-service:10016` | `learning-service:11016` | `/learning` |
+| 媒资 | `http://media-service:10017` | `media-service:11017` | `/media` |
+| 消息 | `http://message-service:10018` | `message-service:11018` | `/message` |
+| 支付 | `http://pay-service:10019` | `pay-service:11019` | `/pay` |
+| 交易 | `http://trade-service:10020` | `trade-service:11020` | `/trade`、`/order` |
+| 搜索 | `http://search-service:10021` | `search-service:11021` | `/search` |
+| 评价与收藏 | `http://remark-service:10022` | `remark-service:11022` | `/remark` |
+| 营销 | `http://promotion-service:10023` | `promotion-service:11023` | `/promotion` |
+| 学习助手 | `http://aigc-service:10024` | `aigc-service:11024` | `/aigc` |
 | 小程序 BFF | `http://tj-mp-api:8080` | — | — |
 | 学生端 Portal | `http://tj-portal:80` | — | — |
 | 管理端 Admin | `http://tj-admin:80` | — | — |
