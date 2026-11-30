@@ -6,6 +6,23 @@
 
 此文件覆盖默认学习集群已启用的 Java 服务。支付服务默认关闭，有渠道配置并启用支付服务后可以重新导出。服务内 gRPC 和小程序 BFF 有独立契约。
 
+## HTTP QUERY（后续采用）
+
+`QUERY` 是一种可以携带请求体的 HTTP 方法，适合用 JSON 传递多选条件、区间和排序规则。按 HTTP 语义，调用方只请求读取结果，重试同一请求不会重复产生业务写入。简单筛选仍可用 `GET /search/v2/courses/portal?keyword=Java`。 [RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)
+
+项目当前的 Spring Boot 4.1.1 默认使用 Spring Framework 7.0.9。原生的 `@RequestMapping(method = RequestMethod.QUERY)` 从 Spring Framework 7.1 开始支持，Spring Boot 4.2 已包含它。下面是以后新增课程筛选时的请求示意，接口尚未发布。 [项目 POM](../pom.xml#L7) · [Boot 4.1.1 依赖版本](https://github.com/spring-projects/spring-boot/releases/tag/v4.1.1) · [Boot 4.2 依赖版本](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes#dependency-upgrades) · [Spring Framework QUERY 用法](https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-7.1-Release-Notes#http-query-support)
+
+~~~powershell
+'{"keyword":"Java","categoryIds":[101,102],"pageNo":1,"pageSize":20}' |
+    curl.exe --request QUERY --json '@-' 'http://localhost:10010/search/v2/courses/portal'
+~~~
+
+启用时按以下顺序检查。
+
+1. 确认 Spring Boot、Spring Cloud 和 Spring Cloud Alibaba 的版本相容。Controller 用 `RequestMethod.QUERY` 和 `@RequestBody` 接收条件，复用现有查询服务，并校验分页及筛选参数。
+2. 先请求服务直连地址，再经 Java 网关发送同一个 `QUERY`，确认请求体、鉴权和请求签名能按接口约定处理。浏览器跨域调用还要验证 `OPTIONS` 预检允许 `QUERY`。当前两份网关配置的 `allowed-methods` 都需要在启用时补上它。 [Docker 网关配置](../docker/nacos/gateway-service.yaml#L146) · [Kubernetes 网关配置](../k8s/infra/nacos-config-source.yaml#L554)
+3. 当前导出器和接口文件使用 OpenAPI 3.1。正式发布 `QUERY` 接口时，同步确认 Springdoc、导出器和客户端工具能处理 OpenAPI 3.2 的 `query` 操作，再重新导出并检查客户端能实际发出该方法。 [当前导出器](../scripts/export-openapi.mjs) · [OpenAPI 3.2 Path Item](https://spec.openapis.org/oas/v3.2.0.html#path-item-object)
+
 ## 更新文档
 
 先部署当前版本，再用 Node.js 运行下列命令。导出器从集群内运行的 Springdoc 获取接口和 DTO，再根据网关配置添加路径前缀、白名单和鉴权定义。
