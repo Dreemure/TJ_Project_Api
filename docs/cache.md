@@ -1,7 +1,6 @@
 # Redis 缓存策略
 
-本文说明业务读缓存的统一约定。Redis 中还有令牌、权限快照、优惠券库存、点赞集合、
-积分榜等业务状态，这些数据不是普通读缓存，不能套用本文的“删除后回源”模型。
+本文先说明如何使用读缓存，再用课程浏览量和领券解释 Lua、Redis Stream 与持久化。读缓存失效后可以回数据库重建，未落库的计数、库存预留和待处理消息则要考虑丢失后如何恢复。
 
 ## 1. 统一组件
 
@@ -131,15 +130,16 @@ GET tj:cache:v1:course:info:10086
 - Redis 数据结构：决定数据如何组织及可执行哪些操作。
 - TTL：决定整个 Key 什么时候过期；没有设置过期时间不代表业务数据一定不会丢失。
 
-普通读缓存可以将对象序列化为 JSON，再使用 String 类型保存；点赞集合使用 Set，计数可以使用 String 整数，排行榜使用 Sorted Set，消息流使用 Stream。Hash 可以存储对象字段或增量映射。
-
-| 数据结构 | 常见 Key 示例（除已给出的浏览量外，其余为命名示例） | 常见命令 |
+| 数据结构 | 常见命令 | 什么时候用 |
 | :--- | :--- | :--- |
-| String | `course:views:10086` | `INCR`、`GET` |
-| Hash | `course:views:pending` | `HINCRBY`、`HGETALL` |
-| Set | `interaction:qa:likes:10086` | `SADD`、`SREM`、`SCARD` |
-| Sorted Set | `learning:points:rank:202611` | `ZINCRBY`、`ZREVRANGE` |
-| Stream | `learning:events:stream` | `XADD`、`XREADGROUP`、`XACK` |
+| String | `SET ... EX`、`GET`、`INCR` | 保存一个值，例如 JSON 缓存或 `course:views:10086` 的浏览增量。单次自增是原子的，同一个请求重发仍可能多加一次 |
+| Hash | `HSET`、`HGET`、`HINCRBY` | 单独读写多个字段，例如券的库存和截止时间，或者 `course:views:pending` 中以批次 ID 为字段的待落库浏览量 |
+| List | `LPUSH`、`RPOP`、`LRANGE` | 按插入顺序保存最近消息，也可做简单队列。直接弹出后如果进程退出，需要应用自行找回任务 |
+| Set | `SADD`、`SISMEMBER`、`SCARD` | 去重和判断成员，例如按用户 ID 保存点赞关系，同一用户在同一个集合里只占一条 |
+| Sorted Set（ZSet） | `ZINCRBY`、`ZRANGE ... REV`、`ZREVRANK` | 给成员记分并按分数排序，例如学习积分排行榜 |
+| Stream | `XADD`、`XREADGROUP`、`XACK` | 保存可追加的事件，并让消费者分组读取、确认或接管待处理记录。见 [Redis Stream](#8-redis-stream) |
+
+[Redis 数据类型](https://redis.io/docs/latest/develop/data-types/) · [项目积分榜](../tj-learning/src/main/java/com/tjxt/tjlearning/Service/Impl/PointsRecordServiceImpl.java)
 
 同一个 Redis Key 在某一时刻对应一种数据结构，不能把一个已经保存为 String 的 Key 直接当成 Set 使用，否则可能出现 `WRONGTYPE` 错误。Key 名字本身并不决定数据结构，真正决定它的是写入命令。
 
@@ -289,3 +289,62 @@ XAUTOCLAIM demo:learning:reply:events points worker-2 60000 0-0 COUNT 10
 `XTRIM` 裁剪的是整条 Stream，其他消费组也会失去被裁剪的记录。Redis 7 可能裁掉仍待确认的记录正文，接管时才能发现相应条目已经丢失。为保留重试能力，裁剪点要兼顾所有消费组的进度、最老待确认记录与重放需求。可靠性还受 Redis 持久化、复制和淘汰策略影响。`XADD` 返回 ID 表示 Redis 已接收写入，是否能在故障后恢复取决于实际部署。
 
 [Redis Streams](https://redis.io/docs/latest/develop/data-types/streams/) · [Redis XTRIM](https://redis.io/docs/latest/commands/xtrim/) · [RabbitMQ 消息重试、幂等和死信](mq.md#1510-幂等和死信重放)
+
+### 8.4 用领券串起 Stream 和 RabbitMQ
+
+高峰时入口先限流，Redis 再筛掉库存不足或超出限领次数的请求。通过校验的请求进入队列，由消费者按数据库能承受的速度处理。**Redis 预扣成功表示拿到预留名额，MySQL 提交了用户券才表示发券完成。**
+
+```text
+项目当前
+领券请求 → Lua 校验并预扣 → Java 发布到 RabbitMQ → 促销消费者 → MySQL 落库
+
+教学方案一
+领券请求 → 同一段 Lua 校验、预扣、XADD → 工作进程拉取 → MySQL 提交 → XACK
+
+教学方案二
+同一段 Lua 预扣、XADD → 转发进程读取 Stream → RabbitMQ → 各业务消费者
+```
+
+在项目当前链路里，普通领券先执行 Lua，再通过 `couponReceive-out-0` 发布到 `promotion.topic`，路由键为 `coupon.receive`。消费端在同一个 MySQL 事务里增加已发放量并创建用户券。`WHERE id = ? AND issue_num < total_num` 防止超过总量，同一事件是否已经发过券需要单独去重。Lua 返回后、消息发布成功前，进程可能退出并留下未落库的预留。 [领券服务](../tj-promotion/src/main/java/com/tjxt/tjpromotion/Service/Impl/UserCouponServiceImpl.java) · [消息配置](../docker/nacos/promotion-service.yaml) · [库存 SQL](../tj-promotion/src/main/java/com/tjxt/tjpromotion/Mapper/CouponMapper.java)
+
+教学方案一把预扣和 `XADD` 放在同一段脚本，避免应用在两个 Redis 调用之间退出。脚本中途报错时，已经完成的写入仍可能保留，详见 [Lua 的执行边界](#91-lua-原子执行到哪里为止)。消费者用 `XREADGROUP` 拉取，数据库提交后才 `XACK`。如果提交成功后进程退出，接管者仍会收到这条记录。可以在同一个数据库事务里用 `eventId` 的唯一记录去重，并写入用户券。最终发券失败时，需要按预留记录核对，再决定是否释放名额。
+
+教学方案二适用于入口需要把 Redis 预扣和事件写在一起，下游又需要靠 RabbitMQ 把事件路由给不同业务的情况。转发进程保留原来的 `eventId`，同时开启发布确认和不可路由退回。收到 RabbitMQ 的确认且消息未被退回，才 `XACK` 原 Stream 记录。发布成功后、`XACK` 前如果进程退出，接管后可能再次发布。下游消费者按同一 `eventId` 去重，等自己的数据库事务提交后才向 RabbitMQ 发送 Consumer ACK。单个后台消费者直接读 Stream 已能完成任务时，接入 RabbitMQ 会多一次交付和恢复。 [RabbitMQ 发布确认与消费确认](https://www.rabbitmq.com/docs/confirms) · [消息文档中的配合方式](mq.md#164-如何与-rabbitmq--outbox-配合而不是无意义地叠加)
+
+| 同一步在处理什么 | Redis Stream | 项目使用的 RabbitMQ |
+| :--- | :--- | :--- |
+| 收到消息 | 进程用 `XREADGROUP` 拉取，可阻塞等待 | 队列向注册的消费者主动投递 |
+| 确认处理完成 | `XACK` 清除当前组的待确认记录，原记录可以继续保留 | Consumer ACK 确认该队列中的投递，队列可以移除这条消息 |
+| 处理进程退出 | 记录留在待确认列表，由工作进程用 `XAUTOCLAIM` 接管 | 连接或通道关闭后，未确认的消息重新入队 |
+| 一直处理失败 | 应用限制重试，写失败 Stream 后再确认原记录 | 按队列和框架配置进入死信流程 |
+
+## 9. Lua 原子性与并发更新
+
+### 9.1 Lua 原子执行到哪里为止
+
+只剩一份库存时，如果 A、B 分开执行 `GET` 和 `DECR`，两人可以先后读到 `1`，然后各自扣减一次。单条 `DECR` 的原子性只覆盖自减本身。把读取、校验与扣减放在一段 Lua 里后，同一个 Redis 实例会先运行完 A 的脚本，B 才能读取并看到库存已经为 `0`。脚本期间其他命令需要等待，所以适合做少量 Key 的读写。 [Redis Lua 脚本](https://redis.io/docs/latest/develop/programmability/eval-intro/)
+
+**原子执行保证中间没有其他客户端命令插进来。脚本报错或提前返回时，前面已经成功的写入会保留。** 例如先扣库存，再向类型有误的 Key 执行 `XADD`，会因 `WRONGTYPE` 退出并留下已经扣减的库存。可以在第一次写入前完成库存、参数和 Key 类型等检查，并通过预留记录处理仍可能出现的失败。项目领券脚本先用 `HINCRBY` 增加用户计数，再判断是否超限。返回超限时，库存没有扣，用户计数已经增加。这是脚本写入顺序带来的结果。 [Redis Lua 错误处理](https://redis.io/docs/latest/develop/programmability/lua-api/#rediscallcommand-arg) · [领券脚本](../tj-promotion/src/main/resources/lua/receive_coupon.lua)
+
+课程浏览量脚本把计数增加和标记待汇总课程放在一起，汇总脚本再把增量转到待处理 Hash。Redis 内的原子执行与 MySQL 落库分别完成。数据库按 `batch_id` 去重，解决的是「数据库已经提交，Redis 还没清理」时重复汇总的问题。 [浏览量脚本](../tj-course/src/main/java/com/tjxt/tjcourse/Utils/CourseViewCounter.java) · [汇总事务](../tj-course/src/main/java/com/tjxt/tjcourse/Service/Impl/CourseViewFlushService.java)
+
+### 9.2 乐观锁、悲观锁与条件更新
+
+| 方式 | 如何处理两个并发请求 | 例子 |
+| :--- | :--- | :--- |
+| MySQL 乐观锁 | 读取 `version`，更新时核对旧版本并加一。后写入的人遇到版本冲突时重新读取，再决定是否提交 | 项目为课程实体声明了 `@Version`，MyBatis-Plus 注册了乐观锁插件 |
+| MySQL 悲观锁 | 短事务中先用 `SELECT ... FOR UPDATE` 锁定目标行，读完状态后更新，其他事务修改这行要等锁释放 | 需要先读取当前状态，再完成一组依赖它的写入 |
+| MySQL 条件更新 | 一条 `UPDATE` 在满足条件时增减，例如 `WHERE id = ? AND num > 0` | 库存防超扣，省去应用先查库存的一次往返 |
+| Redis 乐观控制 | 先 `WATCH`，再读 Key，通过 `MULTI` / `EXEC` 提交。如果期间 Key 变了，`EXEC` 取消这批命令 | 条件判断放在客户端时，冲突后重读并有限重试 |
+
+影响行数为 `0` 表示没有记录满足本次条件，也可能是记录不存在或库存不足。乐观锁在数据库执行更新语句时检查版本，更新本身仍可能等待行锁。选哪种方式主要看同一条记录的冲突频率、事务持锁时间，以及重试成本。库存规则简单时，优先考虑一条带条件的更新。 [课程实体](../tj-course/src/main/java/com/tjxt/tjcourse/Entity/Course.java) · [MyBatis-Plus 配置](../tj-common/src/main/java/com/tjxt/tjcommon/Autoconfigure/Mybatis/MybatisPlusConfig.java) · [MySQL 锁定读](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html) · [Redis 事务与 WATCH](https://redis.io/docs/latest/develop/using-commands/transactions/)
+
+## 10. Redis 重启后能恢复什么
+
+| 方式 | 如何恢复 | 代价与可能丢失的数据 |
+| :--- | :--- | :--- |
+| RDB 快照 | 加载某一时刻的数据快照 | 最后一次成功快照之后的写入。生成快照也会消耗内存和 I/O |
+| AOF 日志 | 追加写入记录，重启时用 AOF 恢复 | 尚未同步到磁盘的写入。`appendfsync everysec` 通常约每秒同步一次，故障时可能丢失近期写入，实际窗口受磁盘和故障情况影响 |
+| AOF 混合格式 | 重写 AOF 时把现有数据写成 RDB 格式的基线，后续继续追加增量。恢复时加载基线，再重放增量 | 增量仍受 AOF 同步策略约束。混合格式主要减少文件体积和恢复时需要重放的命令 |
+
+项目的 Kubernetes 清单为 Java 服务和 BFF 的两套 Redis 分别开启 AOF，并挂载独立持久卷。Pod 重建时可从原卷恢复。卷故障、Key 过期或淘汰仍需按各业务处理。普通读缓存可回源重建，尚未写进 MySQL 的浏览增量和未消费的 Stream 事件，则取决于 Redis 能恢复到什么时点。 [Redis 持久化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/) · [项目 Redis 部署清单](../k8s/infra/middleware.yaml)
