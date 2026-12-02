@@ -2,6 +2,7 @@ package com.tjxt.tjcommon.Autoconfigure.Mq;
 
 import com.tjxt.tjcommon.Utils.RequestIdUtil;
 import org.jspecify.annotations.NonNull; //非空注解，用来告诉编译器这个参数不应该为 null
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier; // 当容器里有多个同类型 Bean 时，用 @Qualifier("beanName") 指定要注入哪一个
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass; // @ConditionalOnClass：classpath 里存在某个类时，这个配置/Bean 才生效
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean; // @ConditionalOnMissingBean：容器里没有某个类型的 Bean 时，才注册这个 Bean
@@ -33,7 +34,8 @@ public class MqConfig {
 
     /**
      * 将输入消息的 requestId 写入消费线程 MDC；缺失时生成新值。
-     * <p>仅匹配 *-in-* 通道，消费边界结束时需清理 MDC，避免线程复用串号。
+     * <p>消息头跟着消息走(随MQ处理)，MDC 跟着当前线程走。消息重投时，消费线程会重新从消息头读取 requestId。
+     * <p>仅匹配 *-in-* 通道。同步分派完成后清理当前线程的 requestId，避免线程复用串号。
      */
     @Bean
     @GlobalChannelInterceptor(patterns = "*-in-*")
@@ -52,11 +54,21 @@ public class MqConfig {
                 // 消息本身不变，仅做 MDC 设置
                 return message;
             }
-        };
 
-        /**
-         * 消费线程沿用消息头中的 requestId；业务处理结束后清理 MDC。
-         */
+            /**
+             * 同步分派结束后清理本次消费的 requestId。
+             * <p>正常返回和抛异常时都会执行，避免复用的线程把旧编号带到后续日志。
+             * 只移除 requestId，保留 MDC 中的其他字段。
+             */
+            @Override
+            public void afterSendCompletion(
+                    @NonNull Message<?> message,
+                    @NonNull MessageChannel channel,
+                    boolean sent,
+                    @Nullable Exception exception) {
+                RequestIdUtil.clear();
+            }
+        };
     }
 
     /**
@@ -90,7 +102,7 @@ public class MqConfig {
     @ConditionalOnClass(StreamBridge.class)
     @ConditionalOnMissingBean(StreamMqHelper.class)
     public StreamMqHelper streamMqHelper(StreamBridge streamBridge,
-                                         @Qualifier("virtualThreadExecutor") Executor virtualThreadExecutor) {
+        @Qualifier("virtualThreadExecutor") Executor virtualThreadExecutor) {
         return new StreamMqHelper(streamBridge, virtualThreadExecutor);
     }
 }
