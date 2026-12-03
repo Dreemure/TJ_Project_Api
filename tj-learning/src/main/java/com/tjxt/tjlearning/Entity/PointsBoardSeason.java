@@ -12,6 +12,9 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDate;
 
+/**
+ * 映射数据库中的积分榜单赛季记录。
+ */
 @Data
 @EqualsAndHashCode(callSuper = false)
 @Accessors(chain = true)

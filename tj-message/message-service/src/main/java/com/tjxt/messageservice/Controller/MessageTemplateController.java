@@ -24,12 +24,24 @@ public class MessageTemplateController {
 
     private final IMessageTemplateService messageTemplateService;
 
+    /**
+     * 新增短信模板。
+     *
+     * @param messageTemplateDTO 调用方传入的消息模板表单数据
+     * @return 查询得到或新生成的标识
+     */
     @PostMapping
     @Operation(summary = "新增短信模板")
     public Long saveMessageTemplate(@RequestBody MessageTemplateFormDTO messageTemplateDTO){
         return messageTemplateService.saveMessageTemplate(messageTemplateDTO);
     }
 
+    /**
+     * 更新短信模板。
+     *
+     * @param messageTemplateDTO 调用方传入的消息模板表单数据
+     * @param id 短信模板id
+     */
     @PutMapping("/{id}")
     @Operation(summary = "更新短信模板")
     public void updateMessageTemplate(
@@ -39,12 +51,24 @@ public class MessageTemplateController {
         messageTemplateService.updateMessageTemplate(messageTemplateDTO);
     }
 
+    /**
+     * 分页查询短信模板。
+     *
+     * @param pageQuery 分页和筛选条件
+     * @return 消息模板的分页结果
+     */
     @GetMapping
     @Operation(summary = "分页查询短信模板")
     public PageDTO<MessageTemplateDTO> queryMessageTemplates(MessageTemplatePageQuery pageQuery){
         return messageTemplateService.queryMessageTemplates(pageQuery);
     }
 
+    /**
+     * 根据id查询短信模板。
+     *
+     * @param id 模板id
+     * @return 消息模板
+     */
     @GetMapping("/{id}")
     @Operation(summary = "根据id查询短信模板")
     public MessageTemplateDTO queryMessageTemplate(@Parameter(description = "模板id", example = "1") @PathVariable("id") Long id){

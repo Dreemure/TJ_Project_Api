@@ -14,6 +14,9 @@ import org.springframework.stereotype.Service;
 
 import java.util.concurrent.CompletableFuture;
 
+/**
+ * 封装阿里云短信发送操作。
+ */
 @Service("aliYun")
 @Slf4j
 @RequiredArgsConstructor

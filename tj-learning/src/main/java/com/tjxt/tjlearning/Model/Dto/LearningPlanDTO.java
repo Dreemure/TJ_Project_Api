@@ -6,6 +6,9 @@ import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import org.hibernate.validator.constraints.Range;
 
+/**
+ * 承载学习计划表单实体。
+ */
 @Data
 @Schema(description = "学习计划表单实体")
 public class LearningPlanDTO {

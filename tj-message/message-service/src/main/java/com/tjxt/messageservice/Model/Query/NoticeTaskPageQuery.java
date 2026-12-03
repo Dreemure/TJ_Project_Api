@@ -7,6 +7,9 @@ import lombok.EqualsAndHashCode;
 
 import java.time.LocalDateTime;
 
+/**
+ * 通知模板查询对象。
+ */
 @EqualsAndHashCode(callSuper = true)
 @Schema(description = "通知模板查询对象")
 @Data

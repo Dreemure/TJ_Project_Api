@@ -8,6 +8,9 @@ import lombok.Data;
 
 import java.util.List;
 
+/**
+ * 承载经营看板所需的图表数据集。
+ */
 @Data
 public class BoardDataSetDTO {
 

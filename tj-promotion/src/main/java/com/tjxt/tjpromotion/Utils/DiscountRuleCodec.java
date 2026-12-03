@@ -54,6 +54,8 @@ public class DiscountRuleCodec {
 
     /**
      * 批量渲染，并过滤掉渲染为空的项（保持与入参顺序一致）。
+     * @param rules 传入的规则
+     * @return 符合条件的renderall列表
      */
     public static List<String> renderAll(List<DiscountRuleDTO> rules) {
         List<String> result = new ArrayList<>();
@@ -146,6 +148,8 @@ public class DiscountRuleCodec {
      * 批量解析，保持顺序并跳过无法识别的项。
      * <p>跳过而不是抛错：规则串是"辅助信息"（权威数据在库里的 coupon 记录），
      * 一条脏数据不应该让整个下单结算失败。</p>
+     * @param rules 传入的规则
+     * @return 优惠规则列表
      */
     public static List<DiscountRuleDTO> parseRules(List<String> rules) {
         List<DiscountRuleDTO> result = new ArrayList<>();

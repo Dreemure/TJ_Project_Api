@@ -42,18 +42,35 @@ public class CouponController {
 
     private final ICouponService couponService;
 
+    /**
+     * 新增优惠券接口。
+     *
+     * @param dto 提交的优惠券表单信息
+     */
     @Operation(summary = "新增优惠券接口")
     @PostMapping
     public void saveCoupon(@Valid @RequestBody CouponFormDTO dto) {
         couponService.saveCoupon(dto);
     }
 
+    /**
+     * 分页查询优惠券接口。
+     *
+     * @param query 本次查询使用的筛选条件
+     * @return 优惠券分页的分页结果
+     */
     @Operation(summary = "分页查询优惠券接口")
     @GetMapping("/page")
     public PageDTO<CouponPageVO> queryCouponByPage(CouponQuery query) {
         return couponService.queryCouponByPage(query);
     }
 
+    /**
+     * 根据id查询优惠券接口。
+     *
+     * @param id 优惠券id
+     * @return 优惠券明细
+     */
     @Operation(summary = "根据id查询优惠券接口")
     @GetMapping("/{id}")
     public CouponDetailVO queryCouponById(
@@ -62,12 +79,22 @@ public class CouponController {
         return couponService.queryCouponById(id);
     }
 
+    /**
+     * 发放优惠券接口。
+     *
+     * @param dto 提交的优惠券发放表单信息
+     */
     @Operation(summary = "发放优惠券接口")
     @PutMapping("/{id}/issue")
     public void beginIssue(@Valid @RequestBody CouponIssueFormDTO dto) {
         couponService.beginIssue(dto);
     }
 
+    /**
+     * 暂停发放优惠券接口。
+     *
+     * @param id 优惠券id
+     */
     @Operation(summary = "暂停发放优惠券接口")
     @PutMapping("/{id}/pause")
     public void pauseIssue(
@@ -76,12 +103,22 @@ public class CouponController {
         couponService.pauseIssue(id);
     }
 
+    /**
+     * 查询发放中的优惠券列表。
+     *
+     * @return 优惠券列表
+     */
     @Operation(summary = "查询发放中的优惠券列表")
     @GetMapping("/list")
     public List<CouponVO> queryIssuingCoupons() {
         return couponService.queryIssuingCoupons();
     }
 
+    /**
+     * 删除优惠券。
+     *
+     * @param id 优惠券id
+     */
     @Operation(summary = "删除优惠券")
     @DeleteMapping("/{id}")
     public void deleteById(

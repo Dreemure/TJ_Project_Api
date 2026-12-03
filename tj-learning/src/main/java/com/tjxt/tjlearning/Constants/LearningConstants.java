@@ -1,5 +1,8 @@
 package com.tjxt.tjlearning.Constants;
 
+/**
+ * 集中定义学习业务使用的常量。
+ */
 public interface LearningConstants {
 
     String POINTS_BOARD_TABLE_PREFIX = "points_board_";

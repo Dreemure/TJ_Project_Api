@@ -25,6 +25,11 @@ public class AuthCheckAspect {
 
     private final AuthUtils authUtils;
 
+    /**
+     * 检查认证。
+     *
+     * @param pjp 当前被拦截方法的调用上下文
+     */
     @Before("execution(* com.tjxt.tjauth.Controller..*.*(..))")
     public void checkAuth(JoinPoint pjp) {
         // 1. 拿到当前请求路径

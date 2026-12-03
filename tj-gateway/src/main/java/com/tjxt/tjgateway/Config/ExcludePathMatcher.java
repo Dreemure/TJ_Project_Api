@@ -35,6 +35,11 @@ public class ExcludePathMatcher {
     /** 按方法分组的路径模式，用于 SecurityWebFilterChain 的 pathMatchers(method, ...) */
     private final Map<HttpMethod, List<String>> methodPatterns;
 
+    /**
+     * 解析鉴权排除规则，构造请求路径匹配器。
+     *
+     * @param configs 鉴权排除规则，支持以 HTTP 方法限定匹配路径
+     */
     public ExcludePathMatcher(Collection<String> configs) {
         this.rules = parse(configs);
 
@@ -73,22 +78,38 @@ public class ExcludePathMatcher {
         return false;
     }
 
-    /** 是否没有任何白名单配置。 */
+    /**
+     * 是否没有任何白名单配置。
+     *
+     * @return 满足该校验条件时为 {@code true}
+     */
     public boolean isEmpty() {
         return rules.isEmpty();
     }
 
-    /** 不限制方法的路径模式。 */
+    /**
+     * 不限制方法的路径模式。
+     *
+     * @return 本次操作返回的业务值
+     */
     public String[] plainPatterns() {
         return plainPatterns.clone();
     }
 
-    /** 按方法分组的路径模式。 */
+    /**
+     * 按方法分组的路径模式。
+     *
+     * @return 本次操作汇总得到的键值结果
+     */
     public Map<HttpMethod, List<String>> methodPatterns() {
         return methodPatterns;
     }
 
-    /** 全部规则数量，便于启动日志排查。 */
+    /**
+     * 全部规则数量，便于启动日志排查。
+     *
+     * @return size的统计值
+     */
     public int size() {
         return rules.size();
     }

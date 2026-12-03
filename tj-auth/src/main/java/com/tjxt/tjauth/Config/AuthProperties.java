@@ -28,6 +28,9 @@ public class AuthProperties {
     /** 无需认证的白名单路径 */
     private Set<String> excludePath = new HashSet<>();
 
+    /**
+     * 承载 JWT 的签发或解析配置。
+     */
     @Getter
     @Setter
     public static class Jwt {
@@ -49,6 +52,9 @@ public class AuthProperties {
         private boolean cookieSecure = false;
     }
 
+    /**
+     * 提供 JWT 使用的请求头常量。
+     */
     @Getter
     @Setter
     public static class Headers {

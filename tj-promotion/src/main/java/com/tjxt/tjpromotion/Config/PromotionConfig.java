@@ -25,7 +25,11 @@ import java.util.concurrent.ThreadPoolExecutor;
 @Configuration
 public class PromotionConfig {
 
-    /** 生成兑换码的线程池 */
+    /**
+     * 生成兑换码的线程池
+     *
+     * @return 执行器
+     */
     @Bean
     public Executor generateExchangeCodeExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
@@ -38,7 +42,11 @@ public class PromotionConfig {
         return executor;
     }
 
-    /** 优惠方案计算的线程池 */
+    /**
+     * 优惠方案计算的线程池
+     *
+     * @return 执行器
+     */
     @Bean
     public Executor discountSolutionExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();

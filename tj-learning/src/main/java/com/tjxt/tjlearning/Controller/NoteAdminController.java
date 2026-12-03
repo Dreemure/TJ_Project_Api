@@ -12,6 +12,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * 提供笔记管理端相关的 HTTP 接口。
+ */
 @Tag(name = "学习笔记相关接口")
 @RestController
 @RequiredArgsConstructor
@@ -20,12 +23,24 @@ public class NoteAdminController {
 
     private final INoteService noteService;
 
+    /**
+     * 分页查询笔记管理端。
+     *
+     * @param query 分页和筛选条件
+     * @return 笔记管理端的分页结果
+     */
     @Operation(description = "管理端分页查询笔记")
     @GetMapping("/page")
     public PageDTO<NoteAdminVO> queryNotePageForAdmin(NoteAdminPageQuery query) {
         return noteService.queryNotePageForAdmin(query);
     }
 
+    /**
+     * 查询笔记明细管理端。
+     *
+     * @param id 笔记id
+     * @return 笔记管理端明细
+     */
     @Operation(description = "管理端查询笔记详情")
     @GetMapping("/{id}")
     public NoteAdminDetailVO queryNoteDetailForAdmin(
@@ -33,6 +48,12 @@ public class NoteAdminController {
         return noteService.queryNoteDetailForAdmin(id);
     }
 
+    /**
+     * 处理隐藏笔记。
+     *
+     * @param id 笔记id
+     * @param hidden 是否隐藏
+     */
     @Operation(description = "隐藏指定笔记")
     @PutMapping("/{id}/hidden/{hidden}")
     public void hiddenNote(

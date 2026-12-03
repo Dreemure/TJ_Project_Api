@@ -13,6 +13,9 @@ import lombok.Data;
 
 import java.util.List;
 
+/**
+ * 章节。
+ */
 @Data
 @Schema(description = "章节")
 public class CataSaveDTO implements Checker {

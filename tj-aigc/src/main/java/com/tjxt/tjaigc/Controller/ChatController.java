@@ -28,6 +28,13 @@ import java.util.Map;
 public class ChatController {
     private final IChatService chatService;
 
+    /**
+     * 以 SSE 流式返回学习助手回复，并关闭代理缓冲。
+     *
+     * @param form 提交的对话表单信息
+     * @param response 当前 HTTP 响应，用于关闭 SSE 代理缓冲
+     * @return 用于发送生成片段、完成信号和错误事件的 SSE 连接
+     */
     @Operation(summary = "流式生成学习助手回复")
     @PostMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chat(@RequestBody ChatFormDTO form, HttpServletResponse response) {
@@ -37,12 +44,24 @@ public class ChatController {
         return chatService.chat(CurrentUser.requireLogin(), form.sessionId(), form.question(), form.regenerateMessageId());
     }
 
+    /**
+     * 请求停止当前用户指定会话的生成任务。
+     *
+     * @param sessionId 会话标识
+     */
     @Operation(summary = "停止生成助手回复")
     @PostMapping("/stop")
     public void stop(@RequestParam String sessionId) {
         chatService.stop(CurrentUser.id(), sessionId);
     }
 
+    /**
+     * 为登录用户生成一次独立的文本回答。
+     *
+     * @param question 用户输入的问题
+     * @return 模型生成的完整回复文本
+     * @throws Exception 依赖服务调用或本次业务处理失败时
+     */
     @Operation(summary = "生成学习助手文本回复")
     @PostMapping("/text")
     public String text(@RequestBody String question) throws Exception {
@@ -50,6 +69,11 @@ public class ChatController {
         return chatService.chatText(question);
     }
 
+    /**
+     * 返回登录用户可直接使用的提问模板。
+     *
+     * @return 以 templates 字段返回预设提问模板列表
+     */
     @Operation(summary = "查询助手提问模板")
     @GetMapping("/templates")
     public Map<String, List<String>> templates() {

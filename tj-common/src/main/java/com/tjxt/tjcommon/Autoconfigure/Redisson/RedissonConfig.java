@@ -69,6 +69,8 @@ public class RedissonConfig {
 
     /**
      * 分布式锁切面：拦截 @Lock 注解方法。
+     * @param redissonClient 用于访问redisson的依赖
+     * @return 锁aspect
      */
     @Bean
     @ConditionalOnBean(RedissonClient.class)

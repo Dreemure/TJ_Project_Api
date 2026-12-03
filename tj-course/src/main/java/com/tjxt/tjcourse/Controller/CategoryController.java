@@ -33,6 +33,12 @@ public class CategoryController {
     @Autowired
     private ICategoryService categoryService;
 
+    /**
+     * 查询课程分类信息。
+     *
+     * @param categoryListDTO 调用方传入的分类列表数据
+     * @return 分类列表
+     */
     @GetMapping("list")
     @Operation(summary = "查询课程分类信息")
     public List<CategoryVO> list(CategoryListDTO categoryListDTO) {
@@ -40,6 +46,12 @@ public class CategoryController {
         return categoryService.list(categoryListDTO);
     }
 
+    /**
+     * 获取课程分类信息。
+     *
+     * @param id 分类id
+     * @return 分类信息
+     */
     @GetMapping("{id}")
     @Operation(summary = "获取课程分类信息")
     public CategoryInfoVO get(
@@ -54,12 +66,22 @@ public class CategoryController {
         return categoryService.get(id);
     }
 
+    /**
+     * 新增课程分类。
+     *
+     * @param categoryAddDTO 调用方传入的分类add数据
+     */
     @PostMapping("add")
     @Operation(summary = "新增课程分类")
     public void add(@Valid @RequestBody CategoryAddDTO categoryAddDTO) {
         categoryService.add(categoryAddDTO);
     }
 
+    /**
+     * 删除分类信息。
+     *
+     * @param id 分类id
+     */
     @DeleteMapping("{id}")
     @Operation(summary = "删除分类信息")
     public void delete(
@@ -74,6 +96,11 @@ public class CategoryController {
         categoryService.delete(id);
     }
 
+    /**
+     * 修改课程分类的启用状态。
+     *
+     * @param categoryDisableOrEnableDTO 调用方传入的分类disableor启用数据
+     */
     @PutMapping("disableOrEnable")
     @Operation(summary = "课程分类停用或启用")
     public void disableOrEnable(
@@ -81,6 +108,11 @@ public class CategoryController {
         categoryService.disableOrEnable(categoryDisableOrEnableDTO);
     }
 
+    /**
+     * 更新课程分类。
+     *
+     * @param categoryUpdateDTO 调用方传入的分类update数据
+     */
     @PutMapping("update")
     @Operation(summary = "更新课程分类")
     public void updateCategory(
@@ -88,6 +120,12 @@ public class CategoryController {
         categoryService.update(categoryUpdateDTO);
     }
 
+    /**
+     * 获取所有的课程分类信息。
+     *
+     * @param admin 是否管理员视角
+     * @return 简要分类列表
+     */
     @GetMapping("all")
     @Operation(summary = "获取所有的课程分类信息", description = "只包含id、名称、课程分类关系")
     public List<SimpleCategoryVO> all(
@@ -101,6 +139,11 @@ public class CategoryController {
         return categoryService.all(admin);
     }
 
+    /**
+     * 获取所有的课程分类，不分层。
+     *
+     * @return 分类列表
+     */
     @GetMapping("getAllOfOneLevel")
     @Operation(summary = "获取所有的课程分类，不分层")
     public List<CategoryVO> allOfOneLevel() {

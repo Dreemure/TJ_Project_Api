@@ -3,6 +3,9 @@ package com.tjxt.tjmedia.Enums;
 import com.baomidou.mybatisplus.annotation.EnumValue;
 import lombok.Getter;
 
+/**
+ * 区分文件使用的存储平台。
+ */
 @Getter
 public enum FilePlatform {
 

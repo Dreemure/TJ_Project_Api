@@ -19,6 +19,9 @@ import java.util.List;
 
 import static com.tjxt.tjlearning.Constants.LearningConstants.POINTS_BOARD_TABLE_PREFIX;
 
+/**
+ * 汇总 Redis 中的积分榜数据并写入数据库。
+ */
 @Component("savePointsBoard2DB")
 @RequiredArgsConstructor
 public class SavePointsBoard2DBJob implements BasicProcessor {

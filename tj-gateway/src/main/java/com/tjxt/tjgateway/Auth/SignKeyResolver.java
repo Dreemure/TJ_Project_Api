@@ -53,6 +53,7 @@ public class SignKeyResolver {
      * @return 公钥；密钥不存在/已停用/格式损坏时返回 {@link Mono#empty()}
      *         （调用方按"验签失败"处理，**不要**区分"密钥不存在"与"签名错误"对外暴露 ——
      *          那会变成探测接口：攻击者能据此枚举哪些 keyId 是有效的）
+     * @param keyId 使用的密钥标识
      */
     public Mono<PublicKey> resolve(String keyId) {
         if (!StringUtils.hasText(keyId)) {

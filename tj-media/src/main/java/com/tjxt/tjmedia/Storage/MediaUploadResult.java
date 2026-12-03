@@ -2,6 +2,9 @@ package com.tjxt.tjmedia.Storage;
 
 import lombok.Data;
 
+/**
+ * 承载媒资上传结果处理过程中的数据与约定。
+ */
 @Data
 public class MediaUploadResult {
 

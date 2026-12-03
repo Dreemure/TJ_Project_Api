@@ -31,12 +31,23 @@ public class PointsBoardController {
 
     private final IPointsBoardSeasonService seasonService;
 
+    /**
+     * 按赛季查询积分榜单。
+     *
+     * @param query 本次查询使用的筛选条件
+     * @return 积分榜单
+     */
     @GetMapping
     @Operation(description = "分页查询指定赛季的积分排行榜")
     public PointsBoardVO queryPointsBoardBySeason(PointsBoardQuery query){
         return pointsBoardService.queryPointsBoardBySeason(query);
     }
 
+    /**
+     * 查询积分榜单seasons。
+     *
+     * @return 积分榜单赛季列表
+     */
     @Operation(description = "查询赛季信息列表")
     @GetMapping("/seasons/list")
     public List<PointsBoardSeasonVO> queryPointsBoardSeasons(){

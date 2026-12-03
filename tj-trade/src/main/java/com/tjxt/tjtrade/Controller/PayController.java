@@ -26,14 +26,23 @@ public class PayController {
 
     private final IPayService payService;
 
-    /** 支付申请，返回支付二维码 url */
+    /**
+     * 支付申请，返回支付二维码 url
+     *
+     * @param payApply 调用方传入的支付apply表单数据
+     * @return 生成或查询得到的apply支付订单文本
+     */
     @Operation(summary = "支付申请,返回支付二维码url")
     @PostMapping("/order")
     public String applyPayOrder(@RequestBody PayApplyFormDTO payApply) {
         return payService.applyPayOrder(payApply);
     }
 
-    /** 获取支付渠道列表 */
+    /**
+     * 获取支付渠道列表
+     *
+     * @return 支付渠道列表
+     */
     @Operation(summary = "获取支付渠道列表接口")
     @GetMapping("/channels")
     public List<PayChannelVO> queryPayChannels() {

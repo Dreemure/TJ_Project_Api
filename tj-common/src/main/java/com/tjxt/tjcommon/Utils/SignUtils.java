@@ -207,6 +207,8 @@ public class SignUtils {
 
     /**
      * 构建支付宝待签名字符串：参数按字典序排列，过滤空值，拼接为 key=value&... 格式。
+     * @param params 参与签名计算的业务参数
+     * @return 生成或查询得到的阿里云支付签到内容文本
      */
     public static String buildAliPaySignContent(Map<String, String> params) {
         return params.entrySet().stream()

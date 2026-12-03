@@ -42,6 +42,8 @@ public class PayGrpcService extends PayServiceGrpc.PayServiceImplBase {
 
     /**
      * 查询支付渠道列表（收银台展示可用渠道）。
+     * @param request 空的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
      */
     @Override
     public void listAllPayChannels(com.google.protobuf.Empty request,
@@ -66,6 +68,8 @@ public class PayGrpcService extends PayServiceGrpc.PayServiceImplBase {
      * 扫码支付申请支付单，返回支付链接（前端据此生成二维码）。
      * <p>注意：能申请成功的前提由业务层保证（只支持扫码支付、渠道实现存在等），
      * 本类不做业务判断 —— 与老 Feign 入口经 Controller 校验后的效果一致。</p>
+     * @param request 支付申请的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
      */
     @Override
     public void applyPayOrder(com.tjxt.payapi.proto.PayApplyDTO request,
@@ -85,6 +89,8 @@ public class PayGrpcService extends PayServiceGrpc.PayServiceImplBase {
 
     /**
      * 根据业务端订单id查询支付结果。
+     * @param request 查询支付结果的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
      */
     @Override
     public void queryPayResult(QueryPayResultRequest request,
@@ -100,6 +106,8 @@ public class PayGrpcService extends PayServiceGrpc.PayServiceImplBase {
 
     /**
      * 申请退款。
+     * @param request 退款申请的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
      */
     @Override
     public void applyRefund(com.tjxt.payapi.proto.RefundApplyDTO request,
@@ -115,6 +123,8 @@ public class PayGrpcService extends PayServiceGrpc.PayServiceImplBase {
 
     /**
      * 查询退款结果。
+     * @param request 查询退款结果的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
      */
     @Override
     public void queryRefundResult(QueryRefundResultRequest request,

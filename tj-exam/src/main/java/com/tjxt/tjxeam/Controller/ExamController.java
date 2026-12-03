@@ -42,6 +42,7 @@ public class ExamController {
      * <p>题目里<b>不含正确答案与解析</b>：作答阶段回传等于泄题。</p>
      *
      * @param form 取题表单：sectionId（必传）、type（1练习 2考试，默认练习）、courseId（可选）
+     * @return 题库
      */
     @Operation(summary = "开始练习/考试，取本次作答的题目")
     @PostMapping
@@ -55,6 +56,7 @@ public class ExamController {
      * <p>判分规则、passed 阈值、主观题处理见 {@code ExamRecordServiceImpl} 的类注释。</p>
      *
      * @param submitDTO 提交表单：id 为取题返回的 examId，examDetails 为各题作答
+     * @return 题库结果
      */
     @Operation(summary = "提交答案并判分")
     @PostMapping("/details")
@@ -66,6 +68,7 @@ public class ExamController {
      * 分页查询我的考试记录（只含已交卷的记录）。
      *
      * @param query 分页参数 pageNo / pageSize
+     * @return 题库记录的分页结果
      */
     @Operation(summary = "分页查询我的考试记录")
     @GetMapping("/page")
@@ -77,6 +80,7 @@ public class ExamController {
      * 查询考试记录批阅详情（含每题的用户答案、正确答案、解析与得分）。
      *
      * @param id 考试记录id
+     * @return 题库记录明细
      */
     @Operation(summary = "查询考试记录批阅详情")
     @GetMapping("/details")

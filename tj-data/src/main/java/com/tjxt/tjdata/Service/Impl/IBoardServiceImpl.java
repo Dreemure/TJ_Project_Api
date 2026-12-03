@@ -28,6 +28,9 @@ import java.util.Objects;
 import static com.tjxt.tjdata.Constants.RedisConstants.KEY_BOARD_AGGREGATE;
 import static com.tjxt.tjdata.Constants.RedisConstants.KEY_BOARD_DATA;
 
+/**
+ * 实现榜单业务的查询与处理流程。
+ */
 @Service
 @RequiredArgsConstructor
 public class IBoardServiceImpl implements IBoardService {
@@ -116,6 +119,9 @@ public class IBoardServiceImpl implements IBoardService {
                 JsonUtils.toJsonStr(boardDataSetDTO.getData()));
     }
 
+    /**
+     * 承载经营看板按天统计的数据。
+     */
     @Data
     @NoArgsConstructor
     @AllArgsConstructor

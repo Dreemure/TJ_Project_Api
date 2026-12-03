@@ -17,6 +17,11 @@ public class MarkedRunnable implements Runnable {
     private final Runnable delegate;
     private final ThreadContextSnapshot snapshot;
 
+    /**
+     * 包装需要保留调用来源信息的无返回值任务。
+     *
+     * @param delegate 由包装器实际执行的任务
+     */
     public MarkedRunnable(Runnable delegate) {
         this.delegate = Objects.requireNonNull(delegate, "delegate must not be null");
         this.snapshot = ThreadContextSnapshot.capture();

@@ -1,7 +1,13 @@
 package com.tjxt.tjcourse.Constants;
 
+/**
+ * 集中定义课程相关的业务错误。
+ */
 public class CourseErrorInfo {
     //错误信息
+    /**
+     * 集中定义课程使用的错误提示文案。
+     */
     public class Msg {
         public static final String CATEGORY_PARENT_NOT_FOUND = "课程分类父分类没有找到";
         public static final String CATEGORY_CREATE_ON_THIRD = "三级分类下不能再创建子分类";

@@ -20,6 +20,7 @@ public class CourseEventListener {
 
     /**
      * 课程上架：把课程写入 ES 索引。
+     * @return 消费者
      */
     @Bean
     public Consumer<Long> listenCourseUp() {
@@ -36,6 +37,7 @@ public class CourseEventListener {
 
     /**
      * 课程下架：从 ES 索引删除。
+     * @return 消费者
      */
     @Bean
     public Consumer<Long> listenCourseDown() {
@@ -51,6 +53,7 @@ public class CourseEventListener {
 
     /**
      * 课程完结：与下架同样处理（老代码就是复用 handleCourseDelete）。
+     * @return 消费者
      */
     @Bean
     public Consumer<Long> listenCourseExpire() {

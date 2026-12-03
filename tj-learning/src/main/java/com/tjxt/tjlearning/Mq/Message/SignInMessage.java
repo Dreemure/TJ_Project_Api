@@ -4,6 +4,9 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 承载签到in消息的消息内容。
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor(staticName = "of")

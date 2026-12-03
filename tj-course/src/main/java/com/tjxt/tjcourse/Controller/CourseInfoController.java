@@ -34,6 +34,12 @@ public class CourseInfoController {
     @Autowired
     private ICategoryService categoryService;
 
+    /**
+     * 按授课教师 ID 批量查询课程简要信息。
+     *
+     * @param teacherIds 老师id列表
+     * @return subnum与课程num列表
+     */
     @GetMapping("infoByTeacherIds")
     @Operation(summary = "通过老师id获取老师负责的课程和出的题目数量")
     public List<SubNumAndCourseNumDTO> infoByTeacherIds(
@@ -80,6 +86,12 @@ public class CourseInfoController {
         return courseCatalogueService.countMediaUserInfo(mediaIds);
     }
 
+    /**
+     * 读取用于搜索索引的课程信息。
+     *
+     * @param id 课程id
+     * @return 课程
+     */
     @GetMapping("/{id}/searchInfo")
     @Operation(summary = "课程上架时，需要查询课程信息，加入索引库")
     public CourseDTO getSearchInfo(
@@ -93,6 +105,14 @@ public class CourseInfoController {
         return courseService.getCourseDTOById(id);
     }
 
+    /**
+     * 获取课程信息。
+     *
+     * @param id 课程id
+     * @param withCatalogue 是否包含目录
+     * @param withTeachers 是否包含教师
+     * @return 课程完整信息
+     */
     @GetMapping("/{id}")
     @Operation(summary = "获取课程信息")
     public CourseFullInfoDTO getById(
@@ -107,6 +127,12 @@ public class CourseInfoController {
         return courseService.getInfoById(id, withCatalogue, withTeachers);
     }
 
+    /**
+     * 按第三方分类ID列表查询已发布课程。
+     *
+     * @param thirdCateIdList 三级分类id列表
+     * @return 本次操作汇总得到的键值结果
+     */
     @GetMapping("/getCateNameMap")
     @Hidden
     public Map<Long, String> queryByThirdCateIds(
@@ -115,6 +141,12 @@ public class CourseInfoController {
         return categoryService.queryByThirdCateIds(thirdCateIdList);
     }
 
+    /**
+     * 根据课程名称查询课程id列表。
+     *
+     * @param name 课程名称
+     * @return 课程的 ID 集合
+     */
     @GetMapping("/name")
     @Operation(summary = "根据课程名称查询课程id列表")
     public List<Long> queryCoursesIdByName(

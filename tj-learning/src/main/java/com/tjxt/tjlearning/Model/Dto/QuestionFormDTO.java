@@ -5,6 +5,9 @@ import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import org.hibernate.validator.constraints.Length;
 
+/**
+ * 承载互动问题表单信息。
+ */
 @Data
 @Schema(description = "互动问题表单信息")
 public class QuestionFormDTO {

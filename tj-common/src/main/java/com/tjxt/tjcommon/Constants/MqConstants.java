@@ -1,5 +1,8 @@
 package com.tjxt.tjcommon.Constants;
 
+/**
+ * 集中定义消息业务使用的常量。
+ */
 public interface MqConstants {
     /**
      * 绑定名称，一个别名，通过它才能找到真正的 exchange + routingKey（与 application.yml 中 spring.cloud.stream.bindings 的 key 对应）。

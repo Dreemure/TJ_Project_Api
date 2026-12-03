@@ -60,6 +60,11 @@ public class PublicTlsCertificateMonitor implements InitializingBean, Disposable
     private volatile Map<String, EndpointReport> cache = Collections.emptyMap();
     private ScheduledExecutorService scheduler;
 
+    /**
+     * 创建 TLS 证书检查器。
+     *
+     * @param properties 可绑定的组件配置
+     */
     public PublicTlsCertificateMonitor(PublicTlsCheckProperties properties) {
         // 过滤空项：用 `${TJ_PUBLIC_TLS_ENDPOINTS:}` 这种写法时，未设置会得到一个空串，
         // 不过滤的话会多出一条"端点为空白"的 UNKNOWN 告警。
@@ -104,12 +109,21 @@ public class PublicTlsCertificateMonitor implements InitializingBean, Disposable
         refreshAndLog();
     }
 
-    /** 最近一次探测结果；还没测过则返回空列表。 */
+    /**
+     * 最近一次探测结果；还没测过则返回空列表。
+     *
+     * @return endpoint报表列表
+     */
     public List<EndpointReport> reports() {
         return List.copyOf(cache.values());
     }
 
-    /** 单个端点的最近结果：给 Gauge 用，不触发网络 I/O。 */
+    /**
+     * 单个端点的最近结果：给 Gauge 用，不触发网络 I/O。
+     *
+     * @param endpoint 待检查的服务地址
+     * @return endpoint报表
+     */
     public EndpointReport reportOf(String endpoint) {
         return cache.get(endpoint);
     }

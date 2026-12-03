@@ -3,6 +3,9 @@ package com.tjxt.tjmedia.Model.Dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
+/**
+ * 视频文件信息。
+ */
 @Data
 @Schema(description = "视频文件信息")
 public class MediaDTO {

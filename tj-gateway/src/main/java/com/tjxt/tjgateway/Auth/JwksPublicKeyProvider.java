@@ -82,6 +82,13 @@ public class JwksPublicKeyProvider {
     private volatile long lastAttemptAt;
     private volatile HttpClient httpClient;
 
+    /**
+     * 初始化JWKS公开键提供器所需的依赖与配置。
+     *
+     * @param authProperties 组件初始化使用的认证配置
+     * @param discoveryClientProvider 传入的discovery客户端提供器
+     * @param resourceLoader 传入的resource加载器
+     */
     public JwksPublicKeyProvider(AuthProperties authProperties,
                                  ObjectProvider<DiscoveryClient> discoveryClientProvider,
                                  ResourceLoader resourceLoader) {
@@ -92,6 +99,9 @@ public class JwksPublicKeyProvider {
 
     // ==================== 生命周期 ====================
 
+    /**
+     * 初始化 JWKS 公钥提供器。
+     */
     @PostConstruct
     public void init() {
         String mpKeyPath = authProperties.getJwt().getMpPublicKeyPath();
@@ -118,6 +128,9 @@ public class JwksPublicKeyProvider {
         loader.submit(this::loadFromAuthService);
     }
 
+    /**
+     * 释放 JWKS 公钥刷新资源。
+     */
     @PreDestroy
     public void destroy() {
         loader.shutdownNow();
@@ -323,7 +336,11 @@ public class JwksPublicKeyProvider {
         return client;
     }
 
-    /** 预留：便于排查公钥加载状态（HealthIndicator 可复用）。 */
+    /**
+     * 预留：便于排查公钥加载状态（HealthIndicator 可复用）。
+     *
+     * @return 时长
+     */
     public Duration loadedAge() {
         return lastLoadedAt == 0 ? null : Duration.ofMillis(System.currentTimeMillis() - lastLoadedAt);
     }

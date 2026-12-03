@@ -89,16 +89,36 @@ public interface IPayOrderService extends IService<PayOrder> {
      */
     PageDTO<PayOrder> queryPayingOrderByPage(int page, int size);
 
-    /** 查询已支付但业务事件尚未确认发送的支付单，供补偿任务重投。 */
+    /**
+     * 查询已支付但业务事件尚未确认发送的支付单，供补偿任务重投。
+     *
+     * @param page 分页参数或已查出的分页对象
+     * @param size 待处理的条目数
+     * @return 支付订单的分页结果
+     */
     PageDTO<PayOrder> queryNotifyPendingByPage(int page, int size);
 
-    /** 记录支付成功事件已被 RabbitMQ 接收。 */
+    /**
+     * 记录支付成功事件已被 RabbitMQ 接收。
+     *
+     * @param id 支付订单 ID
+     * @return 本次条件判断的结果
+     */
     boolean markNotifyDelivered(Long id);
 
-    /** 记录支付事件发送失败并增加重试次数。 */
+    /**
+     * 记录支付事件发送失败并增加重试次数。
+     *
+     * @param id 支付订单 ID
+     * @return 本次条件判断的结果
+     */
     boolean markNotifyFailed(Long id);
 
-    /** 重发支付成功事件，发送结果由状态字段记录。 */
+    /**
+     * 重发支付成功事件，发送结果由状态字段记录。
+     *
+     * @param payOrder 传入的支付订单
+     */
     void retryNotify(PayOrder payOrder);
 
     /**

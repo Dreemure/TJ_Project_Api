@@ -4,6 +4,9 @@ package com.tjxt.messageservice.Enums;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
+/**
+ * 定义模板状态在业务中的可选值。
+ */
 @AllArgsConstructor
 @Getter
 public enum TemplateStatus {

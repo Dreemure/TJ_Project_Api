@@ -15,6 +15,12 @@ import java.util.List;
  */
 public interface SubjectCategoryMapper extends BaseMapper<SubjectCategory> {
 
+    /**
+     * 批量写入题目分类关联。
+     *
+     * @param subjectCategoryList 传入的题目分类列表
+     * @return 该计算或查询得到的数值
+     */
     @Insert("<script>INSERT INTO subject_category (subject_id,first_cate_id,second_cate_id,third_cate_id) " +
             "value <foreach collection='scs' item='sc'  separator=','>(#{sc.subjectId},#{sc.firstCateId}," +
             "#{sc.secondCateId},#{sc.thirdCateId})</foreach></script>")
@@ -23,9 +29,9 @@ public interface SubjectCategoryMapper extends BaseMapper<SubjectCategory> {
     /**
      * 获取指定课程分类下所有课程的数量
      *
-     * @param categoryId
-     * @param level
-     * @return
+     * @param categoryId 用于统计关联题目的课程分类 ID
+     * @param level 分类层级，用于选择对应的一级、二级或三级分类列
+     * @return 符合分类条件的题目关联记录数
      */
     @Select("<script>select count(*) from subject_category where 1= 1 <if test='level==1'> and first_cate_id=#{categoryId} </if> " +
             "<if test='level==2'> and second_cate_id=#{categoryId} </if>" +

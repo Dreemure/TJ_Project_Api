@@ -15,5 +15,11 @@ import java.util.List;
 @Mapper
 public interface PrivilegeMapper extends BaseMapper<Privilege> {
 
+    /**
+     * 查询角色权限。
+     *
+     * @param roleId 角色ID
+     * @return 权限列表
+     */
     List<Privilege> listRolePrivileges(@Param("roleId") Long roleId);
 }

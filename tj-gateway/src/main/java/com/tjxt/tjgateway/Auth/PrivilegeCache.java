@@ -43,6 +43,12 @@ public class PrivilegeCache {
     /** 最近一次错误信息，用于避免重复刷屏 */
     private volatile String lastError;
 
+    /**
+     * 初始化权限缓存所需的依赖与配置。
+     *
+     * @param redisTemplate 用于访问reactivestringRedis的依赖
+     * @param authProperties 组件初始化使用的认证配置
+     */
     public PrivilegeCache(ReactiveStringRedisTemplate redisTemplate, AuthProperties authProperties) {
         this.redisTemplate = redisTemplate;
         this.authProperties = authProperties;
@@ -99,12 +105,20 @@ public class PrivilegeCache {
         return PrivilegeRuleMatcher.findRule(rules, method, paths);
     }
 
-    /** 当前规则数量。 */
+    /**
+     * 当前规则数量。
+     *
+     * @return 该计算或查询得到的数值
+     */
     public int ruleCount() {
         return rules.size();
     }
 
-    /** 是否已经成功加载过（用于启动日志判断是否降级）。 */
+    /**
+     * 是否已经成功加载过（用于启动日志判断是否降级）。
+     *
+     * @return 满足该校验条件时为 {@code true}
+     */
     public boolean isLoaded() {
         return lastLoadedAt > 0;
     }

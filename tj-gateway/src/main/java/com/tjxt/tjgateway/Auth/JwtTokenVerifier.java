@@ -38,6 +38,12 @@ public class JwtTokenVerifier {
     private volatile RSAPublicKey boundKey;
     private JWTVerifier delegationVerifier;
 
+    /**
+     * 初始化JWT令牌校验器所需的依赖与配置。
+     *
+     * @param keyProvider 传入的键提供器
+     * @param authProperties 组件初始化使用的认证配置
+     */
     public JwtTokenVerifier(JwksPublicKeyProvider keyProvider, AuthProperties authProperties) {
         this.keyProvider = keyProvider;
         this.authProperties = authProperties;

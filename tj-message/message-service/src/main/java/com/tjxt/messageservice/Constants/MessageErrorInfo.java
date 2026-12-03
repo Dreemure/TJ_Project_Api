@@ -1,5 +1,8 @@
 package com.tjxt.messageservice.Constants;
 
+/**
+ * 集中定义消息相关的业务错误。
+ */
 public interface MessageErrorInfo {
 
     String NOTICE_TEMPLATE_CANNOT_USE = "通知模板已停用";

@@ -58,6 +58,13 @@ public class DiscountServiceImpl implements IDiscountService {
 
     private final Executor discountSolutionExecutor;
 
+    /**
+     * 初始化优惠所需的依赖与配置。
+     *
+     * @param userCouponMapper 用于访问用户优惠券mapper的依赖
+     * @param scopeService 用于访问优惠券scopeservice的依赖
+     * @param discountSolutionExecutor 传入的优惠solution执行器
+     */
     public DiscountServiceImpl(UserCouponMapper userCouponMapper,
                                ICouponScopeService scopeService,
                                @Qualifier("discountSolutionExecutor") Executor discountSolutionExecutor) {

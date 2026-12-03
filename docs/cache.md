@@ -29,6 +29,8 @@ tj:
     rebuild-lock-lease: 10s
 ```
 
+`RedisCacheAutoConfiguration` 在 Redis 和 Redisson 的 Bean 注册后装配 Helper。`tj.cache.enabled=false` 时仍可注入 Helper。单条和批量查询直接调用数据源，直接查缓存会返回未命中，写入和删除缓存会跳过 Redis。这个开关只控制统一读缓存。
+
 ## 2. Redis Key 如何定义
 
 ### 2.1 Key 本质上是什么

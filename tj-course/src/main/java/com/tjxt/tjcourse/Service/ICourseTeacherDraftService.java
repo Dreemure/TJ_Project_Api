@@ -32,6 +32,7 @@ public interface ICourseTeacherDraftService extends IService<CourseTeacherDraft>
     /**
      * 课程老师上架
      * @param courseId 课程id
+     * @param isFirstShelf 是否isfirstshelf
      */
     void copyToShelf(Long courseId, Boolean isFirstShelf);
 

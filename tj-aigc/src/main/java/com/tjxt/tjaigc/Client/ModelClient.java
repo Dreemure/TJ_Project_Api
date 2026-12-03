@@ -37,12 +37,23 @@ public class ModelClient {
     private final Circuit embeddingCircuit = new Circuit();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
 
+    /**
+     * 校验模型服务已配置。
+     */
     public void requireConfigured() {
         if (properties.getApiKey().isBlank() || properties.getBaseUrl().isBlank()) {
             throw new BadRequestException("学习助手暂未启用，请联系管理员");
         }
     }
 
+    /**
+     * 向模型发起结构化 JSON 生成请求。
+     *
+     * @param path 传入的路径
+     * @param body 传入的内容
+     * @return JSONobject
+     * @throws Exception 依赖服务调用或本次业务处理失败时
+     */
     public JSONObject json(String path, Object body) throws Exception {
         boolean embedding = "/embeddings".equals(path);
         String input = JSON.toJSONString(body);
@@ -62,12 +73,27 @@ public class ModelClient {
         });
     }
 
+    /**
+     * 向模型请求生成待执行计划。
+     *
+     * @param messages 待添加或处理的消息列表
+     * @param tools 本轮模型可调用的工具定义列表
+     * @return JSONobject
+     * @throws Exception 依赖服务调用或本次业务处理失败时
+     */
     public JSONObject plan(List<Map<String, Object>> messages, List<Map<String, Object>> tools)
             throws Exception {
         return json(CHAT, Map.of("messages", messages, "tools", tools, "stream", false, "enable_thinking", false))
                 .getJSONArray("choices").getJSONObject(0).getJSONObject("message");
     }
 
+    /**
+     * 调用模型生成流式回复。
+     *
+     * @param messages 待添加或处理的消息列表
+     * @param text 待处理的输入文本
+     * @throws Exception 依赖服务调用或本次业务处理失败时
+     */
     public void stream(List<Map<String, Object>> messages, Consumer<String> text) throws Exception {
         invoke("stream", false, estimate(JSON.toJSONString(messages), true), (provider, report) -> {
             Map<String, Object> payload = new LinkedHashMap<>(Map.of("model", provider.model(),
@@ -107,6 +133,13 @@ public class ModelClient {
         });
     }
 
+    /**
+     * 将文本转换为模型生成的向量表示。
+     *
+     * @param text 待处理的输入文本
+     * @return 符合条件的embed列表
+     * @throws Exception 依赖服务调用或本次业务处理失败时
+     */
     public List<Double> embed(String text) throws Exception {
         return json("/embeddings", Map.of("model", properties.getEmbeddingModel(), "input", text))
                 .getJSONArray("data").getJSONObject(0).getJSONArray("embedding").toJavaList(Double.class);

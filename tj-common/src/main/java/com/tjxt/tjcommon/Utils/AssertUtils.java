@@ -6,6 +6,9 @@ import java.util.Map;
 
 import static com.tjxt.tjcommon.Constants.ErrorInfo.Msg.REQUEST_PARAM_ILLEGAL;
 
+/**
+ * 提供断言相关的通用操作。
+ */
 public final class AssertUtils {
 
     private AssertUtils() {}

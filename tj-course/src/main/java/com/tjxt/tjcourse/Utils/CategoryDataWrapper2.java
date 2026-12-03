@@ -6,6 +6,9 @@ import com.tjxt.tjcourse.Model.Vo.CategoryVO;
 
 import java.util.List;
 
+/**
+ * 承载课程分类汇总使用的数据。
+ */
 public class CategoryDataWrapper2 implements TreeDataUtils.DataProcessor<CategoryVO, Category> {
 
     @Override

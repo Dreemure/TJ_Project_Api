@@ -21,6 +21,11 @@ public class AiToolExecutor {
     private final OrderTools orderTools;
 
     // 工具描述和参数结构会发送给模型，供它决定调用哪个工具。
+    /**
+     * 返回模型可调用的工具定义。
+     *
+     * @return 符合条件的definitions列表
+     */
     public List<Map<String, Object>> definitions() {
         Map<String, Object> keyword = Map.of("type", "string");
         Map<String, Object> courseId = Map.of("type", "string");
@@ -33,6 +38,13 @@ public class AiToolExecutor {
     }
 
     // 只分发已声明的业务工具，不执行模型生成的任意方法。
+    /**
+     * 根据工具名称与参数执行一次工具调用。
+     *
+     * @param name 模型从已注册工具中选择的工具名
+     * @param arguments 模型传给工具的参数对象
+     * @return 按工具类型返回的课程查询结果或订单确认数据
+     */
     public Object execute(String name, JSONObject arguments) {
         return switch (name) {
             case "searchCourses" -> courseTools.searchCourses(arguments.getString("keyword"));

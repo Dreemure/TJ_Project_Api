@@ -9,6 +9,9 @@ import org.springframework.format.annotation.DateTimeFormat;
 
 import java.time.LocalDateTime;
 
+/**
+ * 课程搜索条件。
+ */
 @EqualsAndHashCode(callSuper = true)
 @Data
 @Schema(description = "课程搜索条件")

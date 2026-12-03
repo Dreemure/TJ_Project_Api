@@ -11,7 +11,7 @@ import com.tjxt.tjcourse.Entity.CourseCataSubjectDraft;
 public interface ICourseCataSubjectDraftService extends IService<CourseCataSubjectDraft> {
     /**
      * 删除不在的课程小节目录
-     * @param courseId
+     * @param courseId 要清理已不存在的目录节点所关联题目的课程 ID
      */
     void deleteNotInCataIdList(Long courseId);
 }

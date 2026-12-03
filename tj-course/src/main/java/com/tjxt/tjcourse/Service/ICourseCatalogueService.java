@@ -22,6 +22,7 @@ public interface ICourseCatalogueService extends IService<CourseCatalogue> {
      *
      * @param courseId 课程id
      * @return 课程目录
+     * @param withPractice 是否附带目录中的练习题
      */
     List<CatalogueDTO> queryCourseCatalogues(Long courseId, Boolean withPractice);
 
@@ -49,10 +50,29 @@ public interface ICourseCatalogueService extends IService<CourseCatalogue> {
      */
     List<CataSimpleInfoVO> getCatasIndexList(Long courseId);
 
+    /**
+     * 按目录 ID 批量读取简要信息。
+     *
+     * @param ids 待处理的ID集合
+     * @return 目录简要信息列表
+     */
     List<CataSimpleInfoVO> getManyCataSimpleInfo(List<Long> ids);
 
+    /**
+     * 按指定 ID查询小节信息。
+     *
+     * @param id 课程目录 ID
+     * @return 目录简要信息
+     */
     CataSimpleInfoVO querySectionInfoById(Long id);
 
+    /**
+     * 读取用于页面展示的课程教学目录。
+     *
+     * @param courseId 课程ID
+     * @param withPractice 是否附带目录中的练习题
+     * @return 目录列表
+     */
     List<CataVO> queryCourseCataloguesVO(Long courseId, Boolean withPractice);
 }
 

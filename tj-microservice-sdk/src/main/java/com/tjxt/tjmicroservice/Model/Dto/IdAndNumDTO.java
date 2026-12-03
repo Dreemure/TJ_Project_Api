@@ -20,6 +20,12 @@ import java.util.stream.Collectors;
 public class IdAndNumDTO {
     private Long id;
     private Integer num;
+    /**
+     * 处理tomap。
+     *
+     * @param list 待转换的记录列表
+     * @return 本次操作汇总得到的键值结果
+     */
     public static Map<Long, Integer> toMap(List<IdAndNumDTO> list){
         if (CollUtils.isEmpty(list)) {
             return CollUtils.emptyMap();

@@ -5,8 +5,14 @@ import lombok.Getter;
 
 import java.util.Objects;
 
+/**
+ * 集中定义题目业务使用的常量。
+ */
 public class SubjectConstants {
 
+    /**
+     * 定义类型在业务中的可选值。
+     */
     @AllArgsConstructor
     @Getter
     public enum Type {
@@ -17,6 +23,12 @@ public class SubjectConstants {
         private final Integer type;
         private final String desc;
 
+        /**
+         * 读取题目类型的展示说明。
+         *
+         * @param subjectType 传入的题目类型
+         * @return 生成或查询得到的降序文本
+         */
         public static String desc(Integer subjectType) {
             for (Type type : values()) {
                 if (Objects.equals(type.type, subjectType)) {
@@ -28,6 +40,9 @@ public class SubjectConstants {
 
     }
 
+    /**
+     * 定义题目难度和对应的展示说明。
+     */
     @AllArgsConstructor
     @Getter
     public enum Difficult {
@@ -35,6 +50,12 @@ public class SubjectConstants {
         private final Integer type;
         private final String desc;
 
+        /**
+         * 读取题目难度的展示说明。
+         *
+         * @param type 传入的类型
+         * @return 生成或查询得到的降序文本
+         */
         public static String desc(Integer type) {
             for (Difficult difficult : values()) {
                 if (Objects.equals(difficult.getType(), type)) {

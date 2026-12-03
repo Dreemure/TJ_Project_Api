@@ -55,6 +55,7 @@ public class SecurityConfig {
      *
      * @param http Security 的 HTTP 配置入口
      * @return 配置好的 SecurityFilterChain
+     * @throws Exception 依赖服务调用或本次业务处理失败时
      */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {

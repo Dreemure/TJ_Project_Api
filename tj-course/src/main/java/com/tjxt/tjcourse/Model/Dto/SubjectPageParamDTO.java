@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.util.List;
 
+/**
+ * 承载题目分页参数。
+ */
 @Data
 @Schema(description = "题目分页参数")
 public class SubjectPageParamDTO {

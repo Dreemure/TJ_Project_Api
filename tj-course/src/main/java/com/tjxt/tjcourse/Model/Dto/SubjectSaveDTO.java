@@ -15,6 +15,9 @@ import lombok.Data;
 import java.util.List;
 import java.util.Objects;
 
+/**
+ * 题目保存模型。
+ */
 @Schema(description = "题目保存模型")
 @Data
 public class SubjectSaveDTO implements Checker {

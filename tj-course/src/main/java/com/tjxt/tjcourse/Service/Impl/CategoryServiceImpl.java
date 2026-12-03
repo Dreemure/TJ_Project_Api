@@ -224,7 +224,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
      * 1.启用或禁用课程，下一级或下一级的课程同时启用或禁用，
      * 联动启用或禁用
      *
-     * @param categoryDisableOrEnableDTO
+     * @param categoryDisableOrEnableDTO 要变更的分类 ID 与目标启用状态
      */
     @Override
     @Transactional(rollbackFor = {DbException.class, Exception.class})
@@ -456,7 +456,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
 
     /**
      * 获取一级二级没有下一级分类的分类id列表
-     * @return
+     * @return 没有子分类的一级和二级分类 ID
      */
     private List<Long> getCateIdsWithoutChildCateId(){
         // 1.查询数据
@@ -480,8 +480,8 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
      * 新增或更新时校验是否有同名的分类
      *
      * @param parentId  父id
-     * @param name
-     * @param currentId
+     * @param name 待新增或修改的分类名称
+     * @param currentId 修改时用于识别当前分类的 ID，新增时传 {@code null}
      */
     private void checkSameName(Long parentId, String name, Long currentId) {
         //1.统计同一个父分类的子分类列表中有同名分类，或和父分类同名查询条件
@@ -514,7 +514,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
     /**
      * 统计每个一级目录二级目录有多少个三级目录
      *
-     * @return
+     * @return 一级或二级分类 ID 到其三级分类数量的映射
      */
     private Map<Long, Long> statisticThirdCategory(List<Category> categories) {
         Map<Long, Long> result = new HashMap<>();
@@ -548,9 +548,9 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
     /**
      * 根据条件过滤课程分类
      *
-     * @param categoryVOList
-     * @param categoryListDTO
-     * @return
+     * @param categoryVOList 待筛选的课程分类树顶层节点
+     * @param categoryListDTO 按名称或启用状态筛选的条件
+     * @return 自身或后代符合条件的顶层分类，节点上的子列表会同步删去不匹配项
      */
     private List<CategoryVO> fiter(List<CategoryVO> categoryVOList, CategoryListDTO categoryListDTO) {
         if (CollUtils.isEmpty(categoryVOList)) {
@@ -567,8 +567,8 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
      * 2.循环遍历子分类，子分类不符合条件将从子分类列表中删除
      * 3.步骤1中通过 + 是否还有子分类（步骤2删除了不符合条件的）
      *
-     * @param categoryVO
-     * @param categoryListDTO
+     * @param categoryVO 当前递归检查的分类节点，其不匹配的子节点会被移除
+     * @param categoryListDTO 按名称或启用状态筛选的条件
      * @return 当前分类是否符合条件
      */
     private boolean filter(CategoryVO categoryVO, CategoryListDTO categoryListDTO) {
@@ -628,7 +628,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
 
     /**
      * 过滤掉没有三级课程分类的
-     * @param simpleCategoryVOS
+     * @param simpleCategoryVOS 待原地裁剪的分类节点列表，保留三级分类及其祖先
      */
     private void filter(List<SimpleCategoryVO> simpleCategoryVOS){
         // 1.判空

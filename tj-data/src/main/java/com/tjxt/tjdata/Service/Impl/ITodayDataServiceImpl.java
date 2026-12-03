@@ -18,6 +18,9 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Objects;
 
+/**
+ * 实现今日数据业务的查询与处理流程。
+ */
 @Service
 @RequiredArgsConstructor
 public class ITodayDataServiceImpl implements ITodayDataService {

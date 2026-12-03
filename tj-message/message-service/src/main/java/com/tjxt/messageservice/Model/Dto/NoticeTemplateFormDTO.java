@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.util.List;
 
+/**
+ * 承载通知模板表单实体。
+ */
 @Data
 @Schema(description = "通知模板表单实体")
 public class NoticeTemplateFormDTO {

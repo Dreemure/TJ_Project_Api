@@ -8,6 +8,13 @@ import com.tjxt.tjcommon.Exceptions.BadRequestException;
 public final class SessionKeys {
     private SessionKeys() {}
 
+    /**
+     * 生成指定会话的 Redis Key。
+     *
+     * @param userId 用户ID
+     * @param sessionId 会话标识
+     * @return 生成或查询得到的会话文本
+     */
     public static String session(long userId, String sessionId) {
         if (sessionId == null || !sessionId.matches("[a-f0-9-]{36}")) {
             throw new BadRequestException("会话不存在");

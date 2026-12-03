@@ -28,6 +28,12 @@ public interface UserCouponMapper extends BaseMapper<UserCoupon> {
      * 按用户、状态和有效期条件原子核销一张券。
      *
      * @return 1 表示本次成功核销，0 表示已被其他请求处理或不满足条件
+     * @param id 用户优惠券 ID
+     * @param userId 用户ID
+     * @param now 用于计算日期边界的基准时间
+     * @param unusedStatus 传入的unused状态
+     * @param usedStatus 传入的已用状态
+     * @param usedTime 传入的已用时间
      */
     @Update("UPDATE user_coupon "
             + "SET status = #{usedStatus}, used_time = #{usedTime} "

@@ -3,6 +3,9 @@ package com.tjxt.tjmedia.Storage;
 import java.io.InputStream;
 import java.util.List;
 
+/**
+ * 定义文件上传、查询和删除的存储接口。
+ */
 public interface IFileStorage {
 
     /**
@@ -10,6 +13,7 @@ public interface IFileStorage {
      * @param key 文件唯一标识（a.jpg)
      * @param inputStream 文件流
      * @return requestId
+     * @param contentLength 内容字节数
      */
     String uploadFile(String key, InputStream inputStream, long contentLength);
 

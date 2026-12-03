@@ -29,6 +29,7 @@ public class PayMessageListener {
     /**
      * 支付成功：更新订单与订单明细状态，并发"报名成功"MQ（tj-learning 的 {@code listenLessonPay} 消费）。
      * <p>对应老项目的 {@code PayMessageHandler#listenPaySuccess}。</p>
+     * @return 消费者
      */
     @Bean
     public Consumer<PayResultDTO> listenPaySuccess() {
@@ -45,6 +46,7 @@ public class PayMessageListener {
     /**
      * 退款结果变更：写退款单/明细状态，退款成功时发"退款成功"MQ 通知学员退课。
      * <p>对应老项目的 {@code PayMessageHandler#listenRefundResult}。</p>
+     * @return 消费者
      */
     @Bean
     public Consumer<RefundResultDTO> listenRefundResult() {
@@ -61,6 +63,7 @@ public class PayMessageListener {
     /**
      * 订单支付结果延迟查询：查询支付状态，未支付则重投延迟消息，档位耗尽则超时取消订单。
      * <p>对应老项目的 {@code PayMessageHandler#listenOrderDelayQueryMessage}。</p>
+     * @return 消费者
      */
     @Bean
     public Consumer<OrderDelayQueryDTO> listenOrderDelayQuery() {

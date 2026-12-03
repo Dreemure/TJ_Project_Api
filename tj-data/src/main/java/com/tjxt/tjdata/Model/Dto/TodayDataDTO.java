@@ -2,6 +2,9 @@ package com.tjxt.tjdata.Model.Dto;
 
 import lombok.Data;
 
+/**
+ * 在业务层与调用方之间传递今日数据数据。
+ */
 @Data
 public class TodayDataDTO {
 

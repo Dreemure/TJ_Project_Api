@@ -35,6 +35,7 @@ public interface IExchangeCodeService extends IService<ExchangeCode> {
      * 分页查询兑换码。
      *
      * @param query 优惠券id 与 状态 必填
+     * @return 兑换编码的分页结果
      */
     PageDTO<ExchangeCodeVO> queryCodePage(CodeQuery query);
 

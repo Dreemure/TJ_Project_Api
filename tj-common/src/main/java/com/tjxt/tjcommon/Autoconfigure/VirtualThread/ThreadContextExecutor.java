@@ -24,6 +24,11 @@ public class ThreadContextExecutor implements Executor, AutoCloseable {
 
     private final ExecutorService delegate;
 
+    /**
+     * 初始化线程上下文执行器所需的依赖与配置。
+     *
+     * @param delegate 由包装器实际执行的任务
+     */
     public ThreadContextExecutor(ExecutorService delegate) {
         this.delegate = Objects.requireNonNull(delegate, "delegate must not be null");
     }

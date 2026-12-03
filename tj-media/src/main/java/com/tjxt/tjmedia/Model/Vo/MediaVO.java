@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 视频文件信息。
+ */
 @Data
 @Schema(description = "视频文件信息")
 public class MediaVO {

@@ -25,6 +25,9 @@ import org.mybatis.spring.annotation.MapperScan;
 import java.util.List;
 
 
+/**
+ * 启动学习服务的 Spring Boot 应用。
+ */
 @MapperScan("com.tjxt.tjlearning.Mapper")
 @SpringBootApplication
 @Slf4j
@@ -34,6 +37,11 @@ public class LearningApplication {
 
     private static final String SEPARATOR = "-".repeat(88);
 
+    /**
+     * 启动学习的 Spring Boot 应用。
+     *
+     * @param args 传给应用的命令行参数
+     */
     public static void main(String[] args) {
         ConfigurableApplicationContext ctx = SpringApplication.run(LearningApplication.class, args);
         printStartupInfo(ctx.getEnvironment());

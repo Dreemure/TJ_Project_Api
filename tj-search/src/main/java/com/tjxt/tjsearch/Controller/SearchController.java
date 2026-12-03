@@ -36,6 +36,7 @@ public class SearchController {
      * 热门搜索词。
      *
      * <p>无需登录：首页对所有人可见，热搜也不含用户数据（纯按销量排序）。</p>
+     * @return trending条目列表
      */
     @Operation(summary = "热门搜索词接口")
     @GetMapping("/trending")

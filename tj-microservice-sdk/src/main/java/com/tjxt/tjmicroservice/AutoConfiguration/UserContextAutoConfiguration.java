@@ -50,6 +50,7 @@ public class UserContextAutoConfiguration {
      * 注册用户上下文过滤器。
      * <p>职责：从请求头 user-info 解析用户信息，放入 Security 上下文和 UserContext。
      * <p>说明：业务服务可自定义 UserContextFilter Bean 覆盖本配置。
+     * @return 用户上下文过滤器
      */
     @Bean
     @ConditionalOnMissingBean
@@ -65,6 +66,7 @@ public class UserContextAutoConfiguration {
      * @param authProperties 白名单配置（来自 tj.auth.exclude-path）
      * @param userContextFilter 用户上下文过滤器
      * @return 配置好的 SecurityFilterChain
+     * @throws Exception 依赖服务调用或本次业务处理失败时
      */
     @Bean
     @ConditionalOnMissingBean(SecurityFilterChain.class)

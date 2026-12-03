@@ -26,6 +26,12 @@ public class ExchangeCodeController {
 
     private final IExchangeCodeService codeService;
 
+    /**
+     * 分页查询兑换码。
+     *
+     * @param query 本次查询使用的筛选条件
+     * @return 兑换编码的分页结果
+     */
     @Operation(summary = "分页查询兑换码")
     @GetMapping("/page")
     public PageDTO<ExchangeCodeVO> queryCodePage(@Valid CodeQuery query) {

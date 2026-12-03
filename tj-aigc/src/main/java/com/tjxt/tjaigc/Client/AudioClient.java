@@ -33,6 +33,13 @@ public class AudioClient {
                 .header("Authorization", "Bearer " + key);
     }
 
+    /**
+     * 向语音模型提交语音合成请求。
+     *
+     * @param text 待处理的输入文本
+     * @return 生成或读取的二进制内容
+     * @throws Exception 依赖服务调用或本次业务处理失败时
+     */
     public byte[] speech(String text) throws Exception {
         requireAudio();
         Map<String, Object> payload =
@@ -53,6 +60,14 @@ public class AudioClient {
         return send(request, HttpResponse.BodyHandlers.ofByteArray(), "speech", properties.getSpeechModel());
     }
 
+    /**
+     * 向语音模型提交音频转写请求。
+     *
+     * @param audio 传入的音频
+     * @param filename 上传文件的原始文件名
+     * @return 生成或查询得到的语音服务文本
+     * @throws Exception 依赖服务调用或本次业务处理失败时
+     */
     public String transcribe(byte[] audio, String filename) throws Exception {
         requireAudio();
         String suffix =

@@ -184,6 +184,7 @@ public class PayOrder implements Serializable {
     /**
      * 是否已支付成功。
      * <p>状态机判定统一走这里，避免业务代码里散落魔法数字。</p>
+     * @return 本次条件判断的结果
      */
     public boolean success() {
         return PayStatus.TRADE_SUCCESS.equalsValue(status);
@@ -191,6 +192,7 @@ public class PayOrder implements Serializable {
 
     /**
      * 是否已关闭（超时取消或第三方关闭）。
+     * @return 本次条件判断的结果
      */
     public boolean closed() {
         return PayStatus.TRADE_CLOSED.equalsValue(status);
@@ -198,6 +200,7 @@ public class PayOrder implements Serializable {
 
     /**
      * 是否处于"待支付"（已下单、渠道侧等待付款）。
+     * @return 本次条件判断的结果
      */
     public boolean waitBuyerPay() {
         return PayStatus.WAIT_BUYER_PAY.equalsValue(status);
@@ -205,6 +208,7 @@ public class PayOrder implements Serializable {
 
     /**
      * 是否"未提交"（支付单已建、还没成功调用渠道下单）。
+     * @return 本次条件判断的结果
      */
     public boolean notCommit() {
         return PayStatus.NOT_COMMIT.equalsValue(status);

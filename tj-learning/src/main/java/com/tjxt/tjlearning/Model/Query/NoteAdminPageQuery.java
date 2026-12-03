@@ -9,6 +9,9 @@ import org.springframework.format.annotation.DateTimeFormat;
 
 import java.time.LocalDateTime;
 
+/**
+ * 学习笔记分页查询条件。
+ */
 @EqualsAndHashCode(callSuper = true)
 @Data
 @Schema(description = "学习笔记分页查询条件")

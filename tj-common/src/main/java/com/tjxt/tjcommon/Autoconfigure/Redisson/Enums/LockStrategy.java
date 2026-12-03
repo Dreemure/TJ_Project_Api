@@ -5,6 +5,9 @@ import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import org.redisson.api.RLock;
 
 
+/**
+ * 定义获取 Redisson 锁时使用的等待策略。
+ */
 public enum LockStrategy {
     /**
      * 不重试，直接结束，返回false
@@ -62,5 +65,13 @@ public enum LockStrategy {
     },
     ;
 
+    /**
+     * 按当前获取策略尝试取得分布式锁。
+     *
+     * @param lock 传入的锁
+     * @param properties 可绑定的组件配置
+     * @return 操作成功时为 {@code true}
+     * @throws InterruptedException 等待或处理期间线程被中断时
+     */
     public abstract boolean tryLock(RLock lock, Lock properties) throws InterruptedException;
 }

@@ -25,6 +25,8 @@ public class SearchGrpcService extends SearchServiceGrpc.SearchServiceImplBase {
      *
      * <p>proto3 的 {@code repeated int64} 不接受 null，所以对 Service 返回值做一次判空
      * （返回 null 时按"空集合"处理），避免只因为一个空值就返回 INTERNAL。</p>
+     * @param request 查询课程IDby名称的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
      */
     @Override
     public void queryCoursesIdByName(QueryCoursesIdByNameRequest request,

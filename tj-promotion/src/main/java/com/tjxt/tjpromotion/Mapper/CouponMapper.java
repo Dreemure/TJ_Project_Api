@@ -25,6 +25,7 @@ public interface CouponMapper extends BaseMapper<Coupon> {
      * 已发放数量 +1；只有 {@code issue_num < total_num} 时才更新成功（防超发）。
      *
      * @return 影响行数，0 表示库存不足
+     * @param couponId 优惠券ID
      */
     @Update("UPDATE coupon SET issue_num = issue_num + 1 WHERE id = #{couponId} AND issue_num < total_num")
     int incrIssueNum(@Param("couponId") Long couponId);

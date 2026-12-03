@@ -17,12 +17,17 @@ import java.nio.charset.StandardCharsets;
  */
 public class Fastjson2MessageConverter extends AbstractMessageConverter {
 
+    /**
+     * 初始化Fastjson2消息转换器。
+     */
     public Fastjson2MessageConverter() {
         super(new MimeType("application", "json", StandardCharsets.UTF_8));
     }
 
     /**
      * 所有类型都交给 fastjson2：MQ 载荷都是 POJO / 集合 / 标量，不需要按类型挑转换器。
+     * @param clazz 目标Java类型
+     * @return 本次条件判断的结果
      */
     @Override
     protected boolean supports(@NonNull Class<?> clazz) {

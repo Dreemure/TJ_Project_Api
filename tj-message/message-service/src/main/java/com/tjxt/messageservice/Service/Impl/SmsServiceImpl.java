@@ -26,6 +26,9 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.stream.Collectors;
 
+/**
+ * 实现短信业务的查询与处理流程。
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor

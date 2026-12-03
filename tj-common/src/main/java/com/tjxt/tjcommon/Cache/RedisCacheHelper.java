@@ -32,17 +32,23 @@ import java.util.stream.Collectors;
 import java.util.zip.CRC32;
 
 /**
- * Redis JSON 缓存组件，统一处理空值墓碑、TTL 抖动和分布式重建锁。
+ * 为业务查询提供 Redis 读缓存，统一处理 Key 前缀、序列化、过期时间和并发回填。
  *
- * <p>Redis 访问异常按缓存未命中处理，调用方仍会执行数据库或远程查询，
- * 避免缓存故障直接打断只读业务；业务查询自身抛出的异常不会被缓存。</p>
+ * <p>空值墓碑记录数据不存在，命中后可直接返回空值。Redis 读取失败按未命中处理，
+ * 调用方提供的数据源查询仍可执行。数据源自己的异常会继续抛给调用方。</p>
+ *
+ * <p>关闭缓存时，带数据源回调的查询直接查源，缓存写入和失效操作跳过 Redis。</p>
  */
 @Slf4j
 public class RedisCacheHelper {
 
+    /** 缓存 JSON 中存放业务值的字段名。 */
     private static final String VALUE_FIELD = "value";
+    /** 缓存 JSON 中标记数据不存在的字段名，字段值为 {@code true} 时命中空值墓碑。 */
     private static final String TOMBSTONE_FIELD = "tombstone";
+    /** 加密缓存值的格式前缀，后面接加密后的 JSON。 */
     private static final String ENCRYPTED_CACHE_PREFIX = "TJENC1:";
+    /** 等待其他请求回填时，两次查询缓存之间的休眠间隔。 */
     private static final long POLL_INTERVAL_MILLIS = 25L;
 
     private final StringRedisTemplate redisTemplate;
@@ -50,13 +56,27 @@ public class RedisCacheHelper {
     private final CacheProperties properties;
     private final FieldEncryptionProperties encryptionProperties;
     private final SensitiveFieldCrypto fieldCrypto;
+    /** 返回普通缓存值的命中次数。 */
     private final Counter hitCounter;
+    /** 缓存读取未命中次数。同一个请求在等待回填时可能重复读取。 */
     private final Counter missCounter;
+    /** 命中空值墓碑并识别出数据不存在的次数。 */
     private final Counter tombstoneHitCounter;
+    /** 在持锁回填路径上完成数据源查询的次数。 */
     private final Counter loadCounter;
+    /** 锁失败、中断或等待回填后仍需查数据源等降级事件的次数。 */
     private final Counter fallbackCounter;
+    /** 缓存读写、内容解码和重建锁等操作发生错误的次数。 */
     private final Counter errorCounter;
 
+    /**
+     * 创建使用普通 JSON 缓存值的组件。
+     *
+     * @param redisTemplate Redis 字符串读写入口
+     * @param redissonClient 分布式重建锁客户端
+     * @param properties 缓存开关、Key 前缀、有效期和锁策略
+     * @param meterRegistry 缓存指标注册器
+     */
     public RedisCacheHelper(
             StringRedisTemplate redisTemplate,
             RedissonClient redissonClient,
@@ -66,6 +86,16 @@ public class RedisCacheHelper {
                 new FieldEncryptionProperties(), null, meterRegistry);
     }
 
+    /**
+     * 创建可按字段加密配置保护缓存值的组件，并注册读写和回源指标。
+     *
+     * @param redisTemplate Redis 字符串读写入口
+     * @param redissonClient 分布式重建锁客户端
+     * @param properties 缓存开关、Key 前缀、有效期和锁策略
+     * @param encryptionProperties 控制是否对缓存值加密
+     * @param fieldCrypto 缓存值的加解密组件，关闭加密时可以为空
+     * @param meterRegistry 缓存指标注册器
+     */
     public RedisCacheHelper(
             StringRedisTemplate redisTemplate,
             RedissonClient redissonClient,
@@ -87,13 +117,18 @@ public class RedisCacheHelper {
     }
 
     /**
-     * 单 key 读穿缓存。
+     * 查询单个业务 Key。缓存未命中时调用数据源，并在拿到重建锁后回填结果。
      *
-     * @param logicalKey 不含全局前缀的业务 key
-     * @param type       Fastjson2 反序列化类型
-     * @param ttl        正常数据有效期；传 null 使用默认值
-     * @param nullTtl    空值墓碑有效期；传 null 使用默认值，传 0 表示不缓存空值
-     * @param loader     数据源查询方法，允许返回 null
+     * <p>拿不到锁时先等其他请求回填，仍未命中则直接查数据源。</p>
+     *
+     * @param logicalKey 不含全局前缀的业务 Key
+     * @param type 缓存值的反序列化类型
+     * @param ttl 正常值有效期，传 {@code null} 使用默认值，非正数时跳过回填
+     * @param nullTtl 空值墓碑有效期，传 {@code null} 使用默认值，非正数时跳过回填
+     * @param loader 数据源查询方法，返回 {@code null} 表示数据不存在
+     * @param <T> 缓存值类型
+     * @return 查到的业务值，数据不存在时返回 {@code null}
+     * @throws RuntimeException 数据源查询抛出的运行时异常
      */
     public <T> T getOrLoad(
             String logicalKey,
@@ -154,10 +189,21 @@ public class RedisCacheHelper {
     }
 
     /**
-     * 按数字 ID 批量读穿缓存。
+     * 按 ID 批量查询缓存，把未查到的一组 ID 交给数据源批量查询。
      *
-     * <p>未命中的 ID 在同一把重建锁内交给调用方批量查询，既避免数据库 N+1，
-     * 也会为不存在的 ID 写入短 TTL 的空值墓碑。</p>
+     * <p>先过滤空 ID 并去重。命中空值墓碑的 ID 当作数据不存在，持锁回填时也会为
+     * 数据源未返回的 ID 写入空值墓碑。</p>
+     *
+     * @param ids 要查询的 ID 集合
+     * @param keyFactory 根据 ID 生成不含全局前缀的业务 Key
+     * @param type 缓存值的反序列化类型
+     * @param ttl 正常值有效期，传 {@code null} 使用默认值，非正数时跳过回填
+     * @param nullTtl 空值墓碑有效期，传 {@code null} 使用默认值，非正数时跳过回填
+     * @param loader 按给定 ID 批量查询数据源，可省略不存在的结果
+     * @param idExtractor 从查询结果提取 ID，用于匹配请求和组织返回顺序
+     * @param <T> 缓存值类型
+     * @return 按 ID 首次出现的顺序返回已找到的值
+     * @throws RuntimeException 数据源查询或提取结果 ID 时抛出的运行时异常
      */
     public <T> List<T> getOrLoadBatch(
             Collection<Long> ids,
@@ -176,7 +222,9 @@ public class RedisCacheHelper {
             return List.of();
         }
         if (!properties.isEnabled()) {
-            return loader.apply(orderedIds);
+            Map<Long, T> values = new HashMap<>();
+            indexLoaded(loader.apply(orderedIds), idExtractor, values);
+            return orderedValues(orderedIds, values);
         }
 
         Map<Long, String> idToKey = new LinkedHashMap<>();
@@ -266,10 +314,7 @@ public class RedisCacheHelper {
     }
 
     /**
-     * 批量抢锁失败时等待持锁实例重建。
-     *
-     * <p>等待期间已经出现的正常值或空值墓碑会被消费，只有超时后仍未解析的 ID
-     * 才会交给调用方回源，避免热点批量请求同时击穿到数据库。</p>
+     * 等待其他请求回填批量缓存，收集已找到的值并返回仍需查数据源的 ID。
      */
     private <T> List<Long> waitForBatchRebuild(
             Set<Long> missing,
@@ -310,10 +355,29 @@ public class RedisCacheHelper {
         return unresolved;
     }
 
+    /**
+     * 仅查询缓存。关闭读缓存时直接返回未命中。
+     *
+     * @param logicalKey 不含全局前缀的业务 Key
+     * @param type 缓存值的反序列化类型
+     * @param <T> 缓存值类型
+     * @return 区分命中、空值墓碑和未命中的查询结果
+     */
     public <T> CacheLookup<T> lookup(String logicalKey, TypeReference<T> type) {
+        if (!properties.isEnabled()) {
+            return CacheLookup.miss();
+        }
         return lookupPhysical(physicalKey(logicalKey), type);
     }
 
+    /**
+     * 把调用方已取得的值写入缓存，并按配置调整有效期。
+     *
+     * @param logicalKey 不含全局前缀的业务 Key
+     * @param value 要缓存的业务值，传 {@code null} 时写入空值墓碑
+     * @param ttl 缓存有效期，传 {@code null} 使用普通值默认 TTL，非正数时跳过写入
+     * @param <T> 缓存值类型
+     */
     public <T> void put(String logicalKey, T value, Duration ttl) {
         if (!properties.isEnabled()) {
             return;
@@ -321,6 +385,12 @@ public class RedisCacheHelper {
         store(physicalKey(logicalKey), effectiveTtl(ttl, properties.getDefaultTtl()), value);
     }
 
+    /**
+     * 缓存数据不存在的结果，避免查询同一个不存在的 Key 时反复访问数据源。
+     *
+     * @param logicalKey 不含全局前缀的业务 Key
+     * @param nullTtl 空值墓碑有效期，传 {@code null} 使用空值默认 TTL，非正数时跳过写入
+     */
     public void putNull(String logicalKey, Duration nullTtl) {
         if (!properties.isEnabled()) {
             return;
@@ -328,6 +398,11 @@ public class RedisCacheHelper {
         store(physicalKey(logicalKey), effectiveTtl(nullTtl, properties.getNullTtl()), null);
     }
 
+    /**
+     * 立即删除一个缓存 Key。Redis 删除失败时记录日志和错误指标。
+     *
+     * @param logicalKey 不含全局前缀的业务 Key
+     */
     public void evict(String logicalKey) {
         if (!properties.isEnabled()) {
             return;
@@ -341,9 +416,9 @@ public class RedisCacheHelper {
     }
 
     /**
-     * 事务提交后再删除缓存。
-     * <p>这样回滚时不会误删仍然有效的旧缓存，也避免“先删缓存、后提交数据库”
-     * 期间被其它请求重新加载成旧数据。</p>
+     * 在事务成功提交后删除一个缓存 Key。当前没有事务同步时立即删除。
+     *
+     * @param logicalKey 不含全局前缀的业务 Key
      */
     public void evictAfterCommit(String logicalKey) {
         if (!properties.isEnabled()) {
@@ -352,6 +427,12 @@ public class RedisCacheHelper {
         runAfterCommit(() -> evict(logicalKey));
     }
 
+    /**
+     * 在事务成功提交后批量删除缓存。当前没有事务同步时立即删除。
+     *
+     * @param logicalKeys 不含全局前缀且不含空元素的业务 Key 集合，空集合直接跳过
+     * @throws NullPointerException 缓存开启且集合中包含 {@code null} 元素时
+     */
     public void evictAllAfterCommit(Collection<String> logicalKeys) {
         if (!properties.isEnabled() || logicalKeys == null || logicalKeys.isEmpty()) {
             return;
@@ -360,6 +441,11 @@ public class RedisCacheHelper {
         runAfterCommit(() -> evictAll(copiedKeys));
     }
 
+    /**
+     * 立即批量删除缓存 Key。Redis 删除失败时记录日志和错误指标。
+     *
+     * @param logicalKeys 不含全局前缀的业务 Key 集合，空集合直接跳过
+     */
     public void evictAll(Collection<String> logicalKeys) {
         if (!properties.isEnabled() || logicalKeys == null || logicalKeys.isEmpty()) {
             return;
@@ -385,6 +471,7 @@ public class RedisCacheHelper {
         return value;
     }
 
+    /** 轮询其他请求的回填结果，等到超时或线程中断时按未命中处理。 */
     private <T> CacheLookup<T> waitForRebuild(String key, TypeReference<T> type) {
         long deadline = System.nanoTime() + properties.getRebuildLockWait().toNanos();
         do {
@@ -402,6 +489,7 @@ public class RedisCacheHelper {
         return CacheLookup.miss();
     }
 
+    /** 按映射的遍历顺序发起一次批量读取，并按相同顺序把 Redis 返回值对应回 ID。 */
     private <T> Map<Long, CacheLookup<T>> lookupMany(
             Map<Long, String> idToKey,
             TypeReference<T> type) {
@@ -444,6 +532,7 @@ public class RedisCacheHelper {
         }
     }
 
+    /** 识别空值墓碑或解码业务值。无法解码时尝试清除异常缓存，并返回未命中。 */
     private <T> CacheLookup<T> decode(String key, String raw, TypeReference<T> type) {
         if (raw == null) {
             return CacheLookup.miss();
@@ -471,6 +560,7 @@ public class RedisCacheHelper {
         }
     }
 
+    /** 写入带墓碑标记的 JSON，按需加密，并在同一次写入时设置有效期。 */
     private void store(String physicalKey, Duration ttl, Object value) {
         if (ttl == null || ttl.isZero() || ttl.isNegative()) {
             return;
@@ -541,6 +631,7 @@ public class RedisCacheHelper {
                 .toList();
     }
 
+    /** 优先使用业务有效期，对正数有效期加随机抖动，返回零时调用方跳过写入。 */
     private Duration effectiveTtl(Duration requested, Duration fallback) {
         Duration base = requested == null ? fallback : requested;
         if (base == null || base.isZero() || base.isNegative()) {
@@ -563,6 +654,7 @@ public class RedisCacheHelper {
         return redissonClient.getLock("lock:" + physicalKey + ":rebuild");
     }
 
+    /** 用排序后的缺失 ID 生成锁名，同一组 ID 改变传入顺序时仍使用同一把锁。 */
     private RLock batchRebuildLock(Collection<Long> ids) {
         CRC32 crc = new CRC32();
         ids.stream()

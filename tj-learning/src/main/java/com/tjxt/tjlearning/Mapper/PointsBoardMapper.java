@@ -11,5 +11,10 @@ import org.apache.ibatis.annotations.Param;
  */
 public interface PointsBoardMapper extends BaseMapper<PointsBoard> {
 
+    /**
+     * 创建积分榜单表。
+     *
+     * @param tableName 传入的表名称
+     */
     void createPointsBoardTable(@Param("tableName") String tableName);
 }

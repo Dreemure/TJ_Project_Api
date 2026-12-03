@@ -6,6 +6,9 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 
+/**
+ * 课程保存结果。
+ */
 @Data
 @Schema(description = "课程保存结果")
 @AllArgsConstructor

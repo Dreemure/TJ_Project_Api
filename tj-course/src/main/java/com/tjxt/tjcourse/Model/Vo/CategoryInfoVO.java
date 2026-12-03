@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 封装接口返回的分类信息数据。
+ */
 @Data
 public class CategoryInfoVO {
     @Schema(description = "课程分类id")

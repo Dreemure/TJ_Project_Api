@@ -48,16 +48,36 @@ public interface IRefundOrderService extends IService<RefundOrder> {
      */
     PageDTO<RefundOrder> queryRefundingOrderByPage(int pageNo, int size);
 
-    /** 查询已出结果但业务事件尚未确认发送的退款单，供补偿任务重投。 */
+    /**
+     * 查询已出结果但业务事件尚未确认发送的退款单，供补偿任务重投。
+     *
+     * @param pageNo 要查询的页码
+     * @param size 待处理的条目数
+     * @return 退款订单的分页结果
+     */
     PageDTO<RefundOrder> queryNotifyPendingByPage(int pageNo, int size);
 
-    /** 记录退款事件已发送到 RabbitMQ。 */
+    /**
+     * 记录退款事件已发送到 RabbitMQ。
+     *
+     * @param id 退款订单 ID
+     * @return 本次条件判断的结果
+     */
     boolean markNotifyDelivered(Long id);
 
-    /** 记录退款事件发送失败并增加重试次数。 */
+    /**
+     * 记录退款事件发送失败并增加重试次数。
+     *
+     * @param id 退款订单 ID
+     * @return 本次条件判断的结果
+     */
     boolean markNotifyFailed(Long id);
 
-    /** 重发退款状态事件。 */
+    /**
+     * 重发退款状态事件。
+     *
+     * @param refundOrder 传入的退款订单
+     */
     void retryNotify(RefundOrder refundOrder);
 
     /**

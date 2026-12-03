@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * DTO基础属性。
+ */
 @Data
 @Schema(description = "DTO基础属性")
 public class BaseDTO {

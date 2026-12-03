@@ -11,6 +11,9 @@ import tech.powerjob.worker.log.OmsLogger;
 
 import java.time.LocalDateTime;
 
+/**
+ * 为积分榜结果创建赛季数据表。
+ */
 @Component("createTableJob")   // Bean 名 = 控制台 processorInfo
 @RequiredArgsConstructor
 public class CreatePointsBoardTableJob implements BasicProcessor {

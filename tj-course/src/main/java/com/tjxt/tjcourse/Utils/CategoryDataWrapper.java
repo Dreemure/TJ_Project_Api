@@ -6,6 +6,9 @@ import com.tjxt.tjcourse.Model.Vo.SimpleCategoryVO;
 
 import java.util.List;
 
+/**
+ * 承载课程分类读取过程中使用的数据。
+ */
 public class CategoryDataWrapper implements TreeDataUtils.DataProcessor<SimpleCategoryVO, Category> {
 
     @Override

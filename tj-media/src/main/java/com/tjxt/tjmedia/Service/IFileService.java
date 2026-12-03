@@ -12,7 +12,19 @@ import org.springframework.web.multipart.MultipartFile;
  */
 public interface IFileService extends IService<File> {
 
+    /**
+     * 上传文件。
+     *
+     * @param file 客户端提交的上传文件
+     * @return 文件
+     */
     FileDTO uploadFile(MultipartFile file);
 
+    /**
+     * 读取文件信息。
+     *
+     * @param id 文件 ID
+     * @return 文件
+     */
     FileDTO getFileInfo(Long id);
 }

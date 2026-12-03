@@ -28,6 +28,9 @@ public class PrivilegeOptionVO implements Serializable {
     @Schema(description = "是否选中", example = "true")
     private Boolean checked;
 
+    /**
+     * 用调用方提供的数据创建权限option。
+     */
     public PrivilegeOptionVO() {
     }
 

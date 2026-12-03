@@ -19,6 +19,11 @@ public class SecurityHeadersWebFilter implements WebFilter {
 
     private final SecurityHeadersProperties properties;
 
+    /**
+     * 初始化安全响应头网页过滤器所需的依赖与配置。
+     *
+     * @param properties 可绑定的组件配置
+     */
     public SecurityHeadersWebFilter(SecurityHeadersProperties properties) {
         this.properties = properties;
     }

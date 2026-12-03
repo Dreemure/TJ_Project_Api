@@ -8,6 +8,9 @@ import tech.powerjob.worker.core.processor.ProcessResult;
 import tech.powerjob.worker.core.processor.TaskContext;
 import tech.powerjob.worker.core.processor.sdk.BasicProcessor;
 
+/**
+ * 处理定时检查并更新课程完结状态的任务。
+ */
 @Component
 @Slf4j
 public class CourseFinishedProcessor implements BasicProcessor { // PowerJob 中一个 Processor 类对应一个任务

@@ -35,6 +35,8 @@ public enum PayStatus implements BaseEnum {
     /**
      * 按数值找枚举（找不到返回 null）。
      * <p>注意与 {@link #valueOf(String)} 区分：后者按名字匹配渠道返回的字面量。</p>
+     * @param value 传入的值
+     * @return 支付状态
      */
     public static PayStatus ofValue(Integer value) {
         if (value == null) {

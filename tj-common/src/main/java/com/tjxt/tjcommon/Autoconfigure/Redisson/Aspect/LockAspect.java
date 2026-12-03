@@ -31,12 +31,21 @@ public class LockAspect {
 
     private final RedissonClient redissonClient;
 
+    /**
+     * 创建用于拦截分布式锁注解的切面。
+     *
+     * @param redissonClient 用于访问redisson的依赖
+     */
     public LockAspect(RedissonClient redissonClient) {
         this.redissonClient = redissonClient;
     }
 
     /**
      * 环绕通知：加锁 → 执行方法 → 释放锁。
+     * @param pjp 当前被拦截方法的调用上下文
+     * @param properties 可绑定的组件配置
+     * @return 本次操作返回的业务值
+     * @throws Throwable 发生该类型的底层操作失败时
      */
     @Around("@annotation(properties)")
     public Object handleLock(ProceedingJoinPoint pjp, Lock properties) throws Throwable {

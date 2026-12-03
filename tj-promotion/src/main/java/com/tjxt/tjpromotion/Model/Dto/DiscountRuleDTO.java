@@ -39,6 +39,8 @@ public class DiscountRuleDTO {
      * 由优惠券模板实体转换。
      * <p>{@code userCouponId} 取自 {@code coupon.creater}：联表查询 SQL 里写了
      * {@code uc.id AS creater}（老项目约定），没有它就只能拿到模板id，回填不了方案里的用户券id。</p>
+     * @param coupon 传入的优惠券
+     * @return 优惠规则
      */
     public static DiscountRuleDTO from(Coupon coupon) {
         if (coupon == null) {
@@ -54,17 +56,29 @@ public class DiscountRuleDTO {
                 .setSpecific(coupon.getSpecific());
     }
 
-    /** 门槛（分），null 视为 0（无门槛）。 */
+    /**
+     * 门槛（分），null 视为 0（无门槛）。
+     *
+     * @return 该计算或查询得到的数值
+     */
     public int threshold() {
         return thresholdAmount == null ? 0 : thresholdAmount;
     }
 
-    /** 折扣值（分/折扣率），null 视为 0。 */
+    /**
+     * 折扣值（分/折扣率），null 视为 0。
+     *
+     * @return 该计算或查询得到的数值
+     */
     public int value() {
         return discountValue == null ? 0 : discountValue;
     }
 
-    /** 最高优惠（分），null 视为 0（不限制）。 */
+    /**
+     * 最高优惠（分），null 视为 0（不限制）。
+     *
+     * @return 最大值优惠的统计值
+     */
     public int maxDiscount() {
         return maxDiscountAmount == null ? 0 : maxDiscountAmount;
     }

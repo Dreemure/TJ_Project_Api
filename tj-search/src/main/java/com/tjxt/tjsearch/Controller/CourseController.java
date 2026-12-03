@@ -40,7 +40,12 @@ public class CourseController {
     private final ISearchService searchService;
     private final ICourseService courseService;
 
-    /** 用户端课程搜索（分页 + 关键字高亮） */
+    /**
+     * 用户端课程搜索（分页 + 关键字高亮）
+     *
+     * @param query 分页和筛选条件
+     * @return 课程的分页结果
+     */
     @Operation(summary = "用户端课程搜索接口")
     @GetMapping("/portal")
     public PageDTO<CourseVO> queryCoursesForPortal(CoursePageQuery query){
@@ -50,6 +55,8 @@ public class CourseController {
     /**
      * 按课程名查课程id（内部接口：老项目 {@code @ApiIgnore} 不对外暴露文档，
      * 现在由 gRPC 的 {@code SearchService.QueryCoursesIdByName} 承担同类能力，HTTP 入口保留兼容）。
+     * @param keyword 搜索关键字
+     * @return 课程的 ID 集合
      */
     @Hidden
     @GetMapping("/name")
@@ -58,7 +65,11 @@ public class CourseController {
         return searchService.queryCoursesIdByName(keyword);
     }
 
-    /** 补偿接口：处理指定课程上架失败（索引没写成功）的情况 */
+    /**
+     * 补偿接口：处理指定课程上架失败（索引没写成功）的情况
+     *
+     * @param courseIds 课程id集合
+     */
     @Operation(summary = "处理指定课程上架失败的问题")
     @PostMapping("/up")
     public void handleCoursesUp(
@@ -68,7 +79,11 @@ public class CourseController {
         }
     }
 
-    /** 补偿接口：处理指定课程下架失败（索引没删干净）的情况 */
+    /**
+     * 补偿接口：处理指定课程下架失败（索引没删干净）的情况
+     *
+     * @param courseIds 课程id集合
+     */
     @Operation(summary = "处理指定课程下架失败的问题")
     @PostMapping("/down")
     public void handleCoursesDown(

@@ -45,12 +45,19 @@ public class CourseIdBloomFilter {
 
     private final StringRedisTemplate redisTemplate;
 
+    /**
+     * 初始化课程ID布隆过滤器所需的依赖与配置。
+     *
+     * @param redisTemplate 用于访问stringRedis的依赖
+     */
     public CourseIdBloomFilter(StringRedisTemplate redisTemplate) {
         this.redisTemplate = redisTemplate;
     }
 
     /**
      * 判断课程 ID 是否可能存在。Redis 故障时返回 true，让请求继续回源，避免缓存组件影响主流程。
+     * @param courseId 课程ID
+     * @return 本次条件判断的结果
      */
     public boolean mightContain(Long courseId) {
         if (courseId == null || courseId <= 0) {
@@ -74,6 +81,7 @@ public class CourseIdBloomFilter {
 
     /**
      * 将已确认存在的课程 ID 写入过滤器。布隆过滤器不支持删除，课程下架或逻辑删除不会影响正确性。
+     * @param courseId 课程ID
      */
     public void add(Long courseId) {
         if (courseId == null || courseId <= 0) {
@@ -88,6 +96,7 @@ public class CourseIdBloomFilter {
 
     /**
      * 判断过滤器是否已经完成一次全量初始化。
+     * @return 满足该校验条件时为 {@code true}
      */
     public boolean isReady() {
         try {

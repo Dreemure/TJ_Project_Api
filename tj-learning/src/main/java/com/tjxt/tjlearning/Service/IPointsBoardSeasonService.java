@@ -12,6 +12,12 @@ import java.time.LocalDateTime;
  */
 public interface IPointsBoardSeasonService extends IService<PointsBoardSeason> {
 
+    /**
+     * 按时间查询赛季。
+     *
+     * @param time 传入的时间
+     * @return 该计算或查询得到的数值
+     */
     Integer querySeasonByTime(LocalDateTime time);
 }
 

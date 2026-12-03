@@ -7,6 +7,9 @@ import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import org.hibernate.validator.constraints.Length;
 
+/**
+ * 课程视频模型。
+ */
 @Data
 @Schema(description = "课程视频模型")
 public class CourseMediaDTO {

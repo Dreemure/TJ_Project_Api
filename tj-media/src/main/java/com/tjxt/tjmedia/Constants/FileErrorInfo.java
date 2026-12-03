@@ -1,5 +1,8 @@
 package com.tjxt.tjmedia.Constants;
 
+/**
+ * 集中定义文件相关的业务错误。
+ */
 public interface FileErrorInfo {
 
     String MEDIA_NOT_EXISTS = "媒资不存在";

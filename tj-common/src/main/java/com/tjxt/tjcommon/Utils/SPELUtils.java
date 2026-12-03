@@ -85,6 +85,9 @@ public class SPELUtils {
         System.out.println(result); // 输出 tj:1
     }
 
+    /**
+     * 保存用户及其业务标识。
+     */
     @lombok.Data
     public static class User {
         private Long id = 1L;

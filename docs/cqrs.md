@@ -117,7 +117,25 @@ Service/Impl/CourseQueryServiceImpl   implements CourseQueryService
 
 ---
 
-## 8. 配置要求
+## 8. Mapper 接口如何使用 XML
 
-`mybatis-plus.mapper-locations: classpath*:/mapper/**/*.xml`（课程服务已配置）。
-写侧 MyBatis-Plus Mapper 与读侧 XML Mapper 共存，共享同一数据源与事务基础设施。
+课程服务启动时，`@MapperScan("com.tjxt.tjcourse.Mapper")` 找到 Java 接口并注册 Mapper 代理，供 Service 注入。`mybatis-plus.mapper-locations: classpath*:/mapper/**/*.xml` 找到 `resources/mapper` 下的 XML 并解析其中的 SQL。写侧 MyBatis-Plus Mapper 与读侧 XML Mapper 共享数据源和事务。 [接口扫描](../tj-course/src/main/java/com/tjxt/tjcourse/CourseApplication.java#L35) · [XML 加载配置](../docker/nacos/course-service.yaml#L38)
+
+调用 `queryMapper.selectPublishedPage(page, query)` 时，代理用 **接口全名 + 方法名** 查找已登记的 SQL。XML 中 `<mapper namespace="com.tjxt.tjcourse.Mapper.CourseQueryMapper">` 对应接口全名，`<select id="selectPublishedPage">` 对应方法名，因此登记键是 `com.tjxt.tjcourse.Mapper.CourseQueryMapper.selectPublishedPage`。 [Java Mapper](../tj-course/src/main/java/com/tjxt/tjcourse/Mapper/CourseQueryMapper.java#L31) · [SQL 定义](../tj-course/src/main/resources/mapper/CourseQueryMapper.xml#L65) · [MyBatis-Spring Mapper](https://mybatis.org/spring/mappers.html)
+
+### 查询条件怎么加进 SQL
+
+接口用 `@Param("query")` 将查询对象命名为 `query`，XML 就可以用 `query.keyword` 和 `query.firstCateId` 读取它的字段。下面是课程 Mapper 里的两个筛选条件。
+
+```xml
+<if test="query.keyword != null and query.keyword != ''">
+    AND c.name LIKE CONCAT('%', #{query.keyword}, '%')
+</if>
+<if test="query.firstCateId != null">
+    AND c.first_cate_id = #{query.firstCateId}
+</if>
+```
+
+`<if>` 相当于 MyBatis-Plus Wrapper 里「满足条件才添加筛选」的写法。传了关键词就加名称匹配，只传一级分类就只加分类筛选。`#{query.keyword}` 负责把值绑定到 SQL 的 `?` 占位符。课程查询通过 `<include refid="pageConditions"/>` 引用这组条件，同时在 `<where>` 中始终保留 `c.deleted = 0`。`<where>` 有条件时会补上 `WHERE`，也会去掉开头多余的 `AND` 或 `OR`。 [课程动态条件](../tj-course/src/main/resources/mapper/CourseQueryMapper.xml#L17) · [MyBatis 动态 SQL](https://mybatis.org/mybatis-3/dynamic-sql.html) · [参数绑定](https://mybatis.org/mybatis-3/sqlmap-xml.html#parameters)
+
+查询结果按 `resultType` 映射成 `CoursePageRow`。项目的 `CourseQueryMapperXmlTest` 会直接解析 XML，并检查登记键是否与 Java 接口匹配。 [XML 加载测试](../tj-course/src/test/java/com/tjxt/tjcourse/CourseQueryMapperXmlTest.java#L27)

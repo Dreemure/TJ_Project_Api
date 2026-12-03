@@ -16,6 +16,12 @@ public class Base32 {
     private Base32() {
     }
 
+    /**
+     * 按 Base32 格式编码输入。
+     *
+     * @param raw 传入的原始
+     * @return 生成或查询得到的base32
+     */
     public static String encode(long raw) {
         StrBuilder sb = new StrBuilder();
         while (raw != 0) {
@@ -26,6 +32,12 @@ public class Base32 {
         return sb.toString();
     }
 
+    /**
+     * 按 Base32 格式解码输入。
+     *
+     * @param code 业务编码
+     * @return 该计算或查询得到的数值
+     */
     public static long decode(String code) {
         long r = 0;
         char[] chars = code.toCharArray();
@@ -36,6 +48,12 @@ public class Base32 {
         return r;
     }
 
+    /**
+     * 按 Base32 格式编码输入。
+     *
+     * @param raw 传入的原始
+     * @return 生成或查询得到的base32
+     */
     public static String encode(byte[] raw) {
         StrBuilder sb = new StrBuilder();
         int size = 0;
@@ -71,6 +89,12 @@ public class Base32 {
         return sb.toString();
     }
 
+    /**
+     * 将 Base32 文本解码为字节数组。
+     *
+     * @param code 业务编码
+     * @return 生成或读取的二进制内容
+     */
     public static byte[] decode2Byte(String code) {
         char[] chars = code.toCharArray();
         byte[] bytes = new byte[(code.length() * 5) / 8];

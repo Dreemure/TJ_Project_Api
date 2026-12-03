@@ -5,6 +5,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+/**
+ * 积分排行榜分页查询条件。
+ */
 @EqualsAndHashCode(callSuper = true)
 @Data
 @Schema(description = "积分排行榜分页查询条件")

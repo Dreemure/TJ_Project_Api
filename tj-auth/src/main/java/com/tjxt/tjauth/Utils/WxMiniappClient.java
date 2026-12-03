@@ -57,6 +57,7 @@ public class WxMiniappClient {
      *
      * @param phoneCode {@code getPhoneNumber} 回调返回的 code
      * @throws BadRequestException 未配置凭据、微信返回错误或网络请求失败
+     * @return 生成或查询得到的手机号文本
      */
     public String exchangePhone(String phoneCode) {
         requireConfigured();
@@ -197,6 +198,9 @@ public class WxMiniappClient {
         private String unionid;
     }
 
+    /**
+     * 承载微信接口返回的访问令牌和错误信息。
+     */
     @Data
     public static class WxAccessTokenResponse {
         private String access_token;
@@ -219,6 +223,9 @@ public class WxMiniappClient {
         }
     }
 
+    /**
+     * 承载微信手机号接口返回的结果。
+     */
     @Data
     public static class WxPhoneResponse {
         private Integer errcode;
@@ -236,6 +243,9 @@ public class WxMiniappClient {
         }
     }
 
+    /**
+     * 承载微信手机号接口响应中的号码信息。
+     */
     @Data
     public static class PhoneInfo {
         private String phoneNumber;

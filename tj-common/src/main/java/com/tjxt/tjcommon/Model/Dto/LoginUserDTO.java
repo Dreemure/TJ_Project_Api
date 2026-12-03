@@ -3,6 +3,9 @@ package com.tjxt.tjcommon.Model.Dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
+/**
+ * 登录用户信息。
+ */
 @Data
 @Schema(description = "登录用户信息")
 public class LoginUserDTO {

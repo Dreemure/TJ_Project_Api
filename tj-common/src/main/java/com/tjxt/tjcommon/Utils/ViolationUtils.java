@@ -11,6 +11,12 @@ import java.util.stream.Collectors;
  **/
 public class ViolationUtils {
 
+    /**
+     * 处理处理。
+     *
+     * @param violations Bean Validation 返回的约束违规集合
+     * @param <T> 参与转换或查询的数据类型
+     */
     public static <T> void process(Set<ConstraintViolation<T>> violations) {
         if(CollUtils.isEmpty(violations)){
             return;

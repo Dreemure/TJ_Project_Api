@@ -108,6 +108,9 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
     /**
      * 申请微信小程序 JSAPI 支付，必须提供 openid。
      * <p>返回预支付单和客户端二次签名参数，不能复用扫码支付的链接结果。
+     * @param payApplyDTO 调用方传入的支付申请数据
+     * @param openId 开放 ID
+     * @return prepay响应
      */
     @Override
     @Lock(name = PayConstants.RedisKeyFormatter.PAY_APPLY, leaseTime = 3, autoUnlock = false)

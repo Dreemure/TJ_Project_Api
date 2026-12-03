@@ -3,6 +3,9 @@ package com.tjxt.messageservice.Enums;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
+/**
+ * 定义通知类型在业务中的可选值。
+ */
 @AllArgsConstructor
 @Getter
 public enum NoticeType {

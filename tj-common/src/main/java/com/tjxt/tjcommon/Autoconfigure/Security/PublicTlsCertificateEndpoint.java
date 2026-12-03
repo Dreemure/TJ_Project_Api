@@ -22,10 +22,21 @@ public class PublicTlsCertificateEndpoint {
 
     private final PublicTlsCertificateMonitor monitor;
 
+    /**
+     * 创建用于读取 TLS 证书检查结果的管理端点。
+     *
+     * @param monitor 读取或定期检查 TLS 证书的监测组件
+     */
     public PublicTlsCertificateEndpoint(PublicTlsCertificateMonitor monitor) {
         this.monitor = monitor;
     }
 
+    /**
+     * 提供公开 TLS 证书检查结果。
+     *
+     * @param refresh 是否refresh
+     * @return 本次操作汇总得到的键值结果
+     */
     @ReadOperation
     public Map<String, Object> tlsPublic(boolean refresh) {
         if (refresh) {

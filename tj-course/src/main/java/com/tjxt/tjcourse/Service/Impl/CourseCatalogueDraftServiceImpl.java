@@ -688,8 +688,8 @@ public class CourseCatalogueDraftServiceImpl extends ServiceImpl<CourseCatalogue
     /**
      * 根据课程id统计每个大章的媒资总时长
      *
-     * @param courseId
-     * @return
+     * @param courseId 要统计章节时长的课程 ID
+     * @return 待批量更新的章草稿记录，包含章 ID 和汇总后的媒资时长，没有小节时返回空列表
      */
     private List<CourseCatalogueDraft> calculateCatalogMediaDuration(Long courseId) {
         //1.查询条件

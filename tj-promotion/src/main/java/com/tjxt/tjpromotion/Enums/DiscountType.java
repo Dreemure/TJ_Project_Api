@@ -32,7 +32,12 @@ public enum DiscountType implements BaseEnum {
         this.desc = desc;
     }
 
-    /** 按数值转换折扣类型；非法值返回 null。 */
+    /**
+     * 按数值转换折扣类型；非法值返回 null。
+     *
+     * @param value 传入的值
+     * @return 优惠类型
+     */
     @JSONCreator
     public static DiscountType of(Integer value) {
         if (value == null) {

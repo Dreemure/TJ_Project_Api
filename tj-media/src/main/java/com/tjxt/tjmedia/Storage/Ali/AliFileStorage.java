@@ -16,12 +16,21 @@ import java.util.stream.Collectors;
 
 import static com.tjxt.tjmedia.Enums.FileErrorInfo.Msg.*;
 
+/**
+ * 使用阿里云对象存储实现文件操作。
+ */
 @Slf4j
 public class AliFileStorage implements IFileStorage {
 
     private final OSSClient ossClient;
     private final String bucketName;
 
+    /**
+     * 初始化阿里云文件存储所需的依赖与配置。
+     *
+     * @param aliOssClient 用于访问对象存储的依赖
+     * @param bucketName 传入的bucket名称
+     */
     public AliFileStorage(OSSClient aliOssClient, String bucketName) {
         this.ossClient = aliOssClient;
         this.bucketName = bucketName;

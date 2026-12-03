@@ -34,28 +34,44 @@ public class CartController {
 
     private final ICartService cartService;
 
-    /** 添加课程到购物车（已存在则幂等） */
+    /**
+     * 添加课程到购物车（已存在则幂等）
+     *
+     * @param cartsAddDTO 调用方传入的cartsadd数据
+     */
     @Operation(summary = "添加课程到购物车")
     @PostMapping
     public void addCourse2Cart(@Valid @RequestBody CartsAddDTO cartsAddDTO) {
         cartService.addCourse2Cart(cartsAddDTO.getCourseId());
     }
 
-    /** 获取购物车中的课程 */
+    /**
+     * 获取购物车中的课程
+     *
+     * @return 购物车列表
+     */
     @Operation(summary = "获取购物车中的课程")
     @GetMapping
     public List<CartVO> getMyCarts() {
         return cartService.getMyCarts();
     }
 
-    /** 删除指定的购物车条目 */
+    /**
+     * 删除指定的购物车条目
+     *
+     * @param id 购物车条目id
+     */
     @Operation(summary = "删除指定的购物车条目")
     @DeleteMapping("/{id}")
     public void deleteCartById(@Parameter(description = "购物车条目id") @PathVariable("id") Long id) {
         cartService.deleteCartById(id);
     }
 
-    /** 批量删除购物车条目 */
+    /**
+     * 批量删除购物车条目
+     *
+     * @param ids 购物车条目id集合
+     */
     @Operation(summary = "批量删除购物车条目")
     @DeleteMapping
     public void deleteCartByIds(@Parameter(description = "购物车条目id集合") @RequestParam("ids") List<Long> ids) {

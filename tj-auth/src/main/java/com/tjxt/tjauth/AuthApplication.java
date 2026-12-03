@@ -15,6 +15,9 @@ import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * 启动认证服务的 Spring Boot 应用。
+ */
 @MapperScan("com.tjxt.tjauth.Mapper")
 @SpringBootApplication
 @EnableScheduling
@@ -24,6 +27,11 @@ public class AuthApplication {
 
     private static final String SEPARATOR = "-".repeat(88);
 
+    /**
+     * 启动认证的 Spring Boot 应用。
+     *
+     * @param args 传给应用的命令行参数
+     */
     public static void main(String[] args) {
         ConfigurableApplicationContext ctx = SpringApplication.run(AuthApplication.class, args);
         printStartupInfo(ctx.getEnvironment());

@@ -252,6 +252,7 @@ public class SearchServiceImpl implements ISearchService {
 
     /**
      * 返回畅销课程名作为热搜词，输出纯文本，不包含高亮标签。
+     * @return trending条目列表
      */
     @Override
     public List<TrendingItemVO> queryTrendingItems() {

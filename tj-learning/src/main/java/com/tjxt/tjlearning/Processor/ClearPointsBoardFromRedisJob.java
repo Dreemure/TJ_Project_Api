@@ -12,6 +12,9 @@ import tech.powerjob.worker.log.OmsLogger;
 
 import java.time.LocalDateTime;
 
+/**
+ * 清理已处理赛季留在 Redis 中的积分榜数据。
+ */
 @Component("clearPointsBoardFromRedis")
 @RequiredArgsConstructor
 public class ClearPointsBoardFromRedisJob implements BasicProcessor {

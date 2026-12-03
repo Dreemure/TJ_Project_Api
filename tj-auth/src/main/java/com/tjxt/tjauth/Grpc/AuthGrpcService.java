@@ -25,7 +25,12 @@ public class AuthGrpcService extends AuthServiceGrpc.AuthServiceImplBase {
 
     private final IRoleService roleService;
 
-    /** 根据角色id查询角色信息（查不到时返回 RoleDTO 的默认实例，即 id=0、code/name 为空串） */
+    /**
+     * 根据角色id查询角色信息（查不到时返回 RoleDTO 的默认实例，即 id=0、code/name 为空串）
+     *
+     * @param request 查询角色byID的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void queryRoleById(QueryRoleByIdRequest request,
                               StreamObserver<com.tjxt.tjmicroservice.proto.RoleDTO> responseObserver) {
@@ -39,7 +44,12 @@ public class AuthGrpcService extends AuthServiceGrpc.AuthServiceImplBase {
         }
     }
 
-    /** 查询所有角色列表（无数据时返回空列表而不是 null，便于调用方直接遍历） */
+    /**
+     * 查询所有角色列表（无数据时返回空列表而不是 null，便于调用方直接遍历）
+     *
+     * @param request 空的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void listAllRoles(Empty request,
                              StreamObserver<ListRolesResponse> responseObserver) {

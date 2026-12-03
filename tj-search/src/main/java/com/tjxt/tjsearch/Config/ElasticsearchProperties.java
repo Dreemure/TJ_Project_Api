@@ -29,6 +29,9 @@ public class ElasticsearchProperties {
     /** TLS 配置。 */
     private Ssl ssl = new Ssl();
 
+    /**
+     * 承载SSL处理过程中的数据与约定。
+     */
     @Data
     public static class Ssl {
 

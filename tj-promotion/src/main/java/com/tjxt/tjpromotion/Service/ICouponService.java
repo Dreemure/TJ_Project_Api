@@ -32,6 +32,7 @@ public interface ICouponService extends IService<Coupon> {
      * 管理端分页查询优惠券。
      *
      * @param query 支持按 折扣类型/状态/名称 过滤，默认按创建时间倒序
+     * @return 优惠券分页的分页结果
      */
     PageDTO<CouponPageVO> queryCouponByPage(CouponQuery query);
 
@@ -44,6 +45,7 @@ public interface ICouponService extends IService<Coupon> {
 
     /**
      * 查询当前用户可领取的优惠券列表（发放中 + 手动领取），并标注是否可领/是否已领。
+     * @return 优惠券列表
      */
     List<CouponVO> queryIssuingCoupons();
 

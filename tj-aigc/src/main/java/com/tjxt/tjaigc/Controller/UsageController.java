@@ -18,12 +18,22 @@ import java.util.Map;
 public class UsageController {
     private final AiUsage usage;
 
+    /**
+     * 查询个人近七天助手用量。
+     *
+     * @return 当前用户的近期用量记录
+     */
     @Operation(summary = "查询个人近七天助手用量")
     @GetMapping
     public List<Map<String, Object>> recent() {
         return usage.recent(CurrentUser.id());
     }
 
+    /**
+     * 查询助手用量汇总。
+     *
+     * @return 服务统计的用量汇总项
+     */
     @Operation(summary = "查询助手用量汇总")
     @GetMapping("/summary")
     public List<Map<String, Object>> summary() {
@@ -31,6 +41,11 @@ public class UsageController {
         return usage.totals();
     }
 
+    /**
+     * 查询被举报的助手回复。
+     *
+     * @return 已举报的回复记录
+     */
     @Operation(summary = "查询被举报的助手回复")
     @GetMapping("/reports")
     public List<Map<String, Object>> reports() {

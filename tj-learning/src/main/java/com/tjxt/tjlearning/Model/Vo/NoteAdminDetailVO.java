@@ -6,6 +6,9 @@ import lombok.Data;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * 管理端笔记详情信息。
+ */
 @Data
 @Schema(description = "管理端笔记详情信息")
 public class NoteAdminDetailVO {

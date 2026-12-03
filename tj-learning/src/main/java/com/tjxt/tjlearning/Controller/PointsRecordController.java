@@ -24,6 +24,11 @@ public class PointsRecordController {
 
     private final IPointsRecordService pointsRecordService;
 
+    /**
+     * 查询当前用户积分今日。
+     *
+     * @return 积分statistics列表
+     */
     @Operation(description = "查询我的今日积分")
     @GetMapping("today")
     public List<PointsStatisticsVO> queryMyPointsToday(){

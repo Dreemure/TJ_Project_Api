@@ -23,6 +23,12 @@ public class InteractionReplyAdminController {
 
     private final IInteractionReplyService replyService;
 
+    /**
+     * 处理隐藏回复。
+     *
+     * @param id 问题id
+     * @param hidden 是否隐藏，true/false
+     */
     @Operation(description = "隐藏或显示评论")
     @PutMapping("/{id}/hidden/{hidden}")
     public void hiddenReply(
@@ -32,12 +38,24 @@ public class InteractionReplyAdminController {
         replyService.hiddenReply(id, hidden);
     }
 
+    /**
+     * 分页查询回复。
+     *
+     * @param pageQuery 分页和筛选条件
+     * @return 回复的分页结果
+     */
     @Operation(description = "管理端分页查询回答或评论")
     @GetMapping("page")
     public PageDTO<ReplyVO> queryReplyPage(ReplyPageQuery pageQuery){
         return replyService.queryReplyPage(pageQuery, true);
     }
 
+    /**
+     * 按指定 ID查询回复。
+     *
+     * @param id 问题id
+     * @return 回复
+     */
     @Operation(description = "管理端根据id查询回答或评论")
     @GetMapping("{id}")
     public ReplyVO queryReplyById(@Parameter(description = "问题id", example = "1") @PathVariable("id") Long id){

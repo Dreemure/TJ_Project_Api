@@ -27,6 +27,8 @@ public interface IUserInboxService extends IService<UserInbox> {
      * <p>通知任务链路（{@code NoticeTaskServiceImpl#handleTask}）已经改用下面那个带跳转目标的重载
      * （目标取自 {@code notice_task.biz_id / biz_type}）；这个签名保留给"模板驱动、确实没有业务对象"
      * 的调用方，行为与改造前一致。</p>
+     * @param noticeTemplate 用于访问通知的依赖
+     * @param users 传入的用户
      */
     void saveNoticeToInbox(NoticeTemplate noticeTemplate, List<UserDTO> users);
 
@@ -56,12 +58,25 @@ public interface IUserInboxService extends IService<UserInbox> {
      * @param content 通知内容
      * @param bizId   跳转目标的业务id，<b>null 表示没有跳转目标</b>
      * @param bizType 跳转目标的业务类型，<b>null 表示没有跳转目标</b>；与 bizId 成对使用
+     * @param bizExt 传入的业务ext
      */
     void createInboxNotice(Long userId, Integer type, String title, String content,
                           Long bizId, String bizType, String bizExt);
 
+    /**
+     * 分页读取用户的站内消息。
+     *
+     * @param query 本次查询使用的筛选条件
+     * @return 用户inbox的分页结果
+     */
     PageDTO<UserInboxDTO> queryUserInBoxesPage(UserInboxQuery query);
 
+    /**
+     * 为目标用户写入站内消息。
+     *
+     * @param userInboxFormDTO 调用方传入的用户inbox表单数据
+     * @return 该计算或查询得到的数值
+     */
     Long sentMessageToUser(UserInboxFormDTO userInboxFormDTO);
 
     /**

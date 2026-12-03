@@ -45,6 +45,7 @@ public class CourseEvaluationController {
      *
      * <p>语义是 upsert：同一用户对同一课程只有一条评价，重复提交即"改评价"
      * （表上有唯一键 {@code uk_user_course} 兜底）。评价人从 {@code UserContext} 取。</p>
+     * @param form 提交的课程评价表单信息
      */
     @Operation(summary = "提交或修改课程评价")
     @PostMapping
@@ -52,14 +53,24 @@ public class CourseEvaluationController {
         evaluationService.saveEvaluation(form);
     }
 
-    /** 分页查询某门课的评价（公开；匿名评价不返回昵称与头像） */
+    /**
+     * 分页查询某门课的评价（公开；匿名评价不返回昵称与头像）
+     *
+     * @param query 分页和筛选条件
+     * @return 课程评价的分页结果
+     */
     @Operation(summary = "分页查询课程评价")
     @GetMapping("/page")
     public PageDTO<CourseEvaluationVO> queryEvaluationPage(@Valid CourseEvaluationPageQuery query) {
         return evaluationService.queryEvaluationPage(query);
     }
 
-    /** 汇总某门课的评价：平均分 / 总数 / 好评率（由数据库聚合，不受分页影响） */
+    /**
+     * 汇总某门课的评价：平均分 / 总数 / 好评率（由数据库聚合，不受分页影响）
+     *
+     * @param courseId 课程id
+     * @return 课程评价汇总
+     */
     @Operation(summary = "查询课程评价汇总")
     @GetMapping("/summary")
     public CourseEvaluationSummaryVO queryEvaluationSummary(
@@ -73,6 +84,8 @@ public class CourseEvaluationController {
      *
      * <p>给前端判断按钮状态用（"评价课程" 还是 "修改评价"，并回填上次的内容）。
      * 没登录或没评价过都返回 {@code null} —— 这是状态查询，不是错误。</p>
+     * @param courseId 课程id
+     * @return 课程评价
      */
     @Operation(summary = "查询我的课程评价")
     @GetMapping("/mine")
@@ -82,6 +95,13 @@ public class CourseEvaluationController {
         return evaluationService.queryMyEvaluation(courseId);
     }
 
+    /**
+     * 分页查询评价下的回复。
+     *
+     * @param evaluationId 评价 ID
+     * @param query 分页和筛选条件
+     * @return 课程评价回复的分页结果
+     */
     @Operation(summary = "分页查询评价下的回复")
     @GetMapping("/{evaluationId}/replies")
     public PageDTO<CourseEvaluationReplyVO> queryReplies(
@@ -89,6 +109,12 @@ public class CourseEvaluationController {
         return evaluationService.queryReplies(evaluationId, query);
     }
 
+    /**
+     * 回复评价或回复该评价下的另一条回复。
+     *
+     * @param evaluationId 评价 ID
+     * @param form 提交的课程评价回复表单信息
+     */
     @Operation(summary = "回复评价或回复该评价下的另一条回复")
     @PostMapping("/{evaluationId}/replies")
     public void saveReply(@PathVariable("evaluationId") Long evaluationId,

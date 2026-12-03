@@ -16,12 +16,18 @@ public interface CourseTeacherDraftMapper extends BaseMapper<CourseTeacherDraft>
     String COLUMNS = "id, course_id, teacher_id, is_show, c_index, dep_id, create_time, update_time, creater, updater, deleted";
     /**
      * 根据课程id删除课程中的老师
-     * @param courseId
-     * @return
+     * @param courseId 要移除草稿教师关联的课程 ID
+     * @return 删除的草稿教师关联行数
      */
     @Delete("delete from course_teacher_draft where course_id=#{courseId}")
     int deleteByCourseId(@Param("courseId") Long courseId);
 
+    /**
+     * 从已发布课程复制教师关联到草稿。
+     *
+     * @param courseId 课程ID
+     * @return 数据库操作影响的记录行数
+     */
     @Insert("insert into course_teacher_draft (" + COLUMNS + ") (select " + COLUMNS + " from course_teacher " +
             "where course_id= #{courseId} and deleted = 0)")
     int insertFromCourseTeacher(@Param("courseId") Long courseId);

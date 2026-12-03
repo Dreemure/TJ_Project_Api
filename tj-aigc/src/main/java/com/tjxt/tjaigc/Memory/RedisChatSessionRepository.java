@@ -21,11 +21,24 @@ import java.util.Set;
 public class RedisChatSessionRepository {
     private final StringRedisTemplate redis;
 
+    /**
+     * 查找Redis对话会话。
+     *
+     * @param userId 用户ID
+     * @param sessionId 会话标识
+     * @return 对话会话
+     */
     public ChatSession find(long userId, String sessionId) {
         String value = redis.opsForValue().get(session(userId, sessionId));
         return value == null ? null : JSON.parseObject(value, ChatSession.class);
     }
 
+    /**
+     * 读取指定用户的会话 ID 集合。
+     *
+     * @param userId 用户ID
+     * @return 符合条件的Redis对话会话ID列表列表
+     */
     public Iterable<String> ids(long userId) {
         Set<String> ids = redis.opsForZSet().reverseRange(historyKey(userId), 0, 99);
         return ids == null ? List.of() : ids;

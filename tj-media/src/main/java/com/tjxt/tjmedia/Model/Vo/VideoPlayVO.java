@@ -3,6 +3,9 @@ package com.tjxt.tjmedia.Model.Vo;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
+/**
+ * 视频播放信息。
+ */
 @Data
 @Schema(description = "视频播放信息")
 public class VideoPlayVO {

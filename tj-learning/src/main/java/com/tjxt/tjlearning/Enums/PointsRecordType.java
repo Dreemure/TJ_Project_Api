@@ -6,6 +6,9 @@ import com.baomidou.mybatisplus.annotation.EnumValue;
 import com.tjxt.tjcommon.Enums.BaseEnum;
 import lombok.Getter;
 
+/**
+ * 定义积分记录类型在业务中的可选值。
+ */
 @Getter
 public enum PointsRecordType implements BaseEnum {
 
@@ -28,6 +31,12 @@ public enum PointsRecordType implements BaseEnum {
         this.maxPoints = maxPoints;
     }
 
+    /**
+     * 解析积分记录类型。
+     *
+     * @param value 传入的值
+     * @return 积分记录类型
+     */
     @JSONCreator
     public static PointsRecordType of(Integer value){
         if (value == null) {

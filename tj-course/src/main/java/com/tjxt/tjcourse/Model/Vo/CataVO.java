@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.util.List;
 
+/**
+ * 课程目录。
+ */
 @Data
 @Schema(description = "课程目录")
 public class CataVO {

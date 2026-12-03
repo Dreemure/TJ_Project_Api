@@ -50,6 +50,7 @@ public class AuthProperties {
     /**
      * 最终白名单 = 代码兜底 + 配置项（并集）。
      * <p>与 SDK 的 AutoAuthProperties#getFinalExcludePath 风格保持一致。
+     * @return 符合条件的finalexclude路径集合
      */
     public Set<String> getFinalExcludePath() {
         Set<String> result = new LinkedHashSet<>(DEFAULT_EXCLUDE_PATH);
@@ -68,6 +69,9 @@ public class AuthProperties {
     /** 路径级鉴权配置（权限表 auth:privileges）。 */
     private Privilege privilege = new Privilege();
 
+    /**
+     * 承载权限处理过程中的数据与约定。
+     */
     @Getter
     @Setter
     public static class Privilege {
@@ -86,6 +90,9 @@ public class AuthProperties {
         private Duration timeout = Duration.ofSeconds(3);
     }
 
+    /**
+     * 承载 JWT 的签发或解析配置。
+     */
     @Getter
     @Setter
     public static class Jwt {
@@ -104,6 +111,9 @@ public class AuthProperties {
         private String publicKeyPath;
     }
 
+    /**
+     * 承载JWKS处理过程中的数据与约定。
+     */
     @Getter
     @Setter
     public static class Jwks {

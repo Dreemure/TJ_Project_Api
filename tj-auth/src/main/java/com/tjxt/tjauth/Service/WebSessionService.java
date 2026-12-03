@@ -36,7 +36,13 @@ public class WebSessionService {
     private final StringRedisTemplate stringRedisTemplate;
     private final AuthProperties authProperties;
 
-    /** 创建 Web 会话，过期时间从首次登录开始计算。 */
+    /**
+     * 创建 Web 会话，过期时间从首次登录开始计算。
+     *
+     * @param user 调用方传入的登录用户数据
+     * @param admin 是否使用管理端查询范围
+     * @return 管理端会话
+     */
     public AdminSession create(LoginUserDTO user, boolean admin) {
         long now = System.currentTimeMillis();
         Duration ttl = authProperties.getJwt().getRefreshTtl();
@@ -60,7 +66,12 @@ public class WebSessionService {
         return session;
     }
 
-    /** 判断会话是否仍存在。 */
+    /**
+     * 判断会话是否仍存在。
+     *
+     * @param sessionId 会话标识
+     * @return 满足该校验条件时为 {@code true}
+     */
     public boolean isActive(String sessionId) {
         if (!StringUtils.hasText(sessionId)) {
             return false;
@@ -73,7 +84,12 @@ public class WebSessionService {
         }
     }
 
-    /** 只续期仍存在的会话，并保留首次登录时确定的到期时间。 */
+    /**
+     * 只续期仍存在的会话，并保留首次登录时确定的到期时间。
+     *
+     * @param sessionId 会话标识
+     * @return 管理端会话
+     */
     public AdminSession touch(String sessionId) {
         AdminSession session = find(sessionId);
         if (session == null) {
@@ -91,7 +107,13 @@ public class WebSessionService {
         return updated ? session : null;
     }
 
-    /** 查询某个用户仍存在的会话；顺带清理索引里的过期 ID。 */
+    /**
+     * 查询某个用户仍存在的会话；顺带清理索引里的过期 ID。
+     *
+     * @param userId 用户ID
+     * @param currentSessionId 当前会话 ID
+     * @return 管理端会话列表
+     */
     public List<AdminSessionVO> list(Long userId, String currentSessionId) {
         var ids = stringRedisTemplate.opsForSet().members(userKey(userId));
         if (ids == null || ids.isEmpty()) {
@@ -128,7 +150,13 @@ public class WebSessionService {
         return result;
     }
 
-    /** 撤销指定会话，并校验会话归属，防止跨用户删除。 */
+    /**
+     * 撤销指定会话，并校验会话归属，防止跨用户删除。
+     *
+     * @param userId 用户ID
+     * @param sessionId 会话标识
+     * @return 本次条件判断的结果
+     */
     public boolean revoke(Long userId, String sessionId) {
         AdminSession session = find(sessionId);
         if (session == null || !userId.equals(session.getUserId())) {
@@ -138,16 +166,33 @@ public class WebSessionService {
         return true;
     }
 
-    /** 撤销当前用户除当前会话外的全部会话。 */
+    /**
+     * 撤销当前用户除当前会话外的全部会话。
+     *
+     * @param userId 用户ID
+     * @param currentSessionId 当前会话 ID
+     * @return 成功撤销的会话数量
+     */
     public int revokeOthers(Long userId, String currentSessionId) {
         return revokeMatching(userId, sessionId -> !sessionId.equals(currentSessionId));
     }
 
-    /** 撤销当前用户全部会话，包括当前会话。 */
+    /**
+     * 撤销当前用户全部会话，包括当前会话。
+     *
+     * @param userId 用户ID
+     * @return 成功撤销的会话数量
+     */
     public int revokeAll(Long userId) {
         return revokeMatching(userId, ignored -> true);
     }
 
+    /**
+     * 查找网页会话。
+     *
+     * @param sessionId 会话标识
+     * @return 管理端会话
+     */
     public AdminSession find(String sessionId) {
         if (!StringUtils.hasText(sessionId)) {
             return null;

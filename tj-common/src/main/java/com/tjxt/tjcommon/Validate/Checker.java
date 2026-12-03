@@ -12,6 +12,11 @@ public interface Checker<T> {
 
     }
 
+    /**
+     * 检查校验器。
+     *
+     * @param data 要封装的业务数据
+     */
     default void check(T data){
 
     }

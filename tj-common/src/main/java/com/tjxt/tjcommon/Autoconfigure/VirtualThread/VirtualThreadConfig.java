@@ -27,7 +27,11 @@ public class VirtualThreadConfig {
     /** @Async 的兜底查找名（类型查找不唯一时 Spring 按这个名字找） */
     private static final String DEFAULT_TASK_EXECUTOR = "taskExecutor";
 
-    /** 虚拟线程执行器（固定 Bean 名称，便于 @Qualifier 注入；已内建线程上下文传递） */
+    /**
+     * 虚拟线程执行器（固定 Bean 名称，便于 @Qualifier 注入；已内建线程上下文传递）
+     *
+     * @return 执行器
+     */
     @Bean
     public Executor virtualThreadExecutor() {
         log.info("已启用虚拟线程执行器 virtualThreadExecutor（含线程上下文传递）");
@@ -38,6 +42,7 @@ public class VirtualThreadConfig {
      * 线程上下文传递装饰器。
      * <p>Boot 的执行器构建器会自动收集容器中的 TaskDecorator Bean 并应用，
      * 所以这个 Bean 就是 @Async 能拿到 requestId / UserContext 的关键。
+     * @return 任务decorator
      */
     @Bean
     public TaskDecorator threadContextTaskDecorator() {
@@ -47,6 +52,8 @@ public class VirtualThreadConfig {
     /**
      * @Async 执行器兜底：只有在容器里没有 applicationTaskExecutor 时才注册，避免与 Boot 的同名 Bean 冲突。
      * <p>正常情况（Boot 的自动配置先生效）下本 Bean 不会创建，@Async 用的是 Boot 的执行器 + 本类的装饰器。
+     * @param threadContextTaskDecorator 传入的线程上下文任务decorator
+     * @return 异步任务执行器
      */
     @Bean(name = {APPLICATION_TASK_EXECUTOR, DEFAULT_TASK_EXECUTOR})
     @ConditionalOnMissingBean(name = APPLICATION_TASK_EXECUTOR)
@@ -72,6 +79,7 @@ public class VirtualThreadConfig {
      * <p>所以这里显式补一个名为 {@code taskExecutor} 的 Bean（同样带线程上下文传递），
      * 让按名字注入 {@code taskExecutor} 的老写法继续可用；且带
      * {@code @ConditionalOnMissingBean}，若将来 Boot 又提供了同名 Bean 也不会冲突。
+     * @return 执行器
      */
     @Bean(name = DEFAULT_TASK_EXECUTOR)
     @ConditionalOnMissingBean(name = DEFAULT_TASK_EXECUTOR)

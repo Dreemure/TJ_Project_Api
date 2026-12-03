@@ -8,6 +8,9 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+/**
+ * 封装接口返回的坐标轴数据。
+ */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
@@ -36,6 +39,11 @@ public class AxisVO {
     private Double interval;
 
 
+    /**
+     * 构造最近十五天的图表坐标轴。
+     *
+     * @return 坐标轴
+     */
     public static AxisVO last15Day() {
 
         return new AxisVO(

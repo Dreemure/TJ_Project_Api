@@ -16,6 +16,11 @@ public class MarkedCallable<T> implements Callable<T> {
     private final Callable<T> delegate;
     private final ThreadContextSnapshot snapshot;
 
+    /**
+     * 包装需要保留调用来源信息的有返回值任务。
+     *
+     * @param delegate 由包装器实际执行的任务
+     */
     public MarkedCallable(Callable<T> delegate) {
         this.delegate = Objects.requireNonNull(delegate, "delegate must not be null");
         this.snapshot = ThreadContextSnapshot.capture();

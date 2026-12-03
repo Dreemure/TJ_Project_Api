@@ -5,6 +5,9 @@ import com.tjxt.tjcommon.Constants.ErrorInfo;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import lombok.Getter;
 
+/**
+ * 定义用户类型在业务中的可选值。
+ */
 @Getter
 public enum UserType implements BaseEnum{
     STAFF(1, "其他员工"),
@@ -20,6 +23,12 @@ public enum UserType implements BaseEnum{
         this.desc = desc;
     }
 
+    /**
+     * 解析用户类型。
+     *
+     * @param value 传入的值
+     * @return 用户类型
+     */
     public static UserType of(int value) {
         for (UserType type : UserType.values()) {
             if (type.getValue() == value) {

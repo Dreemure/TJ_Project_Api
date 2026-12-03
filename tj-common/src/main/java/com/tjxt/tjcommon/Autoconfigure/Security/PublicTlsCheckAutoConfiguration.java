@@ -36,12 +36,24 @@ import org.springframework.context.annotation.Bean;
 @EnableConfigurationProperties(PublicTlsCheckProperties.class)
 public class PublicTlsCheckAutoConfiguration {
 
+    /**
+     * 向 Spring 容器提供公开TLS证书monitor。
+     *
+     * @param properties 可绑定的组件配置
+     * @return 公开TLS证书monitor
+     */
     @Bean
     @ConditionalOnMissingBean
     public PublicTlsCertificateMonitor publicTlsCertificateMonitor(PublicTlsCheckProperties properties) {
         return new PublicTlsCertificateMonitor(properties);
     }
 
+    /**
+     * 向 Spring 容器提供公开TLS证书endpoint。
+     *
+     * @param monitor 读取或定期检查 TLS 证书的监测组件
+     * @return 公开TLS证书endpoint
+     */
     @Bean
     @ConditionalOnMissingBean
     public PublicTlsCertificateEndpoint publicTlsCertificateEndpoint(PublicTlsCertificateMonitor monitor) {
@@ -53,6 +65,9 @@ public class PublicTlsCheckAutoConfiguration {
      *
      * <p>只读缓存 —— 网络 I/O 在定时线程里，抓取时不做任何连接。
      * 还没测到结果时返回 -1（明确区别于 0 天）。
+     * @param monitor 读取或定期检查 TLS 证书的监测组件
+     * @param properties 可绑定的组件配置
+     * @return meterbinder
      */
     @Bean
     public MeterBinder publicTlsCertificateRemainingDaysBinder(PublicTlsCertificateMonitor monitor,

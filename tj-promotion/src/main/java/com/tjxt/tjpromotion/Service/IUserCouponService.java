@@ -44,6 +44,7 @@ public interface IUserCouponService extends IService<UserCoupon> {
      * 分页查询我的优惠券。
      *
      * @param query 状态必填，按有效期结束时间倒序
+     * @return 优惠券的分页结果
      */
     PageDTO<CouponVO> queryMyCouponPage(UserCouponQuery query);
 

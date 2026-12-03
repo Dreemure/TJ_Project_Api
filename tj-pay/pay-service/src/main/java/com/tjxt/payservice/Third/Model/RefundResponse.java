@@ -36,17 +36,29 @@ public class RefundResponse {
     /** 渠道返回的消息 */
     private String msg;
 
-    /** 是否退款成功 */
+    /**
+     * 是否退款成功
+     *
+     * @return 本次条件判断的结果
+     */
     public boolean refundSuccess() {
         return RefundStatus.SUCCESS.equalsValue(status);
     }
 
-    /** 是否退款处理中（结果未知，需要后续再查） */
+    /**
+     * 是否退款处理中（结果未知，需要后续再查）
+     *
+     * @return 本次条件判断的结果
+     */
     public boolean refunding() {
         return RefundStatus.UN_KNOWN.equalsValue(status);
     }
 
-    /** 是否退款失败 */
+    /**
+     * 是否退款失败
+     *
+     * @return 本次条件判断的结果
+     */
     public boolean refundFailed() {
         return RefundStatus.FAILED.equalsValue(status);
     }

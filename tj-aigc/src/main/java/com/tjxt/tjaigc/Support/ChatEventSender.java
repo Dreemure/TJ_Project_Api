@@ -13,6 +13,13 @@ import java.util.concurrent.CancellationException;
 public final class ChatEventSender {
     private ChatEventSender() {}
 
+    /**
+     * 将一条结构化事件发送给 SSE 客户端。
+     *
+     * @param emitter 发送事件所用的 SSE 连接
+     * @param type 传入的类型
+     * @param data 要封装的业务数据
+     */
     public static void send(SseEmitter emitter, String type, Object data) {
         try {
             String json = JSON.toJSONString(new ChatEventVO(type, data));
@@ -22,6 +29,13 @@ public final class ChatEventSender {
         }
     }
 
+    /**
+     * 尝试发送 SSE 事件并由本方法处理发送异常。
+     *
+     * @param emitter 发送事件所用的 SSE 连接
+     * @param type 传入的类型
+     * @param data 要封装的业务数据
+     */
     public static void sendQuietly(SseEmitter emitter, String type, Object data) {
         try {
             send(emitter, type, data);
@@ -30,6 +44,11 @@ public final class ChatEventSender {
         }
     }
 
+    /**
+     * 向 SSE 客户端发送心跳以维持流式连接。
+     *
+     * @param emitter 发送事件所用的 SSE 连接
+     */
     public static void heartbeat(SseEmitter emitter) {
         try {
             emitter.send(SseEmitter.event().comment("ping"));

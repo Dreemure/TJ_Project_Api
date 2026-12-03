@@ -17,6 +17,9 @@ import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 
+/**
+ * 实现前十业务的查询与处理流程。
+ */
 @Service
 @RequiredArgsConstructor
 public class ITop10ServiceImpl implements ITop10Service {

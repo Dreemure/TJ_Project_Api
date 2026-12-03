@@ -13,6 +13,12 @@ import java.util.List;
  */
 public interface NoticeTaskMapper extends BaseMapper<NoticeTask> {
 
+    /**
+     * 按任务ID查询任务目标。
+     *
+     * @param taskId 任务ID
+     * @return 任务目标的 ID 集合
+     */
     @Select("SELECT user_id FROM notice_task_target WHERE task_id = #{task_id}")
     List<Long> queryTaskTargetByTaskId(Long taskId);
 }

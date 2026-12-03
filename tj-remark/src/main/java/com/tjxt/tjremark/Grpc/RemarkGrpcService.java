@@ -28,6 +28,8 @@ public class RemarkGrpcService extends RemarkServiceGrpc.RemarkServiceImplBase {
     /**
      * 查询当前用户在指定业务类型下已点赞的 ID。
      * <p>用户身份由 gRPC 上下文传递，空类型或空入参返回空集合。
+     * @param request is业务liked的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
      */
     @Override
     public void isBizLiked(IsBizLikedRequest request,
@@ -65,6 +67,8 @@ public class RemarkGrpcService extends RemarkServiceGrpc.RemarkServiceImplBase {
     /**
      * 通过点赞 Set 的 SCARD 批量查询实时计数，不读取通知 ZSet。
      * <p>未命中的 ID 可从结果中省略，调用方按 0 处理。
+     * @param request getliked次数的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
      */
     @Override
     public void getLikedTimes(GetLikedTimesRequest request,

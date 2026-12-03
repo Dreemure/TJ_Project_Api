@@ -1,5 +1,8 @@
 package com.tjxt.tjlearning.Constants;
 
+/**
+ * 集中定义Redis业务使用的常量。
+ */
 public interface RedisConstants {
 
     /**

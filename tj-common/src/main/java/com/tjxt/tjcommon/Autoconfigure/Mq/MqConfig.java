@@ -36,6 +36,7 @@ public class MqConfig {
      * 将输入消息的 requestId 写入消费线程 MDC；缺失时生成新值。
      * <p>消息头跟着消息走(随MQ处理)，MDC 跟着当前线程走。消息重投时，消费线程会重新从消息头读取 requestId。
      * <p>仅匹配 *-in-* 通道。同步分派完成后清理当前线程的 requestId，避免线程复用串号。
+     * @return 渠道拦截器
      */
     @Bean
     @GlobalChannelInterceptor(patterns = "*-in-*")
@@ -75,6 +76,7 @@ public class MqConfig {
      * 发送端拦截器：为出站消息注入 requestId（来源：MDC，取不到则生成）。
      * <p>只写消息头、不写 MDC：它跑在调用方线程（Tomcat / 定时任务 / 消费线程）上，
      * 往这些线程的 MDC 里塞值会污染调用方后续日志，而拦截器本身没有清理时机。
+     * @return traceID渠道拦截器
      */
     @Bean
     @GlobalChannelInterceptor(patterns = "*")
@@ -88,6 +90,7 @@ public class MqConfig {
      * <p>SCSt 会把自定义 MessageConverter 插到转换器栈的最前面，因此本 Bean 会优先命中
      * {@code application/json}，让 MQ 与 HTTP 两层都用 fastjson2 编解码。</p>
      * <p>作用范围：只影响 MQ 消息体，不影响 HTTP 的 {@code HttpMessageConverter}。</p>
+     * @return 消息转换器
      */
     @Bean
     @ConditionalOnMissingBean(MessageConverter.class)
@@ -97,6 +100,9 @@ public class MqConfig {
 
     /**
      * 消息发送助手（普通/延迟/异步发送）。
+     * @param streamBridge 传入的流式bridge
+     * @param virtualThreadExecutor 传入的virtual线程执行器
+     * @return 流式消息helper
      */
     @Bean
     @ConditionalOnClass(StreamBridge.class)

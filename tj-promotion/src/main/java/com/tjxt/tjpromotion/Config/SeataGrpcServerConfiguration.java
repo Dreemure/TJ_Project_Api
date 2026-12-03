@@ -17,6 +17,11 @@ import org.springframework.grpc.server.GlobalServerInterceptor;
 @ConditionalOnProperty(name = "seata.enabled", havingValue = "true")
 public class SeataGrpcServerConfiguration {
 
+    /**
+     * 注册接收 Seata 事务上下文的 gRPC 服务端拦截器。
+     *
+     * @return server拦截器
+     */
     @Bean
     @GlobalServerInterceptor
     public ServerInterceptor seataTransactionServerInterceptor() {

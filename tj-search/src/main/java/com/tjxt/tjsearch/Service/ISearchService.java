@@ -15,19 +15,41 @@ import java.util.List;
  */
 public interface ISearchService {
 
-    /** 根据二级分类id查询课程 TopN（分类页用） */
+    /**
+     * 根据二级分类id查询课程 TopN（分类页用）
+     *
+     * @param cateLv2Id 分类lv2 ID
+     * @return 课程列表
+     */
     List<CourseVO> queryCourseByCateId(Long cateLv2Id);
 
-    /** 精品好课：按销量倒序 */
+    /**
+     * 精品好课：按销量倒序
+     *
+     * @return 课程列表
+     */
     List<CourseVO> queryBestTopN();
 
-    /** 新课推荐：按发布时间倒序 */
+    /**
+     * 新课推荐：按发布时间倒序
+     *
+     * @return 课程列表
+     */
     List<CourseVO> queryNewTopN();
 
-    /** 精品公开课：只看免费课，按销量倒序 */
+    /**
+     * 精品公开课：只看免费课，按销量倒序
+     *
+     * @return 课程列表
+     */
     List<CourseVO> queryFreeTopN();
 
-    /** 用户端课程搜索（分页 + 关键字高亮） */
+    /**
+     * 用户端课程搜索（分页 + 关键字高亮）
+     *
+     * @param query 分页和筛选条件
+     * @return 课程的分页结果
+     */
     PageDTO<CourseVO> queryCoursesForPortal(CoursePageQuery query);
 
     /**

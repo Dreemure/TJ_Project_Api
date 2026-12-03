@@ -44,6 +44,8 @@ public class PayConfig {
 
     /**
      * 支付宝客户端配置（公钥模式）。
+     * @return 阿里云支付api配置
+     * @throws AlipayApiException 发生该类型的底层操作失败时
      */
     @Bean
     public AliPayApiConfig aliPayApiConfig() throws AlipayApiException {
@@ -66,6 +68,7 @@ public class PayConfig {
 
     /**
      * 微信支付 V2 配置，并注册到 IJPay 的全局配置（{@code pushOrder} 签名时要用）。
+     * @return 微信支付api配置
      */
     @Bean
     public WxPayApiConfig wxPayApiConfig() {

@@ -16,6 +16,14 @@ import java.util.List;
  */
 public interface LearningRecordMapper extends BaseMapper<LearningRecord> {
 
+    /**
+     * 统计已学过的课程小节数。
+     *
+     * @param userId 用户 ID
+     * @param begin 传入的起始
+     * @param end 查询时间范围的结束时间
+     * @return ID与num列表
+     */
     @Select("""
             SELECT lesson_id AS id, COUNT(*) AS num
             FROM learning_record

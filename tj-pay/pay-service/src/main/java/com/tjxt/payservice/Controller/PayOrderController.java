@@ -36,6 +36,8 @@ public class PayOrderController {
      * <p>老代码在这里校验 {@code payType} 必须是扫码（NATIVE）；该校验已<b>下沉到
      * {@code IPayOrderService#applyPayOrder}</b>，原因见那里的注释（新增的 gRPC 入口
      * 不经过 Controller，校验放这里就会漏掉）。本接口的行为与老代码完全一致。</p>
+     * @param payApplyDTO 调用方传入的支付apply表单数据
+     * @return 生成或查询得到的apply支付订单文本
      */
     @PostMapping
     @Operation(summary = "扫码支付申请支付单，返回支付url地址，用于生产二维码")
@@ -45,6 +47,8 @@ public class PayOrderController {
 
     /**
      * 根据业务端订单id查询支付结果。
+     * @param bizOrderId 业务订单id
+     * @return 支付结果
      */
     @GetMapping("/{bizOrderId}/status")
     @Operation(summary = "根据业务端订单id查询支付结果")
@@ -73,6 +77,8 @@ public class PayOrderController {
      *
      * <p>表单中的 {@code openId} 由小程序 BFF 从登录账号读取。Java 服务返回
      * {@code prepayId} 和二次签名参数，BFF 组装 {@code package} 后交给小程序调起支付。</p>
+     * @param form 提交的miniapp支付表单信息
+     * @return prepay响应
      */
     @PostMapping("/mini-app")
     @Operation(summary = "小程序支付：申请支付单，返回调起支付所需参数")

@@ -32,6 +32,11 @@ public class CourseRepositoryImpl implements CourseRepository {
     /** ES 客户端（Bean 由 {@code Config/ElasticsearchConfig} 装配） */
     private final ElasticsearchClient esClient;
 
+    /**
+     * 初始化课程所需的依赖与配置。
+     *
+     * @param esClient 用于访问elasticsearch的依赖
+     */
     public CourseRepositoryImpl(ElasticsearchClient esClient) {
         this.esClient = esClient;
     }

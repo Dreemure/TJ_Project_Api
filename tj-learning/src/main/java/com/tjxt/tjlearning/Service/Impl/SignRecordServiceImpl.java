@@ -19,6 +19,9 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * 实现签到记录业务的查询与处理流程。
+ */
 @Service
 @RequiredArgsConstructor
 public class SignRecordServiceImpl implements ISignRecordService {

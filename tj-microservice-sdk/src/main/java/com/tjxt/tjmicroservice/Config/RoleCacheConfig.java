@@ -30,6 +30,7 @@ public class RoleCacheConfig {
     /**
      * 角色 Caffeine 缓存。
      * key = 角色id，value = 角色信息。
+     * @return 缓存
      */
     @Bean
     public Cache<Long, Optional<RoleDTO>> roleCaches() {

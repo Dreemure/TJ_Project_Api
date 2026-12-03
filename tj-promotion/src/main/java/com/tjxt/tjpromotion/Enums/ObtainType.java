@@ -29,7 +29,12 @@ public enum ObtainType implements BaseEnum {
         this.desc = desc;
     }
 
-    /** 按数值转换获取方式；非法值返回 null。 */
+    /**
+     * 按数值转换获取方式；非法值返回 null。
+     *
+     * @param value 传入的值
+     * @return obtain类型
+     */
     @JSONCreator
     public static ObtainType of(Integer value) {
         if (value == null) {

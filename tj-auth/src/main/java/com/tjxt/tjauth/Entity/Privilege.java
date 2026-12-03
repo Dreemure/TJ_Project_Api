@@ -88,6 +88,9 @@ public class Privilege implements Serializable {
     /** 逻辑删除，默认0 */
     private Integer deleted;
 
+    /**
+     * 初始化权限。
+     */
     public Privilege() {
     }
 

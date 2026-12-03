@@ -21,6 +21,11 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 @ConditionalOnClass(FastJsonHttpMessageConverter.class)
 public class Fastjson2Config {
 
+    /**
+     * 向 Spring 容器提供fastJSONHTTP消息转换器。
+     *
+     * @return fastJSONHTTP消息转换器
+     */
     @Bean
     @ConditionalOnMissingBean(FastJsonHttpMessageConverter.class)
     public FastJsonHttpMessageConverter fastJsonHttpMessageConverter() {

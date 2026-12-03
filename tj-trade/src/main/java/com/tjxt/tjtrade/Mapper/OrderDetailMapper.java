@@ -36,12 +36,16 @@ public interface OrderDetailMapper extends BaseMapper<OrderDetail> {
      * 按课程分组统计报名人数（id=课程id，num=人数）。
      * <p>SQL 见 {@code resources/mapper/OrderDetailMapper.xml}，条件由调用方通过
      * {@code ${ew.customSqlSegment}} 传入。</p>
+     * @param wrapper 数据库查询条件
+     * @return ID与num列表
      */
     List<IdAndNumDTO> countEnrollNumOfCourse(@Param("ew") QueryWrapper<OrderDetail> wrapper);
 
     /**
      * 按学员分组统计报名课程数（id=学员id，num=课程数）。
      * <p>SQL 见 {@code resources/mapper/OrderDetailMapper.xml}。</p>
+     * @param wrapper 数据库查询条件
+     * @return ID与num列表
      */
     List<IdAndNumDTO> countEnrollCourseOfStudent(@Param("ew") QueryWrapper<OrderDetail> wrapper);
 
@@ -50,6 +54,8 @@ public interface OrderDetailMapper extends BaseMapper<OrderDetail> {
      * <p>与老项目有一处<b>有意</b>差异：返回类型由 {@code int} 改为 {@link Integer}。
      * 老写法在"该课程一条明细都没有"时 {@code SUM()} 返回 NULL，拆箱直接 NPE；
      * 改成包装类型后由 Service 层兜底为 0。</p>
+     * @param courseId 课程ID
+     * @return real支付amount的统计值
      */
     @Select("SELECT SUM(real_pay_amount) FROM order_detail WHERE course_id = #{courseId}")
     Integer countRealPayAmountByCourseId(@Param("courseId") Long courseId);

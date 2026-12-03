@@ -23,6 +23,11 @@ public class DelayedMessageProcessor implements MessagePostProcessor {
 
     private final long delayMillis;
 
+    /**
+     * 初始化延迟消息处理器所需的依赖与配置。
+     *
+     * @param delay 传入的延迟
+     */
     public DelayedMessageProcessor(Duration delay) {
         this.delayMillis = delay.toMillis();
     }

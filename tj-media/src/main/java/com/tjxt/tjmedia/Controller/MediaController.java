@@ -28,24 +28,47 @@ public class MediaController {
 
     private final IMediaService mediaService;
 
+    /**
+     * 分页搜索已上传媒资信息。
+     *
+     * @param query 本次查询使用的筛选条件
+     * @return 媒资的分页结果
+     */
     @Operation(summary = "分页搜索已上传媒资信息")
     @GetMapping
     public PageDTO<MediaVO> queryMediaPage(MediaQuery query) {
         return mediaService.queryMediaPage(query);
     }
 
+    /**
+     * 上传视频后保存媒资信息。
+     *
+     * @param result 调用方传入的媒资上传结果数据
+     * @return 媒资
+     */
     @Operation(summary = "上传视频后保存媒资信息")
     @PostMapping
     public MediaDTO saveMedia(@RequestBody MediaUploadResultDTO result) {
         return mediaService.save(result);
     }
 
+    /**
+     * 获取上传视频的授权签名。
+     *
+     * @return 生成或查询得到的上传签名
+     */
     @Operation(summary = "获取上传视频的授权签名")
     @GetMapping("/signature/upload")
     public String getUploadSignature() {
         return mediaService.getUploadSignature();
     }
 
+    /**
+     * 获取播放视频的授权签名。
+     *
+     * @param sectionId 小节id
+     * @return 视频播放
+     */
     @Operation(summary = "获取播放视频的授权签名")
     @GetMapping("/signature/play")
     public VideoPlayVO getPlaySignature(
@@ -54,6 +77,12 @@ public class MediaController {
         return mediaService.getPlaySignatureBySectionId(sectionId);
     }
 
+    /**
+     * 管理端获取预览视频的授权签名。
+     *
+     * @param mediaId 媒资id
+     * @return 视频播放
+     */
     @Operation(summary = "管理端获取预览视频的授权签名")
     @GetMapping("/signature/preview")
     public VideoPlayVO getPreviewSignature(
@@ -62,6 +91,11 @@ public class MediaController {
         return mediaService.getPlaySignatureByMediaId(mediaId);
     }
 
+    /**
+     * 删除媒资视频。
+     *
+     * @param mediaId 媒资id
+     */
     @Operation(summary = "删除媒资视频")
     @DeleteMapping("{mediaId}")
     public void deleteMedia(
@@ -70,6 +104,11 @@ public class MediaController {
         mediaService.deleteMedia(mediaId);
     }
 
+    /**
+     * 批量删除媒资视频。
+     *
+     * @param mediaIds 媒资id集合，例如1,2,3
+     */
     @Operation(summary = "批量删除媒资视频")
     @DeleteMapping
     public void deleteMedias(

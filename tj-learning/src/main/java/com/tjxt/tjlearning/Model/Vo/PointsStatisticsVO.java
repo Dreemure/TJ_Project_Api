@@ -3,6 +3,9 @@ package com.tjxt.tjlearning.Model.Vo;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
+/**
+ * 每日积分统计实体。
+ */
 @Data
 @Schema(description = "每日积分统计实体")
 public class PointsStatisticsVO {

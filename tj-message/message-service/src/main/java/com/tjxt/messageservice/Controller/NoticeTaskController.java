@@ -24,12 +24,24 @@ public class NoticeTaskController {
 
     private final INoticeTaskService noticeTaskService;
 
+    /**
+     * 新增通知任务。
+     *
+     * @param noticeTaskFormDTO 调用方传入的通知任务表单数据
+     * @return 查询得到或新生成的标识
+     */
     @PostMapping
     @Operation(summary = "新增通知任务")
     public Long saveNoticeTask(@RequestBody NoticeTaskFormDTO noticeTaskFormDTO){
         return noticeTaskService.saveNoticeTask(noticeTaskFormDTO);
     }
 
+    /**
+     * 更新通知任务。
+     *
+     * @param noticeTaskFormDTO 调用方传入的通知任务表单数据
+     * @param id 任务id
+     */
     @PutMapping("/{id}")
     @Operation(summary = "更新通知任务")
     public void updateNoticeTask(
@@ -39,12 +51,24 @@ public class NoticeTaskController {
         noticeTaskService.updateNoticeTask(noticeTaskFormDTO);
     }
 
+    /**
+     * 查询通知任务。
+     *
+     * @param pageQuery 分页和筛选条件
+     * @return 通知任务的分页结果
+     */
     @GetMapping
     @Operation(description = "分页查询通知任务")
     public PageDTO<NoticeTaskDTO> queryNoticeTasks(NoticeTaskPageQuery pageQuery){
         return noticeTaskService.queryNoticeTasks(pageQuery);
     }
 
+    /**
+     * 根据id查询任务。
+     *
+     * @param id 任务id
+     * @return 通知任务
+     */
     @GetMapping("/{id}")
     @Operation(summary = "根据id查询任务")
     public NoticeTaskDTO queryNoticeTask(@Parameter(description = "任务id", example = "1") @PathVariable("id") Long id){

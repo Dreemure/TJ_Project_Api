@@ -3,6 +3,9 @@ package com.tjxt.tjxeam.Constats;
 import com.tjxt.tjcommon.Enums.BaseEnum;
 import lombok.Getter;
 
+/**
+ * 定义问题类型在业务中的可选值。
+ */
 @Getter
 public enum QuestionType implements BaseEnum {
 
@@ -22,6 +25,12 @@ public enum QuestionType implements BaseEnum {
     }
 
 
+    /**
+     * 解析问题类型。
+     *
+     * @param value 传入的值
+     * @return 问题类型
+     */
     public static QuestionType of(Integer value){
         if (value == null) {
             return null;
