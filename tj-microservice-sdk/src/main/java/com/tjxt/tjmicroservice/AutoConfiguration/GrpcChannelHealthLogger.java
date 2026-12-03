@@ -58,6 +58,13 @@ public class GrpcChannelHealthLogger implements ApplicationListener<ApplicationR
     private final Environment environment;
     private final GrpcClientProperties clientProperties;
 
+    /**
+     * 初始化gRPC渠道健康日志组件所需的依赖与配置。
+     *
+     * @param context 传入的上下文
+     * @param environment 用于读取 Spring 配置的环境
+     * @param clientPropertiesProvider 传入的客户端配置提供器
+     */
     public GrpcChannelHealthLogger(ApplicationContext context,
                                    Environment environment,
                                    ObjectProvider<GrpcClientProperties> clientPropertiesProvider) {

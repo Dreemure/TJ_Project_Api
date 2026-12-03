@@ -26,18 +26,35 @@ public class LearningLessonController {
 
     private final ILearningLessonService lessonService;
 
+    /**
+     * 查询当前用户课表。
+     *
+     * @param query 分页和筛选条件
+     * @return 学习课表的分页结果
+     */
     @GetMapping("/page")
     @Operation(description = "分页查询我的课表")
     public PageDTO<LearningLessonVO> queryMyLessons(PageQuery query) {
         return lessonService.queryMyLessons(query);
     }
 
+    /**
+     * 查询当前用户当前课表。
+     *
+     * @return 学习课表
+     */
     @GetMapping("/now")
     @Operation(description = "查询我正在学习的课程")
     public LearningLessonVO queryMyCurrentLesson() {
         return lessonService.queryMyCurrentLesson();
     }
 
+    /**
+     * 按课程ID查询课表。
+     *
+     * @param courseId 课程id
+     * @return 学习课表
+     */
     @GetMapping("/{courseId}")
     @Operation(description = "查询指定课程信息")
     public LearningLessonVO queryLessonByCourseId(
@@ -45,6 +62,11 @@ public class LearningLessonController {
         return lessonService.queryLessonByCourseId(courseId);
     }
 
+    /**
+     * 从学习课表移除指定课程。
+     *
+     * @param courseId 课程id
+     */
     @DeleteMapping("/{courseId}")
     @Operation(description = "删除指定课程信息")
     public void deleteCourseFromLesson(
@@ -52,6 +74,12 @@ public class LearningLessonController {
         lessonService.deleteCourseFromLesson(null, courseId);
     }
 
+    /**
+     * 按课程统计学习课表。
+     *
+     * @param courseId 课程id
+     * @return 学习课表的统计值
+     */
     @Operation(description = "统计课程学习人数")
     @GetMapping("/{courseId}/count")
     public Integer countLearningLessonByCourse(
@@ -59,6 +87,12 @@ public class LearningLessonController {
         return lessonService.countLearningLessonByCourse(courseId);
     }
 
+    /**
+     * 判断是否课表有效。
+     *
+     * @param courseId 课程id
+     * @return 该计算或查询得到的数值
+     */
     @Operation(description = "校验当前课程是否已经报名")
     @GetMapping("/{courseId}/valid")
     public Long isLessonValid(
@@ -66,12 +100,23 @@ public class LearningLessonController {
         return lessonService.isLessonValid(courseId);
     }
 
+    /**
+     * 创建学习计划。
+     *
+     * @param planDTO 调用方传入的学习计划数据
+     */
     @Operation(description = "创建学习计划")
     @PostMapping("/plans")
     public void createLearningPlans(@Valid @RequestBody LearningPlanDTO planDTO){
         lessonService.createLearningPlan(planDTO.getCourseId(), planDTO.getFreq());
     }
 
+    /**
+     * 查询当前用户计划。
+     *
+     * @param query 分页和筛选条件
+     * @return 学习计划分页
+     */
     @Operation(description = "查询我的学习计划")
     @GetMapping("/plans")
     public LearningPlanPageVO queryMyPlans(PageQuery query){

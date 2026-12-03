@@ -30,7 +30,12 @@ public enum UserCouponStatus implements BaseEnum {
         this.desc = desc;
     }
 
-    /** 按数值转换用户券状态；非法值返回 null。 */
+    /**
+     * 按数值转换用户券状态；非法值返回 null。
+     *
+     * @param value 传入的值
+     * @return 用户优惠券状态
+     */
     @JSONCreator
     public static UserCouponStatus of(Integer value) {
         if (value == null) {
@@ -44,7 +49,12 @@ public enum UserCouponStatus implements BaseEnum {
         return null;
     }
 
-    /** 按数值取描述，取不到返回空串。 */
+    /**
+     * 按数值取描述，取不到返回空串。
+     *
+     * @param value 传入的值
+     * @return 生成或查询得到的降序文本
+     */
     public static String desc(Integer value) {
         UserCouponStatus status = of(value);
         return status == null ? "" : status.desc;

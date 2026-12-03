@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 课程基本信息。
+ */
 @Data
 @Schema(description = "课程基本信息")
 public class CourseBaseInfoVO {

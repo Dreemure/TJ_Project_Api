@@ -7,6 +7,9 @@ import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 
+/**
+ * 封装与同步短信交互的客户端调用。
+ */
 @RequiredArgsConstructor
 public class SyncSmsClient {
 
@@ -21,6 +24,7 @@ public class SyncSmsClient {
      * <p><b>为什么要 catch 两种异常</b>：google 的生成的 Stub 分两类 ——
      * {@code BlockingV2Stub} 抛的是 <b>checked 的 {@link StatusException}</b>，
      * 而老的 {@code BlockingStub} 抛 {@link StatusRuntimeException}（unchecked）。两个都兜住才不会漏。</p>
+     * @param sms 调用方传入的短信信息数据
      */
     @SuppressWarnings("ResultOfMethodCallIgnored")
     public void sendMessage(SmsInfoDTO sms) {

@@ -7,6 +7,9 @@ package com.tjxt.tjpromotion.Constants;
  */
 public interface PromotionErrorInfo {
 
+    /**
+     * 集中定义促销使用的错误提示文案。
+     */
     interface Msg {
 
         /* ==================== 优惠券配置 ==================== */

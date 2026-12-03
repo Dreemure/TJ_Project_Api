@@ -51,7 +51,12 @@ public class ExamGrpcService extends ExamServiceGrpc.ExamServiceImplBase {
 
     private final IQuestionBizService bizService;
 
-    /** 批量保存题目与业务的关联信息（业务侧为"先按业务id删旧、再批量插新"，整体在一个事务里） */
+    /**
+     * 批量保存题目与业务的关联信息（业务侧为"先按业务id删旧、再批量插新"，整体在一个事务里）
+     *
+     * @param request save问题业务信息批量的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void saveQuestionBizInfoBatch(SaveQuestionBizInfoBatchRequest request,
                                          StreamObserver<Empty> responseObserver) {
@@ -69,7 +74,12 @@ public class ExamGrpcService extends ExamServiceGrpc.ExamServiceImplBase {
         }
     }
 
-    /** 根据业务id列表查询题目id列表（返回的是 bizId + questionId 的关联对） */
+    /**
+     * 根据业务id列表查询题目id列表（返回的是 bizId + questionId 的关联对）
+     *
+     * @param request 查询问题ID列表by业务ID列表的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void queryQuestionIdsByBizIds(QueryQuestionIdsByBizIdsRequest request,
                                          StreamObserver<QuestionBizList> responseObserver) {
@@ -89,7 +99,12 @@ public class ExamGrpcService extends ExamServiceGrpc.ExamServiceImplBase {
         }
     }
 
-    /** 根据业务id列表查询题目总分（bizId → score），业务侧直接用 SQL 聚合，避免把题目全量捞回来再算 */
+    /**
+     * 根据业务id列表查询题目总分（bizId → score），业务侧直接用 SQL 聚合，避免把题目全量捞回来再算
+     *
+     * @param request 查询问题分值by业务ID列表的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void queryQuestionScoresByBizIds(QueryQuestionScoresByBizIdsRequest request,
                                             StreamObserver<QueryQuestionScoresByBizIdsResponse> responseObserver) {
@@ -105,7 +120,12 @@ public class ExamGrpcService extends ExamServiceGrpc.ExamServiceImplBase {
         }
     }
 
-    /** 根据题目id列表查询题目详情（题干、选项、答案、解析等，题干与详情表在业务侧拼装） */
+    /**
+     * 根据题目id列表查询题目详情（题干、选项、答案、解析等，题干与详情表在业务侧拼装）
+     *
+     * @param request 查询问题byID列表的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void queryQuestionByIds(QueryQuestionByIdsRequest request,
                                    StreamObserver<QuestionList> responseObserver) {
@@ -136,6 +156,8 @@ public class ExamGrpcService extends ExamServiceGrpc.ExamServiceImplBase {
      *
      * <p>实现与 REST 孪生接口口径一致：{@code QuestionController#countSubjectNumOfTeacher}（GET /numOfTeacher）
      * 同样调 {@code IQuestionService#countQuestionNumOfCreater}，不会出现两套统计。</p>
+     * @param request 数量题目numof教师的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
      */
     @Override
     public void countSubjectNumOfTeacher(CountSubjectNumOfTeacherRequest request,
@@ -152,7 +174,12 @@ public class ExamGrpcService extends ExamServiceGrpc.ExamServiceImplBase {
         }
     }
 
-    /** 查询题目分数（id → 分数），供学习/考试等场景核算总分，一次可传多个题目id */
+    /**
+     * 查询题目分数（id → 分数），供学习/考试等场景核算总分，一次可传多个题目id
+     *
+     * @param request 查询问题分值的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void queryQuestionScores(QueryQuestionScoresRequest request,
                                     StreamObserver<QueryQuestionScoresResponse> responseObserver) {

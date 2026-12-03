@@ -5,6 +5,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+/**
+ * 通知模板实体。
+ */
 @EqualsAndHashCode(callSuper = true)
 @Data
 @Schema(description = "通知模板实体")

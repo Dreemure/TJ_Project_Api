@@ -41,6 +41,7 @@ public class WxMiniappProperties {
      *
      * <p>调用方应先用它判断：未配置时抛"服务端未配置微信登录"这类**说得清**的错误，
      * 而不是发一个注定失败的请求。
+     * @return 满足该校验条件时为 {@code true}
      */
     public boolean isConfigured() {
         return appid != null && !appid.isBlank()

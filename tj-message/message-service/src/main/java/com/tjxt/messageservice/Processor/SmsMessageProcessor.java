@@ -25,6 +25,7 @@ public class SmsMessageProcessor {
 
     /**
      * 收到短信发送请求就投递给短信服务。
+     * @return 消费者
      */
     @Bean
     public Consumer<SmsInfoDTO> listenSmsMessage() {

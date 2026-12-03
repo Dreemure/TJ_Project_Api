@@ -22,6 +22,12 @@ public class LearningRecordController {
 
     private final ILearningRecordService recordService;
 
+    /**
+     * 按课程查询学习记录。
+     *
+     * @param courseId 课程id
+     * @return 学习课表
+     */
     @Operation(description = "查询指定课程的学习记录")
     @GetMapping("/course/{courseId}")
     public LearningLessonDTO queryLearningRecordByCourse(
@@ -29,6 +35,11 @@ public class LearningRecordController {
         return recordService.queryLearningRecordByCourse(courseId);
     }
 
+    /**
+     * 新增学习记录。
+     *
+     * @param formDTO 调用方传入的学习记录表单数据
+     */
     @Operation(description = "提交学习记录")
     @PostMapping
     public void addLearningRecord(@RequestBody LearningRecordFormDTO formDTO){

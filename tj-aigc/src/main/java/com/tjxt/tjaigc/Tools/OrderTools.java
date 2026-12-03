@@ -20,6 +20,8 @@ public class OrderTools {
 
     /**
      * 只获取确认信息，实际下单仍由用户在页面完成。
+     * @param courseIds 课程ID集合
+     * @return JSONobject
      */
     public JSONObject prePlaceOrder(List<Long> courseIds) {
         if (courseIds == null || courseIds.isEmpty() || courseIds.size() > 10) {

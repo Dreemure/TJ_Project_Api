@@ -22,6 +22,12 @@ public class FileController {
 
     private final IFileService fileService;
 
+    /**
+     * 上传文件。
+     *
+     * @param file 文件数据
+     * @return 文件
+     */
     @Operation(summary = "上传文件")
     @PostMapping
     public FileDTO uploadFile(
@@ -29,6 +35,12 @@ public class FileController {
         return fileService.uploadFile(file);
     }
 
+    /**
+     * 获取文件信息。
+     *
+     * @param id 文件id
+     * @return 文件
+     */
     @Operation(summary = "获取文件信息")
     @GetMapping("/{id}")
     public FileDTO getFileInfo(
@@ -36,6 +48,11 @@ public class FileController {
         return fileService.getFileInfo(id);
     }
 
+    /**
+     * 删除文件。
+     *
+     * @param id 文件id
+     */
     @Operation(summary = "删除文件")
     @DeleteMapping("/{id}")
     public void deleteFileById(

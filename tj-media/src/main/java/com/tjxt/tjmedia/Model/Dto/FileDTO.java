@@ -5,6 +5,9 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 文件信息实体。
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -20,6 +23,14 @@ public class FileDTO {
     @Schema(description = "文件访问路径", example = "a.jpg")
     private String path;
 
+    /**
+     * 解析文件。
+     *
+     * @param id 文件 ID
+     * @param filename 上传文件的原始文件名
+     * @param path 传入的路径
+     * @return 文件
+     */
     public static FileDTO of(Long id, String filename, String path){
         return new FileDTO(id, filename, path);
     }

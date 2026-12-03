@@ -9,6 +9,9 @@ package com.tjxt.tjcommon.Constants;
  */
 public interface ErrorInfo {
 
+    /**
+     * 集中定义使用的错误提示文案。
+     */
     interface Msg {
         String OK = "OK";
         String INVALID_VERIFY_CODE = "验证码错误";
@@ -43,6 +46,9 @@ public interface ErrorInfo {
         String AUTH_SERVICE_UNAVAILABLE = "认证服务暂不可用，请稍后重试";
     }
 
+    /**
+     * 集中定义使用的业务错误码。
+     */
     interface Code {
         int SUCCESS = 200;
         int FAILED = 0;

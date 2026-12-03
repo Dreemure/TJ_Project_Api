@@ -39,10 +39,25 @@ public class AiUsage {
     private final MeterRegistry metrics;
     private final AiProperties properties;
 
+    /**
+     * 检查并扣减当前用户的调用次数额度。
+     *
+     * @param operation 用于区分音频与其他模型调用的操作名称
+     * @return 通过额度检查的当前用户 ID
+     * @throws BadRequestException 当前用户当天的调用额度不足时
+     */
     public long reserve(String operation) {
         return reserve(operation, 0);
     }
 
+    /**
+     * 在调用模型前检查并预留用量额度。
+     *
+     * @param operation 用于区分音频与其他模型调用的操作名称
+     * @param estimate 预估消耗的 Token 数，参与每日额度校验
+     * @return 通过额度检查的当前用户 ID
+     * @throws BadRequestException 当前用户当天的调用或 Token 额度不足时
+     */
     public long reserve(String operation, long estimate) {
         long userId = CurrentUser.id();
         LocalDate day = LocalDate.now(ZoneOffset.UTC);
@@ -58,6 +73,16 @@ public class AiUsage {
         return userId;
     }
 
+    /**
+     * 记录模型请求耗时，并按天累计用量。写入用量表失败时记录日志。
+     *
+     * @param userId 用户 ID
+     * @param operation 调用类型，用于指标和每日用量分组
+     * @param model 实际调用的模型名称，用于查找计费配置
+     * @param result 调用结果标签
+     * @param started 调用开始时由 {@code System.nanoTime()} 取得的时间
+     * @param usage 模型返回的 Token 用量，没有上报时可为空
+     */
     public void record(long userId, String operation, String model, String result, long started, JSONObject usage) {
         metrics.timer("aigc.provider.request", "operation", operation, "result", result)
                 .record(System.nanoTime() - started, TimeUnit.NANOSECONDS);
@@ -92,6 +117,12 @@ public class AiUsage {
                 .add(price.output().multiply(BigDecimal.valueOf(output))).movePointLeft(6);
     }
 
+    /**
+     * 读取指定用户近期的 AI 调用记录。
+     *
+     * @param userId 用户 ID
+     * @return 最近七天按日期、操作、模型和结果汇总的用量记录
+     */
     public List<Map<String, Object>> recent(long userId) {
         return jdbc.queryForList("""
                 SELECT usage_day AS day, operation, model, result, calls,
@@ -102,6 +133,11 @@ public class AiUsage {
                 """, userId, LocalDate.now(ZoneOffset.UTC).minusDays(6));
     }
 
+    /**
+     * 汇总所有用户最近七天的 AI 用量。
+     *
+     * @return 按日期、操作、模型和结果汇总的请求次数、Token 用量和估算费用
+     */
     public List<Map<String, Object>> totals() {
         return jdbc.queryForList("""
                 SELECT usage_day AS day, operation, model, result, SUM(calls) AS calls,
@@ -113,6 +149,11 @@ public class AiUsage {
                 """, LocalDate.now(ZoneOffset.UTC).minusDays(6));
     }
 
+    /**
+     * 查询被举报的助手回复。
+     *
+     * @return 符合条件的报表列表
+     */
     public List<Map<String, Object>> reports() {
         return jdbc.queryForList("""
                 SELECT m.message_id AS messageId, LEFT(m.content, 500) AS excerpt, s.updated_at AS updatedAt

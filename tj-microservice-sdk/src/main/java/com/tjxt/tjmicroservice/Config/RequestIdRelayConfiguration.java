@@ -30,6 +30,7 @@ public class RequestIdRelayConfiguration {
     /**
      * 全局 gRPC 客户端拦截器。
      * <p>Spring Boot gRPC Starter 会自动将它应用到所有 gRPC 客户端。
+     * @return 客户端拦截器
      */
     @Bean
     @Order

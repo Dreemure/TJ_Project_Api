@@ -34,6 +34,12 @@ public class AliConfig {
 
     /* ==================== OSS V2 客户端 ==================== */
 
+    /**
+     * 向 Spring 容器提供对象存储客户端。
+     *
+     * @param prop 组件初始化使用的阿里云配置
+     * @return 对象存储客户端
+     */
     @Bean
     @ConditionalOnProperty(prefix = "tj.platform", name = "file", havingValue = "ALI")
     public OSSClient aliOssClient(AliProperties prop) {
@@ -49,6 +55,13 @@ public class AliConfig {
                 .build();
     }
 
+    /**
+     * 向 Spring 容器提供文件存储。
+     *
+     * @param aliOssClient 用于访问对象存储的依赖
+     * @param prop 组件初始化使用的阿里云配置
+     * @return 文件存储
+     */
     @Bean
     @ConditionalOnProperty(prefix = "tj.platform", name = "file", havingValue = "ALI")
     public IFileStorage aliFileStorage(OSSClient aliOssClient, AliProperties prop) {
@@ -57,6 +70,12 @@ public class AliConfig {
 
     /* ==================== VOD V2 客户端 ==================== */
 
+    /**
+     * 向 Spring 容器提供异步客户端。
+     *
+     * @param prop 组件初始化使用的阿里云配置
+     * @return 异步客户端
+     */
     @Bean(destroyMethod = "close")
     @ConditionalOnProperty(prefix = "tj.platform", name = "media", havingValue = "ALI")
     public AsyncClient aliVodClient(AliProperties prop) {
@@ -77,6 +96,13 @@ public class AliConfig {
 
     /* ==================== 媒资存储 ==================== */
 
+    /**
+     * 向 Spring 容器提供媒资存储。
+     *
+     * @param aliVodClient 用于访问异步的依赖
+     * @param prop 组件初始化使用的阿里云配置
+     * @return 媒资存储
+     */
     @Bean
     @ConditionalOnProperty(prefix = "tj.platform", name = "media", havingValue = "ALI")
     public IMediaStorage aliMediaStorage(AsyncClient aliVodClient, AliProperties prop) {

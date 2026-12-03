@@ -32,6 +32,11 @@ public class CookieBuilder {
     private String domain;
     private final HttpServletResponse response;
 
+    /**
+     * 初始化Cookie构建器所需的依赖与配置。
+     *
+     * @param response 当前 HTTP 响应，用于设置响应头或 Cookie
+     */
     public CookieBuilder(HttpServletResponse response) {
         this.response = response;
     }

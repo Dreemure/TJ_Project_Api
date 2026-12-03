@@ -24,12 +24,24 @@ public class NoticeTemplateController {
 
     private final INoticeTemplateService noticeTemplateService;
 
+    /**
+     * 新增通知模板。
+     *
+     * @param noticeTemplateFormDTO 调用方传入的通知模板表单数据
+     * @return 查询得到或新生成的标识
+     */
     @PostMapping
     @Operation(summary = "新增通知模板")
     public Long saveNoticeTemplate(@RequestBody NoticeTemplateFormDTO noticeTemplateFormDTO){
         return noticeTemplateService.saveNoticeTemplate(noticeTemplateFormDTO);
     }
 
+    /**
+     * 更新通知模板。
+     *
+     * @param noticeTemplateFormDTO 调用方传入的通知模板表单数据
+     * @param id 模板id
+     */
     @PutMapping("/{id}")
     @Operation(summary = "更新通知模板")
     public void updateNoticeTemplate(
@@ -39,12 +51,24 @@ public class NoticeTemplateController {
         noticeTemplateService.updateNoticeTemplate(noticeTemplateFormDTO);
     }
 
+    /**
+     * 分页查询通知模板。
+     *
+     * @param pageQuery 分页和筛选条件
+     * @return 通知模板的分页结果
+     */
     @GetMapping
     @Operation(summary = "分页查询通知模板")
     public PageDTO<NoticeTemplateDTO> queryNoticeTemplates(NoticeTemplatePageQuery pageQuery){
         return noticeTemplateService.queryNoticeTemplates(pageQuery);
     }
 
+    /**
+     * 根据id查询模板。
+     *
+     * @param id 模板id
+     * @return 通知模板
+     */
     @GetMapping("/{id}")
     @Operation(summary = "根据id查询模板")
     public NoticeTemplateDTO queryNoticeTemplate(@Parameter(description = "模板id", example = "1") @PathVariable("id") Long id){

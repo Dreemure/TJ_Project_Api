@@ -4,6 +4,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
+/**
+ * 笔记信息。
+ */
 @Data
 @Schema(description = "笔记信息")
 public class NoteFormDTO {

@@ -5,6 +5,9 @@ import lombok.Getter;
 
 import java.util.Objects;
 
+/**
+ * 定义课程状态及其展示说明。
+ */
 @Getter
 @AllArgsConstructor
 public enum CourseStatus {
@@ -16,6 +19,12 @@ public enum CourseStatus {
     private final Integer status;
     private final String desc;
 
+    /**
+     * 读取课程状态的展示说明。
+     *
+     * @param status 目标或查询状态
+     * @return 生成或查询得到的降序文本
+     */
     public static String desc(Integer status) {
         for (CourseStatus courseStatus : values()) {
             if (Objects.equals(courseStatus.getStatus(), status)) {
@@ -25,6 +34,12 @@ public enum CourseStatus {
         return null;
     }
 
+    /**
+     * 判断给定值是否匹配当前课程状态。
+     *
+     * @param status 目标或查询状态
+     * @return 本次条件判断的结果
+     */
     public boolean equals(Integer status){
         return this.status.intValue() == status;
     }

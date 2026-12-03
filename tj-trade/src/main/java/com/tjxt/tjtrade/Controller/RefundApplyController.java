@@ -35,35 +35,57 @@ public class RefundApplyController {
 
     private final IRefundApplyService refundApplyService;
 
-    /** 退款申请 */
+    /**
+     * 退款申请
+     *
+     * @param refundFormDTO 调用方传入的退款表单数据
+     */
     @Operation(summary = "退款申请")
     @PostMapping
     public void applyRefund(@Valid @RequestBody RefundFormDTO refundFormDTO) {
         refundApplyService.applyRefund(refundFormDTO);
     }
 
-    /** 审批退款申请 */
+    /**
+     * 审批退款申请
+     *
+     * @param approveDTO 调用方传入的审批表单数据
+     */
     @Operation(summary = "审批退款申请")
     @PutMapping("/approval")
     public void approveRefundApply(@Valid @RequestBody ApproveFormDTO approveDTO) {
         refundApplyService.approveRefundApply(approveDTO);
     }
 
-    /** 取消退款申请 */
+    /**
+     * 取消退款申请
+     *
+     * @param cancelDTO 调用方传入的退款取消数据
+     */
     @Operation(summary = "取消退款申请")
     @PutMapping("/cancel")
     public void cancelRefundApply(@Valid @RequestBody RefundCancelDTO cancelDTO) {
         refundApplyService.cancelRefundApply(cancelDTO);
     }
 
-    /** 分页查询退款申请 */
+    /**
+     * 分页查询退款申请
+     *
+     * @param pageQuery 分页和筛选条件
+     * @return 退款申请分页结果
+     */
     @Operation(summary = "分页查询退款申请")
     @GetMapping("/page")
     public PageDTO<RefundApplyPageVO> queryRefundApplyByPage(RefundApplyPageQuery pageQuery) {
         return refundApplyService.queryRefundApplyByPage(pageQuery);
     }
 
-    /** 根据id查询退款详情 */
+    /**
+     * 根据id查询退款详情
+     *
+     * @param id 退款id
+     * @return 退款申请
+     */
     @Operation(summary = "根据id查询退款详情")
     @GetMapping("/{id}")
     public RefundApplyVO queryRefundDetailById(
@@ -71,7 +93,12 @@ public class RefundApplyController {
         return refundApplyService.queryRefundDetailById(id);
     }
 
-    /** 根据子订单id查询退款详情 */
+    /**
+     * 根据子订单id查询退款详情
+     *
+     * @param detailId 子订单id
+     * @return 退款申请
+     */
     @Operation(summary = "根据子订单id查询退款详情")
     @GetMapping("/detail/{id}")
     public RefundApplyVO queryRefundDetailByDetailId(
@@ -79,7 +106,11 @@ public class RefundApplyController {
         return refundApplyService.queryRefundDetailByDetailId(detailId);
     }
 
-    /** 查询下一个待审批的退款申请 */
+    /**
+     * 查询下一个待审批的退款申请
+     *
+     * @return 退款申请
+     */
     @Operation(summary = "查询下一个待审批的退款申请")
     @GetMapping("/next")
     public RefundApplyVO nextRefundApplyToApprove() {

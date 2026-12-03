@@ -38,6 +38,11 @@ public class ExchangeCodeServiceImpl extends ServiceImpl<ExchangeCodeMapper, Exc
 
     private final BoundValueOperations<String, String> serialOps;
 
+    /**
+     * 初始化兑换编码所需的依赖与配置。
+     *
+     * @param redisTemplate 用于访问stringRedis的依赖
+     */
     public ExchangeCodeServiceImpl(StringRedisTemplate redisTemplate) {
         this.redisTemplate = redisTemplate;
         this.serialOps = redisTemplate.boundValueOps(PromotionConstants.COUPON_CODE_SERIAL_KEY);

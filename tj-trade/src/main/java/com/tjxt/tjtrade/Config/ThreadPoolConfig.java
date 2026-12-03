@@ -18,7 +18,11 @@ import java.util.concurrent.ThreadPoolExecutor;
 @Configuration
 public class ThreadPoolConfig {
 
-    /** 退款请求异步执行器（Bean 名 sendRefundRequestExecutor，被 RefundApplyServiceImpl 按名注入） */
+    /**
+     * 退款请求异步执行器（Bean 名 sendRefundRequestExecutor，被 RefundApplyServiceImpl 按名注入）
+     *
+     * @return 线程pool任务执行器
+     */
     @Bean
     public ThreadPoolTaskExecutor sendRefundRequestExecutor() {
         ThreadPoolTaskExecutor refundExecutor = new ThreadPoolTaskExecutor();

@@ -3,6 +3,9 @@ package com.tjxt.tjcourse.Model.Dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
+/**
+ * 课程视频保存模型。
+ */
 @Data
 @Schema(description = "课程视频保存模型")
 public class CourseMediaSaveDTO {

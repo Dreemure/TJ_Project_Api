@@ -23,6 +23,12 @@ public class WebSessionVerifier {
 
     private final ReactiveStringRedisTemplate redisTemplate;
 
+    /**
+     * 校验网页端登录会话是否仍有效。
+     *
+     * @param user 调用方传入的登录用户数据
+     * @return 会话仍有效时为 {@code true}
+     */
     public Mono<Boolean> isActive(LoginUserDTO user) {
         if (!StringUtils.hasText(user.getSessionId()) || user.getAuthenticatedAt() == null) {
             return Mono.just(false);

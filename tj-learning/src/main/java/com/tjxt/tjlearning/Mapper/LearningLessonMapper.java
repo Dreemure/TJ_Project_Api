@@ -12,6 +12,12 @@ import org.apache.ibatis.annotations.Select;
  */
 public interface LearningLessonMapper extends BaseMapper<LearningLesson> {
 
+    /**
+     * 查询指定范围内的学习计划统计数据。
+     *
+     * @param userId 用户ID
+     * @return 该计算或查询得到的数值
+     */
     @Select("""
             SELECT COALESCE(SUM(week_freq), 0)
             FROM learning_lesson

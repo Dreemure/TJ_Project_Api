@@ -58,7 +58,12 @@ public class UserGrpcClient {
         }
     }
 
-    /** 根据微信 openid 查询用户id，查不到或调用失败时返回 null。 */
+    /**
+     * 根据微信 openid 查询用户id，查不到或调用失败时返回 null。
+     *
+     * @param openid 微信OpenID
+     * @return 查询得到或新生成的标识
+     */
     public Long exchangeUserIdWithWxOpenid(String openid) {
         try {
             ExchangeUserIdWithWxOpenidResponse response = stub.exchangeUserIdWithWxOpenid(
@@ -70,7 +75,13 @@ public class UserGrpcClient {
         }
     }
 
-    /** 将微信 openid 绑定到学生账号，失败时抛出 RPC 异常给调用方处理。 */
+    /**
+     * 将微信 openid 绑定到学生账号，失败时抛出 RPC 异常给调用方处理。
+     *
+     * @param userId 用户ID
+     * @param openid 微信OpenID
+     * @param unionid 微信UnionID
+     */
     public void bindWxOpenid(Long userId, String openid, String unionid) {
         try {
             stub.bindWxOpenid(BindWxOpenidRequest.newBuilder()

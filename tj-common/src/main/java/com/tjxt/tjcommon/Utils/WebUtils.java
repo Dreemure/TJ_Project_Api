@@ -128,7 +128,7 @@ public class WebUtils {
      * 获取请求地址中的请求参数组装成 key1=value1&key2=value2
      * 如果key对应多个值，中间使用逗号隔开例如 key1对应value1，key2对应value2，value3， key1=value1&key2=value2,value3
      *
-     * @param request
+     * @param request 提供参数映射的当前 Servlet 请求
      * @return 返回拼接字符串
      */
     public static String getParameters(HttpServletRequest request) {
@@ -140,8 +140,9 @@ public class WebUtils {
      * 获取请求地址中的请求参数组装成 key1=value1&key2=value2
      * 如果key对应多个值，中间使用逗号隔开例如 key1对应value1，key2对应value2，value3， key1=value1&key2=value2,value3
      *
-     * @param queries
-     * @return
+     * @param queries 参数名与参数值的映射，支持字符串数组和集合
+     * @return 以 {@code &} 分隔的参数字符串，同名参数的多个值以逗号分隔，无可拼接参数时返回空串
+     * @param <T> 参与转换或查询的数据类型
      */
     public  static <T> String getParameters(final Map<String, T> queries) {
         var buffer = new StringBuilder();
@@ -164,8 +165,8 @@ public class WebUtils {
     /**
      * 获取请求url中的uri
      *
-     * @param url
-     * @return
+     * @param url 待解析的 URL 或路径
+     * @return 提取出的请求路径，输入为空时返回 {@code null}
      */
     public static String getUri(String url){
         if (url == null || url.isEmpty()) {

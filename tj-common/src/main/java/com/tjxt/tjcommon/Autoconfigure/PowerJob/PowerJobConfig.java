@@ -16,6 +16,9 @@ import tech.powerjob.worker.core.processor.sdk.BasicProcessor;
 import java.util.Arrays;
 import java.util.List;
 
+/**
+ * 装配 PowerJob 任务执行器所需的组件。
+ */
 @Slf4j
 @Configuration
 @ConditionalOnClass({PowerJobSpringWorker.class, BasicProcessor.class})

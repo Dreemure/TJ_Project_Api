@@ -13,6 +13,9 @@ import tech.powerjob.worker.core.processor.sdk.MapProcessor;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * 执行通知任务任务。
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor

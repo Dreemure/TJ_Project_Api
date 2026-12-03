@@ -27,6 +27,11 @@ public class CategoryCache {
 
     private final CourseGrpcClient courseGrpcClient;
 
+    /**
+     * 读取课程分类的 ID 与详情映射。
+     *
+     * @return 包含分类basic的映射
+     */
     public Map<Long, CategoryBasicDTO> getCategoryMap() {
         Map<Long, CategoryBasicDTO> cached = categoryCaches.getIfPresent("CATEGORY");
         if (cached != null) {
@@ -45,6 +50,12 @@ public class CategoryCache {
         return loaded;
     }
 
+    /**
+     * 读取请求的课程分类名称。
+     *
+     * @param ids 待处理的ID集合
+     * @return 生成或查询得到的分类names文本
+     */
     public String getCategoryNames(List<Long> ids) {
         if (ids == null || ids.isEmpty()) return "";
         // 1.读取分类缓存
@@ -58,6 +69,12 @@ public class CategoryCache {
         return sb.deleteCharAt(sb.length() - 1).toString();
     }
 
+    /**
+     * 读取分类名称列表。
+     *
+     * @param ids 待处理的ID集合
+     * @return 符合条件的分类名称列表列表
+     */
     public List<String> getCategoryNameList(List<Long> ids) {
         if (ids == null || ids.isEmpty()) {
             return CollUtils.emptyList();
@@ -73,6 +90,12 @@ public class CategoryCache {
         return list;
     }
 
+    /**
+     * 按 ID 批量读取课程分类。
+     *
+     * @param ids 待处理的ID集合
+     * @return 分类basic列表
+     */
     public List<CategoryBasicDTO> queryCategoryByIds(List<Long> ids) {
         if (ids == null || ids.isEmpty()) {
             return CollUtils.emptyList();
@@ -83,6 +106,12 @@ public class CategoryCache {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * 批量查找三级课程分类的名称。
+     *
+     * @param lv3Ids lv3 ID 集合
+     * @return 符合条件的课程分类名称列表
+     */
     public List<String> getNameByLv3Ids(List<Long> lv3Ids) {
         Map<Long, CategoryBasicDTO> map = getCategoryMap();
         List<String> list = new ArrayList<>(lv3Ids.size());
@@ -95,6 +124,12 @@ public class CategoryCache {
         return list;
     }
 
+    /**
+     * 按 ID 查找三级课程分类的名称。
+     *
+     * @param lv3Id lv3 ID
+     * @return 生成或查询得到的课程分类名称文本
+     */
     public String getNameByLv3Id(Long lv3Id) {
         Map<Long, CategoryBasicDTO> map = getCategoryMap();
         CategoryBasicDTO lv3 = map.get(lv3Id);

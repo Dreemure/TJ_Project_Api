@@ -20,6 +20,11 @@ import org.springframework.web.bind.annotation.*;
 public class CapabilityController {
     private final AiProperties properties;
 
+    /**
+     * 查询助手功能启用状态。
+     *
+     * @return 当前环境支持的学习助手功能及其启用状态
+     */
     @Operation(summary = "查询助手功能启用状态")
     @GetMapping("/capabilities")
     public AiCapabilitiesVO capabilities() {

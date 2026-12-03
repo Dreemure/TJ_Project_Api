@@ -44,6 +44,8 @@ public class AccountController {
 
     /**
      * 前台登录。
+     * @param loginFormDTO 调用方传入的登录表单数据
+     * @return 生成或查询得到的账号文本
      */
     @Operation(summary = "登录并获取token")
     @PostMapping("/login")
@@ -53,6 +55,8 @@ public class AccountController {
 
     /**
      * 管理端登录。
+     * @param loginFormDTO 调用方传入的登录表单数据
+     * @return 生成或查询得到的管理端登录文本
      */
     @Operation(summary = "管理端登录并获取token")
     @PostMapping("/admin/login")
@@ -64,6 +68,8 @@ public class AccountController {
      * Java 侧微信登录入口，保留作学习参考。
      * <p>code 登录要求先绑定 openid，手机号登录由服务端获取 access_token 换取手机号；刷新令牌走 Cookie。
      * <p>当前小程序登录使用 BFF，详见 docs/miniapp-login.md。
+     * @param form 提交的微信登录表单信息
+     * @return 生成或查询得到的微信登录文本
      */
     @Operation(summary = "小程序登录并获取token")
     @PostMapping("/wx/login")
@@ -71,7 +77,12 @@ public class AccountController {
         return accountService.wxLogin(form);
     }
 
-    /** 已登录学生绑定微信，之后可直接使用 code 登录。 */
+    /**
+     * 已登录学生绑定微信，之后可直接使用 code 登录。
+     *
+     * @param form 提交的微信登录表单信息
+     * @param user 调用方传入的登录用户数据
+     */
     @Operation(summary = "绑定微信小程序账号")
     @PostMapping("/wx/bind")
     public void bindWx(@RequestBody WxLoginFormDTO form,
@@ -84,6 +95,7 @@ public class AccountController {
 
     /**
      * 登出。
+     * @param user 调用方传入的登录用户数据
      */
     @Operation(summary = "退出登录")
     @PostMapping("/logout")
@@ -91,12 +103,23 @@ public class AccountController {
         accountService.logout(AuthConstants.LOGIN_SCOPE_USER, user);
     }
 
+    /**
+     * 退出管理端登录。
+     *
+     * @param user 调用方传入的登录用户数据
+     */
     @Operation(summary = "退出管理端登录")
     @PostMapping("/admin/logout")
     public void logoutAdmin(@AuthenticationPrincipal LoginUserDTO user) {
         accountService.logout(AuthConstants.LOGIN_SCOPE_ADMIN, user);
     }
 
+    /**
+     * 用学生端续期凭证刷新登录令牌。
+     *
+     * @param studentToken 传入的student令牌
+     * @return 生成或查询得到的用户令牌
+     */
     @Operation(summary = "前台刷新token")
     @PostMapping("/refresh")
     public String refreshUserToken(
@@ -107,6 +130,12 @@ public class AccountController {
         return accountService.refreshToken(decode(studentToken), false);
     }
 
+    /**
+     * 用管理端续期凭证刷新登录令牌。
+     *
+     * @param adminToken 传入的管理端令牌
+     * @return 生成或查询得到的管理端令牌
+     */
     @Operation(summary = "管理端刷新token")
     @PostMapping("/admin/refresh")
     public String refreshAdminToken(
@@ -117,6 +146,12 @@ public class AccountController {
         return accountService.refreshToken(decode(adminToken), true);
     }
 
+    /**
+     * 查询当前管理员的在线会话。
+     *
+     * @param user 调用方传入的登录用户数据
+     * @return 管理端会话列表
+     */
     @Operation(summary = "查询当前管理员的在线会话")
     @GetMapping("/admin/sessions")
     public List<AdminSessionVO> adminSessions(@AuthenticationPrincipal LoginUserDTO user) {
@@ -124,6 +159,12 @@ public class AccountController {
         return adminSessionService.list(user.getUserId(), user.getSessionId());
     }
 
+    /**
+     * 撤销指定管理端会话。
+     *
+     * @param sessionId 会话标识
+     * @param user 调用方传入的登录用户数据
+     */
     @Operation(summary = "撤销指定管理端会话")
     @DeleteMapping("/admin/sessions/{sessionId}")
     public void revokeAdminSession(@PathVariable("sessionId") String sessionId,
@@ -138,6 +179,12 @@ public class AccountController {
         }
     }
 
+    /**
+     * 撤销同一管理员的其他登录会话。
+     *
+     * @param user 调用方传入的登录用户数据
+     * @return 本次撤销的其他登录会话数量
+     */
     @Operation(summary = "退出其他管理端设备")
     @DeleteMapping("/admin/sessions/others")
     public int revokeOtherAdminSessions(@AuthenticationPrincipal LoginUserDTO user) {
@@ -145,6 +192,12 @@ public class AccountController {
         return adminSessionService.revokeOthers(user.getUserId(), user.getSessionId());
     }
 
+    /**
+     * 撤销当前管理员的全部登录会话。
+     *
+     * @param user 调用方传入的登录用户数据
+     * @return 本次撤销的登录会话数量
+     */
     @Operation(summary = "退出全部管理端设备")
     @DeleteMapping("/admin/sessions")
     public int revokeAllAdminSessions(@AuthenticationPrincipal LoginUserDTO user) {

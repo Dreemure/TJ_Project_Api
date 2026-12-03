@@ -4,6 +4,9 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import java.util.Objects;
 
+/**
+ * 定义经营统计指标的类型与展示信息。
+ */
 @Getter
 @AllArgsConstructor
 public enum DataTypeEnum {
@@ -24,6 +27,12 @@ public enum DataTypeEnum {
     private String unit;
     private String axisType;
 
+    /**
+     * 按标识查找数据指标类型。
+     *
+     * @param type 传入的类型
+     * @return 数据类型枚举
+     */
     public static DataTypeEnum get(Integer type){
         for (DataTypeEnum dataTypeEnum : values()){
             if (Objects.equals(dataTypeEnum.getType(), type)) {
@@ -33,10 +42,20 @@ public enum DataTypeEnum {
         return NULL;
     }
 
+    /**
+     * 返回指标名称与展示单位。
+     *
+     * @return 生成或查询得到的名称with单位文本
+     */
     public String nameWithUnit(){
         return String.format("%s (%s)", name, unit);
     }
 
+    /**
+     * 输出数据指标枚举的展示信息。
+     *
+     * @param args 传给应用的命令行参数
+     */
     public static void main(String[] args) {
         System.out.println(DataTypeEnum.ORDER_AMOUNT.nameWithUnit());
     }

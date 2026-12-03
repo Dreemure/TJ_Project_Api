@@ -19,12 +19,25 @@ import java.util.List;
  */
 public interface IPayService {
 
-    /** 查询可用（status=1）的支付渠道列表 */
+    /**
+     * 查询可用（status=1）的支付渠道列表
+     *
+     * @return 支付渠道列表
+     */
     List<PayChannelVO> queryPayChannels();
 
-    /** 发起支付：返回支付二维码/跳转 url */
+    /**
+     * 发起支付：返回支付二维码/跳转 url
+     *
+     * @param payApply 调用方传入的支付apply表单数据
+     * @return 生成或查询得到的apply支付订单文本
+     */
     String applyPayOrder(PayApplyFormDTO payApply);
 
-    /** 延迟消息回调：查询支付结果，未支付则重新投递延迟消息，档位耗尽则取消订单 */
+    /**
+     * 延迟消息回调：查询支付结果，未支付则重新投递延迟消息，档位耗尽则取消订单
+     *
+     * @param message 供调用方识别失败或说明情况的消息
+     */
     void queryPayResult(OrderDelayQueryDTO message);
 }

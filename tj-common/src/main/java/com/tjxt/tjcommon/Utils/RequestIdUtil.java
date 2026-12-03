@@ -29,6 +29,7 @@ public final class RequestIdUtil {
     /**
      * 生成一个新的 requestId（32 位无横线 UUID）。
      * <p>全项目只有这一处生成 requestId，保证日志、响应体、消息头里的格式完全一致。
+     * @return 生成或查询得到的generate文本
      */
     public static String generate() {
         return UUID.fastUUID().toString(true);

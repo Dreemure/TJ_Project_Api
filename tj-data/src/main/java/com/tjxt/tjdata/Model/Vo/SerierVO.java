@@ -7,6 +7,9 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+/**
+ * 封装接口返回的图表序列数据。
+ */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor

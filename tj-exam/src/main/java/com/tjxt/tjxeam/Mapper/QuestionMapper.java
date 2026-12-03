@@ -18,8 +18,21 @@ import java.util.List;
  */
 public interface QuestionMapper extends BaseMapper<Question> {
 
+    /**
+     * 统计指定创建人维护的题库题目数量。
+     *
+     * @param createrIds 创建人 ID 集合
+     * @return ID与num列表
+     */
     List<IdAndNumDTO> countQuestionOfCreater(@Param("createrIds") List<Long> createrIds);
 
+    /**
+     * 按用量分页读取问题。
+     *
+     * @param page 分页参数或已查出的分页对象
+     * @param filters 限定候选题目的筛选条件
+     * @return 问题的分页结果
+     */
     @Select("""
             SELECT q.*, COALESCE(ref.num, 0) AS use_times
             FROM question q

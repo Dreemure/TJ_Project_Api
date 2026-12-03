@@ -31,6 +31,7 @@ public class LessonChangeListener {
 
     /**
      * 订单支付成功：把已购课程加入学员课表。
+     * @return 消费者
      */
     @Bean
     public Consumer<OrderBasicDTO> listenLessonPay() {
@@ -50,6 +51,7 @@ public class LessonChangeListener {
 
     /**
      * 订单退款成功：把课程从学员课表移除。
+     * @return 消费者
      */
     @Bean
     public Consumer<OrderBasicDTO> listenLessonRefund() {

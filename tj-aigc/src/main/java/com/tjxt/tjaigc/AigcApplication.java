@@ -12,6 +12,11 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 @SpringBootApplication
 @EnableConfigurationProperties(AiProperties.class)
 public class AigcApplication {
+    /**
+     * 启动学习助手的 Spring Boot 应用。
+     *
+     * @param args 传给应用的命令行参数
+     */
     public static void main(String[] args) {
         SpringApplication.run(AigcApplication.class, args);
     }

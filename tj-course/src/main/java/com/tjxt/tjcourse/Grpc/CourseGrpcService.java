@@ -53,7 +53,12 @@ public class CourseGrpcService extends CourseServiceGrpc.CourseServiceImplBase {
 
     private final ICategoryService categoryService;
 
-    /** 根据目录id列表批量查询目录信息（供笔记、评论等场景回显"第几章第几节"） */
+    /**
+     * 根据目录id列表批量查询目录信息（供笔记、评论等场景回显"第几章第几节"）
+     *
+     * @param request 批量查询目录的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void batchQueryCatalogue(BatchQueryCatalogueRequest request,
                                     StreamObserver<CataSimpleInfoList> responseObserver) {
@@ -74,7 +79,12 @@ public class CourseGrpcService extends CourseServiceGrpc.CourseServiceImplBase {
         }
     }
 
-    /** 获取全部分类的基础信息（id、名称、父id），SDK 的 CategoryCache 靠它缓存分类树 */
+    /**
+     * 获取全部分类的基础信息（id、名称、父id），SDK 的 CategoryCache 靠它缓存分类树
+     *
+     * @param request 空的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void getAllOfOneLevel(Empty request,
                                  StreamObserver<CategoryBasicResponse> responseObserver) {
@@ -93,7 +103,12 @@ public class CourseGrpcService extends CourseServiceGrpc.CourseServiceImplBase {
         }
     }
 
-    /** 根据老师id列表统计其负责的课程数与出题数 */
+    /**
+     * 根据老师id列表统计其负责的课程数与出题数
+     *
+     * @param request 信息by教师ID列表的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void infoByTeacherIds(InfoByTeacherIdsRequest request,
                                  StreamObserver<SubNumAndCourseNumList> responseObserver) {
@@ -120,7 +135,12 @@ public class CourseGrpcService extends CourseServiceGrpc.CourseServiceImplBase {
         }
     }
 
-    /** 根据小节id获取小节对应的课程id、媒资id与免费试看信息 */
+    /**
+     * 根据小节id获取小节对应的课程id、媒资id与免费试看信息
+     *
+     * @param request 小节信息的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void sectionInfo(SectionInfoRequest request,
                             StreamObserver<com.tjxt.tjmicroservice.proto.SectionInfoDTO> responseObserver) {
@@ -135,7 +155,12 @@ public class CourseGrpcService extends CourseServiceGrpc.CourseServiceImplBase {
         }
     }
 
-    /** 根据媒资id列表统计每个媒资被课程目录引用的次数（媒资服务删文件前的引用校验） */
+    /**
+     * 根据媒资id列表统计每个媒资被课程目录引用的次数（媒资服务删文件前的引用校验）
+     *
+     * @param request 媒资用户信息的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void mediaUserInfo(MediaUserInfoRequest request,
                               StreamObserver<MediaQuoteList> responseObserver) {
@@ -156,7 +181,12 @@ public class CourseGrpcService extends CourseServiceGrpc.CourseServiceImplBase {
         }
     }
 
-    /** 根据课程id查询上架入索引库所需的课程信息 */
+    /**
+     * 根据课程id查询上架入索引库所需的课程信息
+     *
+     * @param request get搜索信息的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void getSearchInfo(GetSearchInfoRequest request,
                               StreamObserver<com.tjxt.tjmicroservice.proto.CourseSearchDTO> responseObserver) {
@@ -172,7 +202,12 @@ public class CourseGrpcService extends CourseServiceGrpc.CourseServiceImplBase {
         }
     }
 
-    /** 根据课程id获取课程基本信息，可选带出目录与教师数据（学习服务判断课程有效性时用） */
+    /**
+     * 根据课程id获取课程基本信息，可选带出目录与教师数据（学习服务判断课程有效性时用）
+     *
+     * @param request get课程信息byID的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void getCourseInfoById(GetCourseInfoByIdRequest request,
                                   StreamObserver<com.tjxt.tjmicroservice.proto.CourseFullInfoDTO> responseObserver) {
@@ -188,7 +223,12 @@ public class CourseGrpcService extends CourseServiceGrpc.CourseServiceImplBase {
         }
     }
 
-    /** 根据课程id列表批量查询课程简要信息（学习服务、评论服务回显课程名/封面等） */
+    /**
+     * 根据课程id列表批量查询课程简要信息（学习服务、评论服务回显课程名/封面等）
+     *
+     * @param request get简要信息列表的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void getSimpleInfoList(GetSimpleInfoListRequest request,
                                   StreamObserver<CourseSimpleInfoList> responseObserver) {

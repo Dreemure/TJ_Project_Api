@@ -71,6 +71,7 @@ public class UserController {
      * 更新用户信息。
      *
      * @param userDTO 用户信息
+     * @param id 用户id
      */
     @Operation(summary = "更新用户信息")
     @PutMapping("/{id}")
@@ -257,6 +258,7 @@ public class UserController {
      * <p><b>为什么不需要额外做防刷</b>：{@code sendVerifyCode} 在 TTL（5 分钟）内已有验证码时
      * 会复用旧码、不再重复发短信，天然按"手机号 + 5 分钟"限流。若要更严（例如按 IP 限流、
      * 图形验证码），应在网关或本接口前置一层，而不是改 {@code ICodeService}。</p>
+     * @param phone 手机号
      */
     @Operation(summary = "发送短信验证码")
     @PostMapping("/verify-code")

@@ -91,6 +91,9 @@ public class SignProperties {
      *
      * <p>顺序：先看方法（OPTIONS 预检请求必须放行，否则跨域直接失效），
      * 再看排除表，最后看包含表。</p>
+     * @param path 传入的路径
+     * @param method 要匹配的 HTTP 请求方法
+     * @return 本次条件判断的结果
      */
     public boolean shouldVerify(String path, HttpMethod method) {
         if (!enabled) {

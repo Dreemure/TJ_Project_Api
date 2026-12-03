@@ -8,6 +8,9 @@ import lombok.experimental.Accessors;
 
 import java.time.LocalDateTime;
 
+/**
+ * 映射数据库中的课程评价回复记录。
+ */
 @Data
 @Accessors(chain = true)
 @TableName("course_evaluation_reply")

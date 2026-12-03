@@ -52,6 +52,7 @@ public class CourseSimpleInfoDTO {
 
     /**
      * 获取课程的三级分类id列表（不参与 JSON 序列化）。
+     * @return 分类的 ID 集合
      */
     @JSONField(serialize = false, deserialize = false)
     public List<Long> getCategoryIds() {

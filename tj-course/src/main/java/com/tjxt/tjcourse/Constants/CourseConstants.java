@@ -1,9 +1,15 @@
 package com.tjxt.tjcourse.Constants;
 
+/**
+ * 集中定义课程业务使用的常量。
+ */
 public class CourseConstants {
     public static final long CATEGORY_ROOT = 0;
 
     //课程章节
+    /**
+     * 定义课程编辑流程使用的步骤常量。
+     */
     public class CourseStep {
         public static final int BASE_INFO = 1; //基本信息
         public static final int CATALOGUE = 2; //目录
@@ -13,6 +19,9 @@ public class CourseConstants {
     }
 
     //目录类型
+    /**
+     * 定义课程目录节点类型。
+     */
     public class CataType{
         public static final int CHAPTER = 1; //章
         public static final int SECTION = 2; //节

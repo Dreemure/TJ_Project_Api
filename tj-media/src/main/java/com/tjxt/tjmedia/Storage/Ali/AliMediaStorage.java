@@ -93,6 +93,12 @@ public class AliMediaStorage implements IMediaStorage {
      */
     private static final String VOD_STATUS_TRANSCODING = "Transcoding";
 
+    /**
+     * 初始化阿里云媒资存储所需的依赖与配置。
+     *
+     * @param vodClient 用于访问异步的依赖
+     * @param properties 可绑定的组件配置
+     */
     public AliMediaStorage(AsyncClient vodClient, AliProperties properties) {
         this.vodClient = vodClient;
         this.properties = properties;

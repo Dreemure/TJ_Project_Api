@@ -23,6 +23,9 @@ import java.util.concurrent.DelayQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
+/**
+ * 暂存学习进度并处理延迟写库。
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -35,16 +38,25 @@ public class LearningRecordDelayTaskHandler {
     private final static String RECORD_KEY_TEMPLATE = "learning:record:{}";
     private static volatile boolean begin = true;
     private final static Executor es = Executors.newFixedThreadPool(4);
+    /**
+     * 初始化学习记录延迟任务处理器。
+     */
     @PostConstruct
     public void init(){
         CompletableFuture.runAsync(this::handleDelayTask, es);
     }
+    /**
+     * 释放学习记录延迟任务处理器。
+     */
     @PreDestroy
     public void destroy(){
         begin = false;
         log.debug("延迟任务停止执行！");
     }
 
+    /**
+     * 处理延迟任务。
+     */
     public void handleDelayTask(){
         while (begin) {
             try {
@@ -78,6 +90,11 @@ public class LearningRecordDelayTaskHandler {
         }
     }
 
+    /**
+     * 新增学习记录任务。
+     *
+     * @param record 传入的记录
+     */
     public void addLearningRecordTask(LearningRecord record){
         // 1.添加数据到Redis缓存
         writeRecordCache(record);
@@ -85,6 +102,11 @@ public class LearningRecordDelayTaskHandler {
         // queue.add(new DelayTask<>(new RecordTaskData(record), Duration.ofSeconds(20)));
     }
 
+    /**
+     * 暂存待写入数据库的学习进度。
+     *
+     * @param record 传入的记录
+     */
     public void writeRecordCache(LearningRecord record) {
         log.debug("更新学习记录的缓存数据");
         try {
@@ -100,6 +122,13 @@ public class LearningRecordDelayTaskHandler {
         }
     }
 
+    /**
+     * 查询尚未汇总到数据库的学习进度。
+     *
+     * @param lessonId 课表记录ID
+     * @param sectionId 小节ID
+     * @return 学习记录
+     */
     public LearningRecord readRecordCache(Long lessonId, Long sectionId){
         try {
             // 1.读取Redis数据
@@ -116,6 +145,12 @@ public class LearningRecordDelayTaskHandler {
         }
     }
 
+    /**
+     * 删除对应的学习进度缓存。
+     *
+     * @param lessonId 课表记录ID
+     * @param sectionId 小节ID
+     */
     public void cleanRecordCache(Long lessonId, Long sectionId){
         // 删除数据
         String key = StringUtils.format(RECORD_KEY_TEMPLATE, lessonId);

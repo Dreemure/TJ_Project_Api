@@ -23,6 +23,7 @@ public class PromotionMqHandler {
     /**
      * 监听领券/兑换消息并落库。
      * <p>对应老项目的 {@code PromotionMqHandler#listenCouponReceiveMessage}。</p>
+     * @return 消费者
      */
     @Bean
     public Consumer<UserCouponDTO> listenCouponReceive() {

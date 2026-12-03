@@ -1,5 +1,8 @@
 package com.tjxt.tjxeam.Constats;
 
+/**
+ * 集中定义题库相关的业务错误。
+ */
 public interface ExamErrorInfo {
 
     String QUESTION_NOT_EXISTS = "题目不存在";

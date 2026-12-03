@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.util.Map;
 
+/**
+ * 承载短信发送参数。
+ */
 @Data
 @Schema(description = "短信发送参数")
 public class SmsInfoDTO {

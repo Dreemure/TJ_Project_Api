@@ -24,12 +24,24 @@ public class SmsThirdPlatformController {
 
     private final ISmsThirdPlatformService smsThirdPlatformService;
 
+    /**
+     * 新增短信平台信息。
+     *
+     * @param smsThirdPlatformDTO 调用方传入的短信第三方平台表单数据
+     * @return 查询得到或新生成的标识
+     */
     @PostMapping
     @Operation(summary = "新增短信平台信息")
     public Long saveSmsThirdPlatform(@RequestBody SmsThirdPlatformFormDTO smsThirdPlatformDTO){
         return smsThirdPlatformService.saveSmsThirdPlatform(smsThirdPlatformDTO);
     }
 
+    /**
+     * 更新短信平台信息。
+     *
+     * @param smsThirdPlatformDTO 调用方传入的短信第三方平台表单数据
+     * @param id 短信平台id
+     */
     @PutMapping("/{id}")
     @Operation(summary = "更新短信平台信息")
     public void updateSmsThirdPlatform(
@@ -39,12 +51,24 @@ public class SmsThirdPlatformController {
         smsThirdPlatformService.updateSmsThirdPlatform(smsThirdPlatformDTO);
     }
 
+    /**
+     * 分页查询短信平台信息。
+     *
+     * @param pageQuery 分页和筛选条件
+     * @return 短信第三方平台的分页结果
+     */
     @GetMapping
     @Operation(summary = "分页查询短信平台信息")
     public PageDTO<SmsThirdPlatformDTO> querySmsThirdPlatforms(SmsThirdPlatformPageQuery pageQuery){
         return smsThirdPlatformService.querySmsThirdPlatforms(pageQuery);
     }
 
+    /**
+     * 根据id查询短信平台信息。
+     *
+     * @param id 短信平台id
+     * @return 短信第三方平台
+     */
     @GetMapping("/{id}")
     @Operation(summary = "根据id查询短信平台信息")
     public SmsThirdPlatformDTO querySmsThirdPlatform(

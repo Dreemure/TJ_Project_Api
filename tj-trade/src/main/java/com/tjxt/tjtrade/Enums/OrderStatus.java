@@ -43,7 +43,12 @@ public enum OrderStatus implements BaseEnum {
         return null;
     }
 
-    /** 按值取描述；无匹配返回 null（与老项目一致） */
+    /**
+     * 按值取描述；无匹配返回 null（与老项目一致）
+     *
+     * @param value 传入的值
+     * @return 生成或查询得到的降序文本
+     */
     public static String desc(Integer value) {
         OrderStatus status = of(value);
         if (status == null) {
@@ -52,7 +57,12 @@ public enum OrderStatus implements BaseEnum {
         return status.getDesc();
     }
 
-    /** 按值取进度节点名；无匹配返回 null */
+    /**
+     * 按值取进度节点名；无匹配返回 null
+     *
+     * @param value 传入的值
+     * @return 生成或查询得到的进度文本
+     */
     public static String progress(Integer value) {
         OrderStatus status = of(value);
         if (status == null) {
@@ -61,7 +71,12 @@ public enum OrderStatus implements BaseEnum {
         return status.getProgressName();
     }
 
-    /** 只有"已支付"的订单允许申请退款 */
+    /**
+     * 只有"已支付"的订单允许申请退款
+     *
+     * @param value 传入的值
+     * @return 本次条件判断的结果
+     */
     public static boolean canRefund(Integer value) {
         return PAYED.equalsValue(value);
     }

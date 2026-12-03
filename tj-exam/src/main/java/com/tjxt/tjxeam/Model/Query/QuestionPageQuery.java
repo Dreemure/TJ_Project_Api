@@ -7,6 +7,9 @@ import lombok.EqualsAndHashCode;
 
 import java.util.List;
 
+/**
+ * 题目分页查询条件。
+ */
 @EqualsAndHashCode(callSuper = true)
 @Data
 @Schema(description = "题目分页查询条件")

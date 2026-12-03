@@ -22,6 +22,12 @@ import java.util.List;
 @SuppressWarnings("all")
 public class CheckerAspect {
 
+    /**
+     * 在进入业务方法前调用配置的参数校验器。
+     *
+     * @param joinPoint 传入的拼接积分
+     * @param paramChecker 传入的参数校验器
+     */
     @Before("@annotation(paramChecker)")
     public void before(JoinPoint joinPoint, ParamChecker paramChecker) {
         Object[] args = joinPoint.getArgs();

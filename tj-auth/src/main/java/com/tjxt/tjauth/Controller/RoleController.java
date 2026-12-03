@@ -39,6 +39,7 @@ public class RoleController {
     /**
      * 查询全部角色，包含内置角色与自定义角色。
      * 注：@GetMapping 指定了 "/list"，映射为 GET /roles/list。
+     * @return 角色列表
      */
     @Operation(summary = "查询员工角色列表")
     @PreAuthorize("hasAuthority('role:view')")
@@ -56,6 +57,7 @@ public class RoleController {
     /**
      * 查询自定义角色列表，用于员工分配角色。
      * 注：@GetMapping 未指定路径时，映射为类级路径 GET /roles，而非方法名。
+     * @return 角色列表
      */
     @Operation(summary = "查询员工角色列表")
     @PreAuthorize("hasAuthority('role:view')")
@@ -74,6 +76,8 @@ public class RoleController {
 
     /**
      * 根据主键查询角色。
+     * @param id 角色id
+     * @return 角色
      */
     @Operation(summary = "根据id查询角色")
     @PreAuthorize("hasAuthority('role:view')")
@@ -88,6 +92,8 @@ public class RoleController {
     /**
      * 新增自定义角色，type 强制为 CUSTOM。
      * 注：@PostMapping 未指定路径时，映射为类级路径 POST /roles，而非方法名。
+     * @param roleDTO 调用方传入的角色数据
+     * @return 角色
      */
     @Operation(summary = "新增角色")
     @PreAuthorize("hasAuthority('role:add')")
@@ -102,6 +108,8 @@ public class RoleController {
 
     /**
      * 根据主键修改角色信息。
+     * @param roleDTO 调用方传入的角色数据
+     * @param id 角色id
      */
     @Operation(summary = "修改角色信息")
     @PreAuthorize("hasAuthority('role:edit')")
@@ -117,6 +125,7 @@ public class RoleController {
 
     /**
      * 根据主键删除角色。
+     * @param id 角色id
      */
     @Operation(summary = "删除角色信息")
     @PreAuthorize("hasAuthority('role:delete')")

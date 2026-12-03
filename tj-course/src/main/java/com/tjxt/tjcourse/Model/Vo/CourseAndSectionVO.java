@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.util.List;
 
+/**
+ * 课程和目录及学习进度信息。
+ */
 @Data
 @Schema(description = "课程和目录及学习进度信息")
 public class CourseAndSectionVO {

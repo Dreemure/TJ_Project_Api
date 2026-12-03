@@ -7,6 +7,9 @@ import org.springframework.validation.annotation.Validated;
 
 import java.util.List;
 
+/**
+ * 承载实时前十排行使用的数据集。
+ */
 @Data
 @Validated
 public class Top10DataSetDTO {
@@ -15,6 +18,9 @@ public class Top10DataSetDTO {
     @Size(min = 10, message = "数据最少设置10个")
     private List<Top10DataSetUnitDTO> data;
 
+    /**
+     * 承载实时排行某一指标的数据及展示单位。
+     */
     @Data
     @Validated
     public static class Top10DataSetUnitDTO {

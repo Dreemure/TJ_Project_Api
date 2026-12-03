@@ -5,6 +5,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.List;
 
+/**
+ * 承载{@code tj.ali}的配置属性。
+ */
 @Data
 @ConfigurationProperties(prefix = "tj.ali")
 public class AliProperties {
@@ -21,6 +24,9 @@ public class AliProperties {
     /* MNS：接收点播事件通知，用于转码完成后回写媒资信息 */
     private MnsProperties mns = new MnsProperties();
 
+    /**
+     * 绑定阿里云对象存储的连接与存储桶配置。
+     */
     @Data
     public static class OssProperties {
         /* 区域 */
@@ -31,6 +37,9 @@ public class AliProperties {
         private String bucket;
     }
 
+    /**
+     * 绑定阿里云点播服务使用的配置。
+     */
     @Data
     public static class VodProperties {
         /* VOD 服务接入点，如 vod.cn-shanghai.aliyuncs.com */
@@ -47,6 +56,9 @@ public class AliProperties {
         private String templateGroupId;
     }
 
+    /**
+     * 绑定阿里云消息服务接收媒资通知的配置。
+     */
     @Data
     public static class MnsProperties {
         /* MNS 接入点，如 http://1234567890.mns.cn-shanghai.aliyuncs.com */

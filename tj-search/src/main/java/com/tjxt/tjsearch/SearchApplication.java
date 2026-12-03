@@ -33,6 +33,11 @@ public class SearchApplication {
 
     private static final String SEPARATOR = "-".repeat(88);
 
+    /**
+     * 启动搜索的 Spring Boot 应用。
+     *
+     * @param args 传给应用的命令行参数
+     */
     public static void main(String[] args) {
         ConfigurableApplicationContext ctx = SpringApplication.run(SearchApplication.class, args);
         printStartupInfo(ctx.getEnvironment());

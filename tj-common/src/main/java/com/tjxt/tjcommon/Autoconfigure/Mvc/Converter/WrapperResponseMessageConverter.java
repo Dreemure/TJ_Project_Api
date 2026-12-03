@@ -33,6 +33,9 @@ public class WrapperResponseMessageConverter implements HttpMessageConverter<Obj
 
     /**
      * 是否支持读取：固定返回 false，表示本转换器只负责写响应，不处理请求体读取。
+     * @param clazz 目标Java类型
+     * @param mediaType 请求或响应的媒体类型
+     * @return 本次条件判断的结果
      */
     @Override
     public boolean canRead(@Nonnull Class<?> clazz, MediaType mediaType) {
@@ -41,6 +44,9 @@ public class WrapperResponseMessageConverter implements HttpMessageConverter<Obj
 
     /**
      * 是否支持写入：仅当当前是网关请求，且委托转换器也支持写入时，才返回 true。
+     * @param clazz 目标Java类型
+     * @param mediaType 请求或响应的媒体类型
+     * @return 本次条件判断的结果
      */
     @Override
     public boolean canWrite(@Nonnull Class<?> clazz, MediaType mediaType) {
@@ -49,6 +55,7 @@ public class WrapperResponseMessageConverter implements HttpMessageConverter<Obj
 
     /**
      * 获取支持的媒体类型：直接委托给 FastJsonHttpMessageConverter。
+     * @return 媒资类型列表
      */
     @Override
     @Nonnull
@@ -58,6 +65,11 @@ public class WrapperResponseMessageConverter implements HttpMessageConverter<Obj
 
     /**
      * 读取请求体：虽然 canRead 返回 false，但这里仍委托给 FastJson 转换器实现。
+     * @param clazz 目标Java类型
+     * @param inputMessage 传入的输入消息
+     * @return 本次操作返回的业务值
+     * @throws IOException 读写请求内容或底层流失败时
+     * @throws HttpMessageNotReadableException 发生该类型的底层操作失败时
      */
     @Override
     @Nonnull
@@ -68,6 +80,11 @@ public class WrapperResponseMessageConverter implements HttpMessageConverter<Obj
 
     /**
      * 写入响应体：直接委托给 FastJson 转换器，将对象序列化并写入输出流。
+     * @param o 交给响应转换器序列化的业务值
+     * @param contentType 传入的内容类型
+     * @param outputMessage 传入的输出消息
+     * @throws IOException 读写请求内容或底层流失败时
+     * @throws HttpMessageNotWritableException 发生该类型的底层操作失败时
      */
     @Override
     public void write(@Nonnull Object o, MediaType contentType, @Nonnull HttpOutputMessage outputMessage)

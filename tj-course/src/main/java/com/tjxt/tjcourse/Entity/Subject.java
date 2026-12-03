@@ -196,11 +196,21 @@ public class Subject implements Serializable {
     @TableLogic
     private Integer deleted;
 
+    /**
+     * 读取options。
+     *
+     * @return 符合条件的options列表
+     */
     public List<String> getOptions() {
         return Stream.of(option1, option2, option3, option4, option5, option6, option7, option8, option9, option10)
                 .filter(StringUtils::isNotBlank).collect(Collectors.toList());
     }
 
+    /**
+     * 读取answers。
+     *
+     * @return 题目的答案选项编号集合
+     */
     public List<Integer> getAnswers() {
         return CollUtils.convertToInteger(StringUtils.split(answer, ","));
     }

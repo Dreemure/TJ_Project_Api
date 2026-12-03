@@ -27,14 +27,29 @@ public class BizOwnerDTO {
      */
     private Long sectionId;
 
+    /**
+     * 用调用方提供的数据创建业务归属。
+     */
     public BizOwnerDTO() {
     }
 
-    /** 兼容旧调用：不带小节（等价于 sectionId = 0） */
+    /**
+     * 兼容旧调用：不带小节（等价于 sectionId = 0）
+     *
+     * @param userId 用户ID
+     * @param courseId 课程ID
+     */
     public BizOwnerDTO(Long userId, Long courseId) {
         this(userId, courseId, 0L);
     }
 
+    /**
+     * 用调用方提供的数据创建业务归属。
+     *
+     * @param userId 用户ID
+     * @param courseId 课程ID
+     * @param sectionId 小节ID
+     */
     public BizOwnerDTO(Long userId, Long courseId, Long sectionId) {
         this.userId = userId;
         this.courseId = courseId;

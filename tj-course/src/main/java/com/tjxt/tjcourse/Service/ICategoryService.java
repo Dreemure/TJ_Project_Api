@@ -52,16 +52,20 @@ public interface ICategoryService extends IService<Category> {
 
     /**
      * 课程分类启用或禁用
+     * @param categoryDisableOrEnableDTO 调用方传入的分类disableor启用数据
      */
     void disableOrEnable(CategoryDisableOrEnableDTO categoryDisableOrEnableDTO);
 
     /**
      * 更新课程分类信息
+     * @param categoryUpdateDTO 调用方传入的分类update数据
      */
     void update(CategoryUpdateDTO categoryUpdateDTO);
 
     /**
      * 获取所有分类的数据及结构
+     * @param admin 是否使用管理端查询范围
+     * @return 简要分类列表
      */
     List<SimpleCategoryVO> all(Boolean admin);
 
@@ -71,6 +75,11 @@ public interface ICategoryService extends IService<Category> {
      */
     Map<Long, String> getCateIdAndName();
 
+    /**
+     * 读取指定层级的课程分类。
+     *
+     * @return 分类列表
+     */
     List<CategoryVO> allOfOneLevel();
 
     /**
@@ -90,8 +99,8 @@ public interface ICategoryService extends IService<Category> {
     /**
      * 获取课程分类信息
      *
-     * @param course
-     * @return
+     * @param course 提供一级、二级和三级分类 ID 的课程
+     * @return 课程的分类名称查询结果
      */
     List<String> queryCourseCategorys(Course course);
 

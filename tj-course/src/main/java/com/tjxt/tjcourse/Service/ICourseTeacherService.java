@@ -20,6 +20,11 @@ public interface ICourseTeacherService extends IService<CourseTeacher> {
      */
     List<CourseTeacherVO> queryTeachers(Long couserId);
 
+    /**
+     * 删除指定课程的教师关联。
+     *
+     * @param courserId courser ID
+     */
     void deleteByCourseId(Long courserId);
 
     /**

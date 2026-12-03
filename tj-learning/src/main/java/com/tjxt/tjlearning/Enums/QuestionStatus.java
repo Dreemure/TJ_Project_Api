@@ -9,6 +9,9 @@ import com.fasterxml.jackson.annotation.JsonValue;
 import com.tjxt.tjcommon.Enums.BaseEnum;
 import lombok.Getter;
 
+/**
+ * 定义问题状态在业务中的可选值。
+ */
 @Getter
 public enum QuestionStatus implements BaseEnum {
 
@@ -26,6 +29,12 @@ public enum QuestionStatus implements BaseEnum {
         this.desc = desc;
     }
 
+    /**
+     * 解析问题状态。
+     *
+     * @param value 传入的值
+     * @return 问题状态
+     */
     @JSONCreator
     public static QuestionStatus of(Integer value){
         if (value == null) {

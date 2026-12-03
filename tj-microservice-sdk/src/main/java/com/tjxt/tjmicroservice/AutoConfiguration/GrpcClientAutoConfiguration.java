@@ -46,6 +46,10 @@ public class GrpcClientAutoConfiguration {
 
     /**
      * 启动后打印各 gRPC 通道解析到的地址；缺配置（仍指向默认 localhost:9090）时给出告警与修复指引。
+     * @param context 传入的上下文
+     * @param environment 用于读取 Spring 配置的环境
+     * @param clientProperties 传入的客户端配置
+     * @return gRPC渠道健康日志组件
      */
     @Bean
     @ConditionalOnClass(GrpcClientProperties.class)
@@ -55,7 +59,12 @@ public class GrpcClientAutoConfiguration {
         return new GrpcChannelHealthLogger(context, environment, clientProperties);
     }
 
-    /** 认证服务客户端（角色、权限等） */
+    /**
+     * 认证服务客户端（角色、权限等）
+     *
+     * @param stub 服务调用桩，包含目标地址和调用设置
+     * @return 认证gRPC客户端
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(AuthServiceGrpc.AuthServiceBlockingV2Stub.class)
@@ -63,7 +72,12 @@ public class GrpcClientAutoConfiguration {
         return new AuthGrpcClient(stub);
     }
 
-    /** 用户服务客户端 */
+    /**
+     * 用户服务客户端
+     *
+     * @param stub 服务调用桩，包含目标地址和调用设置
+     * @return 用户gRPC客户端
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(UserServiceGrpc.UserServiceBlockingV2Stub.class)
@@ -71,7 +85,12 @@ public class GrpcClientAutoConfiguration {
         return new UserGrpcClient(stub);
     }
 
-    /** 课程服务客户端 */
+    /**
+     * 课程服务客户端
+     *
+     * @param stub 服务调用桩，包含目标地址和调用设置
+     * @return 课程gRPC客户端
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(CourseServiceGrpc.CourseServiceBlockingV2Stub.class)
@@ -79,7 +98,12 @@ public class GrpcClientAutoConfiguration {
         return new CourseGrpcClient(stub);
     }
 
-    /** 学习服务客户端 */
+    /**
+     * 学习服务客户端
+     *
+     * @param stub 服务调用桩，包含目标地址和调用设置
+     * @return 学习gRPC客户端
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(LearningServiceGrpc.LearningServiceBlockingV2Stub.class)
@@ -87,7 +111,12 @@ public class GrpcClientAutoConfiguration {
         return new LearningGrpcClient(stub);
     }
 
-    /** 考试服务客户端 */
+    /**
+     * 考试服务客户端
+     *
+     * @param stub 服务调用桩，包含目标地址和调用设置
+     * @return 题库gRPC客户端
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(ExamServiceGrpc.ExamServiceBlockingV2Stub.class)
@@ -95,7 +124,12 @@ public class GrpcClientAutoConfiguration {
         return new ExamGrpcClient(stub);
     }
 
-    /** 促销服务客户端 */
+    /**
+     * 促销服务客户端
+     *
+     * @param stub 服务调用桩，包含目标地址和调用设置
+     * @return 促销gRPC客户端
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(PromotionServiceGrpc.PromotionServiceBlockingV2Stub.class)
@@ -103,7 +137,12 @@ public class GrpcClientAutoConfiguration {
         return new PromotionGrpcClient(stub);
     }
 
-    /** 备注（点赞/评价）服务客户端 */
+    /**
+     * 备注（点赞/评价）服务客户端
+     *
+     * @param stub 服务调用桩，包含目标地址和调用设置
+     * @return 点赞gRPC客户端
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(RemarkServiceGrpc.RemarkServiceBlockingV2Stub.class)
@@ -115,6 +154,8 @@ public class GrpcClientAutoConfiguration {
      * 搜索服务客户端。
      * <p>补注册：这类原先只在业务服务里被注入（tj-learning 的笔记/问答），但既没有注册 Stub，
      * 也没有对应的 gRPC 服务端实现，会直接导致注入失败。</p>
+     * @param stub 服务调用桩，包含目标地址和调用设置
+     * @return 搜索gRPC客户端
      */
     @Bean
     @ConditionalOnMissingBean
@@ -123,7 +164,12 @@ public class GrpcClientAutoConfiguration {
         return new SearchGrpcClient(stub);
     }
 
-    /** 交易服务客户端 */
+    /**
+     * 交易服务客户端
+     *
+     * @param stub 服务调用桩，包含目标地址和调用设置
+     * @return 交易gRPC客户端
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(TradeServiceGrpc.TradeServiceBlockingV2Stub.class)

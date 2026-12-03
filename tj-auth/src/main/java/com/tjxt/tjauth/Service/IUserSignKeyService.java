@@ -36,9 +36,19 @@ public interface IUserSignKeyService {
      */
     SignKeyVO findByKeyId(String keyId);
 
-    /** 当前用户的密钥列表（供用户自查与运维排查） */
+    /**
+     * 当前用户的密钥列表（供用户自查与运维排查）
+     *
+     * @param userId 用户ID
+     * @return 签到键列表
+     */
     List<SignKeyVO> listByUser(Long userId);
 
-    /** 吊销一把密钥（只能吊销自己的） */
+    /**
+     * 吊销一把密钥（只能吊销自己的）
+     *
+     * @param userId 用户ID
+     * @param keyId 使用的密钥标识
+     */
     void revoke(Long userId, String keyId);
 }

@@ -50,6 +50,9 @@ public class JwtIssuer {
     private Algorithm algorithm;
     private JWTVerifier verifier;
 
+    /**
+     * 初始化JWT签发器。
+     */
     @PostConstruct
     public void init() {
         // 加载私钥 + 公钥（签发用私钥，校验用公钥）
@@ -175,9 +178,17 @@ public class JwtIssuer {
 
     // ==================== 校验 ====================
 
+    /**
+     * 携带续期会话标识与登录用户信息。
+     */
     public record RefreshTicket(String id, LoginUserDTO user) {}
 
-    /** 验签并识别所属会话。已消费的票据仍可用于撤销这个会话。 */
+    /**
+     * 验签并识别所属会话。已消费的票据仍可用于撤销这个会话。
+     *
+     * @param refreshToken 续期令牌
+     * @return refreshticket
+     */
     public RefreshTicket readRefreshTicket(String refreshToken) {
         if (!StringUtils.hasText(refreshToken)) {
             return null;
@@ -217,11 +228,22 @@ public class JwtIssuer {
         }
     }
 
-    /** 原子消费旧 JTI。并发请求中只有一次能成功。 */
+    /**
+     * 原子消费旧 JTI。并发请求中只有一次能成功。
+     *
+     * @param ticket 当前续期凭证包含的会话与用户信息
+     * @return Redis 中的旧令牌记录被成功删除时为 {@code true}
+     */
     public boolean consumeRefreshTicket(RefreshTicket ticket) {
         return Boolean.TRUE.equals(stringRedisTemplate.delete(AuthConstants.JWT_REDIS_KEY_PREFIX + ticket.id()));
     }
 
+    /**
+     * 校验令牌中的认证时间是否晚于账号的全量会话撤销时间。
+     *
+     * @param user 从令牌解析出的用户 ID 和认证时间
+     * @return 用户及认证时间有效，且账号未全量撤销或认证晚于撤销时为 {@code true}
+     */
     public boolean isAccountSessionCurrent(LoginUserDTO user) {
         if (user.getUserId() == null || user.getAuthenticatedAt() == null) {
             return false;

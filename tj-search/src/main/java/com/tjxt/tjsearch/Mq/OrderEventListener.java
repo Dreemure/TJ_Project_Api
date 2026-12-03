@@ -25,6 +25,7 @@ public class OrderEventListener {
 
     /**
      * 订单支付成功：课程销量 +1。
+     * @return 消费者
      */
     @Bean
     public Consumer<OrderBasicDTO> listenOrderPay() {
@@ -45,6 +46,7 @@ public class OrderEventListener {
 
     /**
      * 订单退款成功：课程销量 -1。
+     * @return 消费者
      */
     @Bean
     public Consumer<OrderBasicDTO> listenOrderRefund() {

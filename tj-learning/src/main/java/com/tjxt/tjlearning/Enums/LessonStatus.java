@@ -6,6 +6,9 @@ import com.baomidou.mybatisplus.annotation.EnumValue;
 import com.tjxt.tjcommon.Enums.BaseEnum;
 import lombok.Getter;
 
+/**
+ * 定义课表状态在业务中的可选值。
+ */
 @Getter
 public enum LessonStatus implements BaseEnum {
 
@@ -25,6 +28,12 @@ public enum LessonStatus implements BaseEnum {
         this.desc = desc;
     }
 
+    /**
+     * 解析课表状态。
+     *
+     * @param value 传入的值
+     * @return 课表状态
+     */
     @JSONCreator
     public static LessonStatus of(Integer value){
         if (value == null) {

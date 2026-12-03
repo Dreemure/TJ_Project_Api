@@ -17,6 +17,7 @@ public class GrpcRelayAutoConfiguration {
 
     /**
      * 客户端透传拦截器：调用下游 gRPC 服务时携带当前登录用户。
+     * @return 用户relay客户端拦截器
      */
     @Bean
     @ConditionalOnMissingBean
@@ -27,6 +28,7 @@ public class GrpcRelayAutoConfiguration {
 
     /**
      * 服务端接收拦截器：把上游传来的用户信息放进 UserContext。
+     * @return 用户relayserver拦截器
      */
     @Bean
     @ConditionalOnMissingBean
@@ -37,6 +39,7 @@ public class GrpcRelayAutoConfiguration {
 
     /**
      * 服务端链路拦截器：把上游传来的 requestId 放进 MDC（日志链路追踪）。
+     * @return 请求IDserver拦截器
      */
     @Bean
     @ConditionalOnMissingBean

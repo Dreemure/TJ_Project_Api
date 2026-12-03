@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 用户端互动问题信息。
+ */
 @Data
 @Schema(description = "用户端互动问题信息")
 public class QuestionVO {

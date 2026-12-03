@@ -59,6 +59,13 @@ public class CourseController {
     @Autowired
     private CourseViewCounter courseViewCounter;
 
+    /**
+     * 获取课程基础信息。
+     *
+     * @param id 课程id
+     * @param see 是否查看页面，默认是查看
+     * @return 课程基础信息
+     */
     @GetMapping("baseInfo/{id}")
     @Operation(summary = "获取课程基础信息", description = "是否是用于查看页面查看数据，默认是查看，如果不是界面查看数据就是编辑页面使用")
     public CourseBaseInfoVO baseInfo(
@@ -69,6 +76,12 @@ public class CourseController {
         return courseDraftQueryService.getCourseBaseInfo(id, see);
     }
 
+    /**
+     * 保存课程基本信息。
+     *
+     * @param courseBaseInfoSaveDTO 调用方传入的课程基础信息save数据
+     * @return 课程save
+     */
     @PostMapping("baseInfo/save")
     @Operation(summary = "保存课程基本信息")
     @ParamChecker
@@ -78,12 +91,26 @@ public class CourseController {
         return courseDraftCommandService.save(courseBaseInfoSaveDTO);
     }
 
+    /**
+     * 查询课程当前草稿版本。
+     *
+     * @param id 课程 ID
+     * @return 保存草稿时用于版本校验的当前版本号
+     */
     @GetMapping("draftVersion/{id}")
     @Operation(summary = "读取课程草稿版本")
     public Integer draftVersion(@PathVariable("id") Long id) {
         return courseDraftQueryService.getDraftVersion(id);
     }
 
+    /**
+     * 获取课程的章节。
+     *
+     * @param id 课程id
+     * @param see 是否查看页面，默认是查看
+     * @param withPractice 是否包含练习，默认包含
+     * @return 目录列表
+     */
     @GetMapping("catas/{id}")
     @Operation(summary = "获取课程的章节")
     public List<CataVO> catas(
@@ -96,6 +123,14 @@ public class CourseController {
         return courseCatalogueDraftService.queryCourseCatalogues(id, see, withPractice);
     }
 
+    /**
+     * 保存章节。
+     *
+     * @param cataSaveDTOS 传入的目录savedtos
+     * @param id 课程id
+     * @param step 步骤
+     * @param version 调用方持有的版本号
+     */
     @PostMapping("catas/save/{id}/{step}")
     @Operation(summary = "保存章节")
     @ParamChecker
@@ -109,6 +144,13 @@ public class CourseController {
         courseCatalogueDraftService.save(id, cataSaveDTOS, step, version);
     }
 
+    /**
+     * 课程视频。
+     *
+     * @param id 课程id
+     * @param courseMediaDTOS 传入的课程媒资dtos
+     * @param version 调用方持有的版本号
+     */
     @PostMapping("media/save/{id}")
     @Operation(summary = "课程视频")
     public void mediaSave(
@@ -119,6 +161,13 @@ public class CourseController {
         courseCatalogueDraftService.saveMediaInfo(id, courseMediaDTOS, version);
     }
 
+    /**
+     * 保存草稿目录中的练习题。
+     *
+     * @param id 小节或练习id
+     * @param cataSubjectDTO 传入的目录题目数据
+     * @param version 调用方持有的版本号
+     */
     @PostMapping("subjects/save/{id}")
     @Operation(summary = "保存小节或练习中的题目")
     public void saveSuject(
@@ -129,6 +178,13 @@ public class CourseController {
         courseCatalogueDraftService.saveSuject(id, cataSubjectDTO, version);
     }
 
+    /**
+     * 保存草稿课程的题目配置。
+     *
+     * @param id 课程 ID
+     * @param version 调用方持有的版本号
+     * @param topics 调用方传入的课程topicssave数据
+     */
     @PostMapping("topics/save/{id}")
     @Operation(summary = "一次保存课程目录和题目绑定")
     public void saveTopics(@PathVariable("id") Long id,
@@ -137,6 +193,12 @@ public class CourseController {
         courseCatalogueDraftService.saveTopics(id, topics, version);
     }
 
+    /**
+     * 读取课程目录关联的练习题。
+     *
+     * @param id 小节或练习id
+     * @return 目录简要题目列表
+     */
     @GetMapping("subjects/get/{id}")
     @Operation(summary = "获取小节或练习中的题目（用于编辑）")
     public List<CataSimpleSubjectVO> getSuject(
@@ -145,6 +207,13 @@ public class CourseController {
         return courseCatalogueDraftService.getSuject(id);
     }
 
+    /**
+     * 查询课程相关的老师信息。
+     *
+     * @param id 课程id
+     * @param see 是否查看页面，默认是查看
+     * @return 课程教师列表
+     */
     @GetMapping("teachers/{id}")
     @Operation(summary = "查询课程相关的老师信息")
     public List<CourseTeacherVO> teacher(
@@ -155,6 +224,11 @@ public class CourseController {
         return courseTeacherDraftService.queryTeacherOfCourse(id, see);
     }
 
+    /**
+     * 保存草稿课程的教师关联。
+     *
+     * @param courseTeacherSaveDTO 调用方传入的课程教师save数据
+     */
     @PostMapping("teachers/save")
     @Operation(summary = "保存老师信息")
     public void teachersSave(
@@ -162,6 +236,11 @@ public class CourseController {
         courseTeacherDraftService.save(courseTeacherSaveDTO);
     }
 
+    /**
+     * 课程上架。
+     *
+     * @param courseIdDTO 调用方传入的课程 ID数据
+     */
     @PostMapping("upShelf")
     @Operation(summary = "课程上架")
     public void upShelf(
@@ -169,6 +248,11 @@ public class CourseController {
         courseDraftCommandService.upShelf(courseIdDTO.getId(), courseIdDTO.getVersion());
     }
 
+    /**
+     * 在上架前检查课程草稿是否满足发布条件。
+     *
+     * @param id 课程id
+     */
     @GetMapping("checkBeforeUpShelf/{id}")
     @Operation(summary = "课程上架前校验")
     public void checkBeforeUpShelf(
@@ -177,6 +261,11 @@ public class CourseController {
         courseDraftQueryService.checkBeforeUpShelf(id);
     }
 
+    /**
+     * 课程下架。
+     *
+     * @param courseIdDTO 调用方传入的课程 ID数据
+     */
     @PostMapping("downShelf")
     @Operation(summary = "课程下架")
     public void downShelf(
@@ -184,18 +273,36 @@ public class CourseController {
         courseDraftCommandService.downShelf(courseIdDTO.getId(), courseIdDTO.getVersion());
     }
 
+    /**
+     * 删除课程草稿。
+     *
+     * @param id 课程 ID
+     * @param version 调用方持有的版本号
+     */
     @DeleteMapping("delete/{id}")
     @Operation(summary = "删除课程草稿")
     public void deleteById(@PathVariable("id") Long id, @RequestParam("version") Integer version) {
         courseCommandService.delete(id, version);
     }
 
+    /**
+     * 根根条件列表获取课程信息。
+     *
+     * @param courseSimpleInfoListDTO 调用方传入的课程简要信息列表数据
+     * @return 课程简要信息列表
+     */
     @Operation(summary = "根根条件列表获取课程信息")
     @GetMapping("/simpleInfo/list")
     public List<CourseSimpleInfoDTO> getSimpleInfoList(CourseSimpleInfoListDTO courseSimpleInfoListDTO) {
         return courseService.getSimpleInfoList(courseSimpleInfoListDTO);
     }
 
+    /**
+     * 读取课程的目录索引列表。
+     *
+     * @param id 课程id
+     * @return 目录简要信息列表
+     */
     @Operation(summary = "根据课程id，查询所有章节的序号")
     @GetMapping("/catas/index/list/{id}")
     public List<CataSimpleInfoVO> catasIndexList(
@@ -204,18 +311,36 @@ public class CourseController {
         return courseCatalogueService.getCatasIndexList(id);
     }
 
+    /**
+     * 生成新增课程目录时可使用的 ID。
+     *
+     * @return 课程目录 ID
+     */
     @Operation(summary = "生成练习id")
     @GetMapping("generator")
     public CourseCataIdVO generator() {
         return new CourseCataIdVO(IdWorker.getId());
     }
 
+    /**
+     * 管理端课程搜索接口。
+     *
+     * @param coursePageQuery 传入的课程分页查询
+     * @return 课程分页结果
+     */
     @Operation(summary = "管理端课程搜索接口")
     @GetMapping("/page")
     public PageDTO<CoursePageVO> queryForPage(CoursePageQuery coursePageQuery) {
         return courseQueryService.queryPage(coursePageQuery);
     }
 
+    /**
+     * 校验课程名称是否已经存在。
+     *
+     * @param id 课程id
+     * @param name 课程名称
+     * @return 名称exist
+     */
     @Operation(summary = "校验课程名称是否已经存在")
     @GetMapping("/checkName")
     public NameExistVO checkNameExist(
@@ -226,6 +351,12 @@ public class CourseController {
         return courseQueryService.checkName(name, id);
     }
 
+    /**
+     * 查询课程基本信息、目录、学习进度。
+     *
+     * @param courseId 课程id
+     * @return 课程与小节
+     */
     @Operation(summary = "查询课程基本信息、目录、学习进度")
     @GetMapping("/{id}/catalogs")
     public CourseAndSectionVO queryCourseAndCatalogById(

@@ -25,21 +25,33 @@ public class RecommendController {
 
     private final ISearchService searchService;
 
-    /** 精品好课：按销量倒序 */
+    /**
+     * 精品好课：按销量倒序
+     *
+     * @return 课程列表
+     */
     @Operation(summary = "精品好课接口")
     @GetMapping("/best")
     public List<CourseVO> queryBestTopN(){
         return searchService.queryBestTopN();
     }
 
-    /** 新课推荐：按发布时间倒序 */
+    /**
+     * 新课推荐：按发布时间倒序
+     *
+     * @return 课程列表
+     */
     @Operation(summary = "新课推荐接口")
     @GetMapping("/new")
     public List<CourseVO> queryNewTopN(){
         return searchService.queryNewTopN();
     }
 
-    /** 精品公开课：只看免费课，按销量倒序 */
+    /**
+     * 精品公开课：只看免费课，按销量倒序
+     *
+     * @return 课程列表
+     */
     @Operation(summary = "精品公开课接口")
     @GetMapping("/free")
     public List<CourseVO> queryFreeTopN(){

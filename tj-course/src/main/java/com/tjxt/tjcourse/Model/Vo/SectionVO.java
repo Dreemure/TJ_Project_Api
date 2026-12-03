@@ -3,6 +3,9 @@ package com.tjxt.tjcourse.Model.Vo;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
+/**
+ * 小节信息及学习进度。
+ */
 @Data
 @Schema(description = "小节信息及学习进度")
 public class SectionVO {
@@ -40,6 +43,11 @@ public class SectionVO {
     @Schema(description = "是否完成学习，默认false")
     private Boolean finished;
 
+    /**
+     * 读取hastest。
+     *
+     * @return 本次条件判断的结果
+     */
     public Boolean getHasTest() {
         return subjectNum != null && subjectNum > 0;
     }

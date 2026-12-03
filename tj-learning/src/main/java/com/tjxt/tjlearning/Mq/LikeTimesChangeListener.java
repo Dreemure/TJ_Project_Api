@@ -35,6 +35,7 @@ public class LikeTimesChangeListener {
      *
      * <p>入参声明成数组而不是 {@code List<LikedTimesDTO>}：JSON 载荷两者完全一样（都是数组），
      * 但数组类型不需要泛型信息就能反序列化，不依赖框架是否传 conversionHint，更稳。</p>
+     * @return 消费者
      */
     @Bean
     public Consumer<LikedTimesDTO[]> listenReplyLikedTimesChange() {

@@ -217,6 +217,9 @@ public class KnowledgeServiceImpl implements IKnowledgeService {
         return new BadRequestException(409, "资料已有更新，请刷新后再操作");
     }
 
+    /**
+     * 承载切分后的知识段落及其关联信息。
+     */
     public record Chunk(String text, List<Double> vector) {}
     private record Indexed(String id, String title, String source, int version, List<Chunk> chunks) {}
     private record Match(double score, Reference reference) {}

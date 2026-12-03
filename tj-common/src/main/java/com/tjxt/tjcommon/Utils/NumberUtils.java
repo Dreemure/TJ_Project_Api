@@ -7,6 +7,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * 提供数值工具相关的通用操作。
+ */
 public class NumberUtils extends NumberUtil {
 
     private NumberUtils(){}
@@ -42,6 +45,12 @@ public class NumberUtils extends NumberUtil {
     }
 
 
+    /**
+     * 按默认小数位精度处理数值。
+     *
+     * @param number 传入的数字
+     * @return 本次操作返回的业务值
+     */
     public static Double setScale(Double number) {
         return new BigDecimal(number)
                 .setScale(2, BigDecimal.ROUND_HALF_UP)
@@ -74,6 +83,12 @@ public class NumberUtils extends NumberUtil {
         return div(num1, num2, scale).doubleValue();
     }
 
+    /**
+     * 查找输入数值中的最大值。
+     *
+     * @param data 要封装的业务数据
+     * @return 最大值，输入为空时返回 {@code null}
+     */
     public static  Double max(List<Double> data){
         if(CollUtils.isEmpty(data)){
             return null;
@@ -82,6 +97,12 @@ public class NumberUtils extends NumberUtil {
                 .max(Comparator.comparingDouble(num -> num))
                 .orElse(0d);
     }
+    /**
+     * 查找输入数值中的最小值。
+     *
+     * @param data 要封装的业务数据
+     * @return 最小值，输入为空时返回 {@code null}
+     */
     public static  Double min(List<Double> data){
         if(CollUtils.isEmpty(data)){
             return null;
@@ -91,6 +112,12 @@ public class NumberUtils extends NumberUtil {
                 .orElse(0d);
     }
 
+    /**
+     * 计算输入数值的平均值。
+     *
+     * @param data 要封装的业务数据
+     * @return 平均值，输入为空时返回 {@code 0}
+     */
     public static Double average(List<Double> data){
         if(CollUtils.isEmpty(data)){
             return 0d;
@@ -100,6 +127,12 @@ public class NumberUtils extends NumberUtil {
 
     }
 
+    /**
+     * 读取输入对象中的整数值。
+     *
+     * @param obj 检查是否为 Integer 的对象
+     * @return 输入为 {@link Integer} 时返回该整数，其他情况返回 {@code null}
+     */
     public static Integer toInt(Object obj) {
         return obj == null ? null
                 : obj instanceof Integer
@@ -133,6 +166,13 @@ public class NumberUtils extends NumberUtil {
     }
 
 
+    /**
+     * 按指定偏移位数把整数拆分并格式化。
+     *
+     * @param num 待处理数值
+     * @param offset 以十为底拆分整数和小数部分时使用的位数
+     * @return 按小数位偏移拆分后拼接的字符串
+     */
     public static String scaleToStr(Integer num, int offset) {
         // 1.计算位数
         int m = (int) Math.pow(10, offset);

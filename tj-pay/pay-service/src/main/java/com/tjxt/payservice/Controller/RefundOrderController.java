@@ -38,6 +38,8 @@ public class RefundOrderController {
 
     /**
      * 申请退款。
+     * @param refundApplyDTO 调用方传入的退款apply表单数据
+     * @return 退款结果
      */
     @PostMapping
     @Operation(summary = "申请退款接口")
@@ -47,6 +49,8 @@ public class RefundOrderController {
 
     /**
      * 查询退款结果。
+     * @param bizRefundOrderId 业务端退款的子订单id
+     * @return 退款结果
      */
     @GetMapping("{bizRefundOrderId}/status")
     @Operation(summary = "查询退款结果")

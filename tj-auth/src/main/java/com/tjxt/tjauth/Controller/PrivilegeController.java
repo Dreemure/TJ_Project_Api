@@ -43,6 +43,8 @@ public class PrivilegeController {
 
     /**
      * 分页查询所有权限。
+     * @param pageQuery 分页和筛选条件
+     * @return 权限的分页结果
      */
     @Operation(summary = "分页查询所有权限")
     @PreAuthorize("hasAuthority('privilege:view')")
@@ -61,6 +63,8 @@ public class PrivilegeController {
 
     /**
      * 查询指定菜单下可勾选的权限项，用作下拉选框数据源。
+     * @param menuId 菜单id
+     * @return 权限option列表
      */
     @Operation(summary = "查询菜单下的所有权限，作为下拉选框菜单")
     @PreAuthorize("hasAuthority('privilege:view')")
@@ -82,6 +86,9 @@ public class PrivilegeController {
 
     /**
      * 查询指定菜单下权限项，并标记指定角色是否已勾选。
+     * @param roleId 角色id
+     * @param menuId 菜单id
+     * @return 权限option列表
      */
     @Operation(summary = "查询菜单下的权限列表，某个角色的权限")
     @PreAuthorize("hasAuthority('privilege:view')")
@@ -105,6 +112,8 @@ public class PrivilegeController {
     /**
      * 新增权限。
      * * 注意：@PostMapping 未指定路径，映射为 POST /privileges，而非方法名。
+     * @param privilegeDTO 调用方传入的权限数据
+     * @return 权限
      */
     @Operation(summary = "新增权限")
     @PreAuthorize("hasAuthority('privilege:add')")
@@ -117,6 +126,9 @@ public class PrivilegeController {
 
     /**
      * 根据主键修改权限。
+     * @param privilegeDTO 调用方传入的权限数据
+     * @param id 要修改的权限id
+     * @return 权限
      */
     @Operation(summary = "修改权限")
     @PreAuthorize("hasAuthority('privilege:edit')")
@@ -133,6 +145,7 @@ public class PrivilegeController {
 
     /**
      * 根据主键删除权限。
+     * @param id 要删除的权限id
      */
     @Operation(summary = "删除权限")
     @PreAuthorize("hasAuthority('privilege:delete')")
@@ -145,6 +158,8 @@ public class PrivilegeController {
 
     /**
      * 绑定角色与 API 权限。
+     * @param roleId 角色id
+     * @param privilegeIds API权限的id集合
      */
     @Operation(summary = "绑定角色与API权限")
     @PreAuthorize("hasAuthority('privilege:bind')")
@@ -159,6 +174,8 @@ public class PrivilegeController {
 
     /**
      * 解除角色与 API 权限的绑定关系。
+     * @param roleId 角色id
+     * @param privilegeIds API权限的id集合
      */
     @Operation(summary = "解除角色的API权限")
     @PreAuthorize("hasAuthority('privilege:unbind')")

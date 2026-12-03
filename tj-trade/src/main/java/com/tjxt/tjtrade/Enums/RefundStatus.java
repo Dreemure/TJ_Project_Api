@@ -25,7 +25,12 @@ public enum RefundStatus implements BaseEnum {
     /** 订单进度节点名称 */
     private final String progressName;
 
-    /** 按值取枚举；无匹配返回 null */
+    /**
+     * 按值取枚举；无匹配返回 null
+     *
+     * @param value 传入的值
+     * @return 退款状态
+     */
     public static RefundStatus of(Integer value) {
         if (value == null) {
             return null;
@@ -38,7 +43,12 @@ public enum RefundStatus implements BaseEnum {
         return null;
     }
 
-    /** 按值取描述；无匹配返回 null */
+    /**
+     * 按值取描述；无匹配返回 null
+     *
+     * @param value 传入的值
+     * @return 生成或查询得到的降序文本
+     */
     public static String desc(Integer value) {
         RefundStatus status = of(value);
         if (status == null) {
@@ -47,7 +57,12 @@ public enum RefundStatus implements BaseEnum {
         return status.getDesc();
     }
 
-    /** 按值取进度节点名；无匹配返回 null */
+    /**
+     * 按值取进度节点名；无匹配返回 null
+     *
+     * @param value 传入的值
+     * @return 生成或查询得到的进度文本
+     */
     public static String progress(Integer value) {
         RefundStatus status = of(value);
         if (status == null) {
@@ -59,6 +74,8 @@ public enum RefundStatus implements BaseEnum {
     /**
      * 退款是否还在进行中（待审批 or 已同意但未出结果）。
      * <p>"进行中"期间不允许重复发起退款。</p>
+     * @param value 传入的值
+     * @return 本次条件判断的结果
      */
     public static boolean inProgress(Integer value) {
         if (value == null) {

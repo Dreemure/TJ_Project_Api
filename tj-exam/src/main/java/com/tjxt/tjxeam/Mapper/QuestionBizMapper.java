@@ -15,6 +15,12 @@ import java.util.List;
  */
 public interface QuestionBizMapper extends BaseMapper<QuestionBiz> {
 
+    /**
+     * 按业务ID列表统计问题分值。
+     *
+     * @param bizIds 业务 ID 集合
+     * @return ID与num列表
+     */
     @Select("""
             <script>
             SELECT qb.biz_id AS id, SUM(q.score) AS num
@@ -28,6 +34,12 @@ public interface QuestionBizMapper extends BaseMapper<QuestionBiz> {
             """)
     List<IdAndNumDTO> countQuestionScoresByBizIds(@Param("bizIds") Iterable<Long> bizIds);
 
+    /**
+     * 统计题库题目的业务使用次数。
+     *
+     * @param qIds q ID 集合
+     * @return ID与num列表
+     */
     @Select("""
             <script>
             SELECT question_id AS id, COUNT(*) AS num

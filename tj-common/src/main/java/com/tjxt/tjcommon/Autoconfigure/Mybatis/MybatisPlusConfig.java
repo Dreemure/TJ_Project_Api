@@ -35,6 +35,8 @@ public class MybatisPlusConfig {
 
     /**
      * MyBatis-Plus 插件链。
+     * @param tableProperties 组件初始化使用的动态表配置
+     * @return MyBatisplus拦截器
      */
     @Bean
     @ConditionalOnMissingBean(MybatisPlusInterceptor.class)
@@ -85,6 +87,7 @@ public class MybatisPlusConfig {
     /**
      * 审计字段自动填充（创建人/更新人、创建时间/更新时间）。
      * <p>业务服务可实现自己的 MetaObjectHandler Bean 覆盖本实现。
+     * @return metaobject处理器
      */
     @Bean
     @ConditionalOnMissingBean(MetaObjectHandler.class)

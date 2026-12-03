@@ -47,6 +47,7 @@ public class Course {
      *
      * <p>{@code @JsonIgnore} 必须保留：本类会被 Jackson 序列化成 ES 文档，
      * 没有它就会多写一个 {@code categoryIds} 字段进索引（老项目同样用该注解屏蔽）。</p>
+     * @return 分类的 ID 集合
      */
     @JsonIgnore
     public List<Long> getCategoryIds(){

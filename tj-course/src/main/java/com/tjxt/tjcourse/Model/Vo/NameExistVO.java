@@ -6,6 +6,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 返回课程名称是否已被使用的检查结果。
+ */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor

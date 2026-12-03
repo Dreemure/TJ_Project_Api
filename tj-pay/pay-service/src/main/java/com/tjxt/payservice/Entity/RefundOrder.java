@@ -166,6 +166,7 @@ public class RefundOrder implements Serializable {
 
     /**
      * 是否退款成功。
+     * @return 本次条件判断的结果
      */
     public boolean success() {
         return RefundStatus.SUCCESS.equalsValue(status);
@@ -173,6 +174,7 @@ public class RefundOrder implements Serializable {
 
     /**
      * 是否退款失败（终态，不再重试）。
+     * @return 本次条件判断的结果
      */
     public boolean failed() {
         return RefundStatus.FAILED.equalsValue(status);
@@ -180,6 +182,7 @@ public class RefundOrder implements Serializable {
 
     /**
      * 是否结果未知（渠道还在处理；<b>不能当失败处理</b>，否则会重复退款）。
+     * @return 本次条件判断的结果
      */
     public boolean unknown() {
         return RefundStatus.UN_KNOWN.equalsValue(status);
@@ -187,6 +190,7 @@ public class RefundOrder implements Serializable {
 
     /**
      * 是否"退款请求未提交"（可重新提交退款）。
+     * @return 本次条件判断的结果
      */
     public boolean notCommit() {
         return RefundStatus.NOT_COMMIT.equalsValue(status);

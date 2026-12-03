@@ -42,6 +42,9 @@ import java.util.*;
 import org.springframework.stereotype.Service;
 import java.util.stream.Collectors;
 
+/**
+ * 实现课程目录业务的查询与处理流程。
+ */
 @Service
 
 public class CourseCatalogueServiceImpl extends ServiceImpl<CourseCatalogueMapper, CourseCatalogue> implements ICourseCatalogueService {

@@ -26,6 +26,12 @@ public enum RefundStatus implements BaseEnum {
         this.desc = desc;
     }
 
+    /**
+     * 解析值。
+     *
+     * @param value 传入的值
+     * @return 退款状态
+     */
     public static RefundStatus ofValue(Integer value) {
         if (value == null) {
             return null;

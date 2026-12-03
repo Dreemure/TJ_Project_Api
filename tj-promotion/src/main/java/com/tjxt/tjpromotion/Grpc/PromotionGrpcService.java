@@ -34,7 +34,12 @@ public class PromotionGrpcService extends PromotionServiceGrpc.PromotionServiceI
 
     private final IUserCouponService userCouponService;
 
-    /** 查找最优优惠方案（结算页） */
+    /**
+     * 查找最优优惠方案（结算页）
+     *
+     * @param request find优惠solution的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void findDiscountSolution(FindDiscountSolutionRequest request,
                                      StreamObserver<FindDiscountSolutionResponse> responseObserver) {
@@ -53,7 +58,12 @@ public class PromotionGrpcService extends PromotionServiceGrpc.PromotionServiceI
         }
     }
 
-    /** 查询订单的优惠明细（下单时，调用方指定用哪几张券） */
+    /**
+     * 查询订单的优惠明细（下单时，调用方指定用哪几张券）
+     *
+     * @param request 查询优惠明细by订单的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void queryDiscountDetailByOrder(QueryDiscountDetailByOrderRequest request,
                                            StreamObserver<QueryDiscountDetailByOrderResponse> responseObserver) {
@@ -69,7 +79,12 @@ public class PromotionGrpcService extends PromotionServiceGrpc.PromotionServiceI
         }
     }
 
-    /** 核销优惠券（下单成功） */
+    /**
+     * 核销优惠券（下单成功）
+     *
+     * @param request 写入off优惠券的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void writeOffCoupon(WriteOffCouponRequest request, StreamObserver<Empty> responseObserver) {
         List<Long> userCouponIds = request.getUserCouponIdsList();
@@ -88,7 +103,12 @@ public class PromotionGrpcService extends PromotionServiceGrpc.PromotionServiceI
         }
     }
 
-    /** 退还优惠券（订单取消/超时/退款） */
+    /**
+     * 退还优惠券（订单取消/超时/退款）
+     *
+     * @param request 退款优惠券的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void refundCoupon(RefundCouponRequest request, StreamObserver<Empty> responseObserver) {
         List<Long> userCouponIds = request.getUserCouponIdsList();
@@ -106,7 +126,12 @@ public class PromotionGrpcService extends PromotionServiceGrpc.PromotionServiceI
         }
     }
 
-    /** 查询优惠券规则（订单详情展示"优惠明细"） */
+    /**
+     * 查询优惠券规则（订单详情展示"优惠明细"）
+     *
+     * @param request 查询优惠规则的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void queryDiscountRules(QueryDiscountRulesRequest request,
                                    StreamObserver<QueryDiscountRulesResponse> responseObserver) {

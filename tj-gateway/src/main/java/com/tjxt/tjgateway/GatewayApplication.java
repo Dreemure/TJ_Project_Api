@@ -14,6 +14,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 
+/**
+ * 启动网关服务的 Spring Boot 应用。
+ */
 @SpringBootApplication
 @Slf4j
 @EnableScheduling // 开启定时任务
@@ -22,6 +25,11 @@ public class GatewayApplication {
 
     private static final String SEPARATOR = "-".repeat(88);
 
+    /**
+     * 启动网关的 Spring Boot 应用。
+     *
+     * @param args 传给应用的命令行参数
+     */
     public static void main(String[] args) {
         ConfigurableApplicationContext ctx = SpringApplication.run(GatewayApplication.class, args);
         printStartupInfo(ctx.getEnvironment());

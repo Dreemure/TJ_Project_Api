@@ -11,6 +11,13 @@ import com.tjxt.tjmicroservice.Model.Dto.User.LoginFormDTO;
  * </p>
  */
 public interface IAccountService {
+    /**
+     * 登录账号。
+     *
+     * @param loginFormDTO 调用方传入的登录表单数据
+     * @param isStaff 是否isstaff
+     * @return 生成或查询得到的账号文本
+     */
     String login(LoginFormDTO loginFormDTO, boolean isStaff);
 
     /**
@@ -30,7 +37,20 @@ public interface IAccountService {
      */
     void bindWxOpenid(WxLoginFormDTO form, Long userId);
 
+    /**
+     * 注销登录会话并处理续期凭证。
+     *
+     * @param scope 登录范围，用于区分管理端和学生端会话
+     * @param principal 调用方传入的登录用户数据
+     */
     void logout(String scope, LoginUserDTO principal);
 
+    /**
+     * 刷新令牌。
+     *
+     * @param refreshToken 续期令牌
+     * @param adminSessionRequired 是否管理端会话required
+     * @return 生成或查询得到的令牌
+     */
     String refreshToken(String refreshToken, boolean adminSessionRequired);
 }

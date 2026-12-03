@@ -38,12 +38,23 @@ public class RsaKeyLoader {
     private final ResourceLoader resourceLoader;
     private final AuthProperties authProperties;
 
+    /**
+     * 初始化RSA键加载器所需的依赖与配置。
+     *
+     * @param resourceLoader 传入的resource加载器
+     * @param authProperties 组件初始化使用的认证配置
+     */
     public RsaKeyLoader(ResourceLoader resourceLoader, AuthProperties authProperties) {
         this.resourceLoader = resourceLoader;
         this.authProperties = authProperties;
     }
 
-    /** 加载私钥（PKCS#8 PEM） */
+    /**
+     * 加载私钥（PKCS#8 PEM）
+     *
+     * @param location 待处理内容的位置
+     * @return private键
+     */
     public PrivateKey loadPrivateKey(String location) {
         byte[] der = readDer(location, DEFAULT_PRIVATE_KEY_LOCATION, "私钥", "private-key-path");
         try {
@@ -53,7 +64,12 @@ public class RsaKeyLoader {
         }
     }
 
-    /** 加载公钥（X.509 PEM） */
+    /**
+     * 加载公钥（X.509 PEM）
+     *
+     * @param location 待处理内容的位置
+     * @return 公开键
+     */
     public PublicKey loadPublicKey(String location) {
         byte[] der = readDer(location, DEFAULT_PUBLIC_KEY_LOCATION, "公钥", "public-key-path");
         try {

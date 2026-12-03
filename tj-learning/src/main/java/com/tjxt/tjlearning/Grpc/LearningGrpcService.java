@@ -46,7 +46,12 @@ public class LearningGrpcService extends LearningServiceGrpc.LearningServiceImpl
     /** 业务对象作者查询（供 tj-remark 的点赞通知找收件人） */
     private final IBizOwnerService bizOwnerService;
 
-    /** 统计课程的学习课表数量 */
+    /**
+     * 统计课程的学习课表数量
+     *
+     * @param request 数量学习课表by课程的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void countLearningLessonByCourse(CountLearningLessonByCourseRequest request,
                                             StreamObserver<CountLearningLessonByCourseResponse> responseObserver) {
@@ -62,7 +67,12 @@ public class LearningGrpcService extends LearningServiceGrpc.LearningServiceImpl
         }
     }
 
-    /** 判断课程学习是否有效（无权限时返回 lessonId = 0） */
+    /**
+     * 判断课程学习是否有效（无权限时返回 lessonId = 0）
+     *
+     * @param request is课表有效的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void isLessonValid(IsLessonValidRequest request,
                               StreamObserver<IsLessonValidResponse> responseObserver) {
@@ -78,7 +88,12 @@ public class LearningGrpcService extends LearningServiceGrpc.LearningServiceImpl
         }
     }
 
-    /** 根据课程id查询学习记录 */
+    /**
+     * 根据课程id查询学习记录
+     *
+     * @param request 查询学习记录by课程的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void queryLearningRecordByCourse(QueryLearningRecordByCourseRequest request,
                                             StreamObserver<com.tjxt.tjmicroservice.proto.LearningLessonDTO> responseObserver) {
@@ -95,6 +110,8 @@ public class LearningGrpcService extends LearningServiceGrpc.LearningServiceImpl
     /**
      * 查询笔记或回答的作者及课程归属。
      * <p>正常查不到时返回 userId=0，courseId=0 表示无可用课程落点；真实故障返回 RPC 错误。
+     * @param request get业务归属者的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
      */
     @Override
     public void getBizOwner(GetBizOwnerRequest request, StreamObserver<GetBizOwnerResponse> responseObserver) {

@@ -196,6 +196,13 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
                 .build();
     }
 
+    /**
+     * 读取课程基础信息。
+     *
+     * @param id 课程草稿 ID
+     * @param see 是否see
+     * @return 课程基础信息
+     */
     @Transactional(readOnly = true)
     public CourseBaseInfoVO getCourseBaseInfo(Long id, Boolean see) {
 
@@ -309,6 +316,13 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
         updateDraft(new CourseDraft().setId(id), version);
     }
 
+    /**
+     * 读取草稿版本。
+     *
+     * @param id 课程草稿 ID
+     * @return 草稿记录当前的版本号
+     * @throws OptimisticLockConflictException 草稿已经不存在时
+     */
     @Transactional(readOnly = true)
     public Integer getDraftVersion(Long id) {
         CourseDraft draft = baseMapper.selectOne(Wrappers.lambdaQuery(CourseDraft.class)
@@ -431,6 +445,11 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
         invalidateCourseCaches(id);
     }
 
+    /**
+     * 检查课程草稿是否满足上架条件。
+     *
+     * @param id 课程草稿 ID
+     */
     @Transactional(readOnly = true)
     public void checkBeforeUpShelf(Long id) {
         checkBeforeUpShelf(id, baseMapper.selectById(id), courseMapper.selectById(id));
@@ -502,6 +521,11 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
         invalidateCourseCaches(id);
     }
 
+    /**
+     * 把已发布课程的题目关联复制到草稿。
+     *
+     * @param courseId 课程 ID
+     */
     public void copySubject2Draft(Long courseId) {
         // 1.查询课程有关的小节信息
         List<Long> sectionIds = courseCatalogueDraftMapper.getSectionIdByCourseId(courseId);
@@ -521,6 +545,12 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
         courseCataSubjectDraftMapper.batchInsert(list);
     }
 
+    /**
+     * 按指定 ID读取课程数据。
+     *
+     * @param id 课程草稿 ID
+     * @return 课程
+     */
     @Transactional(readOnly = true)
     public CourseDTO getCourseDTOById(Long id) {
         //1.查询课程草稿基础信息
@@ -583,11 +613,24 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
         cacheHelper.evictAllAfterCommit(keys);
     }
 
+    /**
+     * 检查草稿课程名称是否可用。
+     *
+     * @param name 传入的名称
+     * @param id 课程草稿 ID
+     * @return 名称exist
+     */
     @Transactional(readOnly = true)
     public NameExistVO checkName(String name, Long id) {
         return new NameExistVO(courseDraftQueryMapper.countByName(name, id) > 0);
     }
 
+    /**
+     * 查询是否存在符合条件的课程草稿。
+     *
+     * @param idList 传入的 ID列表
+     * @return 查到的草稿课程 ID 集合，没有匹配项时返回 {@code null}
+     */
     @Transactional(readOnly = true)
     public List<Long> queryExists(List<Long> idList) {
         //1.查询草稿课程基础信息列表
@@ -602,6 +645,11 @@ public class CourseDraftServiceImpl extends ServiceImpl<CourseDraftMapper, Cours
                 .collect(Collectors.toList());
     }
 
+    /**
+     * 统计指定分类下的草稿课程数量。
+     *
+     * @return 本次操作汇总得到的键值结果
+     */
     @Transactional(readOnly = true)
     public Map<Long, Integer> countCourseNumOfCategory() {
         return courseDraftQueryMapper.countCourseNumOfCategory().stream()

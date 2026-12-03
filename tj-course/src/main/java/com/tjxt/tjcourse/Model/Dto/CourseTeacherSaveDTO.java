@@ -9,6 +9,9 @@ import lombok.Data;
 
 import java.util.List;
 
+/**
+ * 课程老师关系模型。
+ */
 @Data
 @Schema(description = "课程老师关系模型")
 public class CourseTeacherSaveDTO {
@@ -27,6 +30,9 @@ public class CourseTeacherSaveDTO {
     @Size(min = 1, max = 5, message = CourseErrorInfo.Msg.COURSE_TEACHER_SAVE_TEACHERS_NUM_MAX )
     private List<TeacherInfo> teachers;
 
+    /**
+     * 老师id和用户端是否显示。
+     */
     @Data
     @Schema(description = "老师id和用户端是否显示")
     public static class TeacherInfo{

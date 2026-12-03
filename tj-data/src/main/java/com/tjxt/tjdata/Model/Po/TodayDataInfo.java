@@ -2,6 +2,9 @@ package com.tjxt.tjdata.Model.Po;
 
 import lombok.Data;
 
+/**
+ * 承载经营看板的一项当日指标。
+ */
 @Data
 public class TodayDataInfo {
 

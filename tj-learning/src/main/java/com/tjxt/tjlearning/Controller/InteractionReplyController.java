@@ -23,12 +23,23 @@ public class InteractionReplyController {
 
     private final IInteractionReplyService replyService;
 
+    /**
+     * 保存回复。
+     *
+     * @param replyDTO 调用方传入的回复数据
+     */
     @Operation(description = "新增回答或评论")
     @PostMapping
     public void saveReply(@RequestBody ReplyDTO replyDTO) {
         replyService.saveReply(replyDTO);
     }
 
+    /**
+     * 分页查询回复。
+     *
+     * @param pageQuery 分页和筛选条件
+     * @return 回复的分页结果
+     */
     @Operation(description = "分页查询回答或评论")
     @GetMapping("page")
     public PageDTO<ReplyVO> queryReplyPage(ReplyPageQuery pageQuery){

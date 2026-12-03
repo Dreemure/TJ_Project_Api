@@ -17,9 +17,9 @@ public class SqlWrapperUtils {
     /**
      * 用于生成查询语句columns
      *
-     * @param clazz
-     * @param prefix
-     * @return
+     * @param clazz 提供字段定义的模型类型，只有存在 getter 的字段才参与列名转换
+     * @param prefix 用于限定查询列的表名或别名
+     * @return 以逗号分隔的下划线列名，模型没有字段时返回 {@code null}
      */
     public static String getSqlCoumns(Class<?> clazz, String prefix) {
 

@@ -12,6 +12,12 @@ import org.apache.ibatis.annotations.Param;
  */
 public interface CourseTeacherMapper extends BaseMapper<CourseTeacher> {
 
+    /**
+     * 删除该课程与教师之间的关联。
+     *
+     * @param courseId 课程ID
+     * @return 数据库操作影响的记录行数
+     */
     @Delete("delete from course_teacher where course_id=#{courseId}")
     int deleteByCourseId(@Param("courseId") Long courseId);
 

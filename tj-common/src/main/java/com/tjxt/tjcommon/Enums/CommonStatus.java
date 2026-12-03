@@ -3,6 +3,9 @@ package com.tjxt.tjcommon.Enums;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
+/**
+ * 定义通用状态在业务中的可选值。
+ */
 @Getter
 @AllArgsConstructor
 public enum CommonStatus implements BaseEnum{
@@ -12,6 +15,12 @@ public enum CommonStatus implements BaseEnum{
     private final int value;
     private final String desc;
 
+    /**
+     * 解析通用状态。
+     *
+     * @param value 传入的值
+     * @return 通用状态
+     */
     public static CommonStatus of(Integer value) {
         if (value == null) {
             return null;
@@ -24,6 +33,12 @@ public enum CommonStatus implements BaseEnum{
         return null;
     }
 
+    /**
+     * 处理降序。
+     *
+     * @param value 传入的值
+     * @return 生成或查询得到的降序文本
+     */
     public static String desc(Integer value) {
         CommonStatus status = of(value);
         return status.getDesc();

@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.util.List;
 
+/**
+ * 题目简要信息。
+ */
 @Data
 @Schema(description = "题目简要信息")
 public class SubjectSimpleVO {

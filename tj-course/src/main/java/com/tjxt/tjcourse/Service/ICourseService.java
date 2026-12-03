@@ -29,6 +29,12 @@ public interface ICourseService extends IService<Course> {
      */
     void updateStatus(Long id, Integer status, Integer version);
 
+    /**
+     * 按指定 ID读取课程数据。
+     *
+     * @param id 课程 ID
+     * @return 课程
+     */
     CourseDTO getCourseDTOById(Long id);
 
     // 删除课程的写入口已迁到 CourseCommandService（实现类 CourseCommandServiceImpl），
@@ -51,6 +57,7 @@ public interface ICourseService extends IService<Course> {
 
     /**
      * 课程完结
+     * @return 该计算或查询得到的数值
      */
     int courseFinished();
 
@@ -62,7 +69,7 @@ public interface ICourseService extends IService<Course> {
 
     /**
      * 查询有已上架课程分类的分类id
-     * @return
+     * @return 存在上架课程的分类 ID 列表
      */
     List<Long> getCategoryIdListWithCourse();
 
@@ -87,7 +94,7 @@ public interface ICourseService extends IService<Course> {
      * 根据课程分类id查询课程列表
      * @param categoryId 课程分类id
      * @param level 课程分类级别
-     * @return
+     * @return 指定层级上属于该分类的课程
      */
     List<Course> queryByCategoryIdAndLevel(Long categoryId, Integer level);
 
@@ -98,23 +105,32 @@ public interface ICourseService extends IService<Course> {
      * @param id 当前课程名称
      * @deprecated 读侧已迁到 {@link CourseQueryService#checkName(String, Long)}；
      *             这里只为尚未迁移的内部调用保留，新代码不要再依赖。
+     * @return 名称exist
      */
     @Deprecated
     NameExistVO checkName(String name, Long id);
 
     /**
-     * 查询课程id列表中
-     * @param idList
-     * @return
+     * 从指定课程中筛出符合状态条件的记录。
+     *
+     * @param idList 待检查是否存在的课程 ID 列表
+     * @param statusList 允许匹配的课程状态编码
+     * @return 存在且状态匹配的课程 ID 列表，无匹配项时返回 {@code null}
      */
     List<Long> queryExists(List<Long> idList,List<Integer> statusList);
 
     /**
      * 根据课程name模糊查询课程id列表
-     * @param name
-     * @return
+     * @param name 用于模糊查找课程名称的文本
+     * @return 名称符合条件的课程 ID 列表
      */
     List<Long> queryCourseIdByName(String name);
 
+    /**
+     * 查询课程及其教学目录。
+     *
+     * @param courseId 课程ID
+     * @return 课程与小节
+     */
     CourseAndSectionVO queryCourseAndCatalogById(Long courseId);
 }

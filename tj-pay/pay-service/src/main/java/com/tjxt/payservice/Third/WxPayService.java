@@ -160,6 +160,11 @@ public class WxPayService implements IPayService {
     /**
      * 调用微信 V2 统一下单，再生成小程序支付所需的二次签名。
      * <p>openid 必填，不能使用 NATIVE 的扫码链接代替 JSAPI 参数。
+     * @param title 会话标题
+     * @param orderNo 传入的订单no
+     * @param amount 本次处理的金额
+     * @param openId 开放 ID
+     * @return prepay响应
      */
     @Override
     public PrepayResponse createMiniAppPrepayOrder(String title, String orderNo, Integer amount, String openId) {

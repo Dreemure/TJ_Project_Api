@@ -41,6 +41,7 @@ public final class RequestSignUtils {
      * @param queryParams    查询参数（会被规范化排序）
      * @param timestamp      Unix 秒级时间戳字符串
      * @param nonce          一次性随机串
+     * @return 生成或查询得到的canonicalstring文本
      */
     public static String buildCanonicalString(String method,
                                               String path,
@@ -63,6 +64,11 @@ public final class RequestSignUtils {
      * 完整理由见 {@link #canonicalRawQuery(String)}。</p>
      *
      * @param rawQuery 原始查询串（不含前导 {@code ?}；可为 null）
+     * @param method 传入的方法
+     * @param path 传入的路径
+     * @param timestamp 参与请求签名的时间戳
+     * @param nonce 客户端为此请求生成的随机值
+     * @return 生成或查询得到的canonicalstring文本
      */
     public static String buildCanonicalString(String method,
                                               String path,
@@ -82,6 +88,7 @@ public final class RequestSignUtils {
      * <p>验签应传 getRawQuery()，避免中文、逗号等编码变化造成签名不一致。
      *
      * @param rawQuery 原始查询串（不含前导 {@code ?}；可为 null）
+     * @return 生成或查询得到的canonical原始查询文本
      */
     public static String canonicalRawQuery(String rawQuery) {
         if (rawQuery == null || rawQuery.isEmpty()) {
@@ -114,6 +121,8 @@ public final class RequestSignUtils {
      * <p>⚠️ <b>验签路径不要用这个方法</b>（它收的是**已解码**的 Map，与客户端口径不同）。
      * 它保留下来是给"已经拿到解码后参数"的调用方用的；HTTP 验签请用
      * {@link #canonicalRawQuery(String)}。详见那个方法的说明。</p>
+     * @param queryParams 传入的查询params
+     * @return 生成或查询得到的canonical查询文本
      */
     public static String canonicalQuery(Map<String, List<String>> queryParams) {
         if (queryParams == null || queryParams.isEmpty()) {
@@ -177,6 +186,8 @@ public final class RequestSignUtils {
      *
      * <p>转换规则：去掉每个数的前导零、若最高位为 1 则补一个 {@code 0x00}
      * （DER 的 INTEGER 是有符号的），最后包成 {@code SEQUENCE}。</p>
+     * @param p1363 需要转换的 IEEE P1363 编码签名
+     * @return 生成或读取的二进制内容
      */
     public static byte[] p1363ToDer(byte[] p1363) {
         if (p1363 == null || p1363.length != P1363_SIGNATURE_LENGTH) {
@@ -227,6 +238,8 @@ public final class RequestSignUtils {
      * <p>主要用于**测试**与"服务端也需要产出 P1363"的场景（例如给客户端返回签名）。
      * 解析时按长度字段逐个取 INTEGER，**不要用固定偏移** ——
      * r/s 的长度会因前导零/补零而在 32~33 字节之间变化。</p>
+     * @param der 需要转码的 DER 编码签名
+     * @return 生成或读取的二进制内容
      */
     public static byte[] derToP1363(byte[] der) {
         if (der == null || der.length < 8 || der[0] != 0x30) {

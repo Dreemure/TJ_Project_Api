@@ -11,9 +11,17 @@ import org.springframework.context.annotation.Configuration;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * 装配MyBatisconfiguration相关的 Spring 组件。
+ */
 @Configuration
 public class MybatisConfiguration {
 
+    /**
+     * 向 Spring 容器提供MyBatisplus拦截器。
+     *
+     * @return MyBatisplus拦截器
+     */
     @Bean
     public MybatisPlusInterceptor mybatisPlusInterceptor() {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();

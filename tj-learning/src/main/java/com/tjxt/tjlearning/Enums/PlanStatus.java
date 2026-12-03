@@ -6,6 +6,9 @@ import com.baomidou.mybatisplus.annotation.EnumValue;
 import com.tjxt.tjcommon.Enums.BaseEnum;
 import lombok.Getter;
 
+/**
+ * 定义计划状态在业务中的可选值。
+ */
 @Getter
 public enum PlanStatus implements BaseEnum {
 
@@ -24,6 +27,12 @@ public enum PlanStatus implements BaseEnum {
     }
 
 
+    /**
+     * 解析计划状态。
+     *
+     * @param value 传入的值
+     * @return 计划状态
+     */
     @JSONCreator
     public static PlanStatus of(Integer value){
         if (value == null) {

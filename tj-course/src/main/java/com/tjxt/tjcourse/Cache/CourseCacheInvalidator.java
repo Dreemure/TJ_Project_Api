@@ -20,11 +20,20 @@ public class CourseCacheInvalidator {
 
     private final RedisCacheHelper cacheHelper;
 
+    /**
+     * 初始化课程缓存失效组件所需的依赖与配置。
+     *
+     * @param cacheHelper 用于访问Redis缓存helper的依赖
+     */
     public CourseCacheInvalidator(RedisCacheHelper cacheHelper) {
         this.cacheHelper = cacheHelper;
     }
 
-    /** 课程自身缓存 + 分类聚合缓存，事务提交后失效。 */
+    /**
+     * 课程自身缓存 + 分类聚合缓存，事务提交后失效。
+     *
+     * @param courseId 课程ID
+     */
     public void invalidateCourse(Long courseId) {
         List<String> keys = new ArrayList<>(CourseCacheKeys.allOfCourse(courseId));
         keys.addAll(CourseCacheKeys.categoryAggregates());

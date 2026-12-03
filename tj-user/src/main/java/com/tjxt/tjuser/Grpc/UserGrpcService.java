@@ -33,7 +33,12 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
 
     private final IUserService userService;
 
-    /** 根据手机号查询用户id */
+    /**
+     * 根据手机号查询用户id
+     *
+     * @param request 兑换用户IDwith手机号的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void exchangeUserIdWithPhone(ExchangeUserIdWithPhoneRequest request,
                                         StreamObserver<ExchangeUserIdWithPhoneResponse> responseObserver) {
@@ -50,7 +55,12 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
         }
     }
 
-    /** 根据微信 openid 查询用户id，查不到时返回 0。 */
+    /**
+     * 根据微信 openid 查询用户id，查不到时返回 0。
+     *
+     * @param request 兑换用户IDwith微信OpenID的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void exchangeUserIdWithWxOpenid(ExchangeUserIdWithWxOpenidRequest request,
                                            StreamObserver<ExchangeUserIdWithWxOpenidResponse> responseObserver) {
@@ -65,7 +75,12 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
         }
     }
 
-    /** 将微信 openid 绑定到学生账号。 */
+    /**
+     * 将微信 openid 绑定到学生账号。
+     *
+     * @param request 绑定微信OpenID的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void bindWxOpenid(BindWxOpenidRequest request, StreamObserver<BindWxOpenidResponse> responseObserver) {
         try {
@@ -77,7 +92,12 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
         }
     }
 
-    /** 登录接口：校验账号（密码或验证码）并返回用户id与角色id */
+    /**
+     * 登录接口：校验账号（密码或验证码）并返回用户id与角色id
+     *
+     * @param request 查询用户明细的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void queryUserDetail(QueryUserDetailRequest request,
                                 StreamObserver<com.tjxt.tjmicroservice.proto.LoginUserDTO> responseObserver) {
@@ -91,7 +111,12 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
         }
     }
 
-    /** 查询用户类型（1-其他员工，2-普通学员，3-老师） */
+    /**
+     * 查询用户类型（1-其他员工，2-普通学员，3-老师）
+     *
+     * @param request 查询用户类型的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void queryUserType(QueryUserTypeRequest request,
                               StreamObserver<QueryUserTypeResponse> responseObserver) {
@@ -107,7 +132,12 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
         }
     }
 
-    /** 根据id批量查询用户信息（空入参返回空列表，不会退化成全表查询） */
+    /**
+     * 根据id批量查询用户信息（空入参返回空列表，不会退化成全表查询）
+     *
+     * @param request 查询用户byID列表的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void queryUserByIds(QueryUserByIdsRequest request,
                                StreamObserver<UserListResponse> responseObserver) {
@@ -132,7 +162,12 @@ public class UserGrpcService extends UserServiceGrpc.UserServiceImplBase {
         }
     }
 
-    /** 根据id查询单个用户信息 */
+    /**
+     * 根据id查询单个用户信息
+     *
+     * @param request 查询用户byID的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void queryUserById(QueryUserByIdRequest request,
                               StreamObserver<com.tjxt.tjmicroservice.proto.UserDTO> responseObserver) {

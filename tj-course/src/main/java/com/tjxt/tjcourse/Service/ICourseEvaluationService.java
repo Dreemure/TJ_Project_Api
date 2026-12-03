@@ -62,7 +62,20 @@ public interface ICourseEvaluationService extends IService<CourseEvaluation> {
      */
     CourseEvaluationVO queryMyEvaluation(Long courseId);
 
+    /**
+     * 分页读取课程评价的回复。
+     *
+     * @param evaluationId 评价 ID
+     * @param query 分页和筛选条件
+     * @return 课程评价回复的分页结果
+     */
     PageDTO<CourseEvaluationReplyVO> queryReplies(Long evaluationId, PageQuery query);
 
+    /**
+     * 保存对课程评价的回复。
+     *
+     * @param evaluationId 评价 ID
+     * @param form 提交的课程评价回复表单信息
+     */
     void saveReply(Long evaluationId, CourseEvaluationReplyFormDTO form);
 }

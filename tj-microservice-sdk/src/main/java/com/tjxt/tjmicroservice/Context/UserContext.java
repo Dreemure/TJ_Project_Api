@@ -25,19 +25,37 @@ public final class UserContext {
 
     private UserContext() {}
 
+    /**
+     * 将当前用户写入线程上下文。
+     *
+     * @param user 调用方传入的登录用户数据
+     */
     public static void set(LoginUserDTO user) {
         HOLDER.set(user);
     }
 
+    /**
+     * 读取当前线程上下文中的用户。
+     *
+     * @return 登录用户
+     */
     public static LoginUserDTO get() {
         return HOLDER.get();
     }
 
+    /**
+     * 读取当前线程上下文中的用户 ID。
+     *
+     * @return 查询得到或新生成的标识
+     */
     public static Long getUserId() {
         LoginUserDTO user = HOLDER.get();
         return user == null ? null : user.getUserId();
     }
 
+    /**
+     * 清除当前线程保存的用户信息。
+     */
     public static void clear() {
         HOLDER.remove();
     }

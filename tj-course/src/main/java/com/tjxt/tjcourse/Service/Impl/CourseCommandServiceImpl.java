@@ -27,6 +27,13 @@ public class CourseCommandServiceImpl implements CourseCommandService {
     private final CourseCacheInvalidator cacheInvalidator;
     private final StreamMqHelper mqHelper;
 
+    /**
+     * 初始化课程写入所需的依赖与配置。
+     *
+     * @param courseDraftCommandService 用于访问课程草稿写入service的依赖
+     * @param cacheInvalidator 传入的缓存失效组件
+     * @param mqHelper 用于访问流式消息helper的依赖
+     */
     public CourseCommandServiceImpl(CourseDraftCommandService courseDraftCommandService,
                                     CourseCacheInvalidator cacheInvalidator,
                                     StreamMqHelper mqHelper) {

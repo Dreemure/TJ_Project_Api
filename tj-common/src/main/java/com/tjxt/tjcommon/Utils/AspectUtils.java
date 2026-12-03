@@ -15,6 +15,9 @@ public class AspectUtils {
      * 获取被拦截方法对象
      * MethodSignature.getMethod() 获取的是顶层接口或者父类的方法对象
      * 所以应该使用反射获取当前对象的方法对象
+     * @param pjp 当前被拦截方法的调用上下文
+     * @return 方法
+     * @throws NoSuchMethodException 目标方法不存在时
      */
     public static Method getMethod(ProceedingJoinPoint pjp) throws NoSuchMethodException {
         var signature = pjp.getSignature();
@@ -35,6 +38,10 @@ public class AspectUtils {
     /**
      * 在aop切面中SPEL表达式对formatter进行格式化，
      * 转换出指定的值
+     * @param formatter 传入的格式化器
+     * @param method 传入的方法
+     * @param args 传给应用的命令行参数
+     * @return 生成或查询得到的aspectutils文本
      */
     public static String parse(String formatter, Method method, Object[] args) {
         StandardReflectionParameterNameDiscoverer nameDiscoverer = new StandardReflectionParameterNameDiscoverer();

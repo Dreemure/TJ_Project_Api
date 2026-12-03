@@ -39,7 +39,11 @@ public class InterestsController {
     private final IInterestsService interestsService;
     private final ISearchService searchService;
 
-    /** 新增（覆盖）当前用户的兴趣爱好 */
+    /**
+     * 新增（覆盖）当前用户的兴趣爱好
+     *
+     * @param interestedIds 感兴趣的二级分类id集合
+     */
     @Operation(summary = "新增兴趣爱好")
     @PostMapping
     public void saveMyInterests(
@@ -47,14 +51,23 @@ public class InterestsController {
         interestsService.saveInterests(interestedIds);
     }
 
-    /** 查询当前用户的兴趣爱好明细 */
+    /**
+     * 查询当前用户的兴趣爱好明细
+     *
+     * @return 分类basic列表
+     */
     @Operation(summary = "查询我的兴趣爱好")
     @GetMapping
     public List<CategoryBasicDTO> queryMyInterests(){
         return interestsService.queryMyInterests();
     }
 
-    /** 根据二级分类id查询课程TOP10 */
+    /**
+     * 根据二级分类id查询课程TOP10
+     *
+     * @param cateLv2Id 二级分类id
+     * @return 课程列表
+     */
     @Operation(summary = "根据二级分类id查询课程TOP10")
     @GetMapping("/{id}/courses")
     public List<CourseVO> queryCourseByCateId(

@@ -3,6 +3,9 @@ package com.tjxt.tjcommon.Autoconfigure.PowerJob;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+/**
+ * 承载{@code powerjob.worker}的配置属性。
+ */
 @Data
 @ConfigurationProperties(prefix = "powerjob.worker")
 public class PowerJobProperties {

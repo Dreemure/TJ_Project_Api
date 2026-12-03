@@ -3,6 +3,9 @@ package com.tjxt.tjmedia.Enums;
 import com.baomidou.mybatisplus.annotation.EnumValue;
 import lombok.Getter;
 
+/**
+ * 定义平台在业务中的可选值。
+ */
 @Getter
 public enum Platform {
 

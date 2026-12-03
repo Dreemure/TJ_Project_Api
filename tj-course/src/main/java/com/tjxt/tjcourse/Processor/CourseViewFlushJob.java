@@ -18,6 +18,13 @@ public class CourseViewFlushJob {
     private final CourseViewFlushService flushService;
     private final int maxBatches;
 
+    /**
+     * 初始化课程浏览汇总落库任务所需的依赖与配置。
+     *
+     * @param counter 传入的计数
+     * @param flushService 用于访问课程浏览汇总落库service的依赖
+     * @param maxBatches 本次处理的最大批次数
+     */
     public CourseViewFlushJob(CourseViewCounter counter, CourseViewFlushService flushService,
                               @Value("${tj.course.views.flush-max-batches:200}") int maxBatches) {
         if (maxBatches < 1 || maxBatches > 1000) {

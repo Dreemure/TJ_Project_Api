@@ -505,7 +505,7 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
     /**
      * 异步发送课程完结mq
      *
-     * @param finishedCourse
+     * @param finishedCourse 已完结课程列表，每门课程异步发送一条包含课程 ID 的事件
      */
     private void sendFinishedCourse(List<Course> finishedCourse) {
         //1.遍历发送课程完结mq
@@ -517,7 +517,7 @@ public class CourseServiceImpl extends ServiceImpl<CourseMapper, Course>
     /**
      * 统计课程分类上架和已完结课程的数量
      *
-     * @return
+     * @return 各级分类 ID 到已上架和已完结课程数的映射
      */
     private Map<Long, Integer> countNomalCourseNumOfCategory() {
         //1.查询条件

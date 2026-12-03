@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.util.List;
 
+/**
+ * 积分榜单汇总信息。
+ */
 @Data
 @Schema(description = "积分榜单汇总信息")
 public class PointsBoardVO {

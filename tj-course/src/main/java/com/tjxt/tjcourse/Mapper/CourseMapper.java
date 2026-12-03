@@ -22,17 +22,33 @@ import java.util.List;
  */
 public interface CourseMapper extends BaseMapper<Course> {
 
-    /** 从正式课程表读取完整 ID 集合，用于初始化布隆过滤器。 */
+    /**
+     * 从正式课程表读取完整 ID 集合，用于初始化布隆过滤器。
+     *
+     * @return ID列表布隆过滤器的 ID 集合
+     */
     @InterceptorIgnore(illegalSql = "true")
     @Select("SELECT id FROM course")
     List<Long> listIdsForBloomFilter();
 
 
-    /** 将 Redis 汇总出的浏览量增量累加到课程表。 */
+    /**
+     * 将 Redis 汇总出的浏览量增量累加到课程表。
+     *
+     * @param courseId 课程 ID
+     * @param delta 本批次待累加的浏览量
+     * @return 更新的记录数，没有有效课程匹配时为 {@code 0}
+     */
     @Update("UPDATE course SET view_count = view_count + #{delta} WHERE id = #{courseId} AND deleted = 0")
     int incrementViewCount(@Param("courseId") Long courseId, @Param("delta") Long delta);
 
-    /** 评分由评价服务汇总，独立于课程内容版本。 */
+    /**
+     * 评分由评价服务汇总，独立于课程内容版本。
+     *
+     * @param courseId 课程 ID
+     * @param score 传入的分值
+     * @return 数据库操作影响的记录行数
+     */
     @Update("UPDATE course SET score = #{score} WHERE id = #{courseId} AND deleted = 0")
     int updateEvaluationScore(@Param("courseId") Long courseId, @Param("score") int score);
 
@@ -41,6 +57,10 @@ public interface CourseMapper extends BaseMapper<Course> {
      *
      * <p>批次号是 Redis 生成的唯一值。重复执行时返回 0，调用方可以安全地跳过课程表更新，
      * 从而覆盖“数据库已提交、Redis 确认尚未完成”这一崩溃窗口。</p>
+     * @param batchId 批次标识，同一批次重试时沿用
+     * @param courseId 课程 ID
+     * @param delta 本批次待累加的浏览量
+     * @return 数据库操作影响的记录行数
      */
     @Insert("INSERT IGNORE INTO course_view_flush_log (batch_id, course_id, delta) " +
             "VALUES (#{batchId}, #{courseId}, #{delta})")
@@ -48,10 +68,22 @@ public interface CourseMapper extends BaseMapper<Course> {
                            @Param("courseId") Long courseId,
                            @Param("delta") Long delta);
 
+    /**
+     * 统计与给定名称相同的课程。
+     *
+     * @param name 传入的名称
+     * @return 相同名称的统计值
+     */
     @Select("select count(1) from course where name = #{name}")
     int countSameName(@Param("name") String name);
 
-    /** 重新上架时只更新可编辑字段，保留累计浏览量和评价得分。 */
+    /**
+     * 重新上架时只更新可编辑字段，保留累计浏览量和评价得分。
+     *
+     * @param course 传入的课程
+     * @param expectedVersion 传入的expected版本
+     * @return 数据库操作影响的记录行数
+     */
     @Update("""
             UPDATE course
             SET cover_url = #{course.coverUrl}, purchase_end_time = #{course.purchaseEndTime},
@@ -65,8 +97,8 @@ public interface CourseMapper extends BaseMapper<Course> {
 
     /**
      * 批量查询老师所负责的课程数量
-     * @param teacherIds
-     * @return
+     * @param teacherIds 需要统计授课课程数的教师 ID 列表
+     * @return 按授课教师 ID 分组统计的非草稿课程数
      */
     @Select("<script>SELECT ct.teacher_id as id,count(*) as num " +
             " from course c LEFT JOIN course_teacher ct on c.id=ct.course_id " +
@@ -75,6 +107,11 @@ public interface CourseMapper extends BaseMapper<Course> {
             " GROUP BY ct.teacher_id</script>")
     List<IdAndNumDTO> countCourseNumOfTeacher(@Param("teacherIds")List<Long> teacherIds);
 
+    /**
+     * 查询已关联课程的分类 ID。
+     *
+     * @return category3列表
+     */
     @Select("select distinct first_cate_id as 'firstCateId',second_cate_id as 'secondCateId'," +
             "third_cate_id as 'thirdCateId' from course where status=2")
     List<Category3PO> queryCategoryIdWithCourse();

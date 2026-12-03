@@ -35,14 +35,24 @@ public class OrderDetailController {
 
     private final IOrderDetailService detailService;
 
-    /** 分页查询订单明细 */
+    /**
+     * 分页查询订单明细
+     *
+     * @param pageQuery 分页和筛选条件
+     * @return 订单明细分页结果
+     */
     @Operation(summary = "分页查询订单明细")
     @GetMapping("/page")
     public PageDTO<OrderDetailPageVO> queryDetailForPage(OrderDetailPageQuery pageQuery) {
         return detailService.queryDetailForPage(pageQuery);
     }
 
-    /** 根据订单明细id获取详细信息 */
+    /**
+     * 根据订单明细id获取详细信息
+     *
+     * @param id 订单明细id
+     * @return 订单明细管理端
+     */
     @Operation(summary = "根据订单明细id获取详细信息")
     @GetMapping("/{id}")
     public OrderDetailAdminVO queryOrdersDetailProgress(
@@ -50,28 +60,48 @@ public class OrderDetailController {
         return detailService.queryOrdersDetailProgress(id);
     }
 
-    /** 校验课程是否购买，是否过期（= gRPC CheckMyLesson） */
+    /**
+     * 校验课程是否购买，是否过期（= gRPC CheckMyLesson）
+     *
+     * @param courseId 课程 ID
+     * @return 满足该校验条件时为 {@code true}
+     */
     @Operation(summary = "校验课程是否购买，是否过期")
     @GetMapping("/course/{id}")
     public Boolean checkCourseOrderInfo(@PathVariable("id") Long courseId) {
         return detailService.checkCourseOrderInfo(courseId);
     }
 
-    /** 统计课程报名人数（= gRPC CountEnrollNumOfCourse） */
+    /**
+     * 统计课程报名人数（= gRPC CountEnrollNumOfCourse）
+     *
+     * @param courseIdList 传入的课程 ID列表
+     * @return 本次操作汇总得到的键值结果
+     */
     @Operation(summary = "统计课程报名人数")
     @GetMapping("/enrollNum")
     public Map<Long, Integer> countEnrollNumOfCourse(@RequestParam("courseIdList") List<Long> courseIdList) {
         return detailService.countEnrollNumOfCourse(courseIdList);
     }
 
-    /** 统计学生报名课程数量（= gRPC CountEnrollCourseOfStudent，tj-user 学员分页在用） */
+    /**
+     * 统计学生报名课程数量（= gRPC CountEnrollCourseOfStudent，tj-user 学员分页在用）
+     *
+     * @param studentIds student ID 集合
+     * @return 本次操作汇总得到的键值结果
+     */
     @Operation(summary = "统计学生报名课程数量")
     @GetMapping("/enrollCourse")
     public Map<Long, Integer> countEnrollCourseOfStudent(@RequestParam("studentIds") List<Long> studentIds) {
         return detailService.countEnrollCourseOfStudent(studentIds);
     }
 
-    /** 课程购买统计（= gRPC GetPurchaseInfoOfCourse） */
+    /**
+     * 课程购买统计（= gRPC GetPurchaseInfoOfCourse）
+     *
+     * @param courseId 课程 ID
+     * @return 课程购买信息
+     */
     @Operation(summary = "获取课程的购买统计信息")
     @GetMapping("purchaseInfo")
     public CoursePurchaseInfoDTO getPurchaseInfoOfCourse(@RequestParam("courseId") Long courseId) {

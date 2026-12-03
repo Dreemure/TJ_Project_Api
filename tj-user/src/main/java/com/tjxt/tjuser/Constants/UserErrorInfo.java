@@ -10,6 +10,9 @@ package com.tjxt.tjuser.Constants;
  */
 public interface UserErrorInfo {
 
+    /**
+     * 集中定义用户使用的错误提示文案。
+     */
     interface Msg {
         /** 用户名/手机号与密码不匹配 */
         String INVALID_UN_OR_PW = "用户登录信息错误";

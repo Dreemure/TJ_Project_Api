@@ -21,6 +21,12 @@ public class CourseTools {
     private final CourseGrpcClient courseClient;
     private final SearchGrpcClient searchClient;
 
+    /**
+     * 搜索可推荐给用户的课程。
+     *
+     * @param keyword 搜索关键词
+     * @return 课程简要信息列表
+     */
     public List<CourseSimpleInfoDTO> searchCourses(String keyword) {
         if (keyword == null || keyword.isBlank() || keyword.length() > 100) {
             throw new BadRequestException("搜索词无效");
@@ -33,6 +39,12 @@ public class CourseTools {
         return courseClient.getSimpleInfoList(courseIds);
     }
 
+    /**
+     * 查询课程详情供助手工具使用。
+     *
+     * @param courseId 课程ID
+     * @return 课程完整信息
+     */
     public CourseFullInfoDTO courseInfo(long courseId) {
         CourseFullInfoDTO course = courseClient.getCourseInfoById(courseId, false, false);
         if (course == null) {

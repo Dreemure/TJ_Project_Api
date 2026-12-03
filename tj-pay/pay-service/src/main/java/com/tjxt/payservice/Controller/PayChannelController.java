@@ -42,6 +42,7 @@ public class PayChannelController {
     /**
      * 查询全部支付渠道。
      * <p>返回 DTO 而不是实体：实体带审计字段（creater/updater），不应外泄。</p>
+     * @return 支付渠道列表
      */
     @Operation(summary = "查询支付渠道列表")
     @GetMapping("/list")
@@ -51,6 +52,8 @@ public class PayChannelController {
 
     /**
      * 新增支付渠道。
+     * @param channelDTO 调用方传入的支付渠道数据
+     * @return 查询得到或新生成的标识
      */
     @Operation(summary = "添加支付渠道")
     @PostMapping
@@ -61,6 +64,8 @@ public class PayChannelController {
     /**
      * 修改支付渠道。
      * <p>路径上的 id 覆盖请求体里的 id（与老代码一致），避免"改 A 却传了 B 的 id"。</p>
+     * @param id 支付渠道id
+     * @param channelDTO 调用方传入的支付渠道数据
      */
     @Operation(summary = "修改支付渠道")
     @PutMapping("/{id}")

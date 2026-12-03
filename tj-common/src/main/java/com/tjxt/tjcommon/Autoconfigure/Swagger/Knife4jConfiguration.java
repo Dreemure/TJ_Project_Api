@@ -34,6 +34,7 @@ public class Knife4jConfiguration {
     /**
      * OpenAPI 全局信息（标题、描述、联系人、版本）。
      * springdoc 会将其应用为文档根信息。
+     * @return 开放api
      */
     @Bean
     public OpenAPI customOpenAPI() {
@@ -52,6 +53,7 @@ public class Knife4jConfiguration {
     /**
      * 按包路径分组扫描 Controller。
      * 对应 Springfox 中 Docket 的 RequestHandlerSelectors.basePackage 配置。
+     * @return grouped开放api
      */
     @Bean
     public GroupedOpenApi defaultApi2() {
@@ -64,6 +66,7 @@ public class Knife4jConfiguration {
     /**
      * 响应模型注册插件（仅当开启响应包装时生效）。
      * 将 R 模型兜底注册到 components/schemas。
+     * @return 基础swagger响应模型plugin
      */
     @Bean
     @Primary
@@ -75,6 +78,7 @@ public class Knife4jConfiguration {
     /**
      * 响应构建插件（仅当开启响应包装时生效）。
      * 将 Controller 返回值统一展示为 R<T>。
+     * @return 基础swagger响应builderplugin
      */
     @Bean
     @Primary

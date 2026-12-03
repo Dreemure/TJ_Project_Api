@@ -1,5 +1,8 @@
 package com.tjxt.tjdata.Constants;
 
+/**
+ * 集中定义Redis业务使用的常量。
+ */
 public class RedisConstants {
 
     public static final String KEY_BOARD_DATA = "DATA:BORAD:";

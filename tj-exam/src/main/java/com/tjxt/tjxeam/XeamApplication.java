@@ -22,6 +22,9 @@ import java.util.ArrayList;
 import org.mybatis.spring.annotation.MapperScan;
 import java.util.List;
 
+/**
+ * 启动题库服务的 Spring Boot 应用。
+ */
 @Slf4j
 @MapperScan("com.tjxt.tjxeam.Mapper")
 @SpringBootApplication
@@ -30,6 +33,12 @@ public class XeamApplication {
 
     private static final String SEPARATOR = "-".repeat(88);
 
+    /**
+     * 启动题库的 Spring Boot 应用。
+     *
+     * @param args 传给应用的命令行参数
+     * @throws UnknownHostException 发生该类型的底层操作失败时
+     */
     public static void main(String[] args) throws UnknownHostException {
         ConfigurableApplicationContext ctx = SpringApplication.run(XeamApplication.class, args);
         printStartupInfo(ctx.getEnvironment());

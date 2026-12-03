@@ -55,6 +55,7 @@ public class ElasticsearchConfig {
      *
      * <p>构造 {@code RestClient} 不会立刻建立连接，所以即使 ES 未启动也不影响应用启动；
      * 真正报错会发生在第一次查询时。{@code destroyMethod = "close"} 保证应用关闭时释放连接池。</p>
+     * @return rest客户端
      */
     @Bean(destroyMethod = "close")
     public RestClient elasticsearchRestClient() {
@@ -130,6 +131,7 @@ public class ElasticsearchConfig {
 
     /**
      * JSON 映射器：负责 POJO ↔ ES JSON 的序列化（关键点是 Java 8 时间类型，见类注释）。
+     * @return jsonpmapper
      */
     @Bean
     public JsonpMapper jsonpMapper() {
@@ -139,13 +141,24 @@ public class ElasticsearchConfig {
         return new JacksonJsonpMapper(objectMapper);
     }
 
-    /** 传输层：把低层 REST 客户端与 JSON 映射器组合起来 */
+    /**
+     * 传输层：把低层 REST 客户端与 JSON 映射器组合起来
+     *
+     * @param restClient 用于访问rest的依赖
+     * @param jsonpMapper 用于访问jsonpmapper的依赖
+     * @return elasticsearchtransport
+     */
     @Bean(destroyMethod = "close")
     public ElasticsearchTransport elasticsearchTransport(RestClient restClient, JsonpMapper jsonpMapper) {
         return new RestClientTransport(restClient, jsonpMapper);
     }
 
-    /** 业务侧真正使用的客户端（所有索引读写都走它） */
+    /**
+     * 业务侧真正使用的客户端（所有索引读写都走它）
+     *
+     * @param transport 负责发送 HTTP 请求的 Elasticsearch 客户端传输层
+     * @return elasticsearch客户端
+     */
     @Bean
     public ElasticsearchClient elasticsearchClient(ElasticsearchTransport transport) {
         return new ElasticsearchClient(transport);

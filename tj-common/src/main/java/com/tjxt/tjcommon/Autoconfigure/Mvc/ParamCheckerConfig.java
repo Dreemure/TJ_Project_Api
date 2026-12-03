@@ -15,6 +15,11 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnClass(Aspect.class)   // 未引入 aspectj 的模块自动跳过
 public class ParamCheckerConfig {
 
+    /**
+     * 向 Spring 容器提供校验器aspect。
+     *
+     * @return 校验器aspect
+     */
     @Bean
     public CheckerAspect checkerAspect(){
         return new CheckerAspect();

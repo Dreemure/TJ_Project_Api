@@ -23,18 +23,36 @@ public class InteractionQuestionAdminController {
 
     private final IInteractionQuestionService questionService;
 
+    /**
+     * 分页查询问题管理端。
+     *
+     * @param query 分页和筛选条件
+     * @return 问题管理端的分页结果
+     */
     @Operation(description = "管理端分页查询互动问题")
     @GetMapping("page")
     public PageDTO<QuestionAdminVO> queryQuestionPageAdmin(QuestionAdminPageQuery query){
         return questionService.queryQuestionPageAdmin(query);
     }
 
+    /**
+     * 按ID管理端查询问题。
+     *
+     * @param id 互动问题管理端 ID
+     * @return 问题管理端
+     */
     @Operation(description = "管理端根据id查询互动问题")
     @GetMapping("{id}")
     public QuestionAdminVO queryQuestionByIdAdmin(@PathVariable("id") Long id){
         return questionService.queryQuestionByIdAdmin(id);
     }
 
+    /**
+     * 处理隐藏问题。
+     *
+     * @param id 问题id
+     * @param hidden 是否隐藏，true/false
+     */
     @Operation(description = "隐藏或显示问题")
     @PutMapping("/{id}/hidden/{hidden}")
     public void hiddenQuestion(

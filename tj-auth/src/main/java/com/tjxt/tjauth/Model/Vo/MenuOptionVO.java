@@ -36,6 +36,9 @@ public class MenuOptionVO {
     @Schema(description = "子菜单集合")
     private List<MenuOptionVO> subMenus;
 
+    /**
+     * 用调用方提供的数据创建菜单option。
+     */
     public MenuOptionVO() {
     }
 

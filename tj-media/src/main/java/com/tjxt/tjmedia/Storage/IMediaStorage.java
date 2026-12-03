@@ -5,6 +5,9 @@ import com.tjxt.tjmedia.Entity.Media;
 import java.io.InputStream;
 import java.util.List;
 
+/**
+ * 定义媒资上传及播放凭证等存储操作。
+ */
 public interface IMediaStorage {
 
     /**
@@ -37,6 +40,7 @@ public interface IMediaStorage {
      * @param filename 文件名称（a.mp4)
      * @param inputStream 文件流
      * @return requestId
+     * @param contentLength 内容字节数
      */
     MediaUploadResult uploadFile(String filename, InputStream inputStream, long contentLength);
 

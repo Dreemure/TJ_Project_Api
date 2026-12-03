@@ -25,6 +25,7 @@ public class MvcConfig implements WebMvcConfigurer {
 
     /**
      * 全局异常处理器。
+     * @return 通用异常advice
      */
     @Bean
     public CommonExceptionAdvice commonExceptionAdvice() {
@@ -34,6 +35,7 @@ public class MvcConfig implements WebMvcConfigurer {
     /**
      * 请求ID过滤器（使用 FilterRegistrationBean 控制顺序，避免与 @WebFilter 重复注册）。
      * 注意：请确保 RequestIdFilter 类上不再标注 @WebFilter 和 @Order。
+     * @return 过滤器registrationbean
      */
     @Bean
     public FilterRegistrationBean<RequestIdFilter> requestIdFilter() {
@@ -54,6 +56,8 @@ public class MvcConfig implements WebMvcConfigurer {
 
     /**
      * 响应包装消息转换器（仅在非网关环境下生效）。
+     * @param fastJsonHttpMessageConverter 传入的fastJSONHTTP消息转换器
+     * @return 包装对象响应消息转换器
      */
     @Bean
     @ConditionalOnMissingClass("org.springframework.cloud.gateway.filter.GlobalFilter")
@@ -65,6 +69,7 @@ public class MvcConfig implements WebMvcConfigurer {
 
     /**
      * 响应体统一包装增强器。
+     * @return 包装对象响应内容advice
      */
     @Bean
     public WrapperResponseBodyAdvice wrapperResponseBodyAdvice() {

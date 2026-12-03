@@ -40,6 +40,8 @@ public class MenuController {
 
     /**
      * 根据父菜单 id 查询其直接子菜单。
+     * @param pid 父菜单id，传0查询一级菜单
+     * @return 菜单option列表
      */
     @Operation(summary = "根据父菜单id查询子菜单")
     @PreAuthorize("hasAuthority('menu:view')")
@@ -60,6 +62,8 @@ public class MenuController {
 
     /**
      * 根据主键查询单个菜单。
+     * @param id 菜单id
+     * @return 菜单option
      */
     @Operation(summary = "根据id查询菜单")
     @PreAuthorize("hasAuthority('menu:view')")
@@ -73,6 +77,7 @@ public class MenuController {
 
     /**
      * 查询全部菜单并组装为多级树结构。
+     * @return 菜单option列表
      */
     @Operation(summary = "查询菜单，按照多级菜单组成树结构")
     @PreAuthorize("hasAuthority('menu:view')")
@@ -84,6 +89,7 @@ public class MenuController {
 
     /**
      * 查询当前登录用户可见的菜单树。
+     * @return 菜单option列表
      */
     @Operation(summary = "查询我的菜单，按照多级菜单组成树结构")
     @PreAuthorize("isAuthenticated()")
@@ -95,6 +101,7 @@ public class MenuController {
 
     /**
      * 新增菜单。
+     * @param menuDTO 调用方传入的菜单数据
      */
     @Operation(summary = "新增菜单")
     @PreAuthorize("hasAuthority('menu:add')")
@@ -106,6 +113,8 @@ public class MenuController {
 
     /**
      * 根据主键更新菜单。
+     * @param menuDTO 调用方传入的菜单数据
+     * @param id 菜单id
      */
     @Operation(summary = "更新菜单")
     @PreAuthorize("hasAuthority('menu:edit')")
@@ -120,6 +129,7 @@ public class MenuController {
 
     /**
      * 根据主键删除菜单。
+     * @param id 菜单id
      */
     @Operation(summary = "根据id删除菜单")
     @PreAuthorize("hasAuthority('menu:delete')")
@@ -132,6 +142,8 @@ public class MenuController {
 
     /**
      * 绑定角色与菜单权限。
+     * @param roleId 角色id
+     * @param menuIds 菜单id集合
      */
     @Operation(summary = "绑定角色与菜单权限")
     @PreAuthorize("hasAuthority('role:bind')")
@@ -146,6 +158,8 @@ public class MenuController {
 
     /**
      * 解除角色与菜单的绑定关系。
+     * @param roleId 角色id
+     * @param menuIds 菜单id集合
      */
     @Operation(summary = "解除角色的菜单权限")
     @PreAuthorize("hasAuthority('role:unbind')")

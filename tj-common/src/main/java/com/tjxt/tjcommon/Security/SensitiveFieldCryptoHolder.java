@@ -10,10 +10,20 @@ public final class SensitiveFieldCryptoHolder {
     private SensitiveFieldCryptoHolder() {
     }
 
+    /**
+     * 替换供字段处理器使用的加密组件。
+     *
+     * @param instance 要注册的组件实例
+     */
     public static void configure(SensitiveFieldCrypto instance) {
         crypto = instance;
     }
 
+    /**
+     * 获取当前配置的字段加密组件。
+     *
+     * @return 敏感信息字段加密
+     */
     public static SensitiveFieldCrypto get() {
         SensitiveFieldCrypto current = crypto;
         if (current == null) {

@@ -9,6 +9,9 @@ import jakarta.validation.constraints.Min;
 import lombok.Data;
 import lombok.experimental.Accessors;
 
+/**
+ * 分页请求参数。
+ */
 @Data
 @Accessors(chain = true)
 @Schema(description = "分页请求参数")
@@ -31,10 +34,22 @@ public class PageQuery {
     @Schema(description = "排序字段", example = "id")
     private String sortBy;
 
+    /**
+     * 计算当前页在完整结果中的起始偏移量。
+     *
+     * @return 当前页在查询结果中的起始偏移量
+     */
     public int from() {
         return (pageNo - 1) * pageSize;
     }
 
+    /**
+     * 将请求的分页与排序条件转换成 MyBatis-Plus 分页对象。
+     *
+     * @param orderItems 分页时追加的排序项
+     * @param <T> 参与转换或查询的数据类型
+     * @return toMyBatis-Plus的分页结果
+     */
     public <T> Page<T> toMpPage(OrderItem... orderItems) {
         Page<T> page = new Page<>(pageNo, pageSize);
         // 是否手动指定排序方式
@@ -54,6 +69,14 @@ public class PageQuery {
         return page;
     }
 
+    /**
+     * 将请求的分页与排序条件转换成 MyBatis-Plus 分页对象。
+     *
+     * @param defaultSortBy 没有指定排序列时使用的列名
+     * @param isAsc 是否按升序排列
+     * @param <T> 参与转换或查询的数据类型
+     * @return toMyBatis-Plus的分页结果
+     */
     public <T> Page<T> toMpPage(String defaultSortBy, boolean isAsc) {
         if (StringUtils.isBlank(sortBy)) {
             sortBy = defaultSortBy;
@@ -67,6 +90,12 @@ public class PageQuery {
         return page;
     }
 
+    /**
+     * 构建默认按创建时间倒序的 MyBatis-Plus 分页对象。
+     *
+     * @param <T> 参与转换或查询的数据类型
+     * @return toMyBatis-Plus默认排序的分页结果
+     */
     public <T> Page<T> toMpPageDefaultSortByCreateTimeDesc() {
         return toMpPage(Constant.DATA_FIELD_NAME_CREATE_TIME, false);
     }

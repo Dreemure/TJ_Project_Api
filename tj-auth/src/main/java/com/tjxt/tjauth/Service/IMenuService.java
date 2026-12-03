@@ -12,13 +12,40 @@ import java.util.List;
  */
 public interface IMenuService extends IService<Menu> {
 
+    /**
+     * 读取当前用户所属角色允许展示的菜单。
+     *
+     * @return 菜单列表
+     */
     List<Menu> listMenuByUser();
 
+    /**
+     * 保存菜单。
+     *
+     * @param menu 传入的菜单
+     */
     void saveMenu(Menu menu);
 
+    /**
+     * 删除菜单。
+     *
+     * @param id 菜单 ID
+     */
     void deleteMenu(Long id);
 
+    /**
+     * 更新指定角色与菜单的绑定。
+     *
+     * @param roleId 角色ID
+     * @param menuIds 菜单ID集合
+     */
     void bindRoleMenus(Long roleId, List<Long> menuIds);
 
+    /**
+     * 删除角色菜单。
+     *
+     * @param roleId 角色ID
+     * @param menuIds 菜单ID集合
+     */
     void deleteRoleMenus(Long roleId, List<Long> menuIds);
 }

@@ -29,7 +29,12 @@ public class MessageGrpcService extends MessageServiceGrpc.MessageServiceImplBas
 
     private final IUserInboxService inboxService;
 
-    /** 同步发送短信（业务异常/发送失败由 {@code SmsServiceImpl} 抛出，这里统一转成 gRPC 错误码） */
+    /**
+     * 同步发送短信（业务异常/发送失败由 {@code SmsServiceImpl} 抛出，这里统一转成 gRPC 错误码）
+     *
+     * @param request 短信信息的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
+     */
     @Override
     public void sendMessage(com.tjxt.messageapi.proto.SmsInfoDTO request,
                             StreamObserver<Empty> responseObserver) {
@@ -48,6 +53,8 @@ public class MessageGrpcService extends MessageServiceGrpc.MessageServiceImplBas
     /**
      * 仅写入 user_inbox，不发送短信等外部通道消息。
      * <p>收件人无效时跳过；空跳转参数由协议默认值还原为 NULL。
+     * @param request 创建inbox通知的请求参数
+     * @param responseObserver 用于发送结果或错误并结束RPC的观察者
      */
     @Override
     public void createInboxNotice(CreateInboxNoticeRequest request,

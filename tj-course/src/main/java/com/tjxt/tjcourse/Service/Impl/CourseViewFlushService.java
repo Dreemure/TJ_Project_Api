@@ -18,6 +18,11 @@ public class CourseViewFlushService {
 
     private final CourseMapper courseMapper;
 
+    /**
+     * 初始化课程浏览汇总落库所需的依赖与配置。
+     *
+     * @param courseMapper 用于访问课程mapper的依赖
+     */
     public CourseViewFlushService(CourseMapper courseMapper) {
         this.courseMapper = courseMapper;
     }

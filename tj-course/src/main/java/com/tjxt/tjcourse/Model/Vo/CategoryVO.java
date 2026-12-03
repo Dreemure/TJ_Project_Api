@@ -6,6 +6,9 @@ import lombok.Data;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * 课程分类信息。
+ */
 @Schema(description = "课程分类信息")
 @Data
 public class CategoryVO {

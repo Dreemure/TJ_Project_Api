@@ -26,6 +26,11 @@ public class SensitiveFieldCrypto {
     private final SecretKeySpec encryptionKey;
     private final SecretKeySpec blindIndexKey;
 
+    /**
+     * 初始化敏感信息字段加密所需的依赖与配置。
+     *
+     * @param properties 可绑定的组件配置
+     */
     public SensitiveFieldCrypto(FieldEncryptionProperties properties) {
         if (!properties.isEnabled()) {
             this.encryptionKey = null;
@@ -37,6 +42,12 @@ public class SensitiveFieldCrypto {
                 properties.getBlindIndexKey(), "tj.security.field-encryption.blind-index-key");
     }
 
+    /**
+     * 将业务明文转换为当前字段加密格式的密文。
+     *
+     * @param plaintext 待加密的业务明文
+     * @return 编码后的密文
+     */
     public String encrypt(String plaintext) {
         if (plaintext == null) {
             return null;
@@ -59,6 +70,12 @@ public class SensitiveFieldCrypto {
         }
     }
 
+    /**
+     * 解密使用当前字段加密格式的密文。
+     *
+     * @param ciphertext 待解密的编码密文
+     * @return 解密后的明文
+     */
     public String decrypt(String ciphertext) {
         if (ciphertext == null) {
             return null;
@@ -84,6 +101,12 @@ public class SensitiveFieldCrypto {
         }
     }
 
+    /**
+     * 计算用于等值查询的盲索引。
+     *
+     * @param value 传入的值
+     * @return 可以用于等值匹配的摘要
+     */
     public String blindIndex(String value) {
         if (value == null) {
             return null;

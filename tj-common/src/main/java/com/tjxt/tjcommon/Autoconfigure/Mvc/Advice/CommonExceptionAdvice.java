@@ -32,6 +32,12 @@ import java.util.stream.Collectors;
 public class CommonExceptionAdvice {
 
     // ---------- gRPC 异常 ----------
+    /**
+     * 将跨服务 gRPC 异常转换成业务 HTTP 响应。
+     *
+     * @param e 当前异常处理器捕获的原始异常
+     * @return 本次操作返回的业务值
+     */
     @ExceptionHandler(StatusRuntimeException.class)
     public Object handleGrpcException(StatusRuntimeException e) {
         log.error("gRPC 调用异常 -> ", e);
@@ -42,6 +48,12 @@ public class CommonExceptionAdvice {
     }
 
     // ---------- 数据库异常 ----------
+    /**
+     * 接收数据访问异常并返回数据库错误响应。
+     *
+     * @param e 当前异常处理器捕获的原始异常
+     * @return 本次操作返回的业务值
+     */
     @ExceptionHandler(DataAccessException.class)
     public Object handleDataAccessException(DataAccessException e) {
         log.error("数据库操作异常 -> ", e);
@@ -50,6 +62,12 @@ public class CommonExceptionAdvice {
                 "数据库操作失败，请稍后重试");
     }
 
+    /**
+     * 将乐观锁冲突转换成提示客户端重试的响应。
+     *
+     * @param e 当前异常处理器捕获的原始异常
+     * @return 本次操作返回的业务值
+     */
     @ExceptionHandler(OptimisticLockConflictException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public Object handleOptimisticLockConflict(OptimisticLockConflictException e) {
@@ -57,6 +75,12 @@ public class CommonExceptionAdvice {
     }
 
     // ---------- 自定义业务异常 ----------
+    /**
+     * 处理通用异常。
+     *
+     * @param e 当前异常处理器捕获的原始异常
+     * @return 本次操作返回的业务值
+     */
     @ExceptionHandler(CommonException.class)
     public Object handleCommonException(CommonException e) {
         log.error("自定义异常 -> {} , 状态码：{}, 异常原因：{}", e.getClass().getName(), e.getStatus(), e.getMessage());
@@ -65,6 +89,12 @@ public class CommonExceptionAdvice {
     }
 
     // ---------- 参数校验异常 ----------
+    /**
+     * 汇总请求参数校验失败的字段。
+     *
+     * @param e 当前异常处理器捕获的原始异常
+     * @return 本次操作返回的业务值
+     */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public Object handleMethodArgumentNotValidException(MethodArgumentNotValidException e) {
         String msg = e.getBindingResult().getAllErrors()
@@ -75,6 +105,12 @@ public class CommonExceptionAdvice {
         return processResponse(HttpStatus.BAD_REQUEST.value(), HttpStatus.BAD_REQUEST.value(), msg);
     }
 
+    /**
+     * 处理绑定异常。
+     *
+     * @param e 当前异常处理器捕获的原始异常
+     * @return 本次操作返回的业务值
+     */
     @ExceptionHandler(BindException.class)
     public Object handleBindException(BindException e) {
         log.error("请求参数绑定异常 -> {}", e.getMessage());
@@ -82,6 +118,12 @@ public class CommonExceptionAdvice {
         return processResponse(HttpStatus.BAD_REQUEST.value(), HttpStatus.BAD_REQUEST.value(), "请求参数格式错误");
     }
 
+    /**
+     * 把约束校验错误转成客户端可读的响应。
+     *
+     * @param e 当前异常处理器捕获的原始异常
+     * @return 本次操作返回的业务值
+     */
     @ExceptionHandler(ConstraintViolationException.class)
     public Object handleConstraintViolationException(ConstraintViolationException e) {
         log.error("请求参数约束异常 -> {}", e.getMessage());
@@ -93,6 +135,12 @@ public class CommonExceptionAdvice {
     }
 
     // ---------- Servlet 异常 ----------
+    /**
+     * 处理Servlet异常。
+     *
+     * @param e 当前异常处理器捕获的原始异常
+     * @return 本次操作返回的业务值
+     */
     @ExceptionHandler(ServletException.class)
     public Object handleServletException(ServletException e) {
         log.error("Servlet 异常 -> {}", e.getMessage());
@@ -101,6 +149,13 @@ public class CommonExceptionAdvice {
     }
 
     // ---------- 其他未捕获异常（兜底） ----------
+    /**
+     * 处理异常。
+     *
+     * @param e 当前异常处理器捕获的原始异常
+     * @param request 当前请求
+     * @return 本次操作返回的业务值
+     */
     @ExceptionHandler(Exception.class)
     public Object handleException(Exception e, WebRequest request) {
         log.error("未处理的异常，URI: {} -> ", request.getDescription(false), e);

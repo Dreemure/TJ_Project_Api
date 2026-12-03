@@ -3,6 +3,9 @@ package com.tjxt.tjdata.Model.Vo;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
+/**
+ * 封装接口返回的今日数据数据。
+ */
 @Data
 public class TodayDataVO {
 

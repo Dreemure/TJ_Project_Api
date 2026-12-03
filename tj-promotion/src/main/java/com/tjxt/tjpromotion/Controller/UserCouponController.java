@@ -44,6 +44,11 @@ public class UserCouponController {
 
     private final IDiscountService discountService;
 
+    /**
+     * 处理当前用户领取优惠券的请求。
+     *
+     * @param couponId 优惠券id
+     */
     @Operation(summary = "领取优惠券接口")
     @PostMapping("/{couponId}/receive")
     public void receiveCoupon(
@@ -51,6 +56,11 @@ public class UserCouponController {
         userCouponService.receiveCoupon(couponId);
     }
 
+    /**
+     * 按兑换码为当前用户兑换优惠券。
+     *
+     * @param code 兑换码
+     */
     @Operation(summary = "兑换码兑换优惠券接口")
     @PostMapping("/{code}/exchange")
     public void exchangeCoupon(
@@ -58,12 +68,24 @@ public class UserCouponController {
         userCouponService.exchangeCoupon(code);
     }
 
+    /**
+     * 分页查询我的优惠券接口。
+     *
+     * @param query 本次查询使用的筛选条件
+     * @return 优惠券的分页结果
+     */
     @Operation(summary = "分页查询我的优惠券接口")
     @GetMapping("/page")
     public PageDTO<CouponVO> queryMyCouponPage(UserCouponQuery query) {
         return userCouponService.queryMyCouponPage(query);
     }
 
+    /**
+     * 查询我的优惠券可用方案。
+     *
+     * @param orderCourses 传入的订单课程
+     * @return 优惠券优惠列表
+     */
     @Operation(summary = "查询我的优惠券可用方案")
     @PostMapping("/available")
     public List<CouponDiscountDTO> findDiscountSolution(@RequestBody List<OrderCourseDTO> orderCourses) {
@@ -71,6 +93,12 @@ public class UserCouponController {
         return discountService.findDiscountSolution(null, null, orderCourses);
     }
 
+    /**
+     * 根据券方案计算订单优惠明细。
+     *
+     * @param orderCouponDTO 调用方传入的订单优惠券数据
+     * @return 优惠券优惠
+     */
     @Operation(summary = "根据券方案计算订单优惠明细")
     @PostMapping("/discount")
     public CouponDiscountDTO queryDiscountDetailByOrder(@RequestBody OrderCouponDTO orderCouponDTO) {
@@ -80,6 +108,11 @@ public class UserCouponController {
                 orderCouponDTO.getUserCouponIds(), null, orderCouponDTO.getCourseList());
     }
 
+    /**
+     * 核销订单已使用的用户优惠券。
+     *
+     * @param userCouponIds 用户优惠券id集合
+     */
     @Operation(summary = "核销指定优惠券")
     @PutMapping("/use")
     public void writeOffCoupon(
@@ -88,6 +121,11 @@ public class UserCouponController {
         userCouponService.writeOffCoupon(userCouponIds);
     }
 
+    /**
+     * 处理退款后对用户优惠券的退还。
+     *
+     * @param userCouponIds 用户优惠券id集合
+     */
     @Operation(summary = "退还指定优惠券")
     @PutMapping("/refund")
     public void refundCoupon(
@@ -96,6 +134,12 @@ public class UserCouponController {
         userCouponService.refundCoupon(userCouponIds);
     }
 
+    /**
+     * 查询优惠券规则。
+     *
+     * @param userCouponIds 用户优惠券id集合
+     * @return 符合条件的优惠规则列表
+     */
     @Operation(summary = "查询优惠券规则")
     @GetMapping("/rules")
     public List<String> queryDiscountRules(

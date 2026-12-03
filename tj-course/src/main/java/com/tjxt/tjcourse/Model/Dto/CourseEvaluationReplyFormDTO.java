@@ -5,6 +5,9 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
+/**
+ * 承载提交课程评价回复时所需的表单数据。
+ */
 @Data
 public class CourseEvaluationReplyFormDTO {
     @Positive

@@ -15,6 +15,12 @@ import java.util.List;
 @Mapper
 public interface MenuMapper extends BaseMapper<Menu> {
 
+    /**
+     * 按角色查询菜单。
+     *
+     * @param roleIds 角色ID集合
+     * @return 菜单列表
+     */
     List<Menu> listByRoles(@Param("roleIds") List<Long> roleIds);
 }
 

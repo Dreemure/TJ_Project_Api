@@ -57,6 +57,15 @@ public class CourseQueryServiceImpl implements CourseQueryService {
     private final CourseDraftQueryService draftQueryService;
     private final RedisCacheHelper cacheHelper;
 
+    /**
+     * 初始化课程查询所需的依赖与配置。
+     *
+     * @param queryMapper 用于访问课程查询mapper的依赖
+     * @param userClient 用于访问用户gRPC的依赖
+     * @param tradeClient 用于访问交易gRPC的依赖
+     * @param draftQueryService 用于访问课程草稿查询service的依赖
+     * @param cacheHelper 用于访问Redis缓存helper的依赖
+     */
     public CourseQueryServiceImpl(CourseQueryMapper queryMapper,
                                   UserGrpcClient userClient,
                                   TradeGrpcClient tradeClient,

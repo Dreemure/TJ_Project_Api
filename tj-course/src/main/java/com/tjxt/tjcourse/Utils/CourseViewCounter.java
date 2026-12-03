@@ -75,10 +75,18 @@ public class CourseViewCounter {
 
     private final StringRedisTemplate redisTemplate;
 
+    /**
+     * 初始化课程浏览计数所需的依赖与配置。
+     *
+     * @param redisTemplate 用于访问stringRedis的依赖
+     */
     public CourseViewCounter(StringRedisTemplate redisTemplate) {
         this.redisTemplate = redisTemplate;
     }
 
+    /**
+     * 记录开始统计访客数据的时间。
+     */
     @EventListener(ApplicationReadyEvent.class)
     public void markVisitorTrackingStart() {
         try {
@@ -122,6 +130,7 @@ public class CourseViewCounter {
 
     /**
      * 把活跃计数转移成不可变批次。该操作和清理动作在 Redis 内一次完成。
+     * @param maxBatches 本次处理的最大批次数
      */
     public void snapshotDirtyCounts(int maxBatches) {
         Long pending = redisTemplate.opsForHash().size(CourseCacheKeys.courseViewPendingHash());
@@ -150,7 +159,12 @@ public class CourseViewCounter {
         }
     }
 
-    /** 获取当前等待写入 MySQL 的不可变批次。 */
+    /**
+     * 获取当前等待写入 MySQL 的不可变批次。
+     *
+     * @param maxBatches 本次处理的最大批次数
+     * @return 本次操作汇总得到的键值结果
+     */
     public Map<Object, Object> pendingBatches(int maxBatches) {
         Map<Object, Object> batches = new LinkedHashMap<>();
         ScanOptions options = ScanOptions.scanOptions().count(maxBatches).build();
@@ -164,7 +178,12 @@ public class CourseViewCounter {
         return batches;
     }
 
-    /** 只有数据库事务成功后才确认删除待处理批次。 */
+    /**
+     * 只有数据库事务成功后才确认删除待处理批次。
+     *
+     * @param batchId 批次标识，同一批次重试时沿用
+     * @param payload Redis 待落库哈希中保存的原始批次内容
+     */
     public void acknowledge(String batchId, String payload) {
         redisTemplate.execute(
                 ACK_SCRIPT,
@@ -173,7 +192,11 @@ public class CourseViewCounter {
                 payload);
     }
 
-    /** 获取定时汇总任务的分布式锁令牌。 */
+    /**
+     * 获取定时汇总任务的分布式锁令牌。
+     *
+     * @return 生成或查询得到的tryacquire汇总落库锁文本
+     */
     public String tryAcquireFlushLock() {
         String token = UUID.randomUUID().toString();
         Boolean acquired = redisTemplate.opsForValue().setIfAbsent(
@@ -181,7 +204,11 @@ public class CourseViewCounter {
         return Boolean.TRUE.equals(acquired) ? token : null;
     }
 
-    /** 只允许持有当前令牌的实例释放锁。 */
+    /**
+     * 只允许持有当前令牌的实例释放锁。
+     *
+     * @param token 调用方提交的令牌
+     */
     public void releaseFlushLock(String token) {
         if (token == null) {
             return;

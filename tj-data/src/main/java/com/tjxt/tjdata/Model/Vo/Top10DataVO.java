@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.util.List;
 
+/**
+ * 封装接口返回的前十数据数据。
+ */
 @Data
 public class Top10DataVO {
 

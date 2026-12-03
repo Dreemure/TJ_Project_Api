@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 笔记信息。
+ */
 @Data
 @Schema(description = "笔记信息")
 public class NoteVO {

@@ -25,12 +25,23 @@ public class InteractionQuestionController {
 
     private final IInteractionQuestionService questionService;
 
+    /**
+     * 保存问题。
+     *
+     * @param questionDTO 调用方传入的问题表单数据
+     */
     @Operation(description = "新增互动问题")
     @PostMapping
     public void saveQuestion(@Valid @RequestBody QuestionFormDTO questionDTO){
         questionService.saveQuestion(questionDTO);
     }
 
+    /**
+     * 更新问题。
+     *
+     * @param id 要修改的问题的id
+     * @param questionDTO 调用方传入的问题表单数据
+     */
     @Operation(description = "修改提问")
     @PutMapping("/{id}")
     public void updateQuestion(
@@ -39,18 +50,35 @@ public class InteractionQuestionController {
         questionService.updateQuestion(id, questionDTO);
     }
 
+    /**
+     * 分页查询问题。
+     *
+     * @param query 分页和筛选条件
+     * @return 问题的分页结果
+     */
     @Operation(description = "分页查询互动问题")
     @GetMapping("page")
     public PageDTO<QuestionVO> queryQuestionPage(QuestionPageQuery query){
         return questionService.queryQuestionPage(query);
     }
 
+    /**
+     * 按指定 ID查询问题。
+     *
+     * @param id 问题id
+     * @return 问题
+     */
     @Operation(description = "根据id查询互动问题")
     @GetMapping("{id}")
     public QuestionVO queryQuestionById(@Parameter(description = "问题id", example = "1") @PathVariable("id") Long id){
         return questionService.queryQuestionById(id);
     }
 
+    /**
+     * 删除问题。
+     *
+     * @param id 问题id
+     */
     @Operation(description = "根据id删除当前用户问题")
     @DeleteMapping("/{id}")
     public void deleteQuestion(

@@ -7,6 +7,9 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+/**
+ * 封装接口返回的目录简要题目数据。
+ */
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
@@ -17,6 +20,9 @@ public class CataSimpleSubjectVO {
     @Schema(description = "题目id")
     private List<SubjectInfo> subjects;
 
+    /**
+     * 保存题目信息及其业务标识。
+     */
     @Data
     @AllArgsConstructor
     @NoArgsConstructor

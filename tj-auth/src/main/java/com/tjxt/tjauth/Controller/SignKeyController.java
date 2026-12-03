@@ -46,6 +46,8 @@ public class SignKeyController {
      *
      * <p>客户端在首次启动时本地生成 ECDSA P-256 密钥对，私钥留在设备上，
      * 登录后把公钥传到这里。此后所有请求带上签名头，服务端用这把公钥验签。</p>
+     * @param dto 提交的签到键register信息
+     * @return 签到键
      */
     @Operation(summary = "登记签名公钥")
     @PostMapping
@@ -56,6 +58,8 @@ public class SignKeyController {
     /**
      * 员工排查签名公钥的接口，不参与网关验签。
      * <p>限制员工访问，避免向学员暴露 keyId 与用户的关联。
+     * @param keyId 使用的密钥标识
+     * @return 签到键
      */
     @Operation(summary = "按 keyId 查询公钥（运维排查用，仅管理端用户）")
     @PreAuthorize("hasRole('STAFF')")
@@ -75,6 +79,7 @@ public class SignKeyController {
      * 只建了列、**没有任何写入路径**（全仓只有读，见 {@code db/schema.sql} 该列的注释）。
      * 所以"哪把密钥很久没用过了"这个判断**目前做不了**，
      * 别按它写前端逻辑（会把每一把都显示成"从未使用"）。</p>
+     * @return 签到键列表
      */
     @Operation(summary = "我的签名密钥列表")
     @GetMapping
@@ -82,7 +87,11 @@ public class SignKeyController {
         return userSignKeyService.listByUser(currentUserId());
     }
 
-    /** 吊销一把密钥（只能吊销自己的） */
+    /**
+     * 吊销一把密钥（只能吊销自己的）
+     *
+     * @param keyId 使用的密钥标识
+     */
     @Operation(summary = "吊销签名密钥")
     @DeleteMapping("/{keyId}")
     public void revoke(@PathVariable("keyId") String keyId) {

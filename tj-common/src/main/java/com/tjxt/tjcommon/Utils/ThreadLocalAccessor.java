@@ -12,10 +12,18 @@ import java.util.Objects;
  */
 public interface ThreadLocalAccessor {
 
-    /** 捕获当前线程的值（可能为 null，表示当前线程没有设置） */
+    /**
+     * 捕获当前线程的值（可能为 null，表示当前线程没有设置）
+     *
+     * @return 本次操作返回的业务值
+     */
     Object capture();
 
-    /** 把捕获到的值恢复到当前线程；value 为 null 时应 remove 而不是 set(null) */
+    /**
+     * 把捕获到的值恢复到当前线程；value 为 null 时应 remove 而不是 set(null)
+     *
+     * @param value 传入的值
+     */
     void restore(Object value);
 
     /** 清理当前线程的值 */

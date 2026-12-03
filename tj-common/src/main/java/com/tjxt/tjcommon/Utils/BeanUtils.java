@@ -45,6 +45,15 @@ public class BeanUtils extends BeanUtil {
         return toBean(source, clazz);
     }
 
+    /**
+     * 逐项复制源列表中的属性并生成目标类型的列表。
+     *
+     * @param list 待转换的记录列表
+     * @param clazz 目标Java类型
+     * @param <R> 参与转换或查询的数据类型
+     * @param <T> 参与转换或查询的数据类型
+     * @return 符合条件的对象复制工具列表列表
+     */
     public static <R, T> List<T> copyList(List<R> list, Class<T> clazz) {
         if (list == null || list.isEmpty()) {
             return CollUtils.emptyList();
@@ -52,6 +61,16 @@ public class BeanUtils extends BeanUtil {
         return copyToList(list, clazz);
     }
 
+    /**
+     * 逐项复制源列表中的属性并生成目标类型的列表。
+     *
+     * @param list 待转换的记录列表
+     * @param clazz 目标Java类型
+     * @param convert 复制后补充映射字段的回调
+     * @param <R> 参与转换或查询的数据类型
+     * @param <T> 参与转换或查询的数据类型
+     * @return 符合条件的对象复制工具列表列表
+     */
     public static <R, T> List<T> copyList(List<R> list, Class<T> clazz, Convert<R, T> convert) {
         if (list == null || list.isEmpty()) {
             return CollUtils.emptyList();

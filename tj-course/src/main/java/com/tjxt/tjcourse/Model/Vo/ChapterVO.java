@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.util.List;
 
+/**
+ * 章信息。
+ */
 @Data
 @Schema(description = "章信息")
 public class ChapterVO {

@@ -26,7 +26,11 @@ public class AutoAuthProperties {
             "/favicon.ico"
     );
 
-    /** 获取最终白名单 */
+    /**
+     * 获取最终白名单
+     *
+     * @return 符合条件的finalexclude路径集合
+     */
     public Set<String> getFinalExcludePath() {
         Set<String> result = new HashSet<>(DEFAULT_EXCLUDE);
         if (excludePath != null) {

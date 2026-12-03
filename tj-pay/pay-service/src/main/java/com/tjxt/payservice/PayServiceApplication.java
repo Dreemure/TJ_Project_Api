@@ -32,6 +32,11 @@ public class PayServiceApplication {
 
     private static final String SEPARATOR = "-".repeat(88);
 
+    /**
+     * 启动支付的 Spring Boot 应用。
+     *
+     * @param args 传给应用的命令行参数
+     */
     public static void main(String[] args) {
         ConfigurableApplicationContext ctx = SpringApplication.run(PayServiceApplication.class, args);
         printStartupInfo(ctx.getEnvironment());

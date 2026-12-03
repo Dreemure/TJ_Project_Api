@@ -11,6 +11,12 @@ public final class PortalVisitorMetrics {
 
     private PortalVisitorMetrics() {}
 
+    /**
+     * 生成指定日期的访客统计 Redis Key。
+     *
+     * @param date 用于计算日期边界的基准日期
+     * @return 生成或查询得到的日键
+     */
     public static String dayKey(LocalDate date) {
         return "course:visitors:day:" + date;
     }

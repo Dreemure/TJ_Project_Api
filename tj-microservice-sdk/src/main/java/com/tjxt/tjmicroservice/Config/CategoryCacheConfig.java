@@ -27,7 +27,11 @@ import java.util.concurrent.ThreadLocalRandom;
 @AutoConfiguration(after = GrpcClientAutoConfiguration.class)
 public class CategoryCacheConfig {
 
-    /** 分类缓存：key = 固定标识（CATEGORY），value = 分类id → 分类信息 */
+    /**
+     * 分类缓存：key = 固定标识（CATEGORY），value = 分类id → 分类信息
+     *
+     * @return 缓存
+     */
     @Bean
     public Cache<String, Map<Long, CategoryBasicDTO>> categoryCaches() {
         return Caffeine.newBuilder()
@@ -37,7 +41,13 @@ public class CategoryCacheConfig {
                 .build();
     }
 
-    /** 分类缓存工具类 */
+    /**
+     * 分类缓存工具类
+     *
+     * @param categoryCaches 传入的分类caches
+     * @param courseGrpcClient 用于访问课程gRPC的依赖
+     * @return 分类缓存
+     */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnBean(CourseGrpcClient.class)

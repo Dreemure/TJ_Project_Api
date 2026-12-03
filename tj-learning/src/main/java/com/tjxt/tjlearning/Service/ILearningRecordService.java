@@ -12,7 +12,18 @@ import com.tjxt.tjmicroservice.Model.Dto.Leanring.LearningRecordFormDTO;
  */
 public interface ILearningRecordService extends IService<LearningRecord> {
 
+    /**
+     * 按课程查询学习记录。
+     *
+     * @param courseId 课程ID
+     * @return 学习课表
+     */
     LearningLessonDTO queryLearningRecordByCourse(Long courseId);
 
+    /**
+     * 新增学习记录。
+     *
+     * @param formDTO 调用方传入的学习记录表单数据
+     */
     void addLearningRecord(LearningRecordFormDTO formDTO);
 }

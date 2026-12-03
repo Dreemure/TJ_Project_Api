@@ -5,6 +5,9 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * 承载业务对象的 ID 和名称。
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

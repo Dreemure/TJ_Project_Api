@@ -44,6 +44,12 @@ public interface IUserService extends IService<User> {
      */
     void resetPassword(Long userId);
 
+    /**
+     * 更新用户状态。
+     *
+     * @param userId 用户ID
+     * @param status 目标或查询状态
+     */
     void updateUserStatus(Long userId, UserStatus status);
 
     /**
@@ -135,7 +141,12 @@ public interface IUserService extends IService<User> {
      */
     void bindWxOpenid(Long userId, String openid, String unionid);
 
-    /** 判断手机号是否已经绑定账号。 */
+    /**
+     * 判断手机号是否已经绑定账号。
+     *
+     * @param phone 手机号
+     * @return 满足该校验条件时为 {@code true}
+     */
     Boolean checkCellPhone(String phone);
 
     /**

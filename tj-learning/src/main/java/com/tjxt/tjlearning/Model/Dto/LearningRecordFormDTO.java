@@ -8,6 +8,9 @@ import lombok.Data;
 
 import java.time.LocalDateTime;
 
+/**
+ * 学习记录。
+ */
 @Data
 @Schema(description = "学习记录")
 public class LearningRecordFormDTO {

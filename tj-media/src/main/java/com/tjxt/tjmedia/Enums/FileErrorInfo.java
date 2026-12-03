@@ -1,7 +1,13 @@
 package com.tjxt.tjmedia.Enums;
 
+/**
+ * 集中定义文件相关的业务错误。
+ */
 public interface FileErrorInfo {
 
+    /**
+     * 集中定义文件使用的错误提示文案。
+     */
     interface Msg {
         String FILE_KEY_TOO_MANY = "文件key不能超过1000";
         String BUCKET_NAME_IS_NULL = "桶名称不能为空";
