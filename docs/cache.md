@@ -154,6 +154,109 @@ GET tj:cache:v1:course:info:10086
 
 普通读缓存的完整思路：先根据业务模块、数据对象及查询维度生成业务 Key，再交给统一 Helper 加前缀、序列化、设置 TTL；读写双方和失效逻辑使用同一套 Key 规则。
 
+### 2.7 Redis 7 数据类型与命令示例
+
+下面的命令可以粘贴到独立测试 Redis 的交互式 `redis-cli` 执行。使用 `demo:` 开头的新 Key，示例结果按首次执行计算。项目的部署清单使用 Redis 7。[Redis 数据类型](https://redis.io/docs/latest/develop/data-types/) · [项目部署清单](../k8s/infra/middleware.yaml)
+
+#### String 单值缓存与计数
+
+```redis
+SET demo:course:info:10086 '{"id":10086}' EX 60
+GET demo:course:info:10086
+INCR demo:course:views:10086
+```
+
+`SET key value EX seconds` 写入整个值并设置秒级过期时间，成功返回 `OK`。`GET` 取回保存的字符串，Key 已过期或不存在时返回空值。`INCR` 把整数加一并返回新值，Key 不存在时从零开始，所以上面的浏览量返回 `1`。[SET](https://redis.io/docs/latest/commands/set/) · [GET](https://redis.io/docs/latest/commands/get/) · [INCR](https://redis.io/docs/latest/commands/incr/)
+
+#### Hash 分字段读写
+
+```redis
+HSET demo:coupon:42 stock 10 limit 1
+HGET demo:coupon:42 stock
+HINCRBY demo:coupon:42 stock -1
+```
+
+`HSET key field value [field value ...]` 一次设置多个字段，返回新增字段数，所以第一次返回 `2`。`HGET` 只读 `stock`，返回字符串 `10`。`HINCRBY` 按整数增减指定字段，返回扣完后的库存 `9`。业务上的限领和库存校验可以像项目一样放在 Lua 中一起执行。[HSET](https://redis.io/docs/latest/commands/hset/) · [HINCRBY](https://redis.io/docs/latest/commands/hincrby/) · [项目领券脚本](../tj-promotion/src/main/resources/lua/receive_coupon.lua)
+
+#### List 按顺序保存任务
+
+```redis
+LPUSH demo:jobs task-1 task-2
+LRANGE demo:jobs 0 -1
+RPOP demo:jobs
+```
+
+`LPUSH` 依次把元素插到左端，返回列表长度 `2`。`LRANGE key start stop` 按下标读取，两端都包含在内，`-1` 表示最后一项，所以读到 `task-2`、`task-1`。`RPOP` 从右端取出并删除 `task-1`，空列表返回空值。[LPUSH](https://redis.io/docs/latest/commands/lpush/) · [LRANGE](https://redis.io/docs/latest/commands/lrange/) · [RPOP](https://redis.io/docs/latest/commands/rpop/)
+
+#### Set 记录点赞成员
+
+```redis
+SADD demo:reply:123:likes 20001 20002
+SADD demo:reply:123:likes 20001
+SISMEMBER demo:reply:123:likes 20001
+SCARD demo:reply:123:likes
+```
+
+`SADD` 返回新增成员数，第一次是 `2`，重复添加返回 `0`。`SISMEMBER` 判断用户是否在集合里，存在返回 `1`。`SCARD` 返回集合大小，这里是 `2`。[SADD](https://redis.io/docs/latest/commands/sadd/) · [SISMEMBER](https://redis.io/docs/latest/commands/sismember/) · [SCARD](https://redis.io/docs/latest/commands/scard/)
+
+#### Sorted Set 按积分排名
+
+```redis
+ZADD demo:points:rank 10 20001 20 20002
+ZINCRBY demo:points:rank 15 20001
+ZRANGE demo:points:rank 0 -1 REV WITHSCORES
+ZREVRANK demo:points:rank 20001
+```
+
+`ZADD key score member [score member ...]` 写入成员和分数，首次返回新增成员数 `2`。`ZINCRBY key increment member` 加分后返回新分数 `25`。`ZRANGE ... REV WITHSCORES` 按分数从高到低读取并带上分数，结果依次是 `20001` 的 `25` 分和 `20002` 的 `20` 分。`ZREVRANK` 返回从 `0` 开始的排名，所以第一名返回 `0`。[ZADD](https://redis.io/docs/latest/commands/zadd/) · [ZINCRBY](https://redis.io/docs/latest/commands/zincrby/) · [ZRANGE](https://redis.io/docs/latest/commands/zrange/) · [ZREVRANK](https://redis.io/docs/latest/commands/zrevrank/)
+
+#### Bitmap 与 Bitfield 按位存储
+
+```redis
+SETBIT demo:attendance:20001 0 1
+SETBIT demo:attendance:20001 2 1
+GETBIT demo:attendance:20001 1
+BITCOUNT demo:attendance:20001
+BITFIELD demo:packed:counts SET u8 0 5 INCRBY u8 0 2 GET u8 0
+```
+
+`SETBIT key offset value` 设置指定位置的位并返回旧值。`GETBIT` 读单个位，这里返回 `0`。`BITCOUNT` 统计值为 `1` 的位数，这里是 `2`。两组命令底层都用 String 保存位。Bitmap 可以用一位表示一天是否签到，`BITFIELD` 可以用连续多位存整数。上例的 `u8 0` 表示从第 `0` 位开始的 8 位无符号整数，三个子命令依次返回 `0`（旧值）、`7`（加完的值）、`7`（读出的值）。[SETBIT](https://redis.io/docs/latest/commands/setbit/) · [BITFIELD](https://redis.io/docs/latest/commands/bitfield/)
+
+#### HyperLogLog 估算独立访问人数
+
+```redis
+PFADD demo:course:10086:uv 20001 20002 20001
+PFCOUNT demo:course:10086:uv
+```
+
+`PFADD` 提交访问者标识，内部估算状态有变化时返回 `1`。`PFCOUNT` 返回去重人数的估算值，这个小样例得到 `2`。HyperLogLog 的用途是估算基数，点赞这类需要判断某个用户是否存在的场景可以用 Set。[PFADD](https://redis.io/docs/latest/commands/pfadd/) · [PFCOUNT](https://redis.io/docs/latest/commands/pfcount/)
+
+#### Geospatial 查询附近地点
+
+```redis
+GEOADD demo:campuses 116.397 39.908 campus-a 116.407 39.918 campus-b
+GEOSEARCH demo:campuses FROMMEMBER campus-a BYRADIUS 2 KM ASC WITHDIST
+```
+
+`GEOADD` 每个成员依次传经度、纬度、名称，首次添加返回 `2`。坐标索引底层使用 Sorted Set。`GEOSEARCH` 以 `campus-a` 为中心搜索半径 2 千米内的地点，`ASC` 按距离从近到远排序，`WITHDIST` 带上距离。结果包含作为中心点的 `campus-a` 及附近的 `campus-b`。[GEOADD](https://redis.io/docs/latest/commands/geoadd/) · [GEOSEARCH](https://redis.io/docs/latest/commands/geosearch/)
+
+#### Stream 追加、拉取与确认
+
+Stream 的完整可执行示例见 [8.1 追加、读取和确认](#81-追加读取和确认)，包括建组、发布事件、消费和确认。
+
+#### 通用 Key 命令
+
+```redis
+SET demo:key:lifespan ready
+TYPE demo:key:lifespan
+EXPIRE demo:key:lifespan 30
+TTL demo:key:lifespan
+DEL demo:key:lifespan
+TTL demo:key:lifespan
+```
+
+`TYPE` 返回 `string`。`EXPIRE key seconds` 给已有 Key 设置过期时间，成功返回 `1`。`TTL` 返回剩余秒数，未设过期时返回 `-1`，Key 不存在时返回 `-2`。`DEL` 返回实际删除的 Key 数，所以最后一次 `TTL` 返回 `-2`。这些命令可以用于不同类型的 Key。按模式查找时，可以用 `SCAN 0 MATCH demo:* COUNT 20` 从游标 `0` 开始扫描，随后用返回的新游标继续，直到游标回到 `0`。`COUNT` 表示每次扫描的工作量提示。[EXPIRE](https://redis.io/docs/latest/commands/expire/) · [TTL](https://redis.io/docs/latest/commands/ttl/) · [SCAN](https://redis.io/docs/latest/commands/scan/)
+
 ## 3. 当前缓存
 
 | 业务 | key | TTL | 失效方式 |
@@ -206,6 +309,18 @@ Bitmap，不会按雪花 ID 的原始数值分配位图空间。过滤器只负�
 重建，Redis 重启后会再次重建。新增或重新上架课程会同步写入过滤器，课程删除不执行删除位，
 避免把布隆过滤器误当成可精确删除的集合。
 
+### 5.1 空值墓碑和缓存未命中
+
+**空值墓碑表示 Key 仍在 Redis 里，业务值是 `null`。** 当一次回源查到课程不存在时，`RedisCacheHelper` 会把 `tombstone=true` 写进该课程缓存 Key 的存储内容。读到这个标记时，应用会把它当作一次缓存命中，直接返回空结果。
+
+| 读到的状态 | 应用怎么处理 |
+| :--- | :--- |
+| Key 存在，缓存里有课程数据 | 命中缓存，返回课程数据。 |
+| Key 存在，缓存里有 `tombstone=true` | 命中墓碑，返回空结果。 |
+| Key 不存在或已过期 | 缓存未命中，进入回源流程。 |
+
+墓碑默认保留 `45s`。这段时间内，对同一个不存在的课程 ID 重复查询可以直接在缓存中得到结果，减少查库次数。墓碑过期后，如果请求再次走到回源流程，才会重新查库。[墓碑的读写实现](../tj-common/src/main/java/com/tjxt/tjcommon/Cache/RedisCacheHelper.java#L461) · [默认 TTL 配置](../docker/nacos/shared-redis.yaml#L27)
+
 ## 6. 课程浏览量
 
 公开课程详情页调用 `POST /course/v2/courses/{id}/views` 记录一次浏览。接口只做校验和计数，
@@ -250,24 +365,30 @@ Redis 暂时不可用时接口返回 0，不影响课程详情正常展示。用
 
 ### 8.1 追加、读取和确认
 
-下列命令在独立测试 Redis 的交互式 `redis-cli` 中执行，适用项目使用的 Redis 7。第三条命令返回实际记录 ID，后续示例中的 `1730000000000-0` 以实际返回值为准。
+在独立测试 Redis 的交互式 `redis-cli` 中按顺序执行。第一行重置此示例专用的 Stream，方便反复练习。示例指定记录 ID `1-0`，后续命令可以直接粘贴执行。业务发布通常用 `*` 让 Redis 生成 ID。
 
 ```redis
+DEL demo:learning:reply:events
 XGROUP CREATE demo:learning:reply:events points 0 MKSTREAM
 XGROUP CREATE demo:learning:reply:events analytics 0
-XADD demo:learning:reply:events * eventId reply:123 userId 20001
+XADD demo:learning:reply:events 1-0 eventId reply:123 userId 20001
 XREADGROUP GROUP points worker-1 COUNT 1 BLOCK 2000 STREAMS demo:learning:reply:events >
 XPENDING demo:learning:reply:events points
-XACK demo:learning:reply:events points 1730000000000-0
+XACK demo:learning:reply:events points 1-0
+XPENDING demo:learning:reply:events points
 XRANGE demo:learning:reply:events - +
 ```
 
-1. `MKSTREAM` 在 Key 不存在时创建空 Stream。建组时用 `0` 会从保留的历史记录开始读，用 `$` 则从建组后的新记录开始。
-2. `XREADGROUP ... >` 只读本组此前未分发的记录。没有新记录时，`BLOCK 2000` 最多等两秒。长时间阻塞读取应使用独立连接，以免占住普通 Redis 命令。
-3. `worker-1` 读到记录后，Redis 把它放到 `points` 的 PEL（已交付、待确认列表）。同组的 `worker-2` 此时读不到这条新记录。另一个组 `analytics` 有独立进度，仍可读到它。
-4. 业务事务提交后执行 `XACK`，从 `points` 的 PEL 清除这条记录。原记录还在 Stream 里，可以用 `XRANGE` 查看。其他组的进度不受影响。
+| 命令 | 参数和返回值 |
+| :--- | :--- |
+| `XGROUP CREATE` | 依次传 Stream Key、组名、起始 ID。`0` 从保留的历史开始读，`$` 从建组后的新记录开始。`MKSTREAM` 在 Key 不存在时建空 Stream，建组成功返回 `OK`。 |
+| `XADD` | 依次传 Key、记录 ID、字段和值。这里保存了 `eventId` 和 `userId`，返回记录 ID `1-0`。 |
+| `XREADGROUP` | `GROUP points worker-1` 指定组和消费者。`COUNT 1` 最多从该 Stream 读取一条。`BLOCK 2000` 在没有新记录时最多等 2000 毫秒，超时返回空结果。`STREAMS` 后跟 Key 和读取位置，`>` 表示读取本组尚未分发的记录。读到时返回记录 ID 和字段值，并登记到本组的待确认列表（PEL）。长时间阻塞读取用独立连接。 |
+| `XPENDING` | 传 Key 和组名查看待确认摘要。第一次能看到 `points` 有一条待确认记录，由 `worker-1` 持有。确认后再次查询，待确认数变为 `0`。 |
+| `XACK` | 传 Key、组名和记录 ID。真实消费时等业务事务提交后再执行。这里返回 `1`，表示从该组的待确认列表移除了一条。其他组继续按自己的进度读取。 |
+| `XRANGE` | 传 Key、起始和结束 ID。`-` 和 `+` 表示最早到最晚，所以仍能查到已经确认的 `1-0`。 |
 
-[Redis XREADGROUP](https://redis.io/docs/latest/commands/xreadgroup/) · [Redis XACK](https://redis.io/docs/latest/commands/xack/)
+[XGROUP CREATE](https://redis.io/docs/latest/commands/xgroup-create/) · [XADD](https://redis.io/docs/latest/commands/xadd/) · [XREADGROUP](https://redis.io/docs/latest/commands/xreadgroup/) · [XPENDING](https://redis.io/docs/latest/commands/xpending/) · [XACK](https://redis.io/docs/latest/commands/xack/) · [XRANGE](https://redis.io/docs/latest/commands/xrange/)
 
 ### 8.2 接管卡住的记录
 
@@ -339,6 +460,37 @@ XAUTOCLAIM demo:learning:reply:events points worker-2 60000 0-0 COUNT 10
 
 影响行数为 `0` 表示没有记录满足本次条件，也可能是记录不存在或库存不足。乐观锁在数据库执行更新语句时检查版本，更新本身仍可能等待行锁。选哪种方式主要看同一条记录的冲突频率、事务持锁时间，以及重试成本。库存规则简单时，优先考虑一条带条件的更新。 [课程实体](../tj-course/src/main/java/com/tjxt/tjcourse/Entity/Course.java) · [MyBatis-Plus 配置](../tj-common/src/main/java/com/tjxt/tjcommon/Autoconfigure/Mybatis/MybatisPlusConfig.java) · [MySQL 锁定读](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html) · [Redis 事务与 WATCH](https://redis.io/docs/latest/develop/using-commands/transactions/)
 
+### 9.3 用两个连接练习 WATCH 和事务
+
+`WATCH key [key ...]` 从当前连接监视指定 Key 的变化，其他连接仍可以读写这些 Key。`MULTI` 开始事务，把后续命令放入待执行列表，每条命令返回 `QUEUED`。`EXEC` 在执行前检查被监视的 Key。没有变化时按顺序执行并返回每条命令的结果，有变化时返回空值，队列里的命令全部取消。`DISCARD` 可以主动取消已排队的命令，`UNWATCH` 可以清除当前连接的监视。执行 `EXEC` 或 `DISCARD` 后，当前连接的监视也会清除。[Redis 事务](https://redis.io/docs/latest/develop/using-commands/transactions/) · [WATCH](https://redis.io/docs/latest/commands/watch/)
+
+打开两个连接到同一个测试 Redis 的 `redis-cli`。先在终端 A 设置库存为 `1`，监视后读库存。读到 `1` 时准备扣减，但此时先停在 `DECR`，等终端 B 改库存。
+
+```redis
+SET demo:coupon:stock:watch 1
+WATCH demo:coupon:stock:watch
+GET demo:coupon:stock:watch
+MULTI
+DECR demo:coupon:stock:watch
+```
+
+在终端 B 把库存改成 `0`，模拟另一个请求抢先用掉名额。
+
+```redis
+SET demo:coupon:stock:watch 0
+```
+
+回到终端 A 提交并查询。
+
+```redis
+EXEC
+GET demo:coupon:stock:watch
+```
+
+`EXEC` 返回空值，`GET` 仍读到 `0`。跳过终端 B 的更新再完整演练一遍，`EXEC` 会返回包含 `0` 的结果列表，表示 `DECR` 成功把库存从 `1` 扣到 `0`。应用遇到冲突时，要用同一个连接重新执行 `WATCH`、读取库存并判断是否还有名额，再决定是否重试。
+
+监视冲突会取消整批命令。若 `EXEC` 已开始执行，某条命令因类型不匹配等原因出错，其他有效命令仍会执行，已完成的写入也会保留。[Redis 事务错误处理](https://redis.io/docs/latest/develop/using-commands/transactions/)
+
 ## 10. Redis 重启后能恢复什么
 
 | 方式 | 如何恢复 | 代价与可能丢失的数据 |
@@ -348,3 +500,11 @@ XAUTOCLAIM demo:learning:reply:events points worker-2 60000 0-0 COUNT 10
 | AOF 混合格式 | 重写 AOF 时把现有数据写成 RDB 格式的基线，后续继续追加增量。恢复时加载基线，再重放增量 | 增量仍受 AOF 同步策略约束。混合格式主要减少文件体积和恢复时需要重放的命令 |
 
 项目的 Kubernetes 清单为 Java 服务和 BFF 的两套 Redis 分别开启 AOF，并挂载独立持久卷。Pod 重建时可从原卷恢复。卷故障、Key 过期或淘汰仍需按各业务处理。普通读缓存可回源重建，尚未写进 MySQL 的浏览增量和未消费的 Stream 事件，则取决于 Redis 能恢复到什么时点。 [Redis 持久化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/) · [项目 Redis 部署清单](../k8s/infra/middleware.yaml)
+
+### 10.1 RDB 快照能恢复到什么时候
+
+RDB 是 Redis 的快照持久化方式。它把某一时刻的内存数据保存为二进制文件，默认文件名是 `dump.rdb`。Redis 使用这份文件恢复时，会加载快照中记录的数据。
+
+例如，Redis 在 10:00 生成快照，10:05 又收到新的课程浏览量增量，10:10 宕机。如果只能从 10:00 的 RDB 恢复，10:05 写入的增量就无法从这份文件找回。
+
+Redis 可以按 `save` 配置自动生成快照。也可以在测试环境用 `BGSAVE` 手动启动后台保存。命令返回时保存可能仍在进行，可以用 `INFO persistence` 查看后台保存进度和结果。[Redis 持久化](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/) · [BGSAVE](https://redis.io/docs/latest/commands/bgsave/)
