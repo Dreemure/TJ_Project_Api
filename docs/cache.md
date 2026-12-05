@@ -360,7 +360,7 @@ Redis 暂时不可用时接口返回 0，不影响课程详情正常展示。用
 | 名称 | 例子 | 作用 |
 | :--- | :--- | :--- |
 | Stream Key | `demo:learning:reply:events` | 找到整串记录 |
-| 记录 ID | `1730000000000-0` | 找到这个 Stream 中的一条记录，由 Redis 在 `XADD ... *` 时生成 |
+| 记录 ID | `1730000000000-0` | 找到这个 Stream 中的一条记录，一般不手写，指定为*由 Redis 在 `XADD ... *` 时生成 |
 | 业务事件 ID | `reply:123` | 标识哪次回复。重发同一事件时保留它，即使新记录有新的 Redis ID |
 | 消费组 | `points` | 保存一项业务的读取进度和待确认记录 |
 | 消费者 | `worker-1` | 同组中的一个工作进程 |
@@ -381,14 +381,16 @@ XPENDING demo:learning:reply:events points
 XRANGE demo:learning:reply:events - +
 ```
 
-| 命令 | 参数和返回值 |
-| :--- | :--- |
-| `XGROUP CREATE` | 依次传 Stream Key、组名、起始 ID。`0` 从保留的历史开始读，`$` 从建组后的新记录开始。`MKSTREAM` 在 Key 不存在时建空 Stream，建组成功返回 `OK`。 |
-| `XADD` | 依次传 Key、记录 ID、字段和值。这里保存了 `eventId` 和 `userId`，返回记录 ID `1-0`。 |
-| `XREADGROUP` | `GROUP points worker-1` 指定组和消费者。`COUNT 1` 最多从该 Stream 读取一条。`BLOCK 2000` 在没有新记录时最多等 2000 毫秒，超时返回空结果。`STREAMS` 后跟 Key 和读取位置，`>` 表示读取本组尚未分发的记录。读到时返回记录 ID 和字段值，并登记到本组的待确认列表（PEL）。长时间阻塞读取用独立连接。 |
-| `XPENDING` | 传 Key 和组名查看待确认摘要。第一次能看到 `points` 有一条待确认记录，由 `worker-1` 持有。确认后再次查询，待确认数变为 `0`。 |
-| `XACK` | 传 Key、组名和记录 ID。真实消费时等业务事务提交后再执行。这里返回 `1`，表示从该组的待确认列表移除了一条。其他组继续按自己的进度读取。 |
-| `XRANGE` | 传 Key、起始和结束 ID。`-` 和 `+` 表示最早到最晚，所以仍能查到已经确认的 `1-0`。 |
+这六条命令串成一条链路：`XGROUP CREATE` 建组定起点，`XADD` 追加记录，`XREADGROUP` 组员领取，`XPENDING` 查未确认，`XACK` 签收，`XRANGE` 回看。它们各自的作用和参数如下。
+
+| 命令 | 作用 | 参数与返回 |
+| :--- | :--- | :--- |
+| `XGROUP CREATE` | 在 Stream 上建一个消费组。每个组各存一份读取进度和待确认列表，同一条记录可以被多个组分头消费。 | 依次传 Stream Key、组名、起始 ID。`0` 从保留的历史开始读，`$` 从建组后的新记录开始。`MKSTREAM` 在 Key 不存在时建空 Stream，建组成功返回 `OK`。 |
+| `XADD` | 往 Stream 末尾追加一条记录，把事件交给消费端异步处理。 | 依次传 Key、记录 ID、字段和值。这里保存了 `eventId` 和 `userId`，返回记录 ID `1-0`。 |
+| `XREADGROUP` | 消费者以组员身份领走本组尚未分发的记录，等处理完再签收。 | `GROUP points worker-1` 指定组和消费者。`COUNT 1` 最多从该 Stream 读取一条。`BLOCK 2000` 在没有新记录时最多等 2000 毫秒，超时返回空结果。`STREAMS` 后跟 Key 和读取位置，`>` 表示读取本组尚未分发的记录。读到时返回记录 ID 和字段值，并登记到本组的待确认列表（PEL）。长时间阻塞读取用独立连接。 |
+| `XPENDING` | 查看本组已经领走但还没确认的记录，用来发现卡住的消费者和积压。 | 传 Key 和组名查看待确认摘要。第一次能看到 `points` 有一条待确认记录，由 `worker-1` 持有。确认后再次查询，待确认数变为 `0`。 |
+| `XACK` | 业务处理成功后签收，把记录从该组的待确认列表移除。 | 传 Key、组名和记录 ID。真实消费时等业务事务提交后再执行。这里返回 `1`，表示从该组的待确认列表移除了一条。其他组继续按自己的进度读取。 |
+| `XRANGE` | 不经过消费组，直接按 ID 区间读取 Stream 里保留的记录，用于排查和回放。 | 传 Key、起始和结束 ID。`-` 和 `+` 表示最早到最晚，所以仍能查到已经确认的 `1-0`。 |
 
 [XGROUP CREATE](https://redis.io/docs/latest/commands/xgroup-create/) · [XADD](https://redis.io/docs/latest/commands/xadd/) · [XREADGROUP](https://redis.io/docs/latest/commands/xreadgroup/) · [XPENDING](https://redis.io/docs/latest/commands/xpending/) · [XACK](https://redis.io/docs/latest/commands/xack/) · [XRANGE](https://redis.io/docs/latest/commands/xrange/)
 
@@ -405,13 +407,42 @@ XAUTOCLAIM demo:learning:reply:events points worker-2 60000 0-0 COUNT 10
 
 如果积分事务已经提交，只差 `XACK`，接管者发现同一事件已处理，就确认这条记录。如果事务在提交前失败，接管者可重新处理。达到重试上限时，应用可把原记录 ID、事件 ID、次数和错误原因写到失败 Stream，再确认原记录。失败记录写成功与原记录确认之间可能发生宕机，因此失败记录和人工重放也要保留原事件身份。 [Redis XPENDING](https://redis.io/docs/latest/commands/xpending/) · [Redis XAUTOCLAIM](https://redis.io/docs/latest/commands/xautoclaim/)
 
-### 8.3 保留周期与监控
+### 8.3 记录状态、保留与监控
 
-`XLEN` 看 Stream 里还保留多少条记录，`XINFO GROUPS` 看各组的进度和待确认数，`XPENDING` 看已分发但仍待确认的记录。已确认记录仍计入 `XLEN`，因此长度不能直接拿来判断消费积压。
+一条记录只保存 ID 和字段值，本身不记录是否被读过。读取进度和待确认记录属于消费组，同一条记录在每个组里各有一份状态。
 
-`XTRIM` 裁剪的是整条 Stream，其他消费组也会失去被裁剪的记录。Redis 7 可能裁掉仍待确认的记录正文，接管时才能发现相应条目已经丢失。为保留重试能力，裁剪点要兼顾所有消费组的进度、最老待确认记录与重放需求。可靠性还受 Redis 持久化、复制和淘汰策略影响。`XADD` 返回 ID 表示 Redis 已接收写入，是否能在故障后恢复取决于实际部署。
+```text
+XADD                XREADGROUP >               XACK
+ │                       │                       │
+ ▼                       ▼                       ▼
+未投递 ───────────▶ 待确认(PEL) ───────────▶ 已确认
+                       │  ▲
+                       │  └── XAUTOCLAIM 更换持有者，仍待确认
+                       └── 正文被 XTRIM 或 XDEL 删除，PEL 保留 ID
+```
 
-[Redis Streams](https://redis.io/docs/latest/develop/data-types/streams/) · [Redis XTRIM](https://redis.io/docs/latest/commands/xtrim/) · [RabbitMQ 消息重试、幂等和死信](mq.md#1510-幂等和死信重放)
+| 状态 | 判定 | 进入 | 离开 | 查看 |
+| :--- | :--- | :--- | :--- | :--- |
+| 未投递 | 记录 ID 大于组的 `last-delivered-id` | 追加记录；或建组时起点为 `0` | `XREADGROUP ... >` | `XINFO GROUPS` 的 `lag` |
+| 待确认 | 在组的 PEL 中 | `XREADGROUP ... >` 首次投递 | `XACK`；或被 `XAUTOCLAIM` 接管，接管不改变待确认状态 | `XPENDING` |
+| 已确认 | 不在 PEL 中 | `XACK` | 不会自动退回，重放需要重新追加或调整组进度 | `XPENDING` 计数减少 |
+| 正文缺失 | PEL 中有记录 ID，读出内容为 `nil` | 未确认的记录被 `XTRIM` 或 `XDEL` 删除 | `XACK` 丢弃，或由 `XAUTOCLAIM` 清理并报告 | `XPENDING` 与 `XRANGE` 对照 |
+
+`XREADGROUP` 带 `NOACK` 时读取后不写入 PEL，记录直接视为已确认，适用于允许偶发丢失的场景。
+
+同一条记录在 `points` 组确认后，`analytics` 组可能仍处于未投递状态。已确认记录继续保留在 Stream 中，直到 `XTRIM` 或 `XDEL` 移除，所以 `XLEN` 统计的是保留条数，不是积压；积压看各组 `lag` 与 `pending`。
+
+`XINFO STREAM` 返回 `length`、`entries-added`、`last-generated-id`、`max-deleted-entry-id` 以及首尾记录。`length` 是当前保留条数，`entries-added` 是累计写入条数，记录被删光后 Key 仍然存在，`last-generated-id` 不回退。`XINFO GROUPS` 返回各组的 `last-delivered-id`、`entries-read`、`lag` 和 `pending`。`lag` 等于 `entries-added` 减去 `entries-read`；组被创建或设置到任意 ID、或区间内有记录被删除时无法推算，返回 `null`，消费者追平后恢复。`XINFO CONSUMERS` 返回每个消费者的待确认条数、空闲时间和不活跃时长。消费者长时间不处理不会自动消失，其 PEL 仍占用记录，需要用 `XAUTOCLAIM` 接管。
+
+三个容易忽略的细节：
+
+- `XACK` 只清理当前组的 PEL，不删除记录，也不影响其他组。
+- `XDEL` 和 `XTRIM` 不清理 PEL。正文删除后待确认记录的 ID 仍在，读出内容为 `nil`，接管时才能发现；需要保留重试能力时，应先确认再裁剪，或接受这部分记录不可重放。
+- 用 `XREADGROUP ... STREAMS <key> 0` 重读自己的待确认记录会增加投递次数并刷新投递时间，只查看内容应使用 `XRANGE`。
+
+`XTRIM` 裁剪的是整条 Stream，其他消费组也会失去被裁剪的记录。裁剪点要兼顾所有消费组的进度、最老待确认记录与重放需求。可靠性还受 Redis 持久化、复制和淘汰策略影响。`XADD` 返回 ID 表示 Redis 已接收写入，是否能在故障后恢复取决于实际部署。
+
+[Redis Streams](https://redis.io/docs/latest/develop/data-types/streams/) · [Redis XINFO STREAM](https://redis.io/docs/latest/commands/xinfo-stream/) · [Redis XINFO GROUPS](https://redis.io/docs/latest/commands/xinfo-groups/) · [Redis XTRIM](https://redis.io/docs/latest/commands/xtrim/) · [RabbitMQ 消息重试、幂等和死信](mq.md#1510-幂等和死信重放)
 
 ### 8.4 用领券串起 Stream 和 RabbitMQ
 
