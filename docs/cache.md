@@ -381,18 +381,30 @@ XPENDING demo:learning:reply:events points
 XRANGE demo:learning:reply:events - +
 ```
 
-这六条命令串成一条链路：`XGROUP CREATE` 建组定起点，`XADD` 追加记录，`XREADGROUP` 组员领取，`XPENDING` 查未确认，`XACK` 签收，`XRANGE` 回看。它们各自的作用和参数如下。
+先串一条最常用的链路：`XGROUP CREATE` 建组定起点，`XADD` 追加记录，`XREADGROUP` 组员领取，`XPENDING` 查未确认，`XACK` 签收，`XRANGE` 回看。下表把这条链路和正文里出现的其余常用命令（组管理、接管、裁剪、监控）一起收齐，查参数时看这里。
 
 | 命令 | 作用 | 参数与返回 |
 | :--- | :--- | :--- |
 | `XGROUP CREATE` | 在 Stream 上建一个消费组。每个组各存一份读取进度和待确认列表，同一条记录可以被多个组分头消费。 | 依次传 Stream Key、组名、起始 ID。`0` 从保留的历史开始读，`$` 从建组后的新记录开始。`MKSTREAM` 在 Key 不存在时建空 Stream，建组成功返回 `OK`。 |
-| `XADD` | 往 Stream 末尾追加一条记录，把事件交给消费端异步处理。 | 依次传 Key、记录 ID、字段和值。这里保存了 `eventId` 和 `userId`，返回记录 ID `1-0`。 |
-| `XREADGROUP` | 消费者以组员身份领走本组尚未分发的记录，等处理完再签收。 | `GROUP points worker-1` 指定组和消费者。`COUNT 1` 最多从该 Stream 读取一条。`BLOCK 2000` 在没有新记录时最多等 2000 毫秒，超时返回空结果。`STREAMS` 后跟 Key 和读取位置，`>` 表示读取本组尚未分发的记录。读到时返回记录 ID 和字段值，并登记到本组的待确认列表（PEL）。长时间阻塞读取用独立连接。 |
-| `XPENDING` | 查看本组已经领走但还没确认的记录，用来发现卡住的消费者和积压。 | 传 Key 和组名查看待确认摘要。第一次能看到 `points` 有一条待确认记录，由 `worker-1` 持有。确认后再次查询，待确认数变为 `0`。 |
-| `XACK` | 业务处理成功后签收，把记录从该组的待确认列表移除。 | 传 Key、组名和记录 ID。真实消费时等业务事务提交后再执行。这里返回 `1`，表示从该组的待确认列表移除了一条。其他组继续按自己的进度读取。 |
-| `XRANGE` | 不经过消费组，直接按 ID 区间读取 Stream 里保留的记录，用于排查和回放。 | 传 Key、起始和结束 ID。`-` 和 `+` 表示最早到最晚，所以仍能查到已经确认的 `1-0`。 |
+| `XGROUP DESTROY` | 删除整个消费组：组进度与该组的待确认列表一起消失，Stream 和记录本身不受影响。 | 传 Key 和组名；返回被删除的组数。 |
+| `XGROUP SETID` | 改组的读取起点（`last-delivered-id`），用于按新起点重放或跳过历史。 | 传 Key、组名和新的 ID；组内 `lag` 与 `entries-read` 随新起点重算，推算不了时为 `null`（见 §8.3）。 |
+| `XGROUP CREATECONSUMER` | 预先注册消费者名，不读取任何消息；空组也能在 `XINFO CONSUMERS` 里看到成员。 | 传 Key、组名、消费者名；新建返回 `1`，已存在返回 `0`。 |
+| `XADD` | 往 Stream 末尾追加一条记录，把事件交给消费端异步处理。 | 依次传 Key、记录 ID、字段和值。`*` 让 Redis 生成 ID。可带 `MAXLEN ~ N` 追加时顺手裁剪（近似裁剪，等价于 `XTRIM`）。 |
+| `XREADGROUP` | 消费者以组员身份领走本组尚未分发的记录，等处理完再签收。 | `GROUP points worker-1` 指定组和消费者。`COUNT 1` 最多读一条。`BLOCK 2000` 无新记录时最多等 2000 毫秒。`STREAMS` 后跟 Key 和读取位置，`>` 表示读本组尚未分发的新记录。读到的记录进入 PEL；带 `NOACK` 时不进 PEL，读取即视为已确认（允许偶发丢失的统计类场景）。长时间阻塞读取用独立连接。 |
+| `XPENDING` | 查看本组已经领走但还没确认的记录，用来发现卡住的消费者和积压。 | `XPENDING key group` 给摘要；加 `- + 10` 给明细（ID、消费者、空闲毫秒、投递次数）；`IDLE 60000` 只列空闲超过 60 秒的记录，末尾可加消费者名过滤。 |
+| `XACK` | 业务处理成功后签收，把记录从该组的待确认列表移除。 | 传 Key、组名和记录 ID；返回实际移除的条数。真实消费时等业务事务提交后再执行。其他组继续按自己的进度读取。 |
+| `XAUTOCLAIM` | 把空闲超过阈值的待确认记录接管给新消费者（换持有者，仍是待确认），用于消费者崩溃后的恢复。 | `XAUTOCLAIM key group consumer min-idle-time start COUNT 10`，一般从 `0-0` 开始；返回新游标和记录（Redis 7.0 起还返回被删除的 ID 列表）。循环用返回游标继续扫，到 `0-0` 完成本轮。 |
+| `XCLAIM` | 精确接管指定 ID 的记录，可带 `IDLE` / `JUSTID` / `FORCE` 等参数；一般场景用 `XAUTOCLAIM` 更方便。 | 传 Key、组、新消费者、最小空闲毫秒和记录 ID 列表；被占用而未超时的记录会被跳过。 |
+| `XTRIM` | 按长度或最小 ID 裁剪 Stream：`MAXLEN ~ N` 保留约 N 条，`MINID ~ ID` 只留 ID 之后的部分。 | 传 Key 和策略。只删正文，不清理 PEL；其他消费组也会失去被裁掉的记录。 |
+| `XDEL` | 按 ID 删除指定记录，不影响组进度与 PEL。 | 传 Key 和若干记录 ID，返回删除条数。待确认记录的正文删掉后，再读出内容为 `nil`。 |
+| `XLEN` | 当前保留的记录条数，不是积压；积压看各组 `lag` 与 `pending`。 | 传 Key，返回整数。签收不会减少它，`XTRIM` / `XDEL` 才会。 |
+| `XRANGE` | 不经过消费组，直接按 ID 区间读取保留的记录，用于排查和回放。 | 传 Key、起始和结束 ID；`-` 和 `+` 表示最早到最晚，所以仍能查到已经确认的记录。 |
+| `XREVRANGE` | 同 `XRANGE`，但倒序返回，适合直接看最近几条。 | 传 Key、结束和起始 ID（注意顺序），`+ -` 表示最新到最早，可带 `COUNT`。 |
+| `XREAD` | 不经消费组直接读 Stream：无 PEL、无确认语义，适合演示和调试。 | 传 `COUNT` / `BLOCK` 和 `STREAMS key ID`；ID 用 `0` 从头读，`$` 只读新记录。 |
+| `XINFO` | 监控：`XINFO STREAM` 看长度、首尾和累计写入；`XINFO GROUPS` 看各组 `last-delivered-id`、`lag`、`pending`；`XINFO CONSUMERS` 看组内消费者空闲情况。 | 传子命令与 Key：`XINFO STREAM key`、`XINFO GROUPS key`、`XINFO CONSUMERS key group`。 |
+| `XSETID` | 直接设置 Stream 的 `last-generated-id`（可带 `ENTRIESADDED` / `MAXDELETEDID`），只在迁移或对齐 ID 时使用，日常不要碰。 | 传 Key 和新 ID。 |
 
-[XGROUP CREATE](https://redis.io/docs/latest/commands/xgroup-create/) · [XADD](https://redis.io/docs/latest/commands/xadd/) · [XREADGROUP](https://redis.io/docs/latest/commands/xreadgroup/) · [XPENDING](https://redis.io/docs/latest/commands/xpending/) · [XACK](https://redis.io/docs/latest/commands/xack/) · [XRANGE](https://redis.io/docs/latest/commands/xrange/)
+[XGROUP CREATE](https://redis.io/docs/latest/commands/xgroup-create/) · [XGROUP DESTROY](https://redis.io/docs/latest/commands/xgroup-destroy/) · [XGROUP SETID](https://redis.io/docs/latest/commands/xgroup-setid/) · [XGROUP CREATECONSUMER](https://redis.io/docs/latest/commands/xgroup-createconsumer/) · [XADD](https://redis.io/docs/latest/commands/xadd/) · [XREADGROUP](https://redis.io/docs/latest/commands/xreadgroup/) · [XPENDING](https://redis.io/docs/latest/commands/xpending/) · [XACK](https://redis.io/docs/latest/commands/xack/) · [XAUTOCLAIM](https://redis.io/docs/latest/commands/xautoclaim/) · [XCLAIM](https://redis.io/docs/latest/commands/xclaim/) · [XTRIM](https://redis.io/docs/latest/commands/xtrim/) · [XDEL](https://redis.io/docs/latest/commands/xdel/) · [XLEN](https://redis.io/docs/latest/commands/xlen/) · [XRANGE](https://redis.io/docs/latest/commands/xrange/) · [XREVRANGE](https://redis.io/docs/latest/commands/xrevrange/) · [XREAD](https://redis.io/docs/latest/commands/xread/) · [XINFO](https://redis.io/docs/latest/commands/xinfo-stream/) · [XSETID](https://redis.io/docs/latest/commands/xsetid/)
 
 ### 8.2 接管卡住的记录
 

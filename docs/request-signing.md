@@ -288,6 +288,34 @@ RFC 这个取舍是为了避开 HTTP 规范化与请求体处理的一系列固�
 
 证书层和 JWT 层各自选算法（见 [`crypto-algorithms.md`](crypto-algorithms.md)），互不影响。
 
-### 9.5 一句话
+### 9.5 PEM 文件里装的是什么
+
+PEM 只是“Base64 文本 + 头尾行”的**容器**，不是一种算法，也不是一种钥匙。里面装什么，看 `BEGIN` 那行：
+
+| 头尾行 | 里面装的东西 | 有私钥吗 | 用途 |
+|:--|:--|:--:|:--|
+| `BEGIN PRIVATE KEY` | 私钥（PKCS#8） | 有 | 签名、解密 |
+| `BEGIN RSA PRIVATE KEY` | 私钥（PKCS#1 老格式） | 有 | 同上 |
+| `BEGIN EC PRIVATE KEY` | 私钥（SEC1 老格式） | 有 | 同上 |
+| `BEGIN PUBLIC KEY` | 公钥（SPKI） | 没有 | 验签、加密 |
+| `BEGIN CERTIFICATE` | 证书（X.509） | 没有 | 证明公钥属于某个身份 |
+| `BEGIN CERTIFICATE REQUEST` | CSR（证书请求） | 没有 | 提交给 CA 申请证书 |
+
+同一份内容还可以是 **DER**（纯二进制）编码；PEM 只是把它 Base64 化并加上头尾行。扩展名（`.pem` / `.key` / `.crt`）只是习惯，判断内容只看 `BEGIN` 行。
+
+**一张证书 PEM 里封着**：
+
+- `subjectPublicKey`：你的公钥；
+- `subject` / `SAN`：你的身份（域名、服务名）；
+- `issuer`：签发者（CA）的名字；
+- **CA 的签名**：证明这张证书被 CA 签过。
+
+证书里**没有 CA 的公钥和 CA 证书本身**，只有 CA 的名字与签名；验证时到信任库里找对应的根证书来配。
+
+把 CA 证书和你的证书**串在同一个文件**里（常见 `fullchain.pem`），文件里才会有多张 `BEGIN CERTIFICATE`：第一张是你的，后面是中间 CA 的（含 CA 公钥）。要让对方“信到根”，通常要给出完整的这条链。
+
+> 项目落点：`tj-auth/.../keys/` 下的 `private_key.pem` / `public_key.pem` 是**钥匙**，不是证书；TLS 的 `tls.crt` 才是证书，`tls.key` 是配套私钥；需要链时另加 `ca.crt` / `fullchain.pem`。
+
+### 9.6 一句话
 
 **证书是证件，CA 是发证机关；请求签名证明"这个请求是谁发的"，证书证明"这个连接对面是谁"，两者各管各的。**

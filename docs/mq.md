@@ -806,11 +806,16 @@ Redis Stream 是可追加的消息日志。下面从消息系统的角度对照 
 | --- | --- | --- |
 | Queue | Stream key | Stream 是日志，一个 Stream 可有多个独立消费组 |
 | Consumer group（SCST 概念） | Redis consumer group | Redis 同组分担、不同组各自维护读取进度 |
-| 发布消息 | XADD | 将一条记录追加到指定 Stream |
+| 消费组管理 | XGROUP CREATE / SETID / DESTROY / CREATECONSUMER | 建组定起点、改起点重放、删组（进度与 PEL 一起消失）、预建消费者 |
+| 发布消息 | XADD | 将一条记录追加到指定 Stream；可带 `MAXLEN ~ N` 顺手裁剪 |
 | Broker 推送 / basic.get | XREADGROUP | 客户端主动请求，可阻塞等待 |
 | Unacked | PEL（Pending Entries List） | 跟踪组内已交付但未确认的记录 |
 | Consumer ACK | XACK | 从该组的 PEL 移除待确认记录，不删除 Stream 原记录 |
 | 重新投递 | XAUTOCLAIM / XCLAIM | 主动接管长时间未确认的任务 |
+| 待确认查询 | XPENDING | 摘要与明细，可按空闲时间和消费者过滤 |
+| 裁剪与删除 | XTRIM / XDEL | 控制保留长度；只删正文，不清理 PEL |
+| 监控 | XLEN / XINFO STREAM / GROUPS / CONSUMERS | 长度、`lag`、`pending`、消费者空闲时间 |
+| 不经组直读 | XREAD / XRANGE / XREVRANGE | 无 PEL、无确认语义，适合排查、回放与演示 |
 | DLQ | 自己设计失败 Stream | 没有 RabbitMQ DLX/DLQ 那样的通用自动路由机制 |
 
 Redis Stream 没有 RabbitMQ Topic Exchange 那套 Routing Key 到队列的绑定关系。可以按业务拆分 Stream key，例如 `learning:reply:events` 和 `learning:sign-in:events`；也可以在记录里携带 eventType，由应用自行选择处理逻辑。不同消费组本身不按 eventType 自动过滤。
@@ -845,6 +850,15 @@ XAUTOCLAIM learning:reply:events points worker-2 60000 0-0 COUNT 10
 ```
 
 `XAUTOCLAIM` 返回的记录需要重新处理，之后仍要 XACK；批量扫描需继续使用返回的游标。超过重试阈值的记录可写入 `learning:reply:failed` 后再确认原记录；失败转移需要可靠性与去重设计，不能先 ACK 再写失败记录。Redis Cluster 若要用 Lua 原子完成多个 key 操作，还要保证相关 key 位于同一 hash slot。
+
+Stream 会一直增长，需要定期裁剪：
+
+```redis
+# 保留最近约 1000 条；~ 表示近似裁剪，可能略多或略少
+XTRIM learning:reply:events MAXLEN ~ 1000
+```
+
+裁剪只删正文、不清理 PEL；其他消费组也会失去被裁掉的记录，裁剪点要兼顾最老待确认记录与重放需求（见 [缓存文档的保留与监控](cache.md#83-记录状态保留与监控)）。不要裁掉仍待重放或待确认的记录。
 
 ### 16.3 Spring Boot 中如何使用
 
