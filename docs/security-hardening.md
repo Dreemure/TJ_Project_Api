@@ -10,7 +10,7 @@
 
 ## 0. 当前部署边界
 
-集群内网关以 HTTP 访问业务服务，业务 gRPC 使用明文连接。内部 mTLS、证书身份校验与 CRL 检查已经移除。Kubernetes Service 和 NetworkPolicy 定义网络访问范围，启用公开 Ingress 时可由控制器终止外部 HTTPS。 [入口 TLS](ingress-tls.md) · [网络策略](../k8s/infra/network-policy.yaml)
+集群内网关以 HTTP 访问业务服务，业务 gRPC 使用明文连接。内部 mTLS、证书身份校验与 CRL 检查已于 2026-11 移除，且不恢复：本仓库只做**入口单向 HTTPS**（默认关闭，启用方式见 [入口 TLS](ingress-tls.md)；边界与 TLS/mTLS 概念见该文 §0.1），网关自身不开 TLS，业务进程不持有证书。Kubernetes Service 和 NetworkPolicy 定义网络访问范围；入口启用后由 Ingress 控制器终止外部 HTTPS。 [网络策略](../k8s/infra/network-policy.yaml)
 
 Kubernetes 管理应用、数据库、中间件和初始化 Job。Compose 提供镜像构建清单。首次部署从 API 仓库根目录运行以下命令。
 

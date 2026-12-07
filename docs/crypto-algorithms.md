@@ -16,9 +16,9 @@
 
 | # | 谁 | 做什么 | 用的算法 |
 | :--- | :--- | :--- | :--- |
-| 1 | 客户端 | 首次启动生成一对密钥，**只把公钥**注册给 auth | ES256 |
-| 2 | 客户端 → 网关 | 每次请求，用私钥签一个规范字符串，放 `X-Tj-Signature` | ES256 |
-| 3 | 网关 | 用该用户的公钥验签，通过才放行 | ES256 |
+| 1 | 客户端 | 首次生成一对密钥，公钥随每份 proof 内嵌（**不再登记**） | ES256 |
+| 2 | 客户端 → 网关 | 每次请求带一个 DPoP proof（JWT），放 `DPoP` 头 | ES256 |
+| 3 | 网关 | 用 proof 里内嵌的公钥验签，并核对 `ath` 与 `cnf.jkt` | ES256 |
 | 4 | auth | 登录成功后，用 RSA 私钥签一个 JWT | RS256 |
 | 5 | 客户端 → 网关 | 之后每个请求带 `Authorization: Bearer <jwt>`，网关验签 | RS256 |
 
@@ -28,11 +28,11 @@
 
 | 层 | 算法 | 证明什么 | 用在哪 |
 | :--- | :--- | :--- | :--- |
-| 请求签名 | **ES256**（ECDSA P-256 + SHA-256） | "这个请求是某台设备发的" | `X-Tj-Signature` 头 |
+| 请求签名 | **ES256**（ECDSA P-256 + SHA-256） | "这个请求是某台设备发的" | `DPoP` 头（proof JWT） |
 | 令牌签名 | **RS256**（RSA + SHA-256） | "这个 token 是 auth 签的" | `Authorization: Bearer` |
-| 传输加密 | TLS（叶证书 EC P-256，CA RSA-3072） | "这个连接对面是谁" | HTTPS / mTLS |
+| 传输加密 | TLS（叶证书 EC P-256，CA RSA-3072） | "这个连接对面是谁" | HTTPS（入口 TLS 当前默认关闭） |
 
-> 请求签名默认关闭（`tj.sign.enabled=false`），第 2、3 步是开启后的行为。
+> 网关侧校验默认关闭（`tj.sign.enabled=false`）；登录/刷新的 proof 由 auth 强制（`tj.auth.dpop.required=true`）。
 
 ---
 
@@ -119,13 +119,13 @@ RS256 的第三步，展开是这样：
 
 ### 用在哪
 
-- **客户端请求签名**：浏览器/App 用本地私钥签「规范字符串」，放 `X-Tj-Signature` 头；
-  网关验签通过才继续。
-- **签名密钥注册**：客户端首次启动时在设备上生成 P-256 密钥对，**只把公钥**（SPKI，Base64url）
-  注册给 auth 服务；服务端只存公钥、只能验签，拿不到私钥。
+- **客户端请求签名**：浏览器/App 用本地私钥签一个 DPoP proof（JWT），放 `DPoP` 头；
+  网关验签、校验 `htm`/`htu`/`iat`/`ath`，并核对 token 的 `cnf.jkt` 与 proof 一致才放行。
+- **不再有公钥登记**：客户端首次在设备上生成 P-256 密钥对，公钥以 JWK 内嵌在 proof 的 header 里，
+  服务端验签时直接取用；私钥永不上传。
 
-算法标识固定为 `ES256`，注册接口收到别的算法会直接拒绝
-（`SIGN_ALGORITHM_UNSUPPORTED`，auth 侧只有这一个取值）。
+算法标识固定为 `ES256`（`crv=P-256`），服务端只接受这一种组合
+（`DpopUtils` 遇到别的 `alg`/`crv` 直接拒绝）。
 
 ### 具体细节
 
@@ -134,7 +134,7 @@ RS256 的第三步，展开是这样：
 | 曲线 | P-256 / secp256r1 / prime256v1 | JOSE 里 `crv: "P-256"` |
 | 哈希 | SHA-256 | Java 侧即 `SHA256withECDSA` |
 | 签名编码 | **IEEE P1363**：`r‖s` 各 32 字节，共 64 字节 | JOSE 要求的格式；**Java 默认输出 DER**，必须转一次 |
-| 公钥编码 | SPKI（X.509 SubjectPublicKeyInfo）Base64url | 自带曲线标识，避免"裸坐标点"歧义 |
+| 公钥编码 | JWK（`kty`/`crv`/`x`/`y`） | 内嵌在 proof header；服务端据此算 `jkt`（RFC 7638） |
 | 传输 | Base64url | 签名头、公钥字段都是它 |
 
 ### 为什么选 ES256 而不是 RSA
@@ -149,7 +149,8 @@ RS256 的第三步，展开是这样：
 ### 边界
 
 - **不签请求体**：按 RFC 9449，报文完整性交给 TLS；签名只证"这个客户端持有私钥"。
-- **不防重放靠签名本身**：靠时间戳窗口 + nonce（Redis 原子占位）。
+- **防重放靠 `iat` 窗口 + `jti`**：每个 proof 的 `jti` 在 Redis 原子占位一次。
+- **令牌绑定**：登录时把 proof 的 `jkt` 写进 token 的 `cnf`，之后每个业务请求都要带 `ath`。
 - **小程序不走这套**：没有硬件密钥库，私钥只能和 token 放同一个明文 Storage，
   签名等于白做——见 [request-signing.md](request-signing.md) §7。
 - **该能力默认关闭**（`tj.sign.enabled=false`），逐步启用。
@@ -158,10 +159,12 @@ RS256 的第三步，展开是这样：
 
 | 位置 | 作用 |
 | :--- | :--- |
-| `tj-common` `RequestSignUtils` | 规范字符串、`SHA256withECDSA`、DER ↔ P1363 转换 |
-| `tj-gateway` `RequestSignFilter` / `SignKeyResolver` | 验签、按用户取公钥（Redis 缓存） |
-| `tj-auth` `SignKeyController` / `UserSignKeyServiceImpl` | 公钥注册、算法只接受 `ES256` |
-| `tj-auth` `UserSignKey.algorithm` | 数据库里固定存 `ES256` |
+| `tj-common` `DpopUtils` | proof 解析/验签、JWK 指纹 `jkt`、`ath` 计算 |
+| `tj-common` `RequestSignUtils` | DER ↔ P1363 转换（验签用） |
+| `tj-gateway` `DpopFilter` | 校验 proof：`htm`/`htu`/`iat`/`ath`/`cnf.jkt`、jti 防重放 |
+| `tj-auth` `DpopProofService` | 登录/刷新校验 proof、jti 防重放、htu 规整 |
+| `tj-auth` `JwtIssuer` | access/refresh 写 `cnf.jkt`、refresh 绑定 `jwt:dpop:{jti}` |
+| `tj-auth` `SignKeyController` / `UserSignKey` | 旧登记接口/表，协议已不用（保留代码） |
 
 ---
 
@@ -330,7 +333,7 @@ Java 里对应 `java.security.interfaces.RSAPrivateCrtKey`（`getPrimeP()` / `ge
 | :--- | :--- | :--- |
 | SHA3（含 `sha3Helper`） | 已清理 | 从未被调用；安全性上不比 SHA-256 强，FAPI 明确要求 ES256 |
 | HS256（对称签名 JWT） | 不使用 | 密钥要分发到所有验签方，等于共享秘密 |
-| 自研签名串格式 | 不使用 | 直接对齐 RFC 9449 的规范字符串，避免"各家实现不一致" |
+| 自研签名串格式 | 不使用 | 直接对齐 RFC 9449 的 proof JWT（`htm`/`htu`/`iat`/`jti`/`ath`），避免"各家实现不一致" |
 | 对称加密做传输加密 | 不使用 | 传输层交给 TLS；字段级加密另有 `SensitiveFieldCrypto` |
 
 ---
@@ -352,7 +355,7 @@ Java 里对应 `java.security.interfaces.RSAPrivateCrtKey`（`getPrimeP()` / `ge
 
 - **ES256**：证"这个请求是某个客户端发的"——请求签名。
 - **RS256**：证"这个令牌是 auth 签的"——JWT 与 JWKS。
-- **TLS 证书**：证"这个连接对面是谁"——HTTPS 与 mTLS。
+- **TLS 证书**：证"这个连接对面是谁"——HTTPS（入口 TLS 当前默认关闭，见 `ingress-tls.md`）。
 - **名字**：RSA 是钥匙类型，RSASSA 是签名方案，RS256 是 JWT 里的代码代称。
 
 三层各管一段，换之前先确认自己在动哪一层。

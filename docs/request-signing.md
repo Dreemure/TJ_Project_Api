@@ -1,160 +1,231 @@
-# 请求签名协议（v1，DPoP 风格）
+# 请求签名协议（DPoP）
 
 > 适用：**用户端门户（Protal）、管理后台（Admin）→ Java 网关**。
 >
 > ⚠️ **小程序不在本协议范围内**。小程序由**独立的 Elysia 服务**承接（不走 Java 网关），
-> **不做请求签名**，理由见 §6，另见 `docs/security-posture.md`。
+> **不做请求签名**，理由见 §7，另见 `docs/security-posture.md`。
 >
-> 本文只讲**应用层请求签名**；报文的保密与完整性由 HTTPS 负责。
-> 证书与 CA 的概念见文末附录（§9）；与标准 DPoP 的对照见 §8。
+> 本文只讲**应用层持有证明**；报文的保密与完整性由 HTTPS 负责。
+> 证书与 CA 的概念见文末附录（§9）。
 >
 > 算法全景（ES256 与 RSA 分别用在哪一层）见 [`crypto-algorithms.md`](crypto-algorithms.md)。
 
-## 0. DPoP 要解决什么问题
+## 0. DPoP 要解决什么
 
 JWT 是 **bearer token**：谁拿着它，谁就是主人。token 一旦泄露（XSS、日志、本地存储被读），
 攻击者直接拿它发请求，服务端分辨不出真假。
 
 DPoP（RFC 9449，Demonstrating Proof of Possession）在 token 之外再加一层：
-**每个请求都带一份"持有证明"**——用客户端自己的私钥签出来，服务端拿登记过的公钥验。
+**每个请求都带一份"持有证明"**——用客户端自己的私钥签出来，服务端用**同一份 proof 里内嵌的公钥**验。
 于是 **token 被偷了，没有私钥就签不出 proof，token 等于作废**。
 
 > 类比：token 是门禁卡号，谁抄到谁进；DPoP 让门禁还要验指纹。
 > 卡泄露了，但指纹（私钥）没泄露，还是进不去。
 
-落到本协议：
+落地到本项目：
 
-| 环节 | 本项目的做法 |
+| 环节 | 做法 |
 |:--|:--|
 | 私钥 | 浏览器 Web Crypto 生成 P-256 密钥对，私钥留 `localStorage`（PKCS#8），**永不上传** |
-| 公钥 | 登录后 `POST /auth/v2/sign-keys` 登记到 `user_sign_key` 表（见 §5） |
-| 证明 | 每个请求按 §3 的规范串签名，四个头见 §2 |
-| 验签 | 网关按 §4 的顺序验：时间窗、nonce 一次性、钥匙、签名 |
+| 公钥 | **不登记**：每份 proof 的 header 里自带 `jwk`，服务端用它验签、并算出指纹 `jkt` |
+| 绑定 | 登录时 auth 把 `cnf = {"jkt": ...}` 写进 access/refresh token |
+| 证明 | 每个请求带一个 `DPoP` 头，内容是 JWT（§2）；业务请求额外带 `ath` |
+| 校验 | auth 校验登录/刷新（§4.1）；网关校验业务接口（§4.2） |
 
-> ⚠️ **这是"DPoP 风格"，不是完整 RFC 9449**：完整形态把 proof 做成 JWT
-> （`htm` / `htu` / `iat` / `jti`，可选 `ath` 绑定 access token，外加 `nonce`），只占一个 `DPoP` 头；
-> 本协议简化成四个自定义头 + 对规范串的裸签名，**没有把 access token 绑进签名**（无 `ath`）。
-> 目标一致（持有证明 + 防重放），但"这份 proof 只能配这一个 token"那层我们没做。
->
-> 完整对照（一致的、简化的、为什么这样取舍）见 §8。
+## 1. 三条链路
 
-## 1. 算法与编码
+| 场景 | 端点（门户/管理端） | proof | 服务端做什么 |
+|:--|:--|:--|:--|
+| **登录** | `POST /auth/v2/accounts/login`、`/admin/login` | 不带 `ath` | auth 验 proof，签发 access + refresh，两者都写 `cnf.jkt` |
+| **业务请求** | `/search/**`、`/course/**`、`/learning/**`、`/trade/**`、`/pay/**` 等（网关 includePaths） | 带 `ath` | 网关验 proof、`ath`，并核对 token 的 `cnf.jkt` 与 proof 一致（§4.2） |
+| **刷新** | `POST /auth/v2/accounts/refresh`、`/admin/refresh` | 不带 `ath` | auth 验 proof，并核对 refresh token 绑定的 `jkt` 是否与本次 proof 一致 |
 
-| 项 | 取值 | 理由 |
-|:--|:--|:--|
-| 签名算法 | **ECDSA P-256 + SHA-256（ES256）** | [RFC 9449（DPoP）](https://www.rfc-editor.org/rfc/rfc9449.html) 的示例即 `"alg":"ES256"`、`"crv":"P-256"`；浏览器 Web Crypto 与 Java 都原生支持 |
-| 签名编码 | **IEEE P1363（raw r‖s，64 字节）** | 定长、无编码歧义，跨语言最容易对齐。Web Crypto 的 ECDSA 输出**本来就是 P1363**；Java 侧做一次转换（`SHA256withECDSA` 只吃 DER） |
-| 传输编码 | **Base64url（无 padding）** | 可安全放进 HTTP 头，不需要二次转义 |
-| 公钥编码 | **SPKI(DER) 的 Base64url（无 padding）** | SPKI 自带曲线标识，服务端不必额外约定"这是哪条曲线" |
+> 登录/刷新端点由 auth 强制要求 proof（`tj.auth.dpop.required`，默认 `true`）；
+> 网关侧是否强校验由 `tj.sign.enabled` 控制（默认 `false`，见 §6）。
 
-> **不用 SHA3 的原因**：SHA3-256 在此场景没有先例，主流签名规范（JWS / JAdES / FAPI / DPoP）
-> 都用 SHA-256/SHA-384。项目里原有的 SHA3 工具类**从未被调用过**，已清理。
+## 2. proof 的结构
 
-## 2. 请求头
+`DPoP` 头是一个 JWT，和普通 JWT 一样三段：`header.payload.signature`，只是 header 里必须带公钥。
 
-| 头 | 必填 | 说明 |
-|:--|:--:|:--|
-| `X-Tj-Key-Id` | 是 | 签名密钥标识（对应服务端登记的公开密钥） |
-| `X-Tj-Timestamp` | 是 | Unix **秒**级时间戳。与服务器时间偏差超过 **300 秒**即拒绝 |
-| `X-Tj-Nonce` | 是 | 一次性随机串（建议 16 字节随机数的 hex）。**同一 nonce 在时间窗内只允许用一次** |
-| `X-Tj-Signature` | 是 | 对下方"规范字符串"的签名（P1363 → Base64url） |
+### 2.1 header
 
-## 3. 规范字符串（**DPoP 风格：不签请求体**）
-
-```
-METHOD + "\n" + PATH + "\n" + QUERY + "\n" + TIMESTAMP + "\n" + NONCE
+```json
+{
+  "typ": "dpop+jwt",
+  "alg": "ES256",
+  "jwk": { "kty": "EC", "crv": "P-256", "x": "...", "y": "..." }
+}
 ```
 
-各字段定义（**这是协议最易出错的地方，两端实现必须逐条对齐**）：
+`jwk` 里放的是客户端公钥的完整参数，按钥匙类型取字段：
+
+| 字段 | 含义 | EC（P-256） | RSA |
+|:--|:--|:--|:--|
+| `kty` | 钥匙类型 | `"EC"` | `"RSA"` |
+| `crv` | 曲线（EC 专用） | `"P-256"` | — |
+| `x` / `y` | 点的横纵坐标（Base64url） | ✅ | — |
+| `n` / `e` | 模数 / 指数 | — | ✅ |
+| `d` | **私钥**标量（有它就是私钥） | 可选 | 可选 |
+| `kid` | 钥匙编号（多把钥匙时区分） | 可选 | 可选 |
+| `alg` / `use` / `key_ops` | 用途提示（签名 / 加密） | 可选 | 可选 |
+
+本协议的 proof 只接受 **EC P-256 公钥**（`kty=EC`、`crv=P-256`、`x`/`y` 各 32 字节），其他类型一律 401；
+`d` 不会出现在 proof 里——私钥不出浏览器。
+
+### 2.2 payload
+
+```json
+{
+  "htm": "GET",
+  "htu": "/course/v2/courses/1",
+  "iat": 1765000000,
+  "jti": "9f86d081884c7d659a2feaa0c55ad015",
+  "ath": "m9b3Xc..."
+}
+```
 
 | 字段 | 取值规则 |
 |:--|:--|
-| `METHOD` | **大写**的 HTTP 方法：`GET` / `POST` / `PUT` / `DELETE` |
-| `PATH` | 请求路径，**不含查询串**，且是**经过网关的原始路径**（如 `/search/v2/courses/portal`），不做 URL 解码 |
-| `QUERY` | 查询串的**规范化**形式：按 key 字典序升序，同名 key 按 value 升序，`key=value` 用 `&` 连接；**不含**前导 `?`；无查询串时为空串 |
-| `TIMESTAMP` | 与 `X-Tj-Timestamp` **完全一致**的字符串（不要重新格式化，避免前导零之类差异） |
-| `NONCE` | 与 `X-Tj-Nonce` 完全一致 |
+| `htm` | **大写**的 HTTP 方法。服务端必须与真实请求方法逐字相等 |
+| `htu` | 浏览器实际请求的**路径**（含 `/auth` 前缀也可）。网关按 `request.path` 比对；auth 先去掉 `/auth` 前缀再按 `/v2/accounts/...` 比对 |
+| `iat` | 签发时刻的 Unix **秒**。与服务器时间偏差超过 **300 秒**即拒绝 |
+| `jti` | 一次性随机串（16 字节随机数的 hex 或 Base64url）。**同一 `jti` 在时间窗内只允许用一次** |
+| `ath` | `Base64url(SHA-256(access token 原文))`。**登录/刷新不带**；业务请求必带 |
+| `jwk` | 公钥 JWK，`kty` / `crv` / `x` / `y` 四个字段；服务端由它算指纹 `jkt` |
 
-字段之间用单个 `\n`（LF，0x0A）分隔，**末尾不加换行**。
+### 2.3 编码与签名
 
-### 为什么**不**签请求体（这是 v1 的关键设计决定）
+- 三段都用 **Base64url（无 padding）**；
+- 签名算法 **ES256**（ECDSA P-256 + SHA-256），签名段是 **IEEE P1363（raw r‖s，64 字节）**——
+  Web Crypto 的 ECDSA 输出本来就是 P1363；Java 侧用 `SHA256withECDSA` 验签（它吃 DER，需要转换）；
+- 签名的内容是 **`header.payload` 的原文**（Base64url 两段以 `.` 连接）。客户端用固定键序序列化即可，
+  服务端解析 JSON 后按 claim 做语义校验，不依赖原始字节顺序。
 
-初版设计是"签 body 的 SHA-256 摘要"（AWS SigV4 那一派）。已改为 DPoP 风格，依据是
-**RFC 9449 明确写了**：
+> `jkt` 是 RFC 7638 的 JWK 指纹：对 `{"crv","kty","x","y"}` 按固定键序算 SHA-256，再 Base64url。
+> 它把"一把公钥"压缩成稳定的短字符串，token 里的 `cnf.jkt` 指的就是它。
 
-> "DPoP does not directly ensure message integrity, but it relies on the TLS layer for that purpose."
+## 3. 客户端（浏览器）行为
 
-即：**报文完整性交给传输层**，应用层签名只负责"绑定发送者 + 防重放"。
-RFC 这个取舍是为了避开 HTTP 规范化与请求体处理的一系列固有难题 —— 而这些难题我们**真的踩到了**：
+1. **首次使用**：`crypto.subtle.generateKey` 生成 P-256 密钥对；私钥导出为 PKCS#8、Base64url 存
+   `localStorage`，公钥导出为 JWK 也存本地。**私钥不出浏览器**。
+2. **登录**：生成 proof（无 `ath`），带 `DPoP` 头请求登录接口；成功后拿到 access token
+   （响应体）与 refresh token（HttpOnly Cookie），token 里已带 `cnf.jkt`。
+3. **业务请求**：每次请求生成新的 proof：`iat` 用当前秒、`jti` 新随机值、
+   `ath = Base64url(SHA-256(access token))`；由 axios 拦截器统一挂 `DPoP` 头。
+4. **刷新**：refresh 请求同样带 proof（无 `ath`，因为 access token 已过期）；
+   refresh token 在 HttpOnly Cookie 里，JS 读不到，只靠 Cookie 带过去。
+5. **不再调用公钥登记**：`POST /auth/v2/sign-keys` 与 `user_sign_key` 表不再参与本协议
+   （公钥随 proof 内嵌）。旧接口保留代码，但客户端不再使用。
 
-| 签 body 的代价（我们实际遇到的） | 不签 body 之后 |
-|:--|:--|
-| 网关必须缓存每个请求的 body。而 **WebFlux 的请求体是一次性流**，读完必须重新包装成 `ServerHttpRequestDecorator` 放回去，否则下游 Controller 收不到参数（表现为"接口突然没参数"，日志一片空白） | 网关**完全不碰 body** |
-| 全量缓存大 body 有**真实的 OOM 风险**，必须设上限；超限就只能"跳过 body 校验"，而这会让安全性出现一个说不清的缺口 | 没有上限问题，也没有"半校验"状态 |
-| 签名依赖请求体的**字节级**一致性（压缩、换行、字段序都会变），客户端与服务端极易算出不同摘要 | 规范串只由 URL + 时间戳 + 随机串构成，稳定性高得多 |
+> 非安全上下文（`http://` 且非 `localhost`）没有 `crypto.subtle`，生成不了 proof——
+> 登录与业务请求都会 401。这只适合调试，不要再回退成"无签名直发"。
 
-**代价要说清**：不签 body 意味着**签名的有效性不覆盖报文内容**。
-在 HTTPS 之上，攻击者要篡改 body 必须先攻破传输层 —— 而那时签名私钥大概率也已泄露。
-所以这个取舍在"浏览器 + HTTPS"场景下是**合理的**，也是标准的选择。
+## 4. 服务端校验
 
-### 为什么 QUERY 要规范化
+原则同旧版：**先便宜后昂贵**，且对外**不区分**失败细节（防枚举/防探测）。
 
-否则 `?a=1&b=2` 与 `?b=2&a=1` 会算出不同签名 —— 同一请求在不同客户端/代理下签名不一致，
-会产生"**偶发验签失败**"这种极难排查的问题。
+### 4.1 auth：登录与刷新
 
-## 4. 服务端校验顺序
-
-**顺序很重要** —— 先做便宜且能快速拒绝的检查，避免把昂贵的验签留给明显的坏请求：
-
-1. 取四个头，缺任一 → `401`（缺签名头）
-2. `|now - timestamp| <= 300s` → 否则 `401`（时间偏差过大）
-3. Redis `SETNX sign:nonce:{keyId}:{nonce}` + **TTL = `timestamp + 300 - now`（下限 1s）** → 已存在说明重放 → `401`
-4. 按 `keyId` 查登记的公开密钥 → 查不到 → `401`（未知密钥）
-5. 用公开密钥验签 → 失败 → `401`
-
-> ⚠️ 第 3 步的 TTL **不能**图省事写成固定的 300s。时间窗是**两侧各放宽** 300s，
-> 客户端时钟快 300s 时 `timestamp > now`，该请求直到 `timestamp + 300` 仍算合法，
-> 也就是比"收到时刻"还晚最多 300s；而 TTL 是从收到时刻起算的 ——
-> 固定 300s 会让 nonce key 在该请求**自己的时间戳**那一刻就过期，
-> 于是被截获的请求可以在 `[t0+300, t0+600]` 内重放成功。TTL 取到 `timestamp + 300` 才覆盖它。
-> 下限 1s 是因为 `SET ... EX 0` 在 Redis 里等于"立即过期"（防重放失效）、负数直接报错（验签链路 500），
-> 而 `|Δ| = 300` 这个边界放行的请求算出来正好是 0。
-
-> ⚠️ 第 3 步必须在第 5 步**之前**：否则攻击者可以用一个已截获的合法请求反复冲击验签，
-> 既浪费 CPU 又可能掩盖真正的重放。
->
-> 另外：对外**不要区分**"密钥不存在"与"签名错误"。区分了，攻击者就能用它枚举哪些 keyId 有效。
-
-## 5. 公开密钥的登记
-
-| 端 | 密钥来源 | 登记方式 |
+| # | 检查 | 失败结果 |
 |:--|:--|:--|
-| 用户端门户 | 首次启动时浏览器本地生成（Web Crypto） | `POST /auth/v2/sign-keys`（需登录） |
-| 管理后台 | 同上 | 同上 |
-| ~~小程序~~ | — | **不适用**（见 §6） |
+| 1 | 取 `DPoP` 头；`tj.auth.dpop.required=true` 时缺失即拒绝 | 401「缺少 DPoP 证明」 |
+| 2 | 解析 JWT 结构 → 取 `jwk` → 验签（`DpopUtils.parseAndVerify`） | 401「DPoP 证明无效」 |
+| 3 | `htm == POST` | 401「请求方法不匹配」 |
+| 4 | `htu` 去掉 `/auth` 前缀后 == 本端点路径（登录 `/v2/accounts/login`、刷新 `/v2/accounts/refresh` 等） | 401「请求地址不匹配」 |
+| 5 | `|now - iat| <= tj.auth.dpop.window-seconds`（默认 300） | 401「已过期或签发时间无效」 |
+| 6 | Redis `SETNX dpop:jti:{jkt}:{jti}`，TTL = 窗口秒数；已存在即重放 | 401「已被使用，疑似重放」 |
+| 7 | 登录：把 `jkt` 写进 `cnf` 后签发；刷新：读 `jwt:dpop:{jti}` 里存的 `jkt`，必须等于本次 proof 的 `jkt` | 401「令牌未绑定该客户端」 |
 
-- 私钥**永不上传**，只留在浏览器本地（`localStorage`，导出为 PKCS#8）。
-- 公钥表 `user_sign_key` 的建表语句在 **`db/schema.sql`**（tj_auth 段）里 ——
-  新环境执行 schema.sql 建库时就会带上，不需要额外跑任何脚本；
-  已有数据的库请按 `db/schema.sql` 手工补 DDL（本项目不维护增量迁移脚本，见 `docs/rollout.md`）。
-- 查询接口（供运维排查）：`GET /auth/v2/sign-keys/{keyId}`，
-  **要求已登录 + 管理端用户（`ROLE_STAFF`）**。
-  判断依据：响应里的公钥本身**不敏感**（服务端拿它只能验签、伪造不了签名），
-  但 `userId` 构成一条 "keyId → 用户" 的映射，而且该接口对"存在 / 不存在"给出**不同响应** ——
-  等于把验签侧刻意做的"不区分密钥不存在与签名错误（防枚举探测）"又开了一个口子。
-  学员账号在门户上是自助注册的（等于任意互联网用户），没有理由拿到运维查询能力，
-  所以收紧到员工（管理端）账号。⚠️ 注意 `keyId` 是客户端随机生成的
-  （`k_` + 12 位随机 hex），**猜不出来也列举不出来** —— 这条限制挡的是"已知 keyId 的人"。
-- 吊销：`DELETE /auth/v2/sign-keys/{keyId}`（只能吊销自己的）。
-- ⚠️ **`lastUsedTime` 当前恒为 null**：`user_sign_key.last_used_time` 只建了列、
-  **没有任何写入路径**（全仓只有读）。原因是位置不对 —— 验签发生在**网关**，
-  而网关刻意不写 auth 的库（跨库会把两边表结构绑死）。要让"最近一次验签成功时间"落地，
-  得再搭一条「网关验签成功 → **低频**写 Redis → auth 定时批量回写本列」的链路
-  （**不能按请求写**，那等于给每个请求加一次写操作，会拖垮网关）。
-  在补齐之前，该列与 `GET /v2/sign-keys` 返回的 `lastUsedTime` 只是**保留给将来的运维视图**，
-  不要据此判断"哪把密钥很久没用过了"—— 那会把每一把都显示成"从未使用"。
+> 第 7 步的顺序：**先验 proof 再读 refresh Cookie**，所以缺 proof 时返回 401 而不是"登录超时"，语义更准确。
 
-## 6. 为什么小程序不走本协议（重要，别再把它加回来）
+### 4.2 gateway：业务请求
+
+`@ConditionalOnProperty(tj.sign.enabled=true)` 的 `DpopFilter`，位置在请求 ID 过滤器之后、
+JWT 鉴权过滤器之前（`HIGHEST_PRECEDENCE + 10`）。流程：
+
+| # | 检查 | 失败结果 |
+|:--|:--|:--|
+| 1 | `shouldVerify(path, method)`：OPTIONS 放行、excludePaths 放行、未命中 includePaths 放行、`enabled=false` 直接放行 | 放行（不校验） |
+| 2 | 取 `DPoP` 头与 `Authorization`（兼容 `Bearer ` 前缀与裸 token），缺任一即拒绝 | 401 `{"code":401,"msg":"缺少 DPoP 证明/访问令牌"}` |
+| 3 | `parseAndVerify(proof)`：结构 + 签名 | 401「DPoP 证明校验失败」 |
+| 4 | `htm == request.method` | 401 |
+| 5 | `htu` 取路径（带 scheme/host 时取 URI 的 rawPath）== `request.path` | 401 |
+| 6 | `|now - iat| <= timestampWindowSeconds`（默认 300） | 401 |
+| 7 | `ath` 非空且 == `Base64url(SHA-256(access token))` | 401 |
+| 8 | `JWT.decode(access token)`（只解码不验签）：`tokenType == access` 且 `cnf.jkt == proof.jkt` | 401「令牌与 DPoP 证明不匹配」 |
+| 9 | Redis `SETNX dpop:jti:{jkt}:{jti}`，TTL = `max(iat + window - now, 1)` 秒；已存在即重放 | 401「请求已被使用过（jti 重复）」 |
+| 10 | 通过后把 `jkt` 写入 exchange attribute，交给后续链路 | — |
+
+> 第 8 步只解码、不验签；**真正的 token 验签在第 10 步之后**由 `JwtAuthenticationFilter` 完成。
+> `JwtAuthenticationFilter` 验签通过后还会再比对一次"proof 的 `jkt` == token 的 `cnf.jkt`"，
+> 形成纵深防御：任何一条链路放过了不匹配的 proof，都会被拦下。
+
+### 4.3 Redis 键
+
+| key | 值 | TTL | 写入方 | 用途 |
+|:--|:--|:--|:--|:--|
+| `dpop:jti:{jkt}:{jti}` | `1` | auth：窗口秒数；网关：`max(iat + window - now, 1)` | auth / gateway | 防同一 proof 重放 |
+| `jwt:dpop:{jti}` | `jkt` | refresh token 的 TTL | auth（签发 refresh 时） | 校验刷新请求是否来自同一把钥匙 |
+
+### 4.4 配置项
+
+| 配置 | 默认 | 说明 |
+|:--|:--|:--|
+| `tj.auth.dpop.required` | `true` | auth 的登录/刷新是否必须带 proof；`false` 时无 proof 按"不绑定"处理 |
+| `tj.auth.dpop.window-seconds` | `300` | auth 的 `iat` 时间窗，同时是 jti 去重 TTL |
+| `tj.sign.enabled` | `false` | 网关是否启用 DPoP 校验（默认关闭，本地联调可不开） |
+| `tj.sign.include-paths` | `/search/**`、`/course/**`、`/learning/**`、`/trade/**`、`/pay/**` | 需要 proof 的业务路径 |
+| `tj.sign.exclude-paths` | 登录/刷新/JWKS/支付回调/错误页等 | 白名单 |
+| `tj.sign.timestamp-window-seconds` | `300` | 网关的 `iat` 时间窗 |
+
+## 5. 与标准 DPoP（RFC 9449）的差异
+
+本协议是 **RFC 9449 的落地实现**，但**不是逐字标准**。一致与差异写清楚，将来对接标准 AS/RS 时改哪里一目了然。
+
+### 5.1 一致的部分
+
+| 标准 DPoP | 本项目 |
+|:--|:--|
+| proof 是 JWT：`typ=dpop+jwt`，header 内嵌 `jwk` | 相同 |
+| 与方法/路径/时间绑定：`htm` / `htu` / `iat` | 相同 |
+| 一次性 `jti` 防重放 | 相同（Redis SETNX） |
+| `ath` 绑定 access token，`cnf.jkt` 绑定客户端钥匙 | 相同 |
+| 失败统一 401 | 相同 |
+
+### 5.2 差异与原因
+
+| 项 | RFC 9449 | 本项目 | 原因 |
+|:--|:--|:--|:--|
+| nonce 挑战 | 服务端可下发 `DPoP-Nonce`，客户端下个请求带回 | 不做挑战，靠 `iat` 窗口 + `jti` 去重 | 自有 AS，少一轮交互；重放防护等价 |
+| `htu` 校验 | 与完整外部 URL 一致 | 只比对 path | 网关在反向代理后拿不到可靠的外部 origin |
+| refresh token 绑定 | RFC 未规定（OAuth 2.1 仍在讨论） | 项目自定 `jwt:dpop:{jti}` 绑定 | 补齐"refresh 被偷也能用"的缺口 |
+| `ath` 要求 | 携带 access token 的请求都带 | 登录/刷新不带，业务请求必带 | 登录时还没有 access token |
+| token 类型头 | `token_type: DPoP` 等元数据 | 无；直接以 `cnf` claim 表达绑定 | 自有 JWT，不对外暴露标准 token endpoint |
+| 错误语义 | `WWW-Authenticate: DPoP error="invalid_dpop_proof"` | 统一 401 JSON | 前端统一处理，简化 |
+
+### 5.3 为什么保持"够用的标准子集"
+
+1. **自有前端 + BFF**：没有第三方客户端需要对接，不需要完整的 OAuth AS/RS 元数据；
+2. **减少依赖**：服务端不引入 JOSE 库构造 proof，验签只用 JDK 的 ECDSA + 现成的 JSON 解析；
+3. **收益优先**：持有证明 + token 绑定是核心收益，nonce 挑战等属于增量加固，留到需要时再加。
+
+## 6. 覆盖范围与限制
+
+- **网关只校验 includePaths**：`/search/**`、`/course/**`、`/learning/**`、`/trade/**`、`/pay/**`
+  之外的接口只有 JWT 验签、没有持有证明——与旧协议覆盖范围一致。
+- **小程序与 BFF 转发不参与**：小程序走 Elysia BFF，BFF 转发到网关的请求不带 proof；
+  一旦开启 `tj.sign.enabled`，这些被 includePaths 覆盖的接口会 401。本地默认关闭，生产开启前需要把 BFF 侧补上或调整 includePaths。
+- **不防"客户端被完全控制"**：私钥存在浏览器里，XSS 可读取。RFC 9449 对此明确 out of scope，
+  这是所有浏览器端签名的共同上限。
+- **时钟同步**：300 秒窗口要求客户端时间不能偏差过大，错误信息里要提示"检查设备时间"。
+- **jti 存储成本**：每个请求一条 Redis key，TTL 最长 2×300 秒；按 1 万 QPS 估算常驻约 300 万条，
+  到那个量级应改为分片或缩短窗口。
+- **jti TTL 的亚秒级边界**：`now` 按秒截断、Redis 过期按毫秒，TTL 恰等于
+  `iat + 300 - now` 时，"该请求仍合法的最后一刻"与"key 过期"可能落在同一秒里；
+  残余窗口 ≤ 1 秒，要彻底消掉得多留 1 秒余量或把时间戳改成毫秒。
+- **不覆盖报文完整性**：proof 只证明"请求是谁发的"，body 的完整性由 HTTPS 负责。
+
+## 7. 为什么小程序不走本协议（重要，别再把它加回来）
 
 小程序**技术上可以**做同样的签名，但**不该做**，原因不是懒：
 
@@ -179,61 +250,18 @@ RFC 这个取舍是为了避开 HTTP 规范化与请求体处理的一系列固�
 > 将来若出**原生 App**（有 Keychain/Keystore + 生物识别），那时上 DPoP 才有实际意义 ——
 > 它能真正防住"手机丢失后 token 被提取"。那时把本协议扩到那一端即可。
 
-## 7. 已知限制
+## 8. 密钥与令牌生命周期
 
-- **不防"客户端被完全控制"**：签名密钥存在浏览器里，XSS 可读取。
-  RFC 9449 对此的立场是明确的 —— 它在应用层**没有可行防御**，属于 out of scope。
-  这是所有浏览器端签名的共同上限。
-- **时钟同步**：300 秒窗口要求客户端时间不能偏差过大。
-  移动端/虚拟机时钟异常会导致验签失败，错误信息里要明确指出"请检查设备时间"。
-- **nonce 存储成本**：每个请求一条 Redis key，TTL = `timestamp + 300 - now`（下限 1s，最长 2×300s）。
-  按 1 万 QPS 估算常驻约 300 万条，需关注 Redis 内存；真到那个量级应改为分片或缩短窗口。
-- **nonce TTL 的亚秒级边界**：`now` 按秒截断、Redis 过期按毫秒，
-  所以 TTL 恰好等于 `timestamp + 300 - now` 时，"该请求仍合法的最后一刻"与"key 过期"可能落在同一秒里。
-  残余窗口 ≤ 1 秒（修复前是 300 秒），要彻底消掉得让 TTL 多留 1 秒余量或把时间戳改成毫秒级。
-- **不覆盖报文完整性**：见 §3 的说明。完整性由 HTTPS 负责。
-
-## 8. 与标准 DPoP（RFC 9449）的对照
-
-> 本协议是"DPoP 风格"的自定义实现，**不是 RFC 9449 的完整实现**。
-> 下面把**一致的、简化的、为什么这样取舍**各列一遍——将来要换成标准实现时，改哪里也一目了然。
-
-### 8.1 一致的地方（思想与骨架）
-
-| 标准 DPoP | 本协议 |
+| 事件 | 行为 |
 |:--|:--|
-| 持有证明：私钥签每个请求，服务端用登记公钥验 | 相同（ES256 + 规范串签名） |
-| 与方法/路径绑定（`htm` / `htu`） | `METHOD` / `PATH` / `QUERY` |
-| 一次性 ID 防重放（`jti`） | `X-Tj-Nonce` + Redis `SETNX` |
-| 时间窗（`iat`） | `X-Tj-Timestamp`（±300s） |
-| 公钥登记后用于验签 | `POST /auth/v2/sign-keys` → `user_sign_key` |
-| 密钥轮换（新 `kid` + 重新登记） | 新 `X-Tj-Key-Id` + 重新登记 |
-| 不适用于"私钥与 token 同处"的客户端（小程序） | 相同（见 §6） |
+| 换钥匙 | 清掉旧密钥（`localStorage`），生成新钥匙 → 新 `jkt` → 旧 token 的 `cnf.jkt` 不匹配 → 401 → 重新登录 |
+| 登录 | 签发 access + refresh，`cnf.jkt` = 本次 proof 的 `jkt` |
+| 刷新 | access/refresh 都继续带同一 `jkt`；旧 refresh 按现有轮换规则失效 |
+| 登出 | access 自然过期 + auth 撤销会话；refresh 被消费 |
+| 吊销 | 本协议没有"公钥登记表"可吊销；令牌撤销走 auth 现有会话机制 |
 
-### 8.2 简化的地方（与标准的差异）
-
-| 项 | 标准 DPoP | 本协议 | 后果 |
-|:--|:--|:--|:--|
-| proof 载体 | 一个 `DPoP` 头，内容是 **JWT**（`typ=dpop+jwt`，header 带 `jwk`，payload 带 `htm` / `htu` / `iat` / `jti` / 可选 `ath`） | 四个自定义头 + 五段规范串的裸签名 | 不能复用标准库；但实现简单，不引入 JWT 构造/解析 |
-| token 绑定 | proof 的 `ath` = hash(access token)，token 的 `cnf.jkt` 指回客户端钥匙 | **没有 `ath`，也没有 `cnf`**；token 仍是普通 bearer | token 与签名相互独立：只偷 token 无法签名，但 token 的生命周期不受签名保护 |
-| refresh token | refresh 请求同样要 DPoP proof（refresh token 与钥匙绑定） | refresh 路径在免签名单（`SignProperties.java:55-75`） | refresh token 被盗时可直接换新（靠 HttpOnly + 轮换 + JTI 兜底） |
-| nonce 来源 | 服务端下发 challenge（`DPoP-Nonce` 响应头），客户端下个请求带回 | 客户端自己生成一次性随机数，服务端 Redis 去重 | 防重放等价；但挡不住"预生成大量请求磨服务端"（标准 nonce 能） |
-| 错误语义 | `401` + `WWW-Authenticate: DPoP error="invalid_dpop_proof"` 等细分 | 统一 `401`，刻意不区分"密钥不存在 / 签名错误" | 客户端无法按错误码自动处理；安全优先（防枚举） |
-| 元数据 | OAuth 的 `token_type: DPoP`、`cnf`、`jkt` 等 | 无（`auth` 是自有 JWT issuer，不走 OAuth token endpoint） | 不兼容标准 AS / RS 生态 |
-
-### 8.3 为什么这样取舍
-
-1. **目标不同**：给自有 BFF/网关加"请求完整性 + 防重放"，不是做标准 OAuth 资源服务器；四个自定义头**零依赖**即可落地，两端一次对齐。
-2. **规避序列化陷阱**：五段文本顺序固定，没有 JSON 键序、空格、转义问题；JWT proof 则要引入 JOSE 构造/解析。
-3. **渐进落地**：请求绑定（v1）收益最大、改动面最小；token 绑定（`ath` / `cnf`）需要同时改 auth、网关、客户端与 token 格式，滚动升级窗口大，留到下一步。
-4. **缺口写清**：refresh 不绑定是**已知风险**（靠 HttpOnly + 轮换 + JTI 兜底），补法是把 refresh 路径纳入验签，并要求 `X-Tj-Key-Id` 与会话绑定。
-
-### 8.4 换成标准 DPoP 要动哪些地方
-
-- **客户端**：proof 换成 JWT（`htm` / `htu` / `iat` / `jti` / `ath`），头名换成 `DPoP`；
-- **网关**：从"重建规范串"改为"解析并校验 JWT claims"，并增加 `ath` 校验（从 `Authorization` 取 token 算哈希）；
-- **auth**：签发 access token 时写 `cnf.jkt`（客户端公钥指纹），`token_type=DPoP`；
-- **登记**：`jwk` 从 `DPoP` 头携带，或延续预登记 + `jkt` 匹配。
+> 注意：token 里 `cnf.jkt` 绑定的是"登录时出示的那把钥匙"。用户换浏览器/清缓存后，
+> 旧 token 的 `jkt` 与现钥匙不匹配，只能重新登录——这是设计预期，不是故障。
 
 ## 9. 附：CA 与证书概念
 
