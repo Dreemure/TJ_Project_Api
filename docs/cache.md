@@ -406,6 +406,32 @@ XRANGE demo:learning:reply:events - +
 
 [XGROUP CREATE](https://redis.io/docs/latest/commands/xgroup-create/) · [XGROUP DESTROY](https://redis.io/docs/latest/commands/xgroup-destroy/) · [XGROUP SETID](https://redis.io/docs/latest/commands/xgroup-setid/) · [XGROUP CREATECONSUMER](https://redis.io/docs/latest/commands/xgroup-createconsumer/) · [XADD](https://redis.io/docs/latest/commands/xadd/) · [XREADGROUP](https://redis.io/docs/latest/commands/xreadgroup/) · [XPENDING](https://redis.io/docs/latest/commands/xpending/) · [XACK](https://redis.io/docs/latest/commands/xack/) · [XAUTOCLAIM](https://redis.io/docs/latest/commands/xautoclaim/) · [XCLAIM](https://redis.io/docs/latest/commands/xclaim/) · [XTRIM](https://redis.io/docs/latest/commands/xtrim/) · [XDEL](https://redis.io/docs/latest/commands/xdel/) · [XLEN](https://redis.io/docs/latest/commands/xlen/) · [XRANGE](https://redis.io/docs/latest/commands/xrange/) · [XREVRANGE](https://redis.io/docs/latest/commands/xrevrange/) · [XREAD](https://redis.io/docs/latest/commands/xread/) · [XINFO](https://redis.io/docs/latest/commands/xinfo-stream/) · [XSETID](https://redis.io/docs/latest/commands/xsetid/)
 
+补充演练：把速查表里新增的命令从上文状态接着跑一遍（可整段粘贴；`XCLAIM`/`XAUTOCLAIM` 的最小空闲时间传 `0` 只为演示，生产按业务耗时设置）。
+
+```redis
+XLEN demo:learning:reply:events
+XINFO STREAM demo:learning:reply:events
+XINFO GROUPS demo:learning:reply:events
+XINFO CONSUMERS demo:learning:reply:events points
+XRANGE demo:learning:reply:events - +
+XREVRANGE demo:learning:reply:events + - COUNT 1
+XREAD COUNT 5 STREAMS demo:learning:reply:events 0
+XADD demo:learning:reply:events 2-0 eventId reply:456 userId 20002
+XREADGROUP GROUP points worker-1 COUNT 1 STREAMS demo:learning:reply:events >
+XPENDING demo:learning:reply:events points
+XPENDING demo:learning:reply:events points IDLE 60000 - + 10
+XCLAIM demo:learning:reply:events points worker-2 0 2-0
+XAUTOCLAIM demo:learning:reply:events points worker-3 0 0-0 COUNT 10
+XACK demo:learning:reply:events points 2-0
+XGROUP SETID demo:learning:reply:events points 1-0
+XGROUP CREATECONSUMER demo:learning:reply:events analytics worker-4
+XGROUP DESTROY demo:learning:reply:events analytics
+XADD demo:learning:reply:events MAXLEN ~ 1000 3-0 eventId reply:789 userId 20003
+XTRIM demo:learning:reply:events MAXLEN ~ 1000
+XDEL demo:learning:reply:events 1-0
+XSETID demo:learning:reply:events 3-0
+```
+
 ### 8.2 接管卡住的记录
 
 演练接管时，可以追加一条新记录，由 `worker-1` 读取后先跳过 `XACK`，模拟进程退出。此时 `worker-2` 照常读取 `>` 只能拿到新消息。用 `XPENDING` 查看这组积压，再用 `XAUTOCLAIM` 接管空闲时间达到 60 秒的记录。
