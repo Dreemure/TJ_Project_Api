@@ -18,6 +18,8 @@ public final class AuthConstants {
     // ==================== 请求头 ====================
     /** 携带 access token 的请求头 */
     public static final String AUTHORIZATION_HEADER = "authorization";
+    /** DPoP 证明请求头（RFC 9449）：每个需要证明“持有客户端私钥”的请求都带一个 proof JWT */
+    public static final String DPOP_HEADER = "DPoP";
     /** Bearer 前缀：兼容 "Bearer xxx" 写法；本项目前端直接放裸 token，两种都支持 */
     public static final String BEARER_PREFIX = "Bearer ";
     /** 携带 refresh token 的 cookie/请求头（前台） */
@@ -44,6 +46,8 @@ public final class AuthConstants {
     public static final String CLAIM_LOGIN_SCOPE = "loginScope";
     /** 服务端会话 ID。管理端 access/refresh token 都会携带 */
     public static final String CLAIM_SESSION_ID = "sessionId";
+    /** 令牌绑定（RFC 9449 cnf 声明）：{@code {"jkt":"<客户端公钥指纹>"}}，只有持对应私钥的客户端能用 */
+    public static final String CLAIM_CNF = "cnf";
     public static final String CLAIM_AUTHENTICATED_AT = "authenticatedAt";
     public static final String ACCOUNT_SESSIONS_REVOKED_AT = "auth:account:revoked-at:";
     public static final String MP_GATEWAY_ISSUER = "tj-mp-gateway";

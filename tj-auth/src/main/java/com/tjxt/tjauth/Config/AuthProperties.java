@@ -28,6 +28,9 @@ public class AuthProperties {
     /** 无需认证的白名单路径 */
     private Set<String> excludePath = new HashSet<>();
 
+    /** DPoP（RFC 9449）令牌绑定相关配置 */
+    private Dpop dpop = new Dpop();
+
     /**
      * 承载 JWT 的签发或解析配置。
      */
@@ -50,6 +53,20 @@ public class AuthProperties {
         private Duration refreshTtl = Duration.ofDays(7);
         private Duration rememberMeTtl = Duration.ofDays(7);
         private boolean cookieSecure = false;
+    }
+
+    /**
+     * DPoP 校验配置。
+     * <p>{@code required=true} 时登录/刷新必须携带 proof；{@code window-seconds} 是
+     * proof 的 iat 允许偏移（同时也是 jti 防重放占位的 TTL）。</p>
+     */
+    @Getter
+    @Setter
+    public static class Dpop {
+        /** 是否强制要求 DPoP proof（本地/测试可置 false） */
+        private boolean required = true;
+        /** proof 的 iat 时间窗（秒），同时作为 jti 防重放 TTL */
+        private long windowSeconds = 300;
     }
 
     /**

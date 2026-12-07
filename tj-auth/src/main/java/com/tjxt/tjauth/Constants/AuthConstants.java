@@ -63,10 +63,16 @@ public final class AuthConstants {
     public static final String PAYLOAD_USER_KEY = "user";
     /** JWT payload 中存放 JWT ID（用于防重放）的 key */
     public static final String PAYLOAD_JTI_KEY = "jti";
+    /** 令牌绑定声明（RFC 9449 cnf）：{@code {"jkt":"<客户端公钥指纹>"}}（跨模块共享协议） */
+    public static final String CLAIM_CNF = com.tjxt.tjcommon.Constants.AuthConstants.CLAIM_CNF;
 
     // ==================== Redis Key ====================
     /** JWT 在 Redis 中的 key 前缀，完整格式：jwt:uid:{jti} */
     public static final String JWT_REDIS_KEY_PREFIX = "jwt:uid:";
+    /** refresh token 与客户端公钥指纹的绑定关系，完整格式：jwt:dpop:{jti} */
+    public static final String JWT_DPOP_KEY_PREFIX = "jwt:dpop:";
+    /** DPoP proof 的 jti 防重放占位，完整格式：dpop:jti:{jkt}:{jti} */
+    public static final String DPOP_JTI_KEY_PREFIX = "dpop:jti:";
     /** 权限缓存 key（与网关共享的协议常量，见 common 的 AuthConstants） */
     public static final String AUTH_PRIVILEGE_KEY = com.tjxt.tjcommon.Constants.AuthConstants.AUTH_PRIVILEGE_KEY;
     /** 权限缓存版本号 key（网关据此判断是否需要刷新本地缓存） */
@@ -83,4 +89,6 @@ public final class AuthConstants {
     public static final String ADMIN_REFRESH_HEADER = com.tjxt.tjcommon.Constants.AuthConstants.ADMIN_REFRESH_HEADER;
     /** 用户信息请求头，网关解析 token 后注入（Base64(JSON)） */
     public static final String USER_HEADER = com.tjxt.tjcommon.Constants.AuthConstants.USER_HEADER;
+    /** DPoP 证明请求头（RFC 9449），登录/刷新接口据此校验客户端持有私钥 */
+    public static final String DPOP_HEADER = com.tjxt.tjcommon.Constants.AuthConstants.DPOP_HEADER;
 }

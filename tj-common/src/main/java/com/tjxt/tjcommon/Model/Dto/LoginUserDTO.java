@@ -36,4 +36,7 @@ public class LoginUserDTO {
 
     @Schema(description = "小程序网关委托身份", hidden = true)
     private boolean delegated;
+
+    @Schema(description = "令牌绑定的客户端公钥指纹（cnf.jkt，DPoP）", hidden = true)
+    private String dpopJkt;
 }

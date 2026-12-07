@@ -1,9 +1,11 @@
 package com.tjxt.tjgateway.Filter;
 
 import com.tjxt.tjcommon.Constants.AuthConstants;
+import com.tjxt.tjcommon.Constants.ErrorInfo;
 import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
 import com.tjxt.tjcommon.Model.Response.R;
 import com.tjxt.tjcommon.Utils.RoleUtils;
+import com.tjxt.tjgateway.Auth.DpopFilter;
 import com.tjxt.tjgateway.Auth.WebSessionVerifier;
 import com.tjxt.tjgateway.Auth.JwtTokenVerifier;
 import com.tjxt.tjgateway.Config.ExcludePathMatcher;
@@ -80,6 +82,15 @@ public class JwtAuthenticationFilter implements WebFilter {
                                     WebFilterChain chain,
                                     String token,
                                     LoginUserDTO user) {
+        // DPoP：proof 校验通过时 DpopFilter 会写入 jkt，令牌里的 cnf.jkt 必须是同一把公钥。
+        // 未携带 proof（签名体系关闭或该路径不校验）时保持原有行为。
+        String proofJkt = (String) exchange.getAttributes().get(DpopFilter.DPOP_JKT_ATTRIBUTE);
+        if (proofJkt != null && !proofJkt.equals(user.getDpopJkt())) {
+            log.warn("令牌与 DPoP 证明不匹配：userId={}, path={}",
+                    user.getUserId(), exchange.getRequest().getPath().value());
+            return rejectAuthentication(exchange, chain,
+                    R.error(ErrorInfo.Code.INVALID_TOKEN, "令牌与 DPoP 证明不匹配"));
+        }
         List<GrantedAuthority> authorities = RoleUtils.resolve(user).stream()
                 .map(role -> (GrantedAuthority) new SimpleGrantedAuthority(role))
                 .toList();

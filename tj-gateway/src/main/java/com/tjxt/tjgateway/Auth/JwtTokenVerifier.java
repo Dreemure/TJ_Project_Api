@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.security.interfaces.RSAPublicKey;
+import java.util.Map;
 
 /**
  * JWT 验签器（RS256）。
@@ -175,12 +176,32 @@ public class JwtTokenVerifier {
         user.setLoginScope(StringUtils.hasText(loginScope)
                 ? loginScope : AuthConstants.LOGIN_SCOPE_USER);
         user.setSessionId(jwt.getClaim(AuthConstants.CLAIM_SESSION_ID).asString());
+        // DPoP：把令牌 cnf.jkt 带进登录态，供 JwtAuthenticationFilter 与 proof 的 jkt 对齐
+        user.setDpopJkt(readCnfJkt(jwt));
         Long authenticatedAt = jwt.getClaim(AuthConstants.CLAIM_AUTHENTICATED_AT).asLong();
         if (authenticatedAt == null && jwt.getIssuedAt() != null) {
             authenticatedAt = jwt.getIssuedAt().getTime();
         }
         user.setAuthenticatedAt(authenticatedAt);
         return R.ok(user);
+    }
+
+    /**
+     * 读取 access token 的 cnf.jkt（DPoP 客户端公钥指纹）；缺失/格式异常返回 null，不报错。
+     * <p>未使用 DPoP 的令牌没有 cnf，属正常情况。</p>
+     */
+    private String readCnfJkt(DecodedJWT jwt) {
+        try {
+            Map<String, Object> cnf = jwt.getClaim(AuthConstants.CLAIM_CNF).asMap();
+            if (cnf == null) {
+                return null;
+            }
+            Object jkt = cnf.get("jkt");
+            return jkt instanceof String value && StringUtils.hasText(value) ? value : null;
+        } catch (Exception e) {
+            log.debug("token 中 {} 声明格式非法：{}", AuthConstants.CLAIM_CNF, e.getMessage());
+            return null;
+        }
     }
 
     /**

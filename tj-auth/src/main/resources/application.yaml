@@ -66,6 +66,11 @@ tj:
       refresh-ttl: 7d
       remember-me-ttl: 7d
       cookie-secure: ${TJ_AUTH_COOKIE_SECURE:false}
+    # DPoP（RFC 9449）令牌绑定：登录/刷新必须携带 DPoP proof，签发带 cnf.jkt 的令牌
+    dpop:
+      required: ${TJ_AUTH_DPOP_REQUIRED:true}
+      # proof 的 iat 允许偏移（秒），同时作为 jti 防重放占位的 TTL
+      window-seconds: ${TJ_AUTH_DPOP_WINDOW_SECONDS:300}
 
   # ==================== 微信小程序 ====================
   # ⚠️ appid / app-secret **不要写在这里**，也不要提交进版本库。
