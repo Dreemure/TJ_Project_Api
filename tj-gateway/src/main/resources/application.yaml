@@ -163,24 +163,26 @@ tj:
       # 读取 Redis 超时：超时或失败时保留上一次快照（首次为空 → 只认证不鉴权，并打告警）
       timeout: 3s
 
-  # ==================== 请求签名验证（协议见 docs/request-signing.md）====================
+  # ==================== DPoP 请求校验（RFC 9449，协议见 docs/request-signing.md）====================
   # ⚠️ 与 auth / privilege **同级**（都在 tj: 下），不要写进 privilege 里面。
   #
-  # 默认 **false**：四端还在逐步接入签名，一上来就强制会让未接入的客户端直接不可用
-  # （用户明确要求"不能影响既有功能"）。关闭时 RequestSignFilter 与 SignKeyResolver
-  # 这两个 Bean 都不会创建（两者用同一个 @ConditionalOnProperty 条件），
-  # 所以是零开销，而不只是"跳过检查"。
+  # 默认 **false**：四端还在逐步接入 DPoP，一上来就强制会让未接入的客户端直接不可用
+  # （用户明确要求"不能影响既有功能"）。关闭时 DpopFilter 这个 Bean 不会创建
+  # （@ConditionalOnProperty 条件），所以是零开销，而不只是"跳过检查"。
+  #
+  # 校验内容（DpopFilter，顺序：凭据 → proof 验签 → htm/htu → iat → ath → cnf.jkt → jti）：
+  #   - proof 放在 DPoP 头里，header 带 jwk；**不再有公钥登记表**，客户端公钥内嵌在 proof 的 jwk 里；
+  #   - access token 的 cnf.jkt 绑定客户端公钥，proof 的 jkt 必须与之一致（令牌与私钥同时持有）；
+  #   - jti 防重放写入 Redis：key = dpop:jti:{jkt}:{jti}，TTL = iat + 时间窗 - now（最小 1 秒）。
   #
   # 启用步骤建议：
-  #   1. 先在一个接口上开（把 include-paths 收窄到单条路径），确认四端都能签对；
+  #   1. 先把 include-paths 收窄到单个接口，确认四端都能带对 proof；
   #   2. 确认无误后再扩大 include-paths 到全部业务接口；
-  #   3. 观察 401 出现率 —— 突然升高时先查客户端时钟（时间戳窗口是最常见的误拒原因）。
+  #   3. 观察 401 出现率 —— 突然升高时先查客户端时钟（iat 时间窗是最常见的误拒原因）。
   sign:
     enabled: false
     # 时间戳允许偏差（秒）。移动端时钟漂移是这条最常见的误拒原因，300 是常见折中
     timestamp-window-seconds: 300
-    # 公钥本地缓存（秒）。降载用；代价是吊销密钥后最多还有这么久的窗口能验签通过
-    public-key-cache-seconds: 300
     include-paths:
       - /search/**
       - /course/**

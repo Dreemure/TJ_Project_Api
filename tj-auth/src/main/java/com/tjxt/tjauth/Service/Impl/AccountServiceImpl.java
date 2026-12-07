@@ -11,6 +11,7 @@ import com.tjxt.tjauth.Service.ILoginRecordService;
 import com.tjxt.tjauth.Utils.JwtIssuer;
 import com.tjxt.tjauth.Utils.WxMiniappClient;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
+import com.tjxt.tjcommon.Exceptions.UnauthorizedException;
 import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
 import com.tjxt.tjcommon.Utils.WebUtils;
 import com.tjxt.tjmicroservice.Client.UserGrpcClient;
@@ -62,7 +63,7 @@ public class AccountServiceImpl implements IAccountService {
     // ==================== 登录 ====================
 
     @Override
-    public String login(LoginFormDTO loginDTO, boolean isStaff) {
+    public String login(LoginFormDTO loginDTO, boolean isStaff, String dpopJkt) {
         long authenticatedAt = System.currentTimeMillis();
         // 1. gRPC 调用 user 服务校验账号
         LoginUserDTO detail = userGrpcClient.queryUserDetail(loginDTO, isStaff);
@@ -70,9 +71,10 @@ public class AccountServiceImpl implements IAccountService {
             throw new BadRequestException("登录信息有误");
         }
 
-        // 2. 设置"记住我"标记
+        // 2. 设置"记住我"标记；DPoP 令牌绑定：登录成功后签发的双 token 都带 cnf.jkt
         detail.setRememberMe(loginDTO.getRememberMe());
         detail.setAuthenticatedAt(authenticatedAt);
+        detail.setDpopJkt(dpopJkt);
 
         String loginScope = isStaff ? AuthConstants.LOGIN_SCOPE_ADMIN : AuthConstants.LOGIN_SCOPE_USER;
         String accessToken = establishSession(detail, loginScope);
@@ -190,7 +192,7 @@ public class AccountServiceImpl implements IAccountService {
     // ==================== 刷新 token ====================
 
     @Override
-    public String refreshToken(String refreshToken, boolean adminSessionRequired) {
+    public String refreshToken(String refreshToken, boolean adminSessionRequired, String dpopJkt) {
         var ticket = jwtIssuer.readRefreshTicket(refreshToken);
         if (ticket == null) {
             throw new BadRequestException("refresh token 无效或已过期");
@@ -200,6 +202,16 @@ public class AccountServiceImpl implements IAccountService {
                 ? AuthConstants.LOGIN_SCOPE_ADMIN : AuthConstants.LOGIN_SCOPE_USER;
         if (!expectedScope.equals(user.getLoginScope())) {
             throw new BadRequestException("refresh token 与登录端不匹配");
+        }
+        // DPoP 令牌绑定：refresh token 若绑定过客户端，本次 proof 的 jkt 必须与之一致，
+        // 缺失或不同都视为“令牌不属于这个客户端”，在 consume/轮换之前直接拒绝。
+        // 未绑定的 refresh token（小程序登录 / 本地关闭 DPoP）保持无绑定，继续轮换。
+        String boundJkt = jwtIssuer.readRefreshJkt(ticket.id());
+        if (boundJkt != null) {
+            if (!boundJkt.equals(dpopJkt)) {
+                throw new UnauthorizedException("令牌未绑定该客户端");
+            }
+            user.setDpopJkt(boundJkt);
         }
         if (!jwtIssuer.isAccountSessionCurrent(user) || !webSessionService.isActive(user.getSessionId())) {
             jwtIssuer.consumeRefreshTicket(ticket);
@@ -234,8 +246,10 @@ public class AccountServiceImpl implements IAccountService {
     }
 
     private String generateToken(LoginUserDTO user, String loginScope, AdminSession session) {
-        String accessToken = jwtIssuer.issueToken(user, loginScope, session.getId());
-        String refreshToken = jwtIssuer.issueRefreshToken(user, loginScope, session.getId());
+        // DPoP：user.dpopJkt 为 null 时不写 cnf（小程序 / 关闭 DPoP 的场景）
+        String jkt = user.getDpopJkt();
+        String accessToken = jwtIssuer.issueToken(user, loginScope, session.getId(), jkt);
+        String refreshToken = jwtIssuer.issueRefreshToken(user, loginScope, session.getId(), jkt);
         long remainingSeconds = Math.max(1, (session.getExpiresAt() - System.currentTimeMillis()) / 1000);
         int maxAge = Boolean.TRUE.equals(user.getRememberMe())
                 ? (int) Math.min(remainingSeconds, authProperties.getJwt().getRememberMeTtl().toSeconds())

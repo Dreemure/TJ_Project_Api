@@ -5,6 +5,7 @@ import com.tjxt.tjauth.Model.Dto.WxLoginFormDTO;
 import com.tjxt.tjauth.Model.Vo.AdminSessionVO;
 import com.tjxt.tjauth.Service.WebSessionService;
 import com.tjxt.tjauth.Service.IAccountService;
+import com.tjxt.tjauth.Utils.DpopProofService;
 import com.tjxt.tjcommon.Exceptions.ForbiddenException;
 import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
@@ -41,27 +42,34 @@ public class AccountController {
 
     private final IAccountService accountService;
     private final WebSessionService adminSessionService;
+    private final DpopProofService dpopProofService;
 
     /**
      * 前台登录。
      * @param loginFormDTO 调用方传入的登录表单数据
+     * @param dpop DPoP 证明（可空；{@code tj.auth.dpop.required=false} 时允许不带）
      * @return 生成或查询得到的账号文本
      */
     @Operation(summary = "登录并获取token")
     @PostMapping("/login")
-    public String loginByPw(@RequestBody LoginFormDTO loginFormDTO) {
-        return accountService.login(loginFormDTO, false);
+    public String loginByPw(@RequestBody LoginFormDTO loginFormDTO,
+                            @RequestHeader(value = AuthConstants.DPOP_HEADER, required = false) String dpop) {
+        String jkt = dpopProofService.verify(dpop, "POST", "/v2/accounts/login");
+        return accountService.login(loginFormDTO, false, jkt);
     }
 
     /**
      * 管理端登录。
      * @param loginFormDTO 调用方传入的登录表单数据
+     * @param dpop DPoP 证明（可空；{@code tj.auth.dpop.required=false} 时允许不带）
      * @return 生成或查询得到的管理端登录文本
      */
     @Operation(summary = "管理端登录并获取token")
     @PostMapping("/admin/login")
-    public String adminLoginByPw(@RequestBody LoginFormDTO loginFormDTO) {
-        return accountService.login(loginFormDTO, true);
+    public String adminLoginByPw(@RequestBody LoginFormDTO loginFormDTO,
+                                 @RequestHeader(value = AuthConstants.DPOP_HEADER, required = false) String dpop) {
+        String jkt = dpopProofService.verify(dpop, "POST", "/v2/accounts/admin/login");
+        return accountService.login(loginFormDTO, true, jkt);
     }
 
     /**
@@ -118,32 +126,38 @@ public class AccountController {
      * 用学生端续期凭证刷新登录令牌。
      *
      * @param studentToken 传入的student令牌
+     * @param dpop DPoP 证明（可空；{@code tj.auth.dpop.required=false} 时允许不带）
      * @return 生成或查询得到的用户令牌
      */
     @Operation(summary = "前台刷新token")
     @PostMapping("/refresh")
     public String refreshUserToken(
-            @CookieValue(value = AuthConstants.REFRESH_HEADER, required = false) String studentToken) {
+            @CookieValue(value = AuthConstants.REFRESH_HEADER, required = false) String studentToken,
+            @RequestHeader(value = AuthConstants.DPOP_HEADER, required = false) String dpop) {
+        String jkt = dpopProofService.verify(dpop, "POST", "/v2/accounts/refresh");
         if (studentToken == null) {
             throw new BadRequestException("登录超时");
         }
-        return accountService.refreshToken(decode(studentToken), false);
+        return accountService.refreshToken(decode(studentToken), false, jkt);
     }
 
     /**
      * 用管理端续期凭证刷新登录令牌。
      *
      * @param adminToken 传入的管理端令牌
+     * @param dpop DPoP 证明（可空；{@code tj.auth.dpop.required=false} 时允许不带）
      * @return 生成或查询得到的管理端令牌
      */
     @Operation(summary = "管理端刷新token")
     @PostMapping("/admin/refresh")
     public String refreshAdminToken(
-            @CookieValue(value = AuthConstants.ADMIN_REFRESH_HEADER, required = false) String adminToken) {
+            @CookieValue(value = AuthConstants.ADMIN_REFRESH_HEADER, required = false) String adminToken,
+            @RequestHeader(value = AuthConstants.DPOP_HEADER, required = false) String dpop) {
+        String jkt = dpopProofService.verify(dpop, "POST", "/v2/accounts/admin/refresh");
         if (adminToken == null) {
             throw new BadRequestException("登录超时");
         }
-        return accountService.refreshToken(decode(adminToken), true);
+        return accountService.refreshToken(decode(adminToken), true, jkt);
     }
 
     /**

@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Date;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -109,9 +110,10 @@ public class JwtIssuer {
      * @param user 登录用户信息（含 userId / roleId / roleName）
      * @param loginScope 登录端类型；管理端为 admin
      * @param sessionId Web 服务端会话 ID
+     * @param jkt 令牌绑定的客户端公钥指纹（DPoP cnf.jkt）；为 {@code null} 时不写 cnf 声明
      * @return JWT 字符串
      */
-    public String issueToken(LoginUserDTO user, String loginScope, String sessionId) {
+    public String issueToken(LoginUserDTO user, String loginScope, String sessionId, String jkt) {
         // 到期时间
         Date expiresAt = new Date(System.currentTimeMillis() // 现在时间 +  authProperties配置的token生效时间
                 + authProperties.getJwt().getTokenTtl().toMillis()); // 把配置里的时间转换为实际的分钟
@@ -130,6 +132,10 @@ public class JwtIssuer {
         if (StringUtils.hasText(sessionId)) {
             builder.withClaim(AuthConstants.CLAIM_SESSION_ID, sessionId);
         }
+        // 令牌绑定：没有 jkt 时不写 cnf（小程序 / 本地关闭 DPoP 的场景）
+        if (StringUtils.hasText(jkt)) {
+            builder.withClaim(AuthConstants.CLAIM_CNF, Map.of("jkt", jkt));
+        }
         return builder.sign(algorithm);
     }
 
@@ -139,9 +145,10 @@ public class JwtIssuer {
      * @param user 登录用户信息（含 userId）
      * @param loginScope 登录端类型
      * @param sessionId Web 服务端会话 ID
+     * @param jkt 令牌绑定的客户端公钥指纹（DPoP cnf.jkt）；为 {@code null} 时不绑定
      * @return JWT 字符串
      */
-    public String issueRefreshToken(LoginUserDTO user, String loginScope, String sessionId) {
+    public String issueRefreshToken(LoginUserDTO user, String loginScope, String sessionId, String jkt) {
         Date expiresAt = new Date(System.currentTimeMillis()
                 + authProperties.getJwt().getRefreshTtl().toMillis());
         String jti = UUID.randomUUID().toString();
@@ -164,6 +171,10 @@ public class JwtIssuer {
         if (StringUtils.hasText(sessionId)) {
             builder.withClaim(AuthConstants.CLAIM_SESSION_ID, sessionId);
         }
+        // 与 access token 一样带上 cnf，网关/下游据此判断该 refresh 是否绑定客户端
+        if (StringUtils.hasText(jkt)) {
+            builder.withClaim(AuthConstants.CLAIM_CNF, Map.of("jkt", jkt));
+        }
         String token = builder.sign(algorithm);
 
         // 把 JTI 存入 Redis，TTL 与 token 一致
@@ -173,7 +184,32 @@ public class JwtIssuer {
                 authProperties.getJwt().getRefreshTtl().toMillis(),
                 TimeUnit.MILLISECONDS);
 
+        // 同时记录客户端公钥指纹绑定（与 jwt:uid:{jti} 并存，TTL 相同）：
+        // 刷新时用它判断“这把钥匙是否就是当初登录的那把”
+        if (StringUtils.hasText(jkt)) {
+            stringRedisTemplate.opsForValue().set(
+                    AuthConstants.JWT_DPOP_KEY_PREFIX + jti,
+                    jkt,
+                    authProperties.getJwt().getRefreshTtl().toMillis(),
+                    TimeUnit.MILLISECONDS);
+        }
+
         return token;
+    }
+
+    /**
+     * 读取 refresh token 的客户端公钥指纹绑定。
+     *
+     * @param jti refresh token 的 JWT ID
+     * @return 绑定的 jkt；未绑定（小程序登录 / DPoP 关闭）或记录已过期时返回 {@code null}
+     */
+    public String readRefreshJkt(String jti) {
+        if (!StringUtils.hasText(jti)) {
+            return null;
+        }
+        String jkt = stringRedisTemplate.opsForValue()
+                .get(AuthConstants.JWT_DPOP_KEY_PREFIX + jti);
+        return StringUtils.hasText(jkt) ? jkt : null;
     }
 
     // ==================== 校验 ====================
