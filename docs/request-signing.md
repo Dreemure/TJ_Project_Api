@@ -114,8 +114,8 @@ DPoP（RFC 9449，Demonstrating Proof of Possession）在 token 之外再加一�
    `ath = Base64url(SHA-256(access token))`；由 axios 拦截器统一挂 `DPoP` 头。
 4. **刷新**：refresh 请求同样带 proof（无 `ath`，因为 access token 已过期）；
    refresh token 在 HttpOnly Cookie 里，JS 读不到，只靠 Cookie 带过去。
-5. **不再调用公钥登记**：`POST /auth/v2/sign-keys` 与 `user_sign_key` 表不再参与本协议
-   （公钥随 proof 内嵌）。旧接口保留代码，但客户端不再使用。
+5. **没有公钥登记**：公钥随每份 proof 内嵌，服务端不持久化完整公钥；旧的
+   `POST /auth/v2/sign-keys` 接口与 `user_sign_key` 表已删除。
 
 > 非安全上下文（`http://` 且非 `localhost`）没有 `crypto.subtle`，生成不了 proof——
 > 登录与业务请求都会 401。这只适合调试，不要再回退成"无签名直发"。

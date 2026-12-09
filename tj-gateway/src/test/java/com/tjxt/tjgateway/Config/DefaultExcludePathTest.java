@@ -46,7 +46,6 @@ class DefaultExcludePathTest {
                 "/course/v2/courses",
                 "/trade/v2/orders",
                 "/user/v2/users/me",
-                "/auth/v2/sign-keys",
                 "/auth/v2/roles")) {
             assertFalse(matcher.matches(null, path),
                     "兜底白名单把业务路径也放行了：" + path + " —— 那等于免鉴权，是安全问题");
