@@ -185,24 +185,6 @@ Table "tj_auth"."role_privilege" [headercolor: #4F6793] {
   Note: '路径权限、角色关联表'
 }
 
-Table "tj_auth"."user_sign_key" [headercolor: #4F6793] {
-  "id" bigint [pk, not null, increment, note: '主键']
-  "key_id" varchar(64) [not null, note: '密钥标识（客户端生成，全局唯一）']
-  "user_id" bigint [not null, note: '所属用户id']
-  "public_key" varchar(512) [not null, note: '公开密钥，SPKI(DER) 的 Base64url 编码']
-  "algorithm" varchar(32) [not null, default: 'ES256', note: '算法：ES256（ECDSA P-256 + SHA-256）']
-  "status" tinyint [not null, default: 1, note: '状态：1启用，0停用（停用后验签直接拒绝）']
-  "last_used_time" datetime [note: '最近一次验签成功时间；当前无写入路径、恒为 NULL（保留给将来的运维视图）']
-  "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
-  "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
-  "deleted" tinyint [not null, default: 0, note: '逻辑删除']
-
-  Indexes {
-    key_id [type: btree, unique, name: "uk_key_id"]
-    user_id [type: btree, name: "idx_user_id"]
-  }
-  Note: '请求签名公开密钥表'
-}
 
 TableGroup tj_auth [color: #4F6793, note: '登录记录、角色和权限'] {
   "tj_auth"."account_role"
@@ -212,7 +194,6 @@ TableGroup tj_auth [color: #4F6793, note: '登录记录、角色和权限'] {
   "tj_auth"."role"
   "tj_auth"."role_menu"
   "tj_auth"."role_privilege"
-  "tj_auth"."user_sign_key"
 }
 
 // 上架课程、目录、分类和评价
@@ -1619,7 +1600,6 @@ Ref fk_reply_evaluation: tj_course.course_evaluation_reply.evaluation_id > tj_co
 // 业务关系
 Ref "用户详情扩展用户": "tj_user"."user_detail"."id" - "tj_user"."user"."id" [inactive]
 Ref "用户详情默认角色": "tj_user"."user_detail"."role_id" > "tj_auth"."role"."id" [inactive]
-Ref "签名密钥-用户": "tj_auth"."user_sign_key"."user_id" > "tj_user"."user"."id" [inactive]
 Ref "账户角色-账户": "tj_auth"."account_role"."account_id" > "tj_user"."user"."id" [inactive]
 Ref "账户角色-角色": "tj_auth"."account_role"."role_id" > "tj_auth"."role"."id" [inactive]
 Ref "登录记录-用户": "tj_auth"."login_record"."user_id" > "tj_user"."user"."id" [inactive]

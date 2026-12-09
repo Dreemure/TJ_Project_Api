@@ -164,7 +164,6 @@ RS256 的第三步，展开是这样：
 | `tj-gateway` `DpopFilter` | 校验 proof：`htm`/`htu`/`iat`/`ath`/`cnf.jkt`、jti 防重放 |
 | `tj-auth` `DpopProofService` | 登录/刷新校验 proof、jti 防重放、htu 规整 |
 | `tj-auth` `JwtIssuer` | access/refresh 写 `cnf.jkt`、refresh 绑定 `jwt:dpop:{jti}` |
-| `tj-auth` `SignKeyController` / `UserSignKey` | 旧登记接口/表，协议已不用（保留代码） |
 
 ---
 

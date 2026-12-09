@@ -6,9 +6,8 @@
 -- **在有数据的库上执行它会清库。**
 --
 -- 本项目**不维护增量迁移脚本**：结构变更直接改本文件，按「建库即最新结构」使用。
--- （`db/migration/` 目录已废弃，里面只剩一份作废说明：曾经把 `user_sign_key` 放在那里，
---   而 compose 只执行本文件与 nacos-seata.sql，**不会执行 db/migration/** ——
---   结果是"全新环境建完库仍然缺这张表"。新表一律直接加进本文件。）
+-- （`db/migration/` 目录已废弃：compose 只执行本文件与 nacos-seata.sql，**不会执行 db/migration/** ——
+--   新表一律直接加进本文件。）
 -- 所以只有一种用法 —— 对**空库**执行它，重建出全套库表。
 -- 已有数据的库请自行按需 ALTER（本文件里的 `CREATE TABLE` 就是结构的唯一事实来源）。
 -- =============================================================================
@@ -336,39 +335,6 @@ INSERT INTO `role_privilege` (`id`, `role_id`, `privilege_id`) VALUES
 	(39, 1, 1557010206007828481),
 	(40, 1, 1646407434288848898);
 
--- 表：user_sign_key
--- 结构：tj_auth.user_sign_key
--- 请求签名（DPoP 风格，协议见 docs/request-signing.md）的客户端公钥表。
--- ⚠️ 为什么必须写在本文件里：本项目**不维护增量迁移脚本**（见本文件头部说明），
---    docker-compose 也只把 db/schema.sql / db/nacos-seata.sql 挂进
---    /docker-entrypoint-initdb.d/ —— db/migration/ 下的文件**不会被自动执行**，全仓也没有
---    flyway/liquibase。这张表原先放在 db/migration/V1__user_sign_key.sql，
---    结果是"全新环境建完库仍然缺表"，表现为 POST /auth/v2/sign-keys 抛"表不存在"（500）。
---    现在已并入这里；那份 migration 文件只留作历史记录，结构以本文件为唯一事实来源。
-DROP TABLE IF EXISTS `user_sign_key`;
-CREATE TABLE IF NOT EXISTS `user_sign_key` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
-  `key_id` varchar(64) NOT NULL COMMENT '密钥标识（客户端生成，全局唯一）',
-  `user_id` bigint NOT NULL COMMENT '所属用户id',
-  `public_key` varchar(512) NOT NULL COMMENT '公开密钥，SPKI(DER) 的 Base64url 编码',
-  `algorithm` varchar(32) NOT NULL DEFAULT 'ES256' COMMENT '算法：ES256（ECDSA P-256 + SHA-256）',
-  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态：1启用，0停用（停用后验签直接拒绝）',
-  -- ⚠️ 这一列**当前恒为 NULL，没有任何写入路径**（全仓只有读）。
-  --    原因是位置不对：验签发生在**网关**，而网关刻意不写 auth 的库（跨库会把两边表结构绑死），
-  --    所以要让"最近一次验签成功时间"真正落地，得再搭一条
-  --      「网关验签成功 → 写 Redis（低频，不能每个请求都写）→ auth 定时批量回写本列」
-  --    的链路。在补齐之前，本列与 SignKeyVO.lastUsedTime 只是**保留给将来的运维视图**，
-  --    不要据此做"识别僵尸密钥"的逻辑 —— 那会把每一把密钥都判成"从未使用"。
-  `last_used_time` datetime DEFAULT NULL COMMENT '最近一次验签成功时间；当前无写入路径、恒为 NULL（保留给将来的运维视图）',
-  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除',
-  PRIMARY KEY (`id`) USING BTREE,
-  -- key_id 必须唯一：验签时按它查公钥，重复会导致"查出两把密钥、用了错误的那把"
-  UNIQUE KEY `uk_key_id` (`key_id`) USING BTREE,
-  -- 按用户查（吊销某用户的全部密钥、限制同一用户最多几把）走这个索引
-  KEY `idx_user_id` (`user_id`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='请求签名公开密钥表';
 
 
 
