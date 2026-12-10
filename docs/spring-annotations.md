@@ -80,6 +80,29 @@
 
 [MQ 拦截器](../tj-common/src/main/java/com/tjxt/tjcommon/Autoconfigure/Mq/MqConfig.java) · [课表消费函数](../tj-learning/src/main/java/com/tjxt/tjlearning/Mq/LessonChangeListener.java) · [MQ 绑定说明](mq.md) · [gRPC 注册配置](../tj-microservice-sdk/src/main/java/com/tjxt/tjmicroservice/AutoConfiguration/GrpcClientRegistrationAutoConfiguration.java) · [TLS 检查端点](../tj-common/src/main/java/com/tjxt/tjcommon/Autoconfigure/Security/PublicTlsCertificateEndpoint.java)
 
+## 6. 空值契约：`@NullMarked` 与 `@Nullable`（JSpecify，**不是** Spring Boot 注解）
+
+| 注解 | 读到时怎么理解 |
+| --- | --- |
+| `@NullMarked` | JSpecify（`org.jspecify.annotations`）的**作用域级**声明，打在包、类或模块上：该范围内未注解的类型默认**不可为 null**。 |
+| `@Nullable` | JSpecify 的例外标记：显式说明该处**可以为 null**。 |
+| `@NullUnmarked` | 把子范围恢复成“没有空值约定”，让工具不做默认非空检查。 |
+
+注意：这三个注解**不属于 Spring Boot，也不属于 Spring Framework**，而是 JSpecify 的独立规范。Spring Framework 6.2+/7 在框架 API 上大量使用它，所以实现 Spring 接口时才会在自己的代码里看到它。
+
+常见提示：**“未注解的方法重写注解为 @NullMarked 的方法”**（javac 的 `-Xlint:nullness` 或 IDE 检查）：
+
+- 父类/接口的方法位于 `@NullMarked` 作用域内，参数与返回值默认非空；
+- 你的重写方法没有注解、也没被 `@NullMarked` 覆盖，编译器无法确认两边契约一致，于是提示。
+
+处理方式：
+
+1. 引入 `org.jspecify:jspecify:1.0.0`，在包级 `package-info.java` 标 `@NullMarked`，可空处补 `@Nullable`；
+2. 或 Maven 编译器参数加 `-Xlint:-nullness` 关掉该类提示；
+3. 或直接忽略——它是 warning，不影响编译和运行。
+
+[网关 DPoP 过滤器](../tj-gateway/src/main/java/com/tjxt/tjgateway/Auth/DpopFilter.java)（实现 `WebFilter`，重写 `filter` 时会遇到这类提示）
+
 搜索某个注解的实际用法，可以在 API 仓库根目录执行：
 
 ```powershell

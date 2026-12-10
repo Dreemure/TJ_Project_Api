@@ -5,6 +5,7 @@ import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
 import com.tjxt.tjcommon.Model.Response.R;
 import com.tjxt.tjgateway.Filter.JwtAuthenticationFilter;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NullMarked;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.server.ServerAuthenticationEntryPoint;
@@ -23,6 +24,7 @@ import reactor.core.publisher.Mono;
 public class JsonAuthenticationEntryPoint implements ServerAuthenticationEntryPoint {
 
     @Override
+    @NullMarked
     public Mono<Void> commence(ServerWebExchange exchange, AuthenticationException ex) {
         R<?> result = exchange.getAttribute(JwtAuthenticationFilter.AUTH_RESULT_ATTRIBUTE);
         int code = result == null ? ErrorInfo.Code.UNAUTHORIZED : result.getCode();

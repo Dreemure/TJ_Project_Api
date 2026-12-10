@@ -2,6 +2,7 @@ package com.tjxt.tjcommon.Utils;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import lombok.Getter;
 
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -93,6 +94,7 @@ public final class DpopUtils {
     }
 
     /** DPoP 证明不可用。 */
+    @Getter
     public static class DpopException extends RuntimeException {
         private final Reason reason;
 
@@ -101,9 +103,6 @@ public final class DpopUtils {
             this.reason = reason;
         }
 
-        public Reason getReason() {
-            return reason;
-        }
     }
 
     // ==================== 解析与验签 ====================

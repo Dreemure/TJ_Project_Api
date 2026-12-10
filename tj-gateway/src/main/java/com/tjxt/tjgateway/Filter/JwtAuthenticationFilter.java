@@ -1,6 +1,5 @@
 package com.tjxt.tjgateway.Filter;
 
-import com.tjxt.tjcommon.Constants.AuthConstants;
 import com.tjxt.tjcommon.Constants.ErrorInfo;
 import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
 import com.tjxt.tjcommon.Model.Response.R;
@@ -11,7 +10,7 @@ import com.tjxt.tjgateway.Auth.JwtTokenVerifier;
 import com.tjxt.tjgateway.Config.ExcludePathMatcher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.NullMarked;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -26,6 +25,8 @@ import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
+
+import static com.tjxt.tjgateway.Auth.DpopFilter.getString;
 
 /**
  * 网关 JWT 认证过滤器（对应原项目 AccountAuthFilter 的“解析 token + 传递用户信息”职责）。
@@ -51,7 +52,8 @@ public class JwtAuthenticationFilter implements WebFilter {
     private final ExcludePathMatcher excludePathMatcher;
 
     @Override
-    public Mono<Void> filter(ServerWebExchange exchange, @NonNull WebFilterChain chain) {
+    @NullMarked
+    public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String token = resolveToken(exchange.getRequest());
         if (!StringUtils.hasText(token)) {
             // 未携带 token：按匿名处理，是否放行由授权规则（白名单）决定
@@ -121,14 +123,6 @@ public class JwtAuthenticationFilter implements WebFilter {
      * 从请求头解析 token：兼容 "Bearer xxx" 与裸 token。
      */
     private String resolveToken(ServerHttpRequest request) {
-        String header = request.getHeaders().getFirst(AuthConstants.AUTHORIZATION_HEADER);
-        if (!StringUtils.hasText(header)) {
-            return null;
-        }
-        String token = header.trim();
-        if (token.regionMatches(true, 0, AuthConstants.BEARER_PREFIX, 0, AuthConstants.BEARER_PREFIX.length())) {
-            token = token.substring(AuthConstants.BEARER_PREFIX.length()).trim();
-        }
-        return StringUtils.hasText(token) ? token : null;
+        return getString(request);
     }
 }
