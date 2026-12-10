@@ -3,7 +3,7 @@
 | 主题 | 文档 |
 | --- | --- |
 | 架构与配置 | [架构](architecture.md)、[配置](configuration.md)、[数据库](database.md)、[轻量级 CQRS](cqrs.md)、[Seata 业务边界](seata-business-strategy.md) |
-| Java 后端 | [Spring 注解速查](spring-annotations.md) |
+| Java 后端 | [Spring 注解速查](spring-annotations.md)、[Lombok 注解约定](lombok-conventions.md) |
 | 本地与部署 | [本地开发](local-development.md)、[Kubernetes 总结](kubernetes-summary.md)、[Kubernetes 部署](kubernetes-deployment.md)、[Kubernetes 下一步](kubernetes-next-steps.md)、[发布顺序](rollout.md)、[GitHub Actions 与 Dependabot 字典](github-actions-reference.md)、[CI 存储](github-actions-artifacts.md)、[CI 与 Kubernetes 验证](ci-cd-deployment.md) |
 | 学习助手 | [AIGC 接入与配置](aigc-integration.md) |
 | 通信与数据 | [gRPC](grpc.md)、[MQ](mq.md)、[缓存](cache.md)、[搜索](search.md)、[媒资](media.md) |
