@@ -8,6 +8,8 @@ import com.tjxt.tjcommon.Utils.DpopUtils;
 import com.tjxt.tjgateway.Config.SignProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
@@ -58,6 +60,7 @@ public class DpopFilter implements WebFilter, Ordered {
     private final ReactiveStringRedisTemplate redisTemplate;
 
     @Override
+    @NullMarked
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         ServerHttpRequest request = exchange.getRequest();
 
@@ -178,6 +181,11 @@ public class DpopFilter implements WebFilter, Ordered {
      * 从 Authorization 头解析 access token：兼容 "Bearer xxx" 与裸 token。
      */
     private String resolveToken(ServerHttpRequest request) {
+        return getString(request);
+    }
+
+    @Nullable
+    public static String getString(ServerHttpRequest request) {
         String header = request.getHeaders().getFirst(AuthConstants.AUTHORIZATION_HEADER);
         if (!StringUtils.hasText(header)) {
             return null;
