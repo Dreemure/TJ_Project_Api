@@ -1,6 +1,6 @@
 # 数据库
 
-> 14 个业务库维护 **73 张物理表和 3 个报表视图**。Nacos 和 Seata 的 14 张基础设施表也收录在 ER 图中。
+> 14 个业务库维护 **72 张物理表和 3 个报表视图**。Nacos 和 Seata 的 14 张基础设施表也收录在 ER 图中。
 > 这份文档说明"每个库存什么、表结构从哪来、搜索索引怎么同步"。
 >
 > 本地启动与重置数据库见 [`local-development.md`](local-development.md) §4。
@@ -11,7 +11,7 @@
 
 | 库 | 表数 | 服务的谁 | 表结构来源 |
 | :--- | ---: | :--- | :--- |
-| `tj_auth` | 8 | auth-service | 课程原始导出（含种子数据） |
+| `tj_auth` | 7 | auth-service | 课程原始导出（含种子数据） |
 | `tj_user` | 3 | user-service、mp-api | 基础表和小程序账号迁移 |
 | `tj_course` | 18 | course-service | 基础表、`undo_log` 和评价回复迁移 |
 | `tj_exam` | 6 | exam-service | 课程原始导出（含 `undo_log`） |
@@ -38,7 +38,7 @@
 
 | 文件 | 内容 |
 | :--- | :--- |
-| `db/schema.sql` | 14 个业务库的 71 张基础表与种子数据 |
+| `db/schema.sql` | 14 个业务库的 70 张基础表与种子数据 |
 | `db/migrations/` | 评价回复表、订单课程名称数据修复和报表视图 |
 | `TJ_Project_Mp_Api/db/migrations/001_mp_tables.sql` | 小程序 BFF 仓库的 `tj_user.mp_account` 建表脚本 |
 | `db/nacos-seata.sql` | `nacos` 库（10 张表 + 默认管理员 `nacos/nacos`）与 `seata` 库（4 张事务表） |
@@ -74,7 +74,7 @@
 
 需要查看全部业务关系或编辑模型时，在 dbdiagram 打开 [DBML 文件](../db/ER/tianji-xuetang-api-er.dbml)，可按账号鉴权、课程学习、交易支付、消息与助手、基础设施切换视图。实线对应数据库外键，虚线对应业务关联。 [dbdiagram](https://dbdiagram.io/)
 
-两份图都覆盖基础结构和迁移定义的 **87 张物理表**。课程、考试、交易和优惠库的四张 `undo_log` 各自保留。`tj_data.today_metrics`、`tj_data.dashboard_daily`、`tj_data.dashboard_course_totals` 是报表视图。赛季积分榜 `points_board_<season>` 按部署数据生成，图中保留其模板 `points_board`。
+两份图都覆盖基础结构和迁移定义的 **86 张物理表**。课程、考试、交易和优惠库的四张 `undo_log` 各自保留。`tj_data.today_metrics`、`tj_data.dashboard_daily`、`tj_data.dashboard_course_totals` 是报表视图。赛季积分榜 `points_board_<season>` 按部署数据生成，图中保留其模板 `points_board`。
 
 DrawDB 会提示六张表没有主键。四张 Seata `undo_log` 使用 `(xid, branch_id)` 复合唯一索引，`nacos.roles` 使用 `(username, role)`，`nacos.permissions` 使用 `(role, resource, action)`。图中按建表 SQL 保留这些索引。
 
