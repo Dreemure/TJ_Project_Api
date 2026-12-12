@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -30,6 +31,7 @@ public class NoticeTemplateController {
      * @param noticeTemplateFormDTO 调用方传入的通知模板表单数据
      * @return 查询得到或新生成的标识
      */
+    @PreAuthorize("hasRole('STAFF')")
     @PostMapping
     @Operation(summary = "新增通知模板")
     public Long saveNoticeTemplate(@RequestBody NoticeTemplateFormDTO noticeTemplateFormDTO){
@@ -42,6 +44,7 @@ public class NoticeTemplateController {
      * @param noticeTemplateFormDTO 调用方传入的通知模板表单数据
      * @param id 模板id
      */
+    @PreAuthorize("hasRole('STAFF')")
     @PutMapping("/{id}")
     @Operation(summary = "更新通知模板")
     public void updateNoticeTemplate(

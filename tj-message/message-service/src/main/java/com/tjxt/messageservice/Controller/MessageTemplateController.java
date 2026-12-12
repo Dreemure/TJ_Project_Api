@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -30,6 +31,7 @@ public class MessageTemplateController {
      * @param messageTemplateDTO 调用方传入的消息模板表单数据
      * @return 查询得到或新生成的标识
      */
+    @PreAuthorize("hasRole('STAFF')")
     @PostMapping
     @Operation(summary = "新增短信模板")
     public Long saveMessageTemplate(@RequestBody MessageTemplateFormDTO messageTemplateDTO){
@@ -42,6 +44,7 @@ public class MessageTemplateController {
      * @param messageTemplateDTO 调用方传入的消息模板表单数据
      * @param id 短信模板id
      */
+    @PreAuthorize("hasRole('STAFF')")
     @PutMapping("/{id}")
     @Operation(summary = "更新短信模板")
     public void updateMessageTemplate(
