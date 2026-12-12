@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -33,6 +34,7 @@ public class QuestionController {
      *
      * @param questionDTO 调用方传入的问题表单数据
      */
+    @PreAuthorize("hasRole('STAFF')")
     @Operation(summary = "新增题目")
     @PostMapping
     public void addQuestion(@Valid @RequestBody QuestionFormDTO questionDTO) {
@@ -45,6 +47,7 @@ public class QuestionController {
      * @param id 要修改的题目的id
      * @param questionDTO 调用方传入的问题表单数据
      */
+    @PreAuthorize("hasRole('STAFF')")
     @Operation(summary = "修改题目")
     @PutMapping("/{id}")
     public void updateQuestion(
@@ -59,6 +62,7 @@ public class QuestionController {
      *
      * @param id 要删除的题目的id
      */
+    @PreAuthorize("hasRole('STAFF')")
     @Operation(summary = "删除题目")
     @DeleteMapping("/{id}")
     public void deleteQuestionById(
