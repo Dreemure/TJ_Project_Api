@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
  *   - 绑定与解绑角色-菜单关系
  * 说明：
  *   - 整树查询以 parentId = 0 为根，逐层组装并按 priority 升序排序
- *   - 管理端接口用 Spring Security 方法级注解 @PreAuthorize 限定管理员角色（hasRole('ADMIN')）
+ *   - 管理端接口用 Spring Security 方法级注解 @PreAuthorize 限定管理员角色（权限码：hasAuthority('menu:view') / 'menu:manage')）
  *   - 当前用户菜单树仅依赖 SecurityContext 中的身份，无需额外参数
  */
 @RestController
@@ -44,7 +44,7 @@ public class MenuController {
      * @return 菜单option列表
      */
     @Operation(summary = "根据父菜单id查询子菜单")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('menu:view')")
     @GetMapping("/parent/{pid}")
     public List<MenuOptionVO> listMenusByParent(
             @Parameter(description = "父菜单id，传0查询一级菜单", example = "0")
@@ -66,7 +66,7 @@ public class MenuController {
      * @return 菜单option
      */
     @Operation(summary = "根据id查询菜单")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('menu:view')")
     @GetMapping("{id}")
     public MenuOptionVO getMenuById(
             @Parameter(description = "菜单id", example = "1")
@@ -80,7 +80,7 @@ public class MenuController {
      * @return 菜单option列表
      */
     @Operation(summary = "查询菜单，按照多级菜单组成树结构")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('menu:view')")
     @GetMapping
     public List<MenuOptionVO> listMenuTree() {
         List<Menu> menus = menuService.list();
@@ -104,7 +104,7 @@ public class MenuController {
      * @param menuDTO 调用方传入的菜单数据
      */
     @Operation(summary = "新增菜单")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('menu:manage')")
     @PostMapping
     public void saveMenu(@RequestBody @Valid MenuDTO menuDTO) {
         Menu menu = new Menu(menuDTO);
@@ -117,7 +117,7 @@ public class MenuController {
      * @param id 菜单id
      */
     @Operation(summary = "更新菜单")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('menu:manage')")
     @PutMapping("{id}")
     public void updateMenu(
             @RequestBody @Valid MenuDTO menuDTO,
@@ -132,7 +132,7 @@ public class MenuController {
      * @param id 菜单id
      */
     @Operation(summary = "根据id删除菜单")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('menu:manage')")
     @DeleteMapping("{id}")
     public void deleteMenu(
             @Parameter(description = "菜单id", example = "1")
@@ -146,7 +146,7 @@ public class MenuController {
      * @param menuIds 菜单id集合
      */
     @Operation(summary = "绑定角色与菜单权限")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('menu:manage')")
     @PostMapping("/role/{roleId}")
     public void bindRoleMenus(
             @Parameter(description = "角色id", example = "1")
@@ -162,7 +162,7 @@ public class MenuController {
      * @param menuIds 菜单id集合
      */
     @Operation(summary = "解除角色的菜单权限")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('menu:manage')")
     @DeleteMapping("/role/{roleId}")
     public void deleteRoleMenus(
             @Parameter(description = "角色id", example = "1")

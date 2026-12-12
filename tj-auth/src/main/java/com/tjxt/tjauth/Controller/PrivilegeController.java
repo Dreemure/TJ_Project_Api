@@ -31,7 +31,7 @@ import java.util.stream.Collectors;
  * 说明：
  *   - 权限（Privilege）指访问路径权限，通过 menuId 归属于某个菜单
  *   - 查询下拉选项时过滤 internal = false，内置权限不对外暴露
- *   - 管理端接口用 Spring Security 方法级注解 @PreAuthorize 限定管理员角色（hasRole('ADMIN')）
+ *   - 管理端接口用 Spring Security 方法级注解 @PreAuthorize 限定管理员角色（权限码：hasAuthority('privilege:view') / 'privilege:manage')）
  */
 @RestController
 @RequestMapping("/v2/privileges")
@@ -47,7 +47,7 @@ public class PrivilegeController {
      * @return 权限的分页结果
      */
     @Operation(summary = "分页查询所有权限")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('privilege:view')")
     @GetMapping
     public PageDTO<PrivilegeDTO> listAllPrivileges(PageQuery pageQuery) {
         Page<Privilege> page = privilegesService.listPrivilegesByPage(pageQuery);
@@ -67,7 +67,7 @@ public class PrivilegeController {
      * @return 权限option列表
      */
     @Operation(summary = "查询菜单下的所有权限，作为下拉选框菜单")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('privilege:view')")
     @GetMapping("options/{menuId}")
     public List<PrivilegeOptionVO> listAllPrivilegesOptionsByMenuId(
             @Parameter(description = "菜单id", example = "1")
@@ -91,7 +91,7 @@ public class PrivilegeController {
      * @return 权限option列表
      */
     @Operation(summary = "查询菜单下的权限列表，某个角色的权限")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('privilege:view')")
     @GetMapping("/roles/{roleId}/{menuId}")
     public List<PrivilegeOptionVO> listPrivilegeByRoleId(
             @Parameter(description = "角色id", required = true, example = "1")
@@ -116,7 +116,7 @@ public class PrivilegeController {
      * @return 权限
      */
     @Operation(summary = "新增权限")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('privilege:manage')")
     @PostMapping
     public PrivilegeDTO savePrivilege(@Valid @RequestBody PrivilegeDTO privilegeDTO) {
         Privilege privilege = new Privilege(privilegeDTO);
@@ -131,7 +131,7 @@ public class PrivilegeController {
      * @return 权限
      */
     @Operation(summary = "修改权限")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('privilege:manage')")
     @PutMapping("{id}")
     public PrivilegeDTO updatePrivilege(
             @Valid @RequestBody PrivilegeDTO privilegeDTO,
@@ -148,7 +148,7 @@ public class PrivilegeController {
      * @param id 要删除的权限id
      */
     @Operation(summary = "删除权限")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('privilege:manage')")
     @DeleteMapping("{id}")
     public void removePrivilegeById(
             @Parameter(description = "要删除的权限id", required = true, example = "1")
@@ -162,7 +162,7 @@ public class PrivilegeController {
      * @param privilegeIds API权限的id集合
      */
     @Operation(summary = "绑定角色与API权限")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('privilege:manage')")
     @PostMapping("/role/{roleId}")
     public void bindRolePrivileges(
             @Parameter(description = "角色id", example = "1")
@@ -178,7 +178,7 @@ public class PrivilegeController {
      * @param privilegeIds API权限的id集合
      */
     @Operation(summary = "解除角色的API权限")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('privilege:manage')")
     @DeleteMapping("/role/{roleId}")
     public void deleteRolePrivileges(
             @Parameter(description = "角色id", example = "1")
