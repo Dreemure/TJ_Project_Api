@@ -404,12 +404,13 @@ public class RefundApplyServiceImpl extends ServiceImpl<RefundApplyMapper, Refun
     @Override
     @Transactional
     public void cancelRefundApply(RefundCancelDTO cancelDTO) {
-        // 1.查询退款申请记录
+        // 1.查询退款申请记录（只允许撤销自己的申请；他人记录按不存在处理）
         Long applyId = cancelDTO.getId();
         Long detailId = cancelDTO.getOrderDetailId();
         List<RefundApply> list = lambdaQuery()
                 .eq(applyId != null, RefundApply::getId, applyId)
                 .eq(detailId != null, RefundApply::getOrderDetailId, detailId)
+                .eq(RefundApply::getUserId, UserContext.getUser())
                 .orderByDesc(RefundApply::getId)
                 .list();
         // 2.判断是否为空
