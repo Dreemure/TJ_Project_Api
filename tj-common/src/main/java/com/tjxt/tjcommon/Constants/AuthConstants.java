@@ -50,6 +50,8 @@ public final class AuthConstants {
     public static final String CLAIM_CNF = "cnf";
     public static final String CLAIM_AUTHENTICATED_AT = "authenticatedAt";
     public static final String ACCOUNT_SESSIONS_REVOKED_AT = "auth:account:revoked-at:";
+    /** 已消费 refresh token 的短期标记，用于把"重放"和"过期后的普通失效"区分开 */
+    public static final String JWT_CONSUMED_KEY_PREFIX = "jwt:consumed:";
     public static final String MP_GATEWAY_ISSUER = "tj-mp-gateway";
     public static final String MP_GATEWAY_AUDIENCE = "tj-gateway";
     /** 登录时是否勾选"记住我" */
