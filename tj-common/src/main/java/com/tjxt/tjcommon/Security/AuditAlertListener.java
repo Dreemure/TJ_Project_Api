@@ -23,6 +23,8 @@ public class AuditAlertListener implements SecurityAuditListener {
     private final boolean enabled;
     private final int loginFailureThreshold;
     private final int forbiddenThreshold;
+    private final int rateLimitThreshold;
+    private final int refreshRejectedThreshold;
     private final long windowMillis;
     private final long cooldownMillis;
 
@@ -32,6 +34,10 @@ public class AuditAlertListener implements SecurityAuditListener {
     private final Deque<Long> forbiddenEvents = new ArrayDeque<>();
     private long lastLoginAlertAt;
     private long lastForbiddenAlertAt;
+    private long lastRateLimitAlertAt;
+    private long lastRefreshRejectedAlertAt;
+    private final Deque<Long> rateLimitedEvents = new ArrayDeque<>();
+    private final Deque<Long> refreshRejectedEvents = new ArrayDeque<>();
     private int alerts;
 
     /**
@@ -47,11 +53,15 @@ public class AuditAlertListener implements SecurityAuditListener {
             @Value("${tj.security.audit.alert.enabled:true}") boolean enabled,
             @Value("${tj.security.audit.alert.login-failure-threshold:10}") int loginFailureThreshold,
             @Value("${tj.security.audit.alert.forbidden-threshold:20}") int forbiddenThreshold,
+            @Value("${tj.security.audit.alert.rate-limit-threshold:10}") int rateLimitThreshold,
+            @Value("${tj.security.audit.alert.refresh-rejected-threshold:10}") int refreshRejectedThreshold,
             @Value("${tj.security.audit.alert.window-seconds:300}") long windowSeconds,
             @Value("${tj.security.audit.alert.cooldown-seconds:60}") long cooldownSeconds) {
         this.enabled = enabled;
         this.loginFailureThreshold = Math.max(1, loginFailureThreshold);
         this.forbiddenThreshold = Math.max(1, forbiddenThreshold);
+        this.rateLimitThreshold = Math.max(1, rateLimitThreshold);
+        this.refreshRejectedThreshold = Math.max(1, refreshRejectedThreshold);
         this.windowMillis = Math.max(1, windowSeconds) * 1000L;
         this.cooldownMillis = Math.max(0, cooldownSeconds) * 1000L;
     }
@@ -85,6 +95,8 @@ public class AuditAlertListener implements SecurityAuditListener {
         switch (event.event()) {
             case "login_failed" -> onLoginFailed();
             case "forbidden" -> onForbidden(event);
+            case "rate_limited" -> onRateLimited(event);
+            case "refresh_rejected" -> onRefreshRejected();
             case "refresh_reused" -> {
                 alerts++;
                 log.warn("security alert rule=refresh_reused userId={}",
@@ -118,6 +130,32 @@ public class AuditAlertListener implements SecurityAuditListener {
             log.warn("security alert rule=forbidden_spike count={} window={}s method={} path={} roleId={}",
                     forbiddenEvents.size(), windowMillis / 1000,
                     detailOf(event, "method"), detailOf(event, "path"), detailOf(event, "roleId"));
+        }
+    }
+
+    private synchronized void onRateLimited(SecurityAuditEvent event) {
+        long now = System.currentTimeMillis();
+        rateLimitedEvents.addLast(now);
+        trim(rateLimitedEvents, now);
+        if (rateLimitedEvents.size() >= rateLimitThreshold && cooledDown(lastRateLimitAlertAt, now)) {
+            alerts++;
+            lastRateLimitAlertAt = now;
+            log.warn("security alert rule=rate_limited_spike count={} window={}s endpoint={} client={}",
+                    rateLimitedEvents.size(), windowMillis / 1000,
+                    detailOf(event, "endpoint"), detailOf(event, "client"));
+        }
+    }
+
+    private synchronized void onRefreshRejected() {
+        long now = System.currentTimeMillis();
+        refreshRejectedEvents.addLast(now);
+        trim(refreshRejectedEvents, now);
+        if (refreshRejectedEvents.size() >= refreshRejectedThreshold
+                && cooledDown(lastRefreshRejectedAlertAt, now)) {
+            alerts++;
+            lastRefreshRejectedAlertAt = now;
+            log.warn("security alert rule=refresh_rejected_spike count={} window={}s",
+                    refreshRejectedEvents.size(), windowMillis / 1000);
         }
     }
 
