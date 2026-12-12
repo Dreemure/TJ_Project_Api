@@ -3291,7 +3291,16 @@
         ],
         "summary": "前台刷新token",
         "operationId": "auth_refreshUserToken",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "DPoP",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -3398,6 +3407,16 @@
         ],
         "summary": "登录并获取token",
         "operationId": "auth_loginByPw",
+        "parameters": [
+          {
+            "name": "DPoP",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -3459,7 +3478,16 @@
         ],
         "summary": "管理端刷新token",
         "operationId": "auth_refreshAdminToken",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "DPoP",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -3566,6 +3594,16 @@
         ],
         "summary": "管理端登录并获取token",
         "operationId": "auth_adminLoginByPw",
+        "parameters": [
+          {
+            "name": "DPoP",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -20848,6 +20886,7 @@
         "type": "object",
         "properties": {
           "parentId": {
+            "exclusiveMinimum": 0,
             "oneOf": [
               {
                 "type": "integer",
