@@ -7,6 +7,7 @@ import com.tjxt.tjcommon.Validate.Annotations.ParamChecker;
 import com.tjxt.tjcourse.Model.Dto.*;
 import com.tjxt.tjcourse.Model.Vo.*;
 import com.tjxt.tjcourse.Service.*;
+import com.tjxt.tjcourse.Utils.CourseAccessGuard;
 import com.tjxt.tjcourse.Utils.CourseSaveBaseGroup;
 import com.tjxt.tjcourse.Utils.CourseViewCounter;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseSimpleInfoDTO;
@@ -59,6 +60,9 @@ public class CourseController {
     @Autowired
     private CourseViewCounter courseViewCounter;
 
+    @Autowired
+    private CourseAccessGuard courseAccessGuard;
+
     /**
      * 获取课程基础信息。
      *
@@ -73,6 +77,9 @@ public class CourseController {
             @PathVariable("id") Long id,
             @Parameter(description = "是否查看页面，默认是查看", required = false)
             @RequestParam(value = "see", required = false, defaultValue = "1") Boolean see) {
+        if (!Boolean.TRUE.equals(see)) {
+            courseAccessGuard.requireManage(id);
+        }
         return courseDraftQueryService.getCourseBaseInfo(id, see);
     }
 
@@ -88,6 +95,7 @@ public class CourseController {
     // 校验非业务限制的字段
     public CourseSaveVO save(
             @RequestBody @Validated(CourseSaveBaseGroup.class) CourseBaseInfoSaveDTO courseBaseInfoSaveDTO) {
+        courseAccessGuard.requireManageIfUpdate(courseBaseInfoSaveDTO.getId());
         return courseDraftCommandService.save(courseBaseInfoSaveDTO);
     }
 
@@ -100,6 +108,7 @@ public class CourseController {
     @GetMapping("draftVersion/{id}")
     @Operation(summary = "读取课程草稿版本")
     public Integer draftVersion(@PathVariable("id") Long id) {
+        courseAccessGuard.requireManage(id);
         return courseDraftQueryService.getDraftVersion(id);
     }
 
@@ -120,6 +129,9 @@ public class CourseController {
             @RequestParam(value = "see", required = false, defaultValue = "1") Boolean see,
             @Parameter(description = "是否包含练习，默认包含", required = false)
             @RequestParam(value = "withPractice", required = false, defaultValue = "1") Boolean withPractice) {
+        if (!Boolean.TRUE.equals(see)) {
+            courseAccessGuard.requireManage(id);
+        }
         return courseCatalogueDraftService.queryCourseCatalogues(id, see, withPractice);
     }
 
@@ -141,6 +153,7 @@ public class CourseController {
             @Parameter(description = "步骤", in = ParameterIn.PATH)
             @PathVariable("step") Integer step,
             @RequestParam("version") Integer version) {
+        courseAccessGuard.requireManage(id);
         courseCatalogueDraftService.save(id, cataSaveDTOS, step, version);
     }
 
@@ -158,6 +171,7 @@ public class CourseController {
             @PathVariable("id") Long id,
             @RequestBody @Valid List<CourseMediaDTO> courseMediaDTOS,
             @RequestParam("version") Integer version) {
+        courseAccessGuard.requireManage(id);
         courseCatalogueDraftService.saveMediaInfo(id, courseMediaDTOS, version);
     }
 
@@ -175,6 +189,7 @@ public class CourseController {
             @PathVariable("id") Long id,
             @RequestBody @Validated List<CataSubjectDTO> cataSubjectDTO,
             @RequestParam("version") Integer version) {
+        courseAccessGuard.requireManageByCataId(id);
         courseCatalogueDraftService.saveSuject(id, cataSubjectDTO, version);
     }
 
@@ -190,6 +205,7 @@ public class CourseController {
     public void saveTopics(@PathVariable("id") Long id,
                            @RequestParam("version") Integer version,
                            @RequestBody @Valid CourseTopicsSaveDTO topics) {
+        courseAccessGuard.requireManage(id);
         courseCatalogueDraftService.saveTopics(id, topics, version);
     }
 
@@ -204,6 +220,7 @@ public class CourseController {
     public List<CataSimpleSubjectVO> getSuject(
             @Parameter(description = "小节或练习id", required = true, in = ParameterIn.PATH)
             @PathVariable("id") Long id) {
+        courseAccessGuard.requireManageByCataId(id);
         return courseCatalogueDraftService.getSuject(id);
     }
 
@@ -221,6 +238,9 @@ public class CourseController {
             @PathVariable("id") Long id,
             @Parameter(description = "是否查看页面，默认是查看", required = false)
             @RequestParam(value = "see", required = false, defaultValue = "1") Boolean see) {
+        if (!Boolean.TRUE.equals(see)) {
+            courseAccessGuard.requireManage(id);
+        }
         return courseTeacherDraftService.queryTeacherOfCourse(id, see);
     }
 
@@ -233,6 +253,7 @@ public class CourseController {
     @Operation(summary = "保存老师信息")
     public void teachersSave(
             @RequestBody @Validated CourseTeacherSaveDTO courseTeacherSaveDTO) {
+        courseAccessGuard.requireManage(courseTeacherSaveDTO.getId());
         courseTeacherDraftService.save(courseTeacherSaveDTO);
     }
 
@@ -245,6 +266,7 @@ public class CourseController {
     @Operation(summary = "课程上架")
     public void upShelf(
             @RequestBody @Validated CourseIdDTO courseIdDTO) {
+        courseAccessGuard.requireManage(courseIdDTO.getId());
         courseDraftCommandService.upShelf(courseIdDTO.getId(), courseIdDTO.getVersion());
     }
 
@@ -258,6 +280,7 @@ public class CourseController {
     public void checkBeforeUpShelf(
             @Parameter(description = "课程id", required = true, in = ParameterIn.PATH)
             @PathVariable("id") Long id) {
+        courseAccessGuard.requireManage(id);
         courseDraftQueryService.checkBeforeUpShelf(id);
     }
 
@@ -270,6 +293,7 @@ public class CourseController {
     @Operation(summary = "课程下架")
     public void downShelf(
             @RequestBody @Validated CourseIdDTO courseIdDTO) {
+        courseAccessGuard.requireManage(courseIdDTO.getId());
         courseDraftCommandService.downShelf(courseIdDTO.getId(), courseIdDTO.getVersion());
     }
 
@@ -282,6 +306,7 @@ public class CourseController {
     @DeleteMapping("delete/{id}")
     @Operation(summary = "删除课程草稿")
     public void deleteById(@PathVariable("id") Long id, @RequestParam("version") Integer version) {
+        courseAccessGuard.requireManage(id);
         courseCommandService.delete(id, version);
     }
 
