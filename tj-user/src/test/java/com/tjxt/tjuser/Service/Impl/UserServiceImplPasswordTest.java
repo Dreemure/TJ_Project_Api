@@ -1,5 +1,6 @@
 package com.tjxt.tjuser.Service.Impl;
 
+import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Constants.AuthConstants;
 import com.tjxt.tjcommon.Security.SensitiveFieldCrypto;
@@ -45,6 +46,7 @@ class UserServiceImplPasswordTest {
     private StringRedisTemplate stringRedisTemplate;
     private ValueOperations<String, String> valueOperations;
     private PasswordEncoder passwordEncoder;
+    private OutboxWriter outboxWriter;
     private UserServiceImpl userService;
 
     @SuppressWarnings("unchecked")
@@ -58,10 +60,11 @@ class UserServiceImplPasswordTest {
         detailService = mock(IUserDetailService.class);
         stringRedisTemplate = mock(StringRedisTemplate.class);
         valueOperations = mock(ValueOperations.class);
+        outboxWriter = mock(OutboxWriter.class);
         // 使用与生产 Bean 完全相同的编码器配置
         passwordEncoder = new UserConfig().passwordEncoder();
         userService = new UserServiceImpl(cacheHelper, fieldCrypto, passwordEncoder,
-                codeService, authClient, detailService, stringRedisTemplate);
+                codeService, authClient, detailService, stringRedisTemplate, outboxWriter);
         ReflectionTestUtils.setField(userService, "baseMapper", userMapper);
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
     }
@@ -98,6 +101,12 @@ class UserServiceImplPasswordTest {
         dto.setRoleId(10L);
         when(fieldCrypto.blindIndex("13800000000")).thenReturn("a".repeat(64));
         when(detailService.save(any())).thenReturn(true);
+        // 真实插入由 MyBatis-Plus 雪花策略回填主键，注册事件与详情都要用它，这里模拟同样的效果
+        when(userMapper.insert(any(User.class))).thenAnswer(invocation -> {
+            User user = invocation.getArgument(0);
+            user.setId(1001L);
+            return 1;
+        });
 
         userService.saveUser(dto);
 

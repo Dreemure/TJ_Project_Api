@@ -23,6 +23,19 @@ public interface TradeMqConstants {
         String ORDER_DELAY_IN = "listenOrderDelayQuery-in-0";
     }
 
+    /**
+     * outbox 事件类型（同时作为 outbox → MQ 的 routing key）。
+     * <p>订单关闭类事件统一挂在 {@code order} 聚合下，由 tj-common 的 OutboxRelay 扫描投递。</p>
+     */
+    interface Event {
+        /** 聚合类型：订单 */
+        String AGGREGATE_ORDER = "order";
+        /** 订单关闭：用户取消 / 后台关闭 */
+        String ORDER_CLOSED = "trade.order.closed";
+        /** 订单超时关闭：延迟查单档位耗尽 */
+        String ORDER_TIMEOUT = "trade.order.timeout";
+    }
+
     /** 消费者组（= SCSt 的 group，队列名 = destination.group），三个消费者必须各不相同 */
     interface Group {
         String TRADE_PAY_SUCCESS = "trade.pay.success";

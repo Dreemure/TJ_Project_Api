@@ -1,7 +1,9 @@
 package com.tjxt.tjuser.Service.Impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.TypeReference;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Enums.UserType;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
@@ -38,7 +40,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static com.tjxt.tjuser.Constants.UserConstants.DEFAULT_PASSWORD;
 import static com.tjxt.tjuser.Constants.UserConstants.DEMO_ADMIN_PASSWORD;
@@ -73,6 +77,9 @@ import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.USER_ID_NOT_EXISTS;
 @RequiredArgsConstructor
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IUserService {
 
+    private static final org.slf4j.Logger LOGGER =
+            org.slf4j.LoggerFactory.getLogger(UserServiceImpl.class);
+
     private static final Duration PROFILE_TTL = Duration.ofMinutes(15);
     private static final Duration NULL_TTL = Duration.ofSeconds(45);
 
@@ -92,6 +99,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     /** 用户详情服务：账号与档案信息分开存，很多场景要一起用 */
     private final IUserDetailService detailService;
     private final StringRedisTemplate stringRedisTemplate;
+
+    /**
+     * outbox 写入端：注册事件必须与账号、详情在同一事务内落库，
+     * 之后由 tj-common 的 OutboxRelay 异步发布，避免"账号建好了、事件没发出去"。
+     */
+    private final OutboxWriter outboxWriter;
 
     @Value("${tj.user.demo-admin.enabled:false}")
     private boolean demoAdminEnabled;
@@ -163,7 +176,33 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (!passwordEncoder.matches(loginDTO.getPassword(), user.getPassword())) {
             throw new BadRequestException(INVALID_UN_OR_PW);
         }
+        // 5.历史裸 bcrypt 顺手升级为带 {bcrypt} 前缀（失败不影响登录）
+        upgradeLegacyPassword(user, loginDTO.getPassword());
         return user;
+    }
+
+    /**
+     * 登录成功后，把库中不带 {@code {id}} 前缀的历史 bcrypt 密文升级为 {@code {bcrypt}} 编码。
+     * <p>只在登录这一条可控路径上做，失败只记日志，避免影响登录。</p>
+     *
+     * @param user        校验通过的账号
+     * @param rawPassword 本次登录输入的明文密码
+     */
+    private void upgradeLegacyPassword(User user, String rawPassword) {
+        String stored = user.getPassword();
+        if (!org.springframework.util.StringUtils.hasText(stored) || stored.startsWith("{")
+                || !org.springframework.util.StringUtils.hasText(rawPassword)) {
+            return;
+        }
+        try {
+            lambdaUpdate()
+                    .eq(User::getId, user.getId())
+                    .set(User::getPassword, passwordEncoder.encode(rawPassword))
+                    .update();
+            LOGGER.info("登录成功后将历史 bcrypt 密码升级为带前缀编码，userId={}", user.getId());
+        } catch (Exception e) {
+            LOGGER.warn("历史 bcrypt 密码升级失败，userId={}", user.getId(), e);
+        }
     }
 
     /**
@@ -333,6 +372,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             }
         }
         detailService.save(detail);
+        // ===== outbox 接入：管理端新增账号（员工/老师）成功后追加注册事件 =====
+        // 原逻辑未改动，只在 DB 写完之后追加：append 失败会随 @Transactional 一起回滚，
+        // 保证"账号+详情"与 user.registered 事件同生共死；payload 只放非敏感字段。
+        outboxWriter.append("user", String.valueOf(user.getId()), "user.registered",
+                JSON.toJSONString(Map.of(
+                        "userId", user.getId(),
+                        "userType", type.getValue(),
+                        "registeredAt", LocalDateTime.now().toString(),
+                        "source", "admin_create")));
         evictUserCache(user.getId());
         return user.getId();
     }
