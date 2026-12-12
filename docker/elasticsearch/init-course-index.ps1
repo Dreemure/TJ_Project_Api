@@ -1,4 +1,4 @@
-﻿# =============================================================================
+# =============================================================================
 #  创建/校验 Elasticsearch 索引 course 的 mapping（tj-search 的读法决定字段类型）
 #
 #  为什么必须显式建索引，不能让它被动态创建：
@@ -30,11 +30,19 @@ param(
     [string]$EsUri = "http://127.0.0.1:9200",
     [string]$IndexName = "course",
     [switch]$Recreate,
-    [int]$WaitSeconds = 180
+    [int]$WaitSeconds = 180,
+    [string]$ElasticPassword = $env:ELASTIC_PASSWORD
 )
 
 $ErrorActionPreference = "Stop"
 $EsUri = $EsUri.TrimEnd("/")
+
+# xpack 开启后所有请求都要带 Basic 认证；密码从环境变量取，避免写进脚本
+$headers = @{}
+if ($ElasticPassword) {
+    $headers["Authorization"] = "Basic " + [Convert]::ToBase64String(
+        [Text.Encoding]::UTF8.GetBytes("elastic:$ElasticPassword"))
+}
 
 # ---------------------------------------------------------------- 1. 等 ES 就绪
 Write-Host "==> 等待 Elasticsearch 就绪：$EsUri"
@@ -42,7 +50,7 @@ $deadline = (Get-Date).AddSeconds($WaitSeconds)
 $health = $null
 while ((Get-Date) -lt $deadline) {
     try {
-        $health = Invoke-RestMethod -Uri "$EsUri/_cluster/health" -TimeoutSec 5
+        $health = Invoke-RestMethod -Uri "$EsUri/_cluster/health" -TimeoutSec 5 -Headers $headers
         break
     } catch {
         Start-Sleep -Seconds 3
@@ -57,7 +65,7 @@ Write-Host ("    cluster={0} status={1} nodes={2}" -f $health.cluster_name, $hea
 # --------------------------------------------- 2. 索引是否已存在 / 是否需要重建
 $exists = $false
 try {
-    Invoke-RestMethod -Uri "$EsUri/$IndexName" -Method Head -TimeoutSec 5 | Out-Null
+    Invoke-RestMethod -Uri "$EsUri/$IndexName" -Method Head -TimeoutSec 5 -Headers $headers | Out-Null
     $exists = $true
 } catch {
     $exists = $false
@@ -65,7 +73,7 @@ try {
 
 if ($exists -and $Recreate) {
     Write-Host "==> 索引 $IndexName 已存在，-Recreate 指定：删除后重建"
-    Invoke-RestMethod -Uri "$EsUri/$IndexName" -Method Delete -TimeoutSec 30 | Out-Null
+    Invoke-RestMethod -Uri "$EsUri/$IndexName" -Method Delete -TimeoutSec 30 -Headers $headers | Out-Null
     $exists = $false
 }
 
@@ -121,7 +129,7 @@ if (-not $exists) {
     Write-Host "==> 创建索引 $IndexName（显式 mapping）"
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($mappingJson)
     $resp = Invoke-RestMethod -Uri "$EsUri/$IndexName" -Method Put `
-        -ContentType "application/json; charset=utf-8" -Body $bytes -TimeoutSec 60
+        -ContentType "application/json; charset=utf-8" -Body $bytes -TimeoutSec 60 -Headers $headers
     Write-Host ("    acknowledged={0} shards_acknowledged={1} index={2}" -f $resp.acknowledged, $resp.shards_acknowledged, $resp.index)
 } else {
     Write-Host "==> 索引 $IndexName 已存在，跳过创建（如需重建请加 -Recreate）"
@@ -129,7 +137,7 @@ if (-not $exists) {
 
 # --------------------------------------------------- 4. 回读并打印关键 mapping
 Write-Host "==> 当前 $IndexName mapping："
-$m = (Invoke-RestMethod -Uri "$EsUri/$IndexName/_mapping" -TimeoutSec 15).$IndexName.mappings.properties
+$m = (Invoke-RestMethod -Uri "$EsUri/$IndexName/_mapping" -TimeoutSec 15 -Headers $headers).$IndexName.mappings.properties
 $expect = @{
     "id" = "long"; "name" = "text"; "categoryIdLv1" = "long"; "categoryIdLv2" = "long";
     "categoryIdLv3" = "long"; "free" = "boolean"; "type" = "integer"; "sold" = "integer";
