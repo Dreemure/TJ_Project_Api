@@ -181,7 +181,7 @@ openssl x509 -req -in ingress.csr -CA tls-ca.crt -CAkey tls-ca.key \
 
 ### 4.1 `ingress.yaml`：域名 + `tls` 段
 
-把 `api/portal/admin.localhost` 换成真实域名；`spec.tls` 默认已启用（引用 `tj-public-tls`），克隆部署前先创建该 Secret，或直接替换成真实证书：
+把 `api/portal/admin.localhost` 换成真实域名；`spec.tls` 默认已启用（引用 `tj-public-tls`），克隆部署前先创建该 Secret，或直接替换成真实证书（`deploy.ps1 -IngressClass nginx` 会预检 IngressClass 与这个 Secret）：
 
 ```yaml
 spec:

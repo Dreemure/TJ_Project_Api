@@ -62,6 +62,18 @@ if ($IngressClass) {
     if ($InfrastructureOnly) { throw '-IngressClass requires the application phase.' }
     if ($DemoAccounts) { throw '-DemoAccounts is intended for local port-forward access and cannot be combined with -IngressClass.' }
     Invoke-Kubectl get ingressclass $IngressClass -o name
+
+    # 入口 TLS 预检：证书 Secret 不存在时直接失败，避免部署一个“看起来启用了 HTTPS”但实际回落到默认证书的入口
+    $ingressRaw = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'apps/ingress.yaml') -Raw
+    $secretName = [regex]::Match($ingressRaw, '(?m)^\s*secretName:\s*(\S+)\s*$').Groups[1].Value
+    if (-not $secretName) { throw 'apps/ingress.yaml 未配置 spec.tls[].secretName，无法启用 HTTPS。' }
+    & kubectl -n tj get secret $secretName -o name 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "未找到 TLS Secret '$secretName'。先生成证书（docs/ingress-tls.md §3），或换成真实域名证书后再部署。"
+    }
+    if ($ingressRaw -match '\.localhost') {
+        Write-Warning 'ingress 仍使用 *.localhost 域名：在服务器上需要换成真实域名，并让证书 SAN 对齐。'
+    }
 }
 
 $securitySecrets = Join-Path $PSScriptRoot 'infra/generated-security-secret.yaml'
