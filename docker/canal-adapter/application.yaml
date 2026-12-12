@@ -25,7 +25,7 @@ canal.conf:
           outerAdapters:
             - name: es7
               key: esKey
-              hosts: tj-elasticsearch:9200
+              hosts: tj-es-auth-proxy:9201
               properties:
                 mode: rest
                 cluster.name: elasticsearch

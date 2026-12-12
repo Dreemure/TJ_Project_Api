@@ -556,7 +556,7 @@ spec:
             - name: canal.instance.gtidon
               value: "false"
             - name: canal.instance.filter.regex
-              value: tj_course\\..*
+              value: ^tj_course\..*$
             - name: canal.destinations
               value: example
             - name: canal.file.data.dir
