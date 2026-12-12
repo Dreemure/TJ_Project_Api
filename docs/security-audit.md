@@ -49,3 +49,22 @@
 - **依赖扫描只到"有 CI 步骤"这一层**：实际告警的处置节奏没有审计。
 - **数据面加密未作为基线**：MySQL/Redis/RabbitMQ 的 TLS 已全部回到明文，
   需要时自己按 [`configuration.md`](configuration.md) 配，不在本次审计结论里。
+
+## 4. 对象级与角色授权（2026-12 复审）
+
+本轮把"登录即可访问"的接口按模块过了一遍，结论与改动：
+
+| 模块 | 接口 | 结论 |
+| :-- | :-- | :-- |
+| tj-trade | 订单、支付、退款、订单详情 | 已按归属校验（`OwnerGuard`）；退款详情拆分为用户/管理端两套路径 |
+| tj-exam | 考试记录详情 | 已校验 `record.userId` 与当前用户一致，越权返回 `ForbiddenException` |
+| tj-learning | 笔记、互动问题 | 更新/删除均校验 `userId` |
+| tj-aigc | 会话历史、详情、反馈 | 全部以 `CurrentUser` 绑定，无跨用户入口 |
+| tj-user | `GET /v2/users/{id}`、`/list`、`/ids`、`/{id}/type` | 原为登录即可访问；已收紧为 `hasRole('STAFF')` |
+| tj-media | `DELETE /v2/files/{id}`、`/v2/medias/{mediaId}`、`/v2/medias` | 原无授权；已收紧为 `hasRole('STAFF')` |
+
+> **tj-media 的已知限制**：`file` 表没有上传者字段，删除无法按归属校验，只能按角色收紧。若以后要支持"学员删除自己上传的头像"，需要给 `file` 表补 `user_id`（含迁移）再补归属校验。
+>
+> **tj-course 未动**：管理端接口（删除、草稿保存等）依赖网关权限表；若权限表未覆盖对应路径，建议后续一并用 `@PreAuthorize` 收紧（需先确认教师/员工各自的职责边界）。
+
+tj-user 与 tj-media 增加了"注解护栏"测试（反射断言 `@PreAuthorize`），防止后续重构把授权注解丢掉。

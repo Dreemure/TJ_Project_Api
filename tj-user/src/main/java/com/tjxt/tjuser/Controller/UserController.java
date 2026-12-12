@@ -165,6 +165,7 @@ public class UserController {
      */
     @Operation(summary = "根据id查询用户信息")
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('STAFF')")
     public UserDTO queryUserById(
             @Parameter(name = "id", description = "用户id", in = ParameterIn.PATH) @PathVariable("id") Long id) {
         UserDetail userDetail = detailService.queryById(id);
@@ -195,6 +196,7 @@ public class UserController {
      */
     @Hidden
     @GetMapping("/list")
+    @PreAuthorize("hasRole('STAFF')")
     public List<UserDTO> queryUserByIds(
             @Parameter(name = "ids", description = "用户id的列表") @RequestParam("ids") List<Long> ids) {
         if (CollUtils.isEmpty(ids)) {
@@ -214,6 +216,7 @@ public class UserController {
      */
     @Hidden
     @GetMapping("/{id}/type")
+    @PreAuthorize("hasRole('STAFF')")
     public Integer queryUserType(
             @Parameter(name = "id", description = "用户id", in = ParameterIn.PATH) @PathVariable("id") Long id) {
         User user = userService.getById(id);
@@ -231,6 +234,7 @@ public class UserController {
      */
     @Hidden
     @GetMapping("/ids")
+    @PreAuthorize("hasRole('STAFF')")
     public Long exchangeUserIdWithPhone(
             @Parameter(name = "phone", description = "手机号") @RequestParam("phone") String phone) {
         return userService.exchangeUserIdWithPhone(phone);
