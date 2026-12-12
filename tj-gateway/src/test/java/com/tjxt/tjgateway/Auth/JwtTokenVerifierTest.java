@@ -18,6 +18,7 @@ import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -160,6 +161,31 @@ class JwtTokenVerifierTest {
         assertFalse(mpVerifier.verify(claims.withAudience("other-service").sign(mpSigner)).success());
     }
 
+    @Test
+    @DisplayName("轮换过渡期：上一把公钥签发的 token 仍可验签")
+    void verifyWithPreviousKey() throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        KeyPair oldPair = generator.generateKeyPair();
+        String token = JWT.create()
+                .withIssuer(ISSUER)
+                .withClaim(AuthConstants.CLAIM_USER_ID, 1001L)
+                .withClaim(AuthConstants.CLAIM_ROLE_ID, 2L)
+                .withClaim(AuthConstants.CLAIM_ROLE_NAME, "student")
+                .withClaim(AuthConstants.CLAIM_TYPE, 2)
+                .withClaim(AuthConstants.CLAIM_TOKEN_TYPE, AuthConstants.TOKEN_TYPE_ACCESS)
+                .withClaim(AuthConstants.CLAIM_LOGIN_SCOPE, AuthConstants.LOGIN_SCOPE_USER)
+                .withExpiresAt(Date.from(Instant.now().plusSeconds(60)))
+                .sign(Algorithm.RSA256((RSAPublicKey) oldPair.getPublic(), (RSAPrivateKey) oldPair.getPrivate()));
+
+        JwtTokenVerifier dualKeyVerifier = newVerifierWithKeys(
+                List.of(publicKey, (RSAPublicKey) oldPair.getPublic()), ISSUER);
+        R<LoginUserDTO> result = dualKeyVerifier.verify(token);
+
+        assertTrue(result.success(), result.getMsg());
+        assertEquals(1001L, result.getData().getUserId());
+    }
+
     // ==================== 测试辅助 ====================
 
     /**
@@ -179,6 +205,35 @@ class JwtTokenVerifierTest {
             @Override
             public RSAPublicKey getMpPublicKey() {
                 return mpKey;
+            }
+
+            @Override
+            public boolean refreshNow() {
+                return false;
+            }
+        };
+        AuthProperties properties = new AuthProperties();
+        properties.getJwt().setIssuer(issuer);
+        var tokenVerifier = new JwtTokenVerifier(provider, properties);
+        tokenVerifier.configureDelegationVerifier();
+        return tokenVerifier;
+    }
+
+    private JwtTokenVerifier newVerifierWithKeys(List<RSAPublicKey> keys, String issuer) {
+        JwksPublicKeyProvider provider = new JwksPublicKeyProvider(new AuthProperties(), null, null) {
+            @Override
+            public List<RSAPublicKey> getPublicKeys() {
+                return keys;
+            }
+
+            @Override
+            public RSAPublicKey getPublicKey() {
+                return keys.getFirst();
+            }
+
+            @Override
+            public RSAPublicKey getMpPublicKey() {
+                return null;
             }
 
             @Override

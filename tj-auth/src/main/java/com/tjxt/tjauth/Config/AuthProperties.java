@@ -60,6 +60,8 @@ public class AuthProperties {
         private Duration rememberMeTtl = Duration.ofDays(7);
         /** true 强制刷新 Cookie 加 Secure；false 时按请求是否为 HTTPS 自动判定 */
         private boolean cookieSecure = false;
+        /** 轮换过渡期使用的上一把公钥路径；配置后旧令牌仍可验签，完成轮换后删除 */
+        private String previousPublicKeyPath;
     }
 
     /**

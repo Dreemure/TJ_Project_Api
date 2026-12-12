@@ -146,6 +146,8 @@ tj:
       issuer: tj-auth
       # 可选：网关直接使用本地公钥 PEM 验签（配置后不再访问 auth 服务，适合单机调试）
       # public-key-path: classpath:keys/public_key.pem
+      # 轮换过渡期：上一把公钥 PEM；与 public-key-path 同时配置
+      # previous-public-key-path: classpath:keys/public_key_old.pem
     jwks:
       # 可选：直连 auth 服务 JWK 地址；留空则通过服务发现定位 auth-service 实例
       # uri: http://127.0.0.1:10011/jwks

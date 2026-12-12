@@ -62,8 +62,8 @@ public class AuthUtils {
 
     private BoundHashOperations<String, String, String> hashOps;
 
-    /** JWT 验签器（用公钥构造，线程安全，可复用） */
-    private JWTVerifier jwtVerifier;
+    /** JWT 验签器列表：第一把是当前公钥，轮换过渡期会追加上一把（线程安全，可复用） */
+    private List<JWTVerifier> jwtVerifiers = List.of();
 
     // ==================== 初始化 ====================
 
@@ -78,13 +78,18 @@ public class AuthUtils {
         // 1. 初始化 Redis 权限 Hash 操作
         this.hashOps = stringRedisTemplate.boundHashOps(AUTH_PRIVILEGE_KEY);
 
-        // 2. 加载公钥并构造 JWT 验签器（RS256）
+        // 2. 加载公钥并构造 JWT 验签器（RS256）：当前公钥 + 可选的轮换过渡旧公钥
         PublicKey publicKey = rsaKeyLoader.loadPublicKey(
                 authProperties.getJwt().getPublicKeyPath());
-        this.jwtVerifier = JWT.require(
-                        Algorithm.RSA256((RSAPublicKey) publicKey, null))
-                .withIssuer(authProperties.getJwt().getIssuer())
-                .build();
+        List<JWTVerifier> loaded = new ArrayList<>(2);
+        loaded.add(buildVerifier(publicKey));
+        String previousPublicKeyPath = authProperties.getJwt().getPreviousPublicKeyPath();
+        if (StringUtils.hasText(previousPublicKeyPath)) {
+            PublicKey previousPublicKey = rsaKeyLoader.loadPublicKey(previousPublicKeyPath);
+            loaded.add(buildVerifier(previousPublicKey));
+            log.info("AuthUtils 已加载上一把 JWT 公钥（轮换过渡）");
+        }
+        this.jwtVerifiers = List.copyOf(loaded);
 
         // 3. 同步加载一次权限缓存（失败不阻塞启动，交给 @Scheduled 重试）
         try {
@@ -94,6 +99,13 @@ public class AuthUtils {
         }
 
         log.info("AuthUtils 初始化完成，JWT 验签算法：RS256");
+    }
+
+    /** 用公钥构造验签器（RS256）；验签器不可变，可跨线程复用。 */
+    private JWTVerifier buildVerifier(PublicKey publicKey) {
+        return JWT.require(Algorithm.RSA256((RSAPublicKey) publicKey, null))
+                .withIssuer(authProperties.getJwt().getIssuer())
+                .build();
     }
 
     // ==================== 1. JWT 解析 ====================
@@ -109,7 +121,24 @@ public class AuthUtils {
             return R.error(INVALID_TOKEN_CODE, INVALID_TOKEN);
         }
         try {
-            DecodedJWT jwt = jwtVerifier.verify(token);
+            DecodedJWT jwt = null;
+            boolean expired = false;
+            // 轮换过渡期可能同时有新旧两把公钥，逐个尝试
+            for (JWTVerifier candidate : jwtVerifiers) {
+                try {
+                    jwt = candidate.verify(token);
+                    break;
+                } catch (TokenExpiredException e) {
+                    expired = true;
+                } catch (JWTVerificationException e) {
+                    log.debug("JWT 校验失败（当前公钥）: {}", e.getMessage());
+                }
+            }
+            if (jwt == null) {
+                return expired
+                        ? R.error(EXPIRED_TOKEN_CODE, EXPIRED_TOKEN)
+                        : R.error(INVALID_TOKEN_CODE, INVALID_TOKEN);
+            }
             // 0. refresh token 不能当 access token 用（只能走 /accounts/refresh 换取新 token）
             String tokenType = jwt.getClaim(CLAIM_TOKEN_TYPE).asString();
             if (jwt.getExpiresAt() == null || !TOKEN_TYPE_ACCESS.equals(tokenType)) {

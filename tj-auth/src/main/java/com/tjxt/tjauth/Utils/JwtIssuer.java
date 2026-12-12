@@ -51,6 +51,7 @@ public class JwtIssuer {
 
     private Algorithm algorithm;
     private JWTVerifier verifier;
+    private JWTVerifier previousVerifier;
     private String keyId;
 
     /**
@@ -71,6 +72,17 @@ public class JwtIssuer {
         this.verifier = JWT.require(algorithm)
                 .withIssuer(authProperties.getJwt().getIssuer())
                 .build();
+        // 轮换过渡期：加载上一把公钥，旧 refresh token 仍可验签
+        String previousPublicKeyPath = authProperties.getJwt().getPreviousPublicKeyPath();
+        if (StringUtils.hasText(previousPublicKeyPath)) {
+            PublicKey previousPublicKey = rsaKeyLoader.loadPublicKey(previousPublicKeyPath);
+            this.previousVerifier = JWT.require(
+                            Algorithm.RSA256((RSAPublicKey) previousPublicKey, null))
+                    .withIssuer(authProperties.getJwt().getIssuer())
+                    .build();
+            log.info("已加载上一把 JWT 公钥（轮换过渡），指纹：{}",
+                    fingerprint(previousPublicKey));
+        }
         log.info("JWT 签发器初始化完成，算法：RS256，公钥指纹：{}",
                 fingerprint(publicKey));
     }
@@ -234,8 +246,11 @@ public class JwtIssuer {
         if (!StringUtils.hasText(refreshToken)) {
             return null;
         }
+        DecodedJWT jwt = verifyRefreshSignature(refreshToken);
+        if (jwt == null) {
+            return null;
+        }
         try {
-            DecodedJWT jwt = verifier.verify(refreshToken);
             String type = jwt.getClaim(AuthConstants.CLAIM_TOKEN_TYPE).asString();
             if (jwt.getExpiresAt() == null || !AuthConstants.TOKEN_TYPE_REFRESH.equals(type)) {
                 return null;
@@ -260,12 +275,33 @@ public class JwtIssuer {
             user.setRememberMe(Boolean.TRUE.equals(
                     jwt.getClaim(AuthConstants.CLAIM_REMEMBER_ME).asBoolean()));
             return new RefreshTicket(jti, user);
+        } catch (JWTVerificationException e) {
+            log.debug("refresh token 声明解析失败: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 校验 refresh token 的签名：优先当前公钥，失败时回退上一把（轮换过渡期）。
+     * 返回 null 表示签名无效或已过期。
+     */
+    private DecodedJWT verifyRefreshSignature(String refreshToken) {
+        try {
+            return verifier.verify(refreshToken);
         } catch (TokenExpiredException e) {
             log.debug("refresh token 已过期: {}", e.getMessage());
             return null;
         } catch (JWTVerificationException e) {
-            log.debug("refresh token 校验失败: {}", e.getMessage());
-            return null;
+            if (previousVerifier == null) {
+                log.debug("refresh token 校验失败: {}", e.getMessage());
+                return null;
+            }
+            try {
+                return previousVerifier.verify(refreshToken);
+            } catch (JWTVerificationException previousError) {
+                log.debug("refresh token 校验失败（含上一把公钥）: {}", previousError.getMessage());
+                return null;
+            }
         }
     }
 

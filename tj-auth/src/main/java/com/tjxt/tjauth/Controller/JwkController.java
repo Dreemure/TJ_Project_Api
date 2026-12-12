@@ -9,9 +9,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.springframework.util.StringUtils;
+
 import java.security.PublicKey;
 import java.security.interfaces.RSAPublicKey;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -33,19 +37,26 @@ public class JwkController {
 
     /**
      * 获取 RSA 公钥（JWK 格式）。
+     * <p>轮换过渡期会同时返回上一把公钥，校验方按 kid 选择。
      *
-     * @return {keys: [{kty: "RSA", n: "...", e: "...", alg: "RS256", use: "sig"}]}
+     * @return {keys: [{kty: "RSA", n: "...", e: "...", alg: "RS256", use: "sig", kid: "..."}]}
      */
     @GetMapping
     public Map<String, Object> getJwk() {
-        // 1. 加载公钥
-        PublicKey publicKey = rsaKeyLoader.loadPublicKey(
-                authProperties.getJwt().getPublicKeyPath());
-        RSAPublicKey rsa = (RSAPublicKey) publicKey;
+        List<Map<String, Object>> keys = new ArrayList<>(2);
+        keys.add(toJwk(rsaKeyLoader.loadPublicKey(authProperties.getJwt().getPublicKeyPath())));
+        String previousPublicKeyPath = authProperties.getJwt().getPreviousPublicKeyPath();
+        if (StringUtils.hasText(previousPublicKeyPath)) {
+            keys.add(toJwk(rsaKeyLoader.loadPublicKey(previousPublicKeyPath)));
+        }
+        return Map.of("keys", keys);
+    }
 
-        // 2. 构造 JWK（Base64URL 编码，无 padding）
+    /** 把公钥转成 JWK（Base64URL 编码，无 padding）。 */
+    private Map<String, Object> toJwk(PublicKey publicKey) {
+        RSAPublicKey rsa = (RSAPublicKey) publicKey;
         var encoder = Base64.getUrlEncoder().withoutPadding();
-        Map<String, Object> jwk = Map.of(
+        return Map.of(
                 "kty", "RSA",
                 "use", "sig",
                 "alg", "RS256",
@@ -53,9 +64,6 @@ public class JwkController {
                 "n", encoder.encodeToString(stripLeadingZero(rsa.getModulus().toByteArray())),
                 "e", encoder.encodeToString(stripLeadingZero(rsa.getPublicExponent().toByteArray()))
         );
-
-        // 3. 包成标准 JWK Set 格式
-        return Map.of("keys", new Object[]{jwk});
     }
 
     /**

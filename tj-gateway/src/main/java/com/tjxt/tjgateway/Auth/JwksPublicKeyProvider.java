@@ -33,6 +33,7 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.RSAPublicKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -79,6 +80,10 @@ public class JwksPublicKeyProvider {
      */
     @Getter
     private volatile RSAPublicKey publicKey;
+
+    /** 轮换过渡期可能同时有多把公钥（当前 + 上一把），验签时逐个尝试。 */
+    @Getter
+    private volatile List<RSAPublicKey> publicKeys = List.of();
     private volatile long lastLoadedAt;
     private volatile long lastAttemptAt;
     private volatile HttpClient httpClient;
@@ -113,13 +118,18 @@ public class JwksPublicKeyProvider {
                 throw new IllegalStateException("小程序网关验签公钥加载失败", e);
             }
         }
-        // 1. 优先使用本地公钥
+        // 1. 优先使用本地公钥（可同时配置上一把，用于轮换过渡）
         String publicKeyPath = authProperties.getJwt().getPublicKeyPath();
         if (StringUtils.hasText(publicKeyPath)) {
             try {
-                this.publicKey = loadPublicKeyFromPem(publicKeyPath);
-                this.lastLoadedAt = System.currentTimeMillis();
-                log.info("网关已加载本地 JWT 公钥：{}", publicKeyPath);
+                List<RSAPublicKey> keys = new ArrayList<>(2);
+                keys.add(loadPublicKeyFromPem(publicKeyPath));
+                String previousPath = authProperties.getJwt().getPreviousPublicKeyPath();
+                if (StringUtils.hasText(previousPath)) {
+                    keys.add(loadPublicKeyFromPem(previousPath));
+                }
+                applyKeys(keys);
+                log.info("网关已加载本地 JWT 公钥：{}（共 {} 把）", publicKeyPath, keys.size());
                 return;
             } catch (Exception e) {
                 log.error("加载本地 JWT 公钥失败，将回退到 auth 服务 /jwks：{}", publicKeyPath, e);
@@ -175,13 +185,13 @@ public class JwksPublicKeyProvider {
             }
             lastAttemptAt = now;
             try {
-                RSAPublicKey key = fetchPublicKey();
-                if (key == null) {
+                List<RSAPublicKey> keys = fetchPublicKeys();
+                if (keys.isEmpty()) {
                     return false;
                 }
-                this.publicKey = key;
+                applyKeys(keys);
                 this.lastLoadedAt = now;
-                log.info("网关已加载 auth 服务 JWT 公钥");
+                log.info("网关已加载 auth 服务 JWT 公钥（共 {} 把）", keys.size());
                 return true;
             } catch (Exception e) {
                 log.warn("拉取 auth 服务 JWT 公钥失败：{}", e.getMessage());
@@ -196,16 +206,16 @@ public class JwksPublicKeyProvider {
      * 后台线程：反复尝试从 auth 服务拉取公钥，直到成功为止。
      */
     private void loadFromAuthService() {
-        while (publicKey == null && !Thread.currentThread().isInterrupted()) {
+        while (publicKeys.isEmpty() && !Thread.currentThread().isInterrupted()) {
             if (useStaticPublicKey()) {
                 return;
             }
             try {
-                RSAPublicKey key = fetchPublicKey();
-                if (key != null) {
-                    this.publicKey = key;
+                List<RSAPublicKey> keys = fetchPublicKeys();
+                if (!keys.isEmpty()) {
+                    applyKeys(keys);
                     this.lastLoadedAt = System.currentTimeMillis();
-                    log.info("网关已加载 auth 服务 JWT 公钥");
+                    log.info("网关已加载 auth 服务 JWT 公钥（共 {} 把）", keys.size());
                     return;
                 }
             } catch (Exception e) {
@@ -223,11 +233,11 @@ public class JwksPublicKeyProvider {
     /**
      * 拉取并解析 auth 服务的 JWK 公钥。
      */
-    private RSAPublicKey fetchPublicKey() throws Exception {
+    private List<RSAPublicKey> fetchPublicKeys() throws Exception {
         String jwksUri = resolveJwksUri();
         if (jwksUri == null) {
             log.debug("暂未发现 {} 实例，无法拉取 JWT 公钥", authProperties.getJwks().getServiceName());
-            return null;
+            return List.of();
         }
         HttpRequest request = HttpRequest.newBuilder(URI.create(jwksUri))
                 .timeout(authProperties.getJwks().getTimeout())
@@ -236,35 +246,53 @@ public class JwksPublicKeyProvider {
         HttpResponse<String> response = httpClient().send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         if (response.statusCode() != 200 || !StringUtils.hasText(response.body())) {
             log.warn("拉取 JWK 失败：uri={}, status={}", jwksUri, response.statusCode());
-            return null;
+            return List.of();
         }
-        return parsePublicKey(response.body().trim());
+        return parsePublicKeys(response.body().trim());
     }
 
     /**
      * 解析公钥响应体：兼容标准 JWK Set 与 Base64(X.509 DER) 两种格式。
+     * <p>JWK Set 可能同时包含当前与上一把公钥，全部保留，供轮换过渡期验签。
      */
-    private RSAPublicKey parsePublicKey(String body) throws Exception {
+    List<RSAPublicKey> parsePublicKeys(String body) throws Exception {
         if (body.startsWith("{")) {
             JSONArray keys = JSON.parseObject(body).getJSONArray("keys");
             if (CollectionUtils.isEmpty(keys)) {
                 throw new IllegalStateException("JWK 数据为空");
             }
-            JSONObject jwk = keys.getJSONObject(0);
-            String modulus = jwk.getString("n");
-            String exponent = jwk.getString("e");
-            if (!StringUtils.hasText(modulus) || !StringUtils.hasText(exponent)) {
+            List<RSAPublicKey> result = new ArrayList<>(keys.size());
+            for (int i = 0; i < keys.size(); i++) {
+                JSONObject jwk = keys.getJSONObject(i);
+                String modulus = jwk.getString("n");
+                String exponent = jwk.getString("e");
+                if (StringUtils.hasText(modulus) && StringUtils.hasText(exponent)) {
+                    result.add(toRsaKey(modulus, exponent));
+                }
+            }
+            if (result.isEmpty()) {
                 throw new IllegalStateException("JWK 缺少 n/e 参数");
             }
-            Base64.Decoder decoder = Base64.getUrlDecoder();
-            return (RSAPublicKey) KeyFactory.getInstance("RSA").generatePublic(
-                    new RSAPublicKeySpec(
-                            new BigInteger(1, decoder.decode(modulus)),
-                            new BigInteger(1, decoder.decode(exponent))));
+            return result;
         }
         // 兼容老格式：响应体是 Base64 编码的 X.509 公钥
+        return List.of((RSAPublicKey) KeyFactory.getInstance("RSA").generatePublic(
+                new X509EncodedKeySpec(Base64.getDecoder().decode(body.replaceAll("\\s", "")))));
+    }
+
+    private RSAPublicKey toRsaKey(String modulus, String exponent) throws Exception {
+        Base64.Decoder decoder = Base64.getUrlDecoder();
         return (RSAPublicKey) KeyFactory.getInstance("RSA").generatePublic(
-                new X509EncodedKeySpec(Base64.getDecoder().decode(body.replaceAll("\\s", ""))));
+                new RSAPublicKeySpec(
+                        new BigInteger(1, decoder.decode(modulus)),
+                        new BigInteger(1, decoder.decode(exponent))));
+    }
+
+    /** 原子替换当前公钥列表（第一把为“当前”公钥）。 */
+    private void applyKeys(List<RSAPublicKey> keys) {
+        this.publicKeys = List.copyOf(keys);
+        this.publicKey = keys.getFirst();
+        this.lastLoadedAt = System.currentTimeMillis();
     }
 
     /**
