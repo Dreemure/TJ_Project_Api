@@ -40,6 +40,7 @@ import com.tjxt.tjtrade.Model.Vo.RefundApplyPageVO;
 import com.tjxt.tjtrade.Model.Vo.RefundApplyVO;
 import com.tjxt.tjtrade.Service.IOrderDetailService;
 import com.tjxt.tjtrade.Service.IRefundApplyService;
+import com.tjxt.tjtrade.Utils.OwnerGuard;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -337,6 +338,17 @@ public class RefundApplyServiceImpl extends ServiceImpl<RefundApplyMapper, Refun
         vo.setDiscountAmount(detail.getDiscountAmount());
 
         return vo;
+    }
+
+    @Override
+    public RefundApplyVO queryMyRefundDetailByDetailId(Long detailId) {
+        List<RefundApply> applies = queryByDetailId(detailId);
+        if (CollUtils.isEmpty(applies)) {
+            return null;
+        }
+        RefundApply apply = applies.get(0);
+        OwnerGuard.requireOwner(apply.getUserId(), REFUND_NOT_EXISTS);
+        return queryRefundDetailById(apply.getId());
     }
 
     @Override

@@ -21,6 +21,7 @@ import com.tjxt.tjmicroservice.Model.Dto.Promotion.CouponDiscountDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Promotion.OrderCourseDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Trade.OrderBasicDTO;
 import com.tjxt.tjtrade.Config.TradeProperties;
+import com.tjxt.tjtrade.Utils.OwnerGuard;
 import com.tjxt.tjtrade.Entity.Order;
 import com.tjxt.tjtrade.Entity.OrderDetail;
 import com.tjxt.tjtrade.Enums.OrderCancelReason;
@@ -412,6 +413,7 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
             throw new BadRequestException(ORDER_NOT_EXISTS);
         }
         // 2.查询订单详情
+        OwnerGuard.requireOwner(order.getUserId(), ORDER_NOT_EXISTS);
         List<OrderDetail> details = detailService.queryByOrderId(id);
         // 3.转换VO
         // 3.1.订单
@@ -442,6 +444,7 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         if (order == null) {
             throw new BizIllegalException(ORDER_NOT_EXISTS);
         }
+        OwnerGuard.requireOwner(order.getUserId(), ORDER_NOT_EXISTS);
         // 2.计算超时时间
         LocalDateTime outTime = null;
         if (OrderStatus.NO_PAY.equalsValue(order.getStatus()) && order.getCreateTime() != null) {

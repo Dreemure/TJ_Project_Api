@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -53,6 +54,7 @@ public class RefundApplyController {
      */
     @Operation(summary = "审批退款申请")
     @PutMapping("/approval")
+    @PreAuthorize("hasRole('ADMIN')")
     public void approveRefundApply(@Valid @RequestBody ApproveFormDTO approveDTO) {
         refundApplyService.approveRefundApply(approveDTO);
     }
@@ -76,6 +78,7 @@ public class RefundApplyController {
      */
     @Operation(summary = "分页查询退款申请")
     @GetMapping("/page")
+    @PreAuthorize("hasRole('ADMIN')")
     public PageDTO<RefundApplyPageVO> queryRefundApplyByPage(RefundApplyPageQuery pageQuery) {
         return refundApplyService.queryRefundApplyByPage(pageQuery);
     }
@@ -88,6 +91,7 @@ public class RefundApplyController {
      */
     @Operation(summary = "根据id查询退款详情")
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public RefundApplyVO queryRefundDetailById(
             @Parameter(description = "退款id") @PathVariable("id") Long id) {
         return refundApplyService.queryRefundDetailById(id);
@@ -103,7 +107,7 @@ public class RefundApplyController {
     @GetMapping("/detail/{id}")
     public RefundApplyVO queryRefundDetailByDetailId(
             @Parameter(description = "子订单id") @PathVariable("id") Long detailId) {
-        return refundApplyService.queryRefundDetailByDetailId(detailId);
+        return refundApplyService.queryMyRefundDetailByDetailId(detailId);
     }
 
     /**
@@ -113,6 +117,7 @@ public class RefundApplyController {
      */
     @Operation(summary = "查询下一个待审批的退款申请")
     @GetMapping("/next")
+    @PreAuthorize("hasRole('ADMIN')")
     public RefundApplyVO nextRefundApplyToApprove() {
         return refundApplyService.nextRefundApplyToApprove();
     }
