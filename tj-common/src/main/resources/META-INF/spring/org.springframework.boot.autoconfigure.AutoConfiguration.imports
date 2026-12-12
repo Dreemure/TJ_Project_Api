@@ -10,3 +10,4 @@ com.tjxt.tjcommon.Autoconfigure.Security.FieldEncryptionAutoConfiguration
 com.tjxt.tjcommon.Autoconfigure.Security.PublicTlsCheckAutoConfiguration
 com.tjxt.tjcommon.Autoconfigure.VirtualThread.VirtualThreadConfig
 com.tjxt.tjcommon.Autoconfigure.PowerJob.PowerJobConfig
+com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxAutoConfiguration

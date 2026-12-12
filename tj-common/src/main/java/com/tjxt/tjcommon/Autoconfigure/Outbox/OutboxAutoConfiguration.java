@@ -1,0 +1,55 @@
+package com.tjxt.tjcommon.Autoconfigure.Outbox;
+
+import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
+
+/**
+ * outbox 自动装配：写入端、发布端与消费幂等。
+ * <p>MQ 实现按需装配：存在 RabbitTemplate 时提供默认发布器，否则 relay 空转。</p>
+ */
+@AutoConfiguration
+@ConditionalOnClass(OutboxEventMapper.class)
+@MapperScan("com.tjxt.tjcommon.Autoconfigure.Outbox")
+@EnableScheduling
+public class OutboxAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean
+    public OutboxWriter outboxWriter(OutboxEventMapper outboxEventMapper) {
+        return new OutboxWriter(outboxEventMapper);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public IdempotentConsumer idempotentConsumer(ProcessedEventMapper processedEventMapper) {
+        return new IdempotentConsumer(processedEventMapper);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public OutboxRelay outboxRelay(OutboxEventMapper outboxEventMapper,
+                                   ObjectProvider<OutboxPublisher> publisherProvider) {
+        return new OutboxRelay(outboxEventMapper, publisherProvider, 100);
+    }
+
+    /**
+     * 默认发布器：RabbitTemplate 发送到 tj.outbox 交换机，routing key 为事件类型。
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(RabbitTemplate.class)
+    static class RabbitOutboxConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean
+        public OutboxPublisher rabbitOutboxPublisher(RabbitTemplate rabbitTemplate) {
+            return (routingKey, payload) -> rabbitTemplate.convertAndSend("tj.outbox", routingKey, payload);
+        }
+    }
+}
