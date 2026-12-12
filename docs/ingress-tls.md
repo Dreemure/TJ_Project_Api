@@ -55,7 +55,7 @@ HTTP ──套上──> TLS ──默认只验服务器──> HTTPS（浏览�
 
 | 位置 | 现状 | 为什么 |
 | :--- | :--- | :--- |
-| [k8s/apps/ingress.yaml](../k8s/apps/ingress.yaml) | kind 练习集群已用自签证书启用（`tj-public-tls`，见 §6）；仓库默认配置仍保留注释 | 生产启用需要真实域名与受信任证书；默认注释保证"克隆即部署"不依赖证书 |
+| [k8s/apps/ingress.yaml](../k8s/apps/ingress.yaml) | 仓库默认只提供 HTTP，不带 `spec.tls` | 演练时按 §6 自签并创建 Secret；生产需要真实域名与受信任证书，避免"克隆即部署"依赖证书 |
 | [k8s/apps/kustomization.yaml](../k8s/apps/kustomization.yaml) | `ingress.yaml` 被注释 | 入口属于可选资源，控制器不一定已装 |
 | 网关 | 监听 HTTP | Ingress 终止外部 TLS 后，集群内这一跳不经过外网 |
 | docker compose | 无 TLS 终结，纯 HTTP | 练习环境；需要时见 §7 的 Caddy 方案 |
@@ -129,7 +129,7 @@ spec:
             class: nginx
 ```
 
-然后给 Ingress 加两行注解，cert-manager 会自动签发、续期，并生成 `tj-public-tls` Secret：
+然后给 Ingress 加两行注解，cert-manager 会自动签发、续期，并生成 Ingress 引用的 Secret（下面示例名 `tls-secret`，按实际替换）：
 
 ```yaml
 metadata:
@@ -138,7 +138,7 @@ metadata:
 spec:
   tls:
     - hosts: [api.example.com]
-      secretName: tj-public-tls
+      secretName: tls-secret
 ```
 
 > 演练先用 `letsencrypt-staging`，否则反复失败会触发 Let's Encrypt 的限流。HTTP-01 校验需要 **80 端口对公网可达**。
@@ -150,7 +150,7 @@ spec:
 3. 建 Secret：
 
 ```bash
-kubectl -n tj create secret tls tj-public-tls \
+kubectl -n tj create secret tls tls-secret \
   --cert=fullchain.pem --key=private.key
 ```
 
@@ -183,7 +183,7 @@ openssl x509 -req -in ingress.csr -CA tls-ca.crt -CAkey tls-ca.key \
 
 ### 4.1 `ingress.yaml`：域名 + `tls` 段
 
-把 `api/portal/admin/mp-api.localhost` 换成真实域名；`spec.tls` 在 kind 练习集群已启用（见 §1 现状表），仓库默认仍是注释状态，启用时取消注释：
+把 `api/portal/admin/mp-api.localhost` 换成真实域名；仓库默认清单不带 `spec.tls`，按本节加上 `tls` 段并指向你的 Secret：
 
 ```yaml
 spec:
@@ -194,7 +194,7 @@ spec:
         - admin.example.com
         - api.example.com
         - mp-api.example.com
-      secretName: tj-public-tls
+      secretName: tls-secret
   rules:
     - host: api.example.com
       http:
