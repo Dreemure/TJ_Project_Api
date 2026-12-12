@@ -146,8 +146,8 @@ auth 的 `LegacyPasswordEncoder` 先按 `{bcrypt}` 委托、裸 bcrypt 回退；
 ### P0（阻塞上线）
 
 - [x] **pay-service 安全链定性**（2026-12-12 已实测）：Boot 4.1.3 默认链拦截全部请求（API 请求匿名 401 + `WWW-Authenticate: Basic realm="Realm"`，浏览器请求 302 到 `/login`，并生成随机密码 `Using generated security password: ...`）；已改为显式 `permitAll` 链并加探针测试（见 §2.3⑤）。网关写路径的剩余边界转入 P1。
-- [x] **生产密钥与证书复核**（2026-12-13 完成配置复核）：Secret 由 `k8s/generate-security-secrets.ps1` 从 `docker/keys`（已 gitignore）生成，仓库里只有 tj-auth 的开发兜底 PEM，`allow-default-key=false` 生效；门户/管理端入口的证书链需上线时用真实域名验证，本地无法验证线上链，标记**待上线验证**（小程序入口同理）。
-- [x] **真实 Redis 联调**（2026-12-12 完成）：在 kind 的真实 Redis（`tj-redis`，非 mock）按 §1.3/§1.4 验过 8 项：refresh 正常轮换、旧 refresh 重放撤销当前会话、30 秒宽限复用、超宽限拒绝但不撤销、连续 5 次密码错锁 5 分钟、登录/刷新限流均返回 429；明细见 [security-audit.md](security-audit.md) §2。
+- [ ] **生产密钥与证书复核**（2026-12-13 完成配置复核）：Secret 由 `k8s/generate-security-secrets.ps1` 从 `docker/keys`（已 gitignore）生成，仓库里只有 tj-auth 的开发兜底 PEM，`allow-default-key=false` 生效；门户/管理端入口的证书链需上线时用真实域名验证，本地无法验证线上链，标记**待上线验证**（小程序入口同理）。
+- [x] **真实 Redis 联调**（2026-12-12 完成）：在 kind 的真实 Redis（`tj-redis`，非 mock）按 §1.3/§1.4 验过 8 项：refresh 正常轮换、旧 refresh 重放撤销当前会话、30 秒宽限复用、超宽限拒绝但不撤销、连续 5 次密码错锁 5 分钟、登录/刷新限流均返回 429；明细见 [security-audit.md](security-audit.md) §1。
 
 ### P1（上线前尽量完成）
 
@@ -160,8 +160,8 @@ auth 的 `LegacyPasswordEncoder` 先按 `{bcrypt}` 委托、裸 bcrypt 回退；
 
 ### P2（可排期）
 
-- [x] **审计告警（部分完成）**：截至 HEAD `272560a` 线上仍无告警通道；工作区已起草 `login_failed` 突增（默认 300 秒窗口 10 次、冷却 60 秒）、`refresh_reused`、`forbidden` 的结构化 WARN + `security.audit.alerts` 指标（未提交、未演练，不计入现状）。剩余：接钉钉/企微/邮件/Prometheus Alertmanager 等外部通道并做告警演练。
-- [x] **密钥轮换演练与自动化（部分完成）**：`scripts/rotate-jwt-keys.ps1`（`-DryRun`/`-Force`）与 [key-rotation.md](key-rotation.md) 已固化手工演练与回滚步骤。剩余：真实换钥演练未做，未接 Vault/KMS/External Secrets，无定时轮换与自动回滚。
+- [x] **审计告警（部分完成）**：已提交 `1adbd69`——`login_failed` 突增（默认 300 秒窗口 10 次、冷却 60 秒）、`refresh_reused`、`forbidden` 的结构化 WARN + `security.audit.alerts` 指标（`tj-common/Security/AuditAlertListener`，6 个单测）。剩余：未接外部通道（钉钉/企微/邮件/Prometheus Alertmanager），未做告警演练；网关 `forbidden` 只经 Redis Stream 落库，尚未中继进本地总线，告警监听器暂收不到网关侧事件。
+- [x] **密钥轮换演练与自动化（部分完成）**：`scripts/rotate-jwt-keys.ps1`（`-DryRun`/`-Force`）与 [key-rotation.md](key-rotation.md) 已固化手工演练与回滚步骤；2026-12-13 已在本地临时目录按 `key-rotation.md` §8 完成脚本演练（PS5.1/7.7.1/OpenSSL 3.5.4/Java 25 验签），未连集群。剩余：集群侧真实换钥演练未做，未接 Vault/KMS/External Secrets，无定时轮换与自动回滚。
 - [x] 文档同步（2026-12-13）：本轮更新本清单、§1–§3 与 [authentication.md](authentication.md) §4.2/§6/§10；对应提交 `335546a`、`20a9836`、`7a53de1`、`1473c86`。
 - [x] 服务端会话覆盖门户：`7a53de1` 已完成——门户 Web 登录建会话并可按设备撤销；小程序委托凭证仍是无状态短期 token（网关不查会话，见 §1.3）。
 - [x] `tj-media` 文件表 `user_id` 归属：`7a53de1` 已完成——`file`/`media` 加 `user_id`，`FileAccessGuard` 校验归属（STAFF 放行，非 STAFF 只能删自己的，NULL 仅 STAFF 可删）；`db/migrations` 没有对应迁移脚本，既有库需手工 `ALTER TABLE`（见 [security-audit.md](security-audit.md) §4）。
