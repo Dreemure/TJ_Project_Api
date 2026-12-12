@@ -179,6 +179,13 @@ tj:
         # 用户资料查询：员工
         - prefix: /user/v2/users
           role-ids: [1, 4, 5, 6, 7]
+        # 订单/退款管理端操作：员工（用户下单、申请退款不受影响）
+        - method: GET
+          prefix: /trade/v2/order-details
+          role-ids: [1]
+        - method: PUT
+          prefix: /trade/v2/refund-apply/approval
+          role-ids: [1]
         # 角色、权限、菜单与会话管理：员工
         - prefix: /auth/v2/roles
           role-ids: [1]

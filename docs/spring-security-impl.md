@@ -149,7 +149,7 @@ HEAD 上无 `AuthenticationEventPublisher`，审计靠 12 处手工调用 `Secur
 - [x] 完成 `AuthenticationEventPublisher` 审计对齐：`login_locked` 仅 `LoginAttemptGuard` 输出，`login_failed` 仅 `AuthenticationEventListener` 输出；`rate_limited`/`refresh_*` 仍由过滤器与服务手工记，无事件覆盖、无重复；gRPC 包装异常通过 `AuthenticationConfig` 的异常映射进入监听器（2026-12-12，`AuthenticationAuditAlignmentTest` 7 例）。
 - [ ] 权限码模型：`ROLE_*` 之外补「资源:动作」，网关规则与 `@PreAuthorize` 同步迁移。
 - [ ] 网关写路径覆盖：`sensitive-paths` 目前只收紧 `/pay/v2/pay-channels` 的 `POST/PUT`，需评估 `/v2/orders`、退款等写接口是否也应收紧到员工角色（当前仅要求登录）。
-- [ ] 审计落库：至少 `login_failed`、`refresh_reused`、`forbidden` 三类入表，定义保留期与脱敏字段。
+- [x] 审计落库：`login_failed`、`login_locked`、`rate_limited`、`login_succeeded`、`refresh_rejected`、`refresh_reused`、`refresh_replay_grace`、`forbidden` 已入 `security_audit_log`（2026-12-13：有界队列 + 批写 + Redis Stream 消费 + 分批清理 + 字段脱敏）。
 
 ### P2（可排期）
 
