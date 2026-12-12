@@ -4,7 +4,11 @@ FROM docker.elastic.co/elasticsearch/elasticsearch:8.19.0
 RUN elasticsearch-plugin install --batch https://get.infini.cloud/elasticsearch/analysis-ik/8.19.0
 
 # 单节点搜索实例由 Kubernetes Service 提供集群内访问。
-ENV xpack.security.enabled=false
+# 开启 xpack 基础认证：只校验账号密码，内部 HTTP/Transport 不启用 TLS（入口 TLS 由网关/ingress 负责）
+ENV xpack.security.enabled=true
+ENV xpack.security.http.ssl.enabled=false
+ENV xpack.security.transport.ssl.enabled=false
+ENV xpack.security.enrollment.enabled=false
 ENV discovery.type=single-node
 
 # 暴露端口
