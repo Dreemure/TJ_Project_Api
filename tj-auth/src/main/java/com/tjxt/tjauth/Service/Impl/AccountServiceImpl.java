@@ -5,6 +5,8 @@ import com.tjxt.tjauth.Config.WxMiniappProperties;
 import com.tjxt.tjauth.Constants.AuthConstants;
 import com.tjxt.tjauth.Model.Dto.WxLoginFormDTO;
 import com.tjxt.tjauth.Model.Entity.AdminSession;
+import com.tjxt.tjauth.Security.LoginCredentialContext;
+import com.tjxt.tjauth.Security.LoginUserDetails;
 import com.tjxt.tjauth.Service.WebSessionService;
 import com.tjxt.tjauth.Service.IAccountService;
 import com.tjxt.tjauth.Service.ILoginRecordService;
@@ -21,6 +23,11 @@ import com.tjxt.tjmicroservice.Client.UserGrpcClient;
 import com.tjxt.tjmicroservice.Model.Dto.User.LoginFormDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -31,7 +38,8 @@ import java.nio.charset.StandardCharsets;
  * 账号服务实现。
  * 职责：处理登录、登出、刷新 token 三大核心流程。
  * 说明：
- *   - 登录：gRPC 调 user 服务校验账号 → 签发 access/refresh token → 记录登录日志
+ *   - 登录：交给 Spring Security 的 AuthenticationManager 校验账号（内部 gRPC 调 user 服务），
+ *     通过后签发 access/refresh token → 记录登录日志
  *   - 登出：清理 refresh token 的 Redis JTI → 清除 Cookie
  *   - 刷新：校验 refresh token → 签发新的双 token
  *   - 小程序登录：微信 code2session 换手机号 → gRPC 按手机号定位账号 → 走同一套签发逻辑
@@ -57,6 +65,7 @@ public class AccountServiceImpl implements IAccountService {
 
     private final JwtIssuer jwtIssuer;
     private final UserGrpcClient userGrpcClient;
+    private final AuthenticationManager authenticationManager;
     private final ILoginRecordService loginRecordService;
     private final AuthProperties authProperties;
     private final RefreshCookieWriter refreshCookieWriter;
@@ -70,21 +79,21 @@ public class AccountServiceImpl implements IAccountService {
     @Override
     public String login(LoginFormDTO loginDTO, boolean isStaff, String dpopJkt) {
         long authenticatedAt = System.currentTimeMillis();
-        // 0. 失败锁定：同账号窗口内失败次数过多时直接 429
+        // 0. 失败锁定：同账号窗口内失败次数过多时直接 429（沿用手机号作为限流键）
         String account = loginDTO.getCellPhone();
         loginAttemptGuard.check(account);
 
-        // 1. gRPC 调用 user 服务校验账号
+        // 1. 交给 Spring Security 完成凭据校验；user 服务的失败在 provider 内统一收敛为 AuthenticationException
         LoginUserDTO detail;
         try {
-            detail = userGrpcClient.queryUserDetail(loginDTO, isStaff);
+            detail = authenticate(loginDTO, isStaff, account);
+        } catch (AuthenticationException e) {
+            loginAttemptGuard.recordFailure(account);
+            // 账号不存在 / 密码错误 / 账号禁用不给外部区分，统一提示，避免账号枚举
+            throw new BadRequestException("登录信息有误");
         } catch (RuntimeException e) {
             loginAttemptGuard.recordFailure(account);
             throw e;
-        }
-        if (detail == null) {
-            loginAttemptGuard.recordFailure(account);
-            throw new BadRequestException("登录信息有误");
         }
         loginAttemptGuard.clear(account);
 
@@ -96,12 +105,36 @@ public class AccountServiceImpl implements IAccountService {
         String loginScope = isStaff ? AuthConstants.LOGIN_SCOPE_ADMIN : AuthConstants.LOGIN_SCOPE_USER;
         String accessToken = establishSession(detail, loginScope);
 
-        // 5. 记录登录日志
+        // 5. 记录登录日志（成功审计由 AuthenticationEventListener 从认证事件输出，避免重复）
         loginRecordService.loginSuccess(loginDTO.getCellPhone(), detail.getUserId());
-        SecurityAudit.loginSucceeded(account, detail.getUserId());
 
         // 6. 返回 access token
         return accessToken;
+    }
+
+    /**
+     * 调用 AuthenticationManager 校验账号，返回 user 服务给出的登录用户。
+     *
+     * @param loginDTO 登录表单
+     * @param isStaff  是否管理端登录
+     * @param account  限流键（手机号）
+     * @return 认证通过后的登录用户
+     * @throws AuthenticationException 凭据校验失败
+     */
+    private LoginUserDTO authenticate(LoginFormDTO loginDTO, boolean isStaff, String account)
+            throws AuthenticationException {
+        // 用户名登录（历史接口）没有手机号，用用户名作为认证主体
+        String principal = StringUtils.hasText(account) ? account : loginDTO.getUsername();
+        if (!StringUtils.hasText(principal)) {
+            throw new BadCredentialsException("账号或密码不正确");
+        }
+        Authentication authentication;
+        // UserDetailsService 需要完整表单（user 服务校验密码），上下文只在本次同步调用内有效
+        try (LoginCredentialContext.Scope ignored = LoginCredentialContext.bind(loginDTO, isStaff)) {
+            authentication = authenticationManager.authenticate(
+                    UsernamePasswordAuthenticationToken.unauthenticated(principal, loginDTO.getPassword()));
+        }
+        return ((LoginUserDetails) authentication.getPrincipal()).getLoginUser();
     }
 
     // ==================== 小程序登录 ====================

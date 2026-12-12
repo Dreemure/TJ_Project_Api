@@ -119,4 +119,45 @@ Redis 缓存值同样整体加密。验证码 Redis key 使用手机号盲索引
 - Secret：`k8s/generate-security-secrets.ps1` 在 `tj-security-secret` 中写入 `TJ_ELASTICSEARCH_USERNAME=elastic` 与随机 `TJ_ELASTICSEARCH_PASSWORD`，并把密码回写 `docker/.env`，重复执行不会更换。
 - K8s：`middleware.yaml` 的 ES 注入上述环境变量；就绪探针改为 TCP（HTTP 探针会被 401 挡住）；canal-adapter 通过 `properties.security.auth: elastic:<密码>` 认证，init 检查接受 200/401。
 - 业务服务：`tj-search` 读取 `TJ_ELASTICSEARCH_USERNAME/PASSWORD`（`docker/nacos/search-service.yaml` 已提供占位）；本地直连 ES 时需自行设置这两个变量。
-- 验证状态：同一组 xpack 参数已在本地 8.11.4 镜像实测——匿名 `_cluster/health` 返回 401，`elastic:<密码>` 返回 200；8.19.0 镜像构建与 canal 联调的端到端验证，待 Docker 能访问 `docker.elastic.co` 后补做。
+- 验证状态：本地 8.11.4 镜像已验证基础行为（匿名 `_cluster/health` 返回 401，`elastic:<密码>` 返回 200）；2026-12 已构建 8.19.0 + IK 镜像并在 kind 中与 canal-adapter（经 `es-auth-proxy` 注入 Basic 认证）联调通过，`course` 索引可写、可查。
+
+## 8. 整套防护评价（2026-12 由 security-posture.md 并入）
+
+> **项目定位**：这是学习项目，不是生产系统。评价按“学习项目的合理标准”，并如实标出上生产前必须补的项。
+> 本文覆盖加固与边界；对象级授权与已知缺口见 [security-audit.md](security-audit.md)，Spring Security 实现现状见 [spring-security-impl.md](spring-security-impl.md)。
+
+### 8.1 当前状态
+
+| 项 | 状态 | 说明 |
+|:--|:--|:--|
+| 数据库独立账号 / 最小权限 | ✅ 已完成 | 每服务独立账号，见 §2 |
+| 网关与接口限流 | ✅ 已完成 | Sentinel + 登录/刷新接口限流 |
+| 内部传输 | 明文 HTTP / gRPC | 2026-11 移除 mTLS，边界见 §0，**不是待补项** |
+| 安全响应头 / CSP | ✅ 已完成 | 网关响应头 + 门户/管理端构建期注入 CSP |
+| 字段加密 + HMAC 盲索引 | ✅ 已完成 | 手机号、邮箱、QQ、地区等，见 §3 |
+| 请求签名（DPoP） | ✅ 已完成 | 网关全局强制，见 [request-signing.md](request-signing.md) |
+| 入口 HTTPS | 按部署启用 | kind 已用自签证书启用，见 [ingress-tls.md](ingress-tls.md) §1 |
+| 依赖 SCA / 日志脱敏 / 凭据吊销 | ⏸️ backlog | 生产化事项，见 8.2 |
+| 15 服务完整端到端验收 | ⚠️ 未固化 | 手工链路可走通，CI 尚未固化 |
+
+### 8.2 仍在的差距（对照常见的现代基线）
+
+| 项 | 状态 | 性质 |
+|:--|:--|:--|
+| 密钥管理（Vault/KMS）+ 自动轮换 | ❌ 落盘明文 + 手动 | 生产化，中 |
+| 凭据吊销（CRL/OCSP） | ⚠️ 短证书已做，吊销未做 | 生产化，中 |
+| 依赖漏洞扫描（SCA） | ❌ 未接入 | 工程化，中 |
+| 日志脱敏 | ⚠️ 审计已脱敏，普通日志未统一 | 中 |
+| CA 私钥加口令 / 访问审计 | ⏸️ backlog | 1 小时级 |
+| 门户会话覆盖（当前仅管理端） | ⏸️ backlog | 功能补齐 |
+| `tj-media` 文件归属字段 | ⏸️ backlog | 需迁移，见 audit §4 |
+
+**为什么整体推迟是合理的**：这些是“运维与合规”工作，不改协议、不需要设计，学到的东西有限，但一旦做了就要持续维护（轮换、告警）。学习项目把时间放在“理解原理并亲手实现协议”的 DPoP、限流、授权上收益更高。
+**但上生产前必须逐项评估**，尤其数据库凭据与密钥管理——单机环境里不是问题，多人可访问的环境里是真实风险。
+
+### 8.3 这份评价没有覆盖什么
+
+- 未做渗透测试与红蓝对抗：以上是配置与代码的静态核对，可能漏掉“配置对、实现有逻辑漏洞”的问题。
+- 未抓包验证运行时 TLS 协商（JDK 25 默认值安全，但“默认安全 ≠ 已验证”）。
+- 前端 XSS/CSRF 未逐页审查（Vue SPA，依赖框架默认行为 + 构建期 CSP）。
+- 业务逻辑漏洞（越权、竞态、金额篡改）由 [security-audit.md](security-audit.md) 的对象级复审持续跟踪，不是本文范围。

@@ -2,7 +2,7 @@
 
 本文规定本仓库 Java 模块里 Lombok 注解的选用与边界，覆盖 `@Data`、`@Getter`/`@Setter`、`@EqualsAndHashCode`，以及和它们一起出现的 `@ToString`、构造器与 `@Accessors`。适用范围：`tj-*` 模块的实体、DTO、VO 和查询参数；纯工具类不在此列。
 
-前置条件：Lombok 由 Spring Boot 4.1.1 父 POM 管理版本（[pom.xml:5-9](../pom.xml)），各模块以 `optional` 依赖引入（[tj-auth/pom.xml:52-56](../tj-auth/pom.xml)），注解处理在根 POM 的 `maven-compiler-plugin` 中注册（[pom.xml:134-156](../pom.xml)）。仓库没有 `lombok.config`，因此没有全局开关兜底，约定要靠逐类声明。
+前置条件：Lombok 由 Spring Boot 4.1.3 父 POM 管理版本（[pom.xml:5-9](../pom.xml)），各模块以 `optional` 依赖引入（[tj-auth/pom.xml:52-56](../tj-auth/pom.xml)），注解处理在根 POM 的 `maven-compiler-plugin` 中注册（[pom.xml:134-156](../pom.xml)）。仓库没有 `lombok.config`，因此没有全局开关兜底，约定要靠逐类声明。
 
 验证命令：
 

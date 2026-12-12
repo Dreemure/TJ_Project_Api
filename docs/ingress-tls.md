@@ -53,7 +53,7 @@ HTTP ──套上──> TLS ──默认只验服务器──> HTTPS（浏览�
 
 | 位置 | 现状 | 为什么 |
 | :--- | :--- | :--- |
-| [k8s/apps/ingress.yaml](../k8s/apps/ingress.yaml) | `tls:` 整段被注释，域名是 `*.localhost` | 启用 TLS 需要真实域名与证书；写死会让"克隆即部署"失败 |
+| [k8s/apps/ingress.yaml](../k8s/apps/ingress.yaml) | kind 练习集群已用自签证书启用（`tj-public-tls`，见 §6）；仓库默认配置仍保留注释 | 生产启用需要真实域名与受信任证书；默认注释保证"克隆即部署"不依赖证书 |
 | [k8s/apps/kustomization.yaml](../k8s/apps/kustomization.yaml) | `ingress.yaml` 被注释 | 入口属于可选资源，控制器不一定已装 |
 | 网关 | 监听 HTTP | Ingress 终止外部 TLS 后，集群内这一跳不经过外网 |
 | docker compose | 无 TLS 终结，纯 HTTP | 练习环境；需要时见 §7 的 Caddy 方案 |
@@ -181,7 +181,7 @@ openssl x509 -req -in ingress.csr -CA tls-ca.crt -CAkey tls-ca.key \
 
 ### 4.1 `ingress.yaml`：域名 + `tls` 段
 
-把 `api/portal/admin/mp-api.localhost` 换成真实域名，并取消 `spec.tls` 的注释：
+把 `api/portal/admin/mp-api.localhost` 换成真实域名；`spec.tls` 在 kind 练习集群已启用（见 §1 现状表），仓库默认仍是注释状态，启用时取消注释：
 
 ```yaml
 spec:

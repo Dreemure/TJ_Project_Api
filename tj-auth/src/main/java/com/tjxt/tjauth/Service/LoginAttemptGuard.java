@@ -55,7 +55,6 @@ public class LoginAttemptGuard {
         }
         try {
             Long count = stringRedisTemplate.opsForValue().increment(key(account));
-            SecurityAudit.loginFailed(account);
             if (count != null && count == 1L) {
                 stringRedisTemplate.expire(key(account),
                         authProperties.getLoginLimit().getFailWindowSeconds(), TimeUnit.SECONDS);

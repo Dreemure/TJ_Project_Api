@@ -74,9 +74,9 @@ java -jar tj-gateway/target/tj-gateway-0.0.1-SNAPSHOT.jar     # 就跑在 GraalV
 
 | 项 | 状态 |
 | :--- | :--- |
-| `native-maven-plugin` | ✅ **已在根 `pom.xml` 声明**（L112-113），版本由 Spring Boot 4.1.1 parent 管理 |
+| `native-maven-plugin` | ✅ **已在根 `pom.xml` 声明**（L112-113），版本由 Spring Boot 4.1.3 parent 管理 |
 | `graalvm-reachability-metadata` | ✅ 本地仓库有多个版本（含 1.1.8），说明依赖已配置 |
-| Spring Boot 版本 | ✅ 4.1.1，对 native image 有第一方支持（AOT 引擎成熟） |
+| Spring Boot 版本 | ✅ 4.1.3，对 native image 有第一方支持（AOT 引擎成熟） |
 
 ### 还缺的
 

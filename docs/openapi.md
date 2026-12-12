@@ -10,7 +10,7 @@
 
 `QUERY` 是一种可以携带请求体的 HTTP 方法，适合用 JSON 传递多选条件、区间和排序规则。按 HTTP 语义，调用方只请求读取结果，重试同一请求不会重复产生业务写入。简单筛选仍可用 `GET /search/v2/courses/portal?keyword=Java`。 [RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)
 
-项目当前的 Spring Boot 4.1.1 默认使用 Spring Framework 7.0.9。原生的 `@RequestMapping(method = RequestMethod.QUERY)` 从 Spring Framework 7.1 开始支持，Spring Boot 4.2 已包含它。下面是以后新增课程筛选时的请求示意，接口尚未发布。 [项目 POM](../pom.xml#L7) · [Boot 4.1.1 依赖版本](https://github.com/spring-projects/spring-boot/releases/tag/v4.1.1) · [Boot 4.2 依赖版本](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes#dependency-upgrades) · [Spring Framework QUERY 用法](https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-7.1-Release-Notes#http-query-support)
+项目当前的 Spring Boot 4.1.3 默认使用 Spring Framework 7.0.11。原生的 `@RequestMapping(method = RequestMethod.QUERY)` 从 Spring Framework 7.1 开始支持，Spring Boot 4.2 已包含它。下面是以后新增课程筛选时的请求示意，接口尚未发布。 [项目 POM](../pom.xml#L7) · [Boot 4.1.3 依赖版本](https://github.com/spring-projects/spring-boot/releases/tag/v4.1.3) · [Boot 4.2 依赖版本](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes#dependency-upgrades) · [Spring Framework QUERY 用法](https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-7.1-Release-Notes#http-query-support)
 
 ~~~powershell
 '{"keyword":"Java","categoryIds":[101,102],"pageNo":1,"pageSize":20}' |

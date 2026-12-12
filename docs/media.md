@@ -1,6 +1,6 @@
 # 媒资模块说明（tj-media：阿里云 OSS V2 + VOD V2）
 
-> 项目：`TJ_Project_Api`（Spring Boot 4.1.1 + Spring Cloud 2025.1.3 + Java 25）
+> 项目：`TJ_Project_Api`（Spring Boot 4.1.3 + Spring Cloud 2025.1.3 + Java 25）
 > 方言：`media-service`，HTTP `10017` / gRPC `11017`，库 `tj_media`，包 `com.tjxt.tjmedia`
 > 本文说明"文件与视频怎么存、播放地址怎么给前端、配置写在哪里"。
 

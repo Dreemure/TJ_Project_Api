@@ -1,6 +1,6 @@
 # 认证与鉴权说明（gateway / auth / microservice-sdk）
 
-> 项目：`TJ_Project_Api`（Spring Boot 4.1.1 + Spring Cloud 2025.1.3 + Spring Security 7.1 + Java 25）
+> 项目：`TJ_Project_Api`（Spring Boot 4.1.3 + Spring Cloud 2025.1.3 + Spring Security 7.1 + Java 25）
 > 统一包名前缀：`com.tjxt.*`
 > 本文说明"请求是怎么被认证与鉴权的、配置写在哪里、出问题怎么查"，与代码注释互为补充。
 
@@ -261,7 +261,7 @@ mvn -pl tj-common,tj-microservice-sdk,tj-gateway,tj-auth test
 
 | 测试类                                  | 覆盖内容                                                                        |
 | --------------------------------------- | ------------------------------------------------------------------------------- |
-| `tj-auth` `JwtTokenFlowTest`            | 签发→公钥验签往返、`type` 声明、过期=40101、refresh 不可当 access、refresh 流程 |
+| `tj-auth` `JwtKeyIdTest` / `JwtIssuerReuseTest` / `SpringSecurityAuthenticationTest` | `kid` 派生、refresh 重放与 30s 宽限、`AuthenticationManager` 登录链路（成功/失败/锁定） |
 | `tj-gateway` `JwtTokenVerifierTest`     | 合法/过期/篡改/issuer 不符/公钥未就绪/refresh 误用/角色映射                     |
 | `tj-gateway` `ExcludePathMatcherTest`   | 白名单两种写法、方法限定、空白配置                                              |
 | `tj-gateway` `PrivilegeRuleMatcherTest` | 权限表 JSON 解析、方法+路径匹配、路由前缀双候选、未配置权限即放行               |
