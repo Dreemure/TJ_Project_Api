@@ -335,7 +335,7 @@ class AliMediaStorageTest {
                 """;
         Object address = decode.invoke(storage, base64(addressJson),
                 "点播上传地址解析失败");
-        Method text = AliMediaStorage.class.getDeclaredMethod("text", com.fasterxml.jackson.databind.JsonNode.class, String.class);
+        Method text = AliMediaStorage.class.getDeclaredMethod("text", com.alibaba.fastjson2.JSONObject.class, String.class);
         text.setAccessible(true);
         assertEquals("oss-cn-shanghai.aliyuncs.com", text.invoke(storage, address, "Endpoint"));
         assertEquals("vod-bucket", text.invoke(storage, address, "Bucket"));

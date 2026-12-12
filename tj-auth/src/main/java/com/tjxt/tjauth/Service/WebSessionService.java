@@ -1,6 +1,5 @@
 package com.tjxt.tjauth.Service;
 
-import cn.hutool.json.JSONUtil;
 import com.tjxt.tjauth.Config.AuthProperties;
 import com.tjxt.tjauth.Model.Entity.AdminSession;
 import com.tjxt.tjauth.Model.Vo.AdminSessionVO;
@@ -138,7 +137,8 @@ public class WebSessionService {
                 continue;
             }
             try {
-                AdminSession session = JSONUtil.toBean(json, AdminSession.class);
+                AdminSession session = JsonUtils.toBean(json, AdminSession.class);
+                // 原实现（hutool）：AdminSession session = JSONUtil.toBean(json, AdminSession.class);
                 if (session.getCreatedAt() > cutoff && session.getExpiresAt() > System.currentTimeMillis()) {
                     result.add(toVO(session, sessionId.equals(currentSessionId)));
                 }
@@ -202,7 +202,8 @@ public class WebSessionService {
             return null;
         }
         try {
-            return JSONUtil.toBean(json, AdminSession.class);
+            return JsonUtils.toBean(json, AdminSession.class);
+            // 原实现（hutool）：return JSONUtil.toBean(json, AdminSession.class);
         } catch (Exception e) {
             log.warn("管理端会话数据解析失败，sessionId={}", sessionId, e);
             return null;

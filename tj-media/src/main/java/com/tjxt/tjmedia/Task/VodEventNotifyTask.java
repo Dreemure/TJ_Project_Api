@@ -1,12 +1,12 @@
 package com.tjxt.tjmedia.Task;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.aliyun.mns.client.CloudAccount;
 import com.aliyun.mns.client.CloudQueue;
 import com.aliyun.mns.client.MNSClient;
 import com.aliyun.mns.common.ServiceException;
 import com.aliyun.mns.model.Message;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tjxt.tjcommon.Utils.CollUtils;
 import com.tjxt.tjcommon.Utils.StringUtils;
 import com.tjxt.tjmedia.Config.AliProperties;
@@ -48,7 +48,7 @@ public class VodEventNotifyTask {
 
     private final IMediaStorage mediaStorage;
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    // 原实现（Jackson）：private final ObjectMapper objectMapper = new ObjectMapper();
 
     /* MNS 队列引用，懒加载；未配置 MNS 时保持为 null */
     private volatile CloudQueue queue;
@@ -107,9 +107,13 @@ public class VodEventNotifyTask {
     private void handleMessage(CloudQueue mq, Message message, AliProperties.MnsProperties mns) {
         try {
             // 1.解析事件类型与视频标识
-            JsonNode node = objectMapper.readTree(message.getMessageBodyAsRawString());
-            String eventType = node.path(FIELD_EVENT_TYPE).asText(null);
-            String videoId = node.path(FIELD_VIDEO_ID).asText(null);
+            JSONObject node = JSON.parseObject(message.getMessageBodyAsRawString());
+            String eventType = node.getString(FIELD_EVENT_TYPE);
+            String videoId = node.getString(FIELD_VIDEO_ID);
+            // 原实现（Jackson）：
+            // JsonNode node = objectMapper.readTree(message.getMessageBodyAsRawString());
+            // String eventType = node.path(FIELD_EVENT_TYPE).asText(null);
+            // String videoId = node.path(FIELD_VIDEO_ID).asText(null);
             boolean interested = CollUtils.isNotEmpty(mns.getEventTypes())
                     && mns.getEventTypes().contains(eventType);
             if (StringUtils.isBlank(videoId) || !interested) {

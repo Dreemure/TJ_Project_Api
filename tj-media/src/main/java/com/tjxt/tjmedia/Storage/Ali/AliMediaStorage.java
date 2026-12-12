@@ -7,8 +7,8 @@ import com.aliyun.sdk.service.oss2.signer.SignerV1;
 import com.aliyun.sdk.service.oss2.transport.BinaryData;
 import com.aliyun.sdk.service.vod20170321.AsyncClient;
 import com.aliyun.sdk.service.vod20170321.models.*;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.tjxt.tjcommon.Exceptions.CommonException;
 import com.tjxt.tjcommon.Utils.AssertUtils;
 import com.tjxt.tjcommon.Utils.CollUtils;
@@ -55,7 +55,7 @@ public class AliMediaStorage implements IMediaStorage {
 
     private final AsyncClient vodClient;
     private final AliProperties properties;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    // 原实现（Jackson）：private final ObjectMapper objectMapper = new ObjectMapper();
 
     /**
      * videoId → 点播返回的完整播放地址（可能自带 auth_key）。
@@ -189,7 +189,7 @@ public class AliMediaStorage implements IMediaStorage {
             result.setRequestId(body.getRequestId());
 
             // 2.解析上传地址（OSS 桶、Endpoint、对象名）
-            JsonNode uploadAddress = decodeBase64Json(body.getUploadAddress(), UPLOAD_ADDRESS_IS_NULL);
+            JSONObject uploadAddress = decodeBase64Json(body.getUploadAddress(), UPLOAD_ADDRESS_IS_NULL);
             String endpoint = text(uploadAddress, "Endpoint");
             String bucket = text(uploadAddress, "Bucket");
             String objectKey = text(uploadAddress, "FileName");
@@ -198,7 +198,7 @@ public class AliMediaStorage implements IMediaStorage {
             AssertUtils.isNotBlank(objectKey, UPLOAD_ADDRESS_IS_NULL);
 
             // 3.解析上传凭证（临时 AccessKey + STS Token）
-            JsonNode uploadAuth = decodeBase64Json(body.getUploadAuth(), UPLOAD_AUTH_IS_NULL);
+            JSONObject uploadAuth = decodeBase64Json(body.getUploadAuth(), UPLOAD_AUTH_IS_NULL);
             String accessKeyId = text(uploadAuth, "AccessKeyId");
             String accessKeySecret = text(uploadAuth, "AccessKeySecret");
             String securityToken = text(uploadAuth, "SecurityToken");
@@ -401,16 +401,26 @@ public class AliMediaStorage implements IMediaStorage {
     /**
      * 解析点播返回的 Base64 编码的 JSON 信息。
      */
-    private JsonNode decodeBase64Json(String base64, String errorMessage) throws Exception {
+    private JSONObject decodeBase64Json(String base64, String errorMessage) {
         AssertUtils.isNotBlank(base64, errorMessage);
         byte[] decoded = Base64.getDecoder().decode(base64);
-        return objectMapper.readTree(new String(decoded, StandardCharsets.UTF_8));
+        return JSON.parseObject(new String(decoded, StandardCharsets.UTF_8));
     }
+    // 原实现（Jackson）：
+    // private JsonNode decodeBase64Json(String base64, String errorMessage) throws Exception {
+    //     AssertUtils.isNotBlank(base64, errorMessage);
+    //     byte[] decoded = Base64.getDecoder().decode(base64);
+    //     return objectMapper.readTree(new String(decoded, StandardCharsets.UTF_8));
+    // }
 
-    private String text(JsonNode node, String field) {
-        JsonNode value = node.get(field);
-        return value == null || value.isNull() ? null : value.asText();
+    private String text(JSONObject node, String field) {
+        return node == null ? null : node.getString(field);
     }
+    // 原实现（Jackson）：
+    // private String text(JsonNode node, String field) {
+    //     JsonNode value = node.get(field);
+    //     return value == null || value.isNull() ? null : value.asText();
+    // }
 
     /**
      * 封面优先取播放信息里的封面，其次取媒资封面，最后取截图。
