@@ -91,7 +91,7 @@ class PrivilegeRuleMatcherTest {
         assertFalse(rule("GET:/a", 1L, 2L).allows(3L));
         assertFalse(rule("GET:/a", 1L, 2L).allows(null));
         // 未配置角色：登录即可
-        assertTrue(new PrivilegeRule("GET:/b", HttpMethod.GET, "/b", Set.of(), false).allows(null));
+        assertFalse(new PrivilegeRule("GET:/b", HttpMethod.GET, "/b", Set.of(), false).allows(null));
     }
 
     // ==================== 测试辅助 ====================
