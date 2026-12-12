@@ -475,3 +475,33 @@ Copy-Item "$backup\gateway-jwt-public.pre.pem"  docker\keys\gateway-jwt-public.p
 - [Kubernetes 部署与 Secret 创建](kubernetes-deployment.md)
 - [Spring Security 实现中的轮换边界](spring-security-impl.md)
 - [scripts/rotate-jwt-keys.ps1](../scripts/rotate-jwt-keys.ps1)
+
+
+## 9. 集群双钥换钥演练记录（2026-12-13，kind）
+
+在 kind 集群上完成一次"新钥上线、旧钥并行"的演练，验证 JWKS 同时发布两把钥匙、auth/gateway 滚动重启后仍可用。
+
+### 9.1 步骤
+
+1. 备份：`kubectl -n tj get secret gateway-signing-key -o json > secret-backup.json`，并导出 `old-private.pem` / `old-public.pem`。
+2. 生成新钥：`powershell -File scripts/rotate-jwt-keys.ps1 -OutDir <dir> -Force`（jwt-private.pem / jwt-public.pem）。
+3. 更新签名 Secret：`kubectl -n tj create secret generic gateway-signing-key --from-file=private_key.pem=... --from-file=public_key.pem=... --dry-run=client -o yaml | kubectl apply -f -`。
+4. 旧公钥单独 Secret：`gateway-old-public-key`（`public_key.pem`），挂载到 auth 的 `/run/secrets/gateway-old-key`。
+5. 给 auth 增加 `SPRING_APPLICATION_JSON={"tj":{"auth":{"jwt":{"previousPublicKeyPath":"file:/run/secrets/gateway-old-key/public_key.pem"}}}}`，滚动重启 auth。
+6. 滚动重启 gateway（触发 JWKS 刷新）。
+
+### 9.2 验证证据
+
+- `curl http://127.0.0.1:10011/v2/jwks` 返回 **2 个 key**（新钥 `2YkK...` + 旧钥），`kty` 计数 = 2。
+- `auth-service`、`gateway-service` pod 均 `1/1 Running`，rollout 成功。
+- 旧 token 的端到端验收未做（登录需要 DPoP proof，演练脚本未接）；由 `JwtTokenVerifierTest#verifyWithPreviousKey` 与 auth `JwtIssuer` 双钥单测覆盖。
+
+### 9.3 回滚
+
+1. `kubectl apply -f secret-backup.json` 恢复 `gateway-signing-key`。
+2. 移除 auth deployment 上的 `SPRING_APPLICATION_JSON` 与 `gateway-old-key` 挂载，滚动重启。
+3. 删除 `gateway-old-public-key` Secret。
+
+### 9.4 清理窗口
+
+观察一个 access token TTL（30 分钟）+ refresh TTL 窗口后，再删除旧公钥挂载与 Secret；期间保持双钥可验签。
