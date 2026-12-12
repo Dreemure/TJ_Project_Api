@@ -3,6 +3,7 @@ package com.tjxt.tjauth.Filter;
 import com.alibaba.fastjson2.JSON;
 import com.tjxt.tjauth.Config.AuthProperties;
 import com.tjxt.tjauth.Service.RefreshRateLimiter;
+import com.tjxt.tjcommon.Constants.AuthConstants;
 import com.tjxt.tjcommon.Model.Response.R;
 import com.tjxt.tjcommon.Security.SecurityAudit;
 import jakarta.servlet.FilterChain;
@@ -62,12 +63,16 @@ public class RefreshRateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         var limit = authProperties.getRefreshLimit();
+        String clientIp = clientIp(request);
+        if (!rateLimiter.allow(IP_PREFIX + clientIp, limit.getIpLimit(), limit.getWindowSeconds())) {
+            SecurityAudit.rateLimited("refresh", clientIp, limit.getIpLimit());
+            writeTooManyRequests(response, limit.getWindowSeconds());
+            return;
+        }
         String cookieKey = cookieKey(request);
-        boolean allowed = rateLimiter.allow(IP_PREFIX + clientIp(request), limit.getIpLimit(), limit.getWindowSeconds())
-                && (cookieKey == null
-                || rateLimiter.allow(cookieKey, limit.getCookieLimit(), limit.getWindowSeconds()));
-        if (!allowed) {
-            SecurityAudit.rateLimited("refresh", clientIp(request), limit.getIpLimit());
+        if (cookieKey != null
+                && !rateLimiter.allow(cookieKey, limit.getCookieLimit(), limit.getWindowSeconds())) {
+            SecurityAudit.rateLimited("refresh", clientIp, limit.getCookieLimit());
             writeTooManyRequests(response, limit.getWindowSeconds());
             return;
         }
@@ -94,10 +99,14 @@ public class RefreshRateLimitFilter extends OncePerRequestFilter {
     }
 
     /**
-     * 取客户端 IP：优先 X-Forwarded-For 首段，否则 remoteAddr。
-     * <p>该头在网关未覆盖前可被客户端伪造，IP 维度只作粗粒度限流，主要约束是 Cookie 维度。
+     * 取客户端 IP：优先网关注入的 x-client-ip，其次 X-Forwarded-For 首段，最后 remoteAddr。
+     * <p>直连 auth 时 XFF 可被客户端伪造，IP 维度只作粗粒度限流，主要约束是 Cookie 维度。
      */
     private String clientIp(HttpServletRequest request) {
+        String clientIp = request.getHeader(AuthConstants.CLIENT_IP_HEADER);
+        if (clientIp != null && !clientIp.isBlank()) {
+            return clientIp.trim();
+        }
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded != null && !forwarded.isBlank()) {
             return forwarded.split(",")[0].trim();

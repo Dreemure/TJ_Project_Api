@@ -68,9 +68,9 @@ auth-service: AccountServiceImpl
 
 > `refresh token` 不能被当作 access token 使用：令牌里带 `tokenType` 声明，网关与 auth 服务都会校验。
 >
-> 刷新端点按 IP 与 `refresh` Cookie 双维度限流（默认 60 秒 / 60 次 / 12 次），超限返回 `429` 与 `Retry-After` 响应头。
+> 刷新端点按 IP 与 `refresh` Cookie 双维度限流（默认 60 秒 / 60 次 / 12 次），超限返回 HTTP `429` 与 `Retry-After` 响应头。IP 优先取网关注入的 `x-client-ip`，缺失时回落 `X-Forwarded-For` 首段 / `remoteAddr`。
 >
-> 登录端点另有两层：IP 每分钟 30 次；同账号 5 分钟内失败 5 次后临时锁定（`429`）。
+> 登录端点另有两层：IP 每分钟 30 次（超限由过滤器直接返回 HTTP `429`）；同账号 5 分钟内失败 5 次后临时锁定——锁定由业务异常返回，受统一响应封装影响是 **HTTP 200 + body `code:429`**，不是 HTTP 429。
 
 ---
 

@@ -26,7 +26,7 @@
 | 网关路径级 | 权限表（20 秒刷新、3 秒超时、故障用旧快照）按 `roleId` 匹配；**没有规则** = 登录即可，**规则存在但角色集为空** = 拒绝；`sensitive-paths` 兜底，不满足写 `forbidden` 审计 | `PrivilegeAuthorizationManager.java:49-93`；`tj-gateway/src/main/resources/application.yaml:164-204`；[security-audit.md](security-audit.md) §4 |
 | 服务方法级 | 64 处 `@PreAuthorize`，覆盖 10 个模块（auth 23、message 8、user 7、trade 6、course/promotion 各 4，media/data/exam/learning 各 3）；SDK 自动配置默认链 | 见 §2.2；`UserContextAutoConfiguration.java:71-108` |
 | 对象级 | `OwnerGuard`（trade 订单归属）、`CourseAccessGuard`（课程/章节/课时，区分草稿/发布态）；learning、exam 为内联 `userId` 校验 | `OwnerGuard.java:28-42`；`CourseAccessGuard.java:63-157` |
-| 例外 | pay-service 不依赖 SDK、无方法级安全，只靠网关 `sensitive-paths` | `tj-pay/pay-service/pom.xml:139-160`；`tj-gateway/src/main/resources/application.yaml:171-204` |
+| 例外 | pay-service 不依赖 SDK、无方法级安全；Boot 4 默认链会拦全部请求，已改为显式 `permitAll` 放行（2026-12-12 实测） | `tj-pay/pay-service/pom.xml:139-160`；`tj-pay/pay-service/src/main/java/com/tjxt/payservice/Config/PaySecurityConfig.java`；`tj-gateway/src/main/resources/application.yaml:171-204` |
 
 ### 1.3 会话与令牌
 
@@ -34,7 +34,7 @@
 | --- | --- | --- |
 | 有效期 | access 30 分钟；refresh 7 天（rememberMe 7 天只决定 Cookie `maxAge`）；refresh JTI 在 Redis TTL 7 天 | `JwtIssuer.java:131-215`；`tj-auth/src/main/resources/application.yaml` token 段 |
 | 轮换 | 原子消费旧 JTI（`SETNX`）；会话按 userId 维护、`touch` 续期；改密撤销会话 | `JwtIssuer.java:314-322`；`WebSessionService.java:45-105` |
-| 重放与宽限 | 复用已消费 JTI → 撤销全部会话；30 秒宽限期内重放返回同一对 token | `JwtIssuer.java:330-348`；`AccountServiceImpl.java:237-258` |
+| 重放与宽限 | 复用已消费 JTI → 撤销**当前会话**（另一会话不受影响）；30 秒宽限期内重放返回同一对 token；超过 30 秒只拒绝、不撤销 | `JwtIssuer.java:330-348`；`AccountServiceImpl.java:237-258` |
 | 管理端服务端会话 | 7 天固定过期（`touch` 不延长），每请求校验 `sessionId` 与撤销时间 | `WebSessionService.java:74-105`；`WebSessionVerifier.java:32-49` |
 
 ### 1.4 限流与审计
@@ -56,10 +56,10 @@
 | DPoP 全局强制 | `DpopFilter.java:60-142` | 在网关统一拒绝，业务无感 |
 | 白名单枚举 | `ExcludePathMatcher.java:50-69`；`GatewaySecurityConfig.java:83-89` | 默认拒绝，白名单显式列出 |
 | 路径级鉴权 + 敏感路径兜底 | `PrivilegeAuthorizationManager.java:70-93` | 权限表缺失时敏感路径仍要求角色 |
-| refresh 轮换、重放撤销、宽限复用 | `JwtIssuer.java:314-348`；`AccountServiceImpl.java:237-258` | 重放会踢掉该用户全部会话 |
+| refresh 轮换、重放撤销、宽限复用 | `JwtIssuer.java:314-348`；`AccountServiceImpl.java:237-258` | 重放会踢掉当前会话（另一会话仍有效） |
 | 登录/刷新限流与失败锁定 | `LoginRateLimitFilter.java:63-91`；`LoginAttemptGuard.java:52-66` | Redis 异常时放行，属可用性取舍 |
 | 对象级（现有覆盖） | `OwnerGuard.java`；`CourseAccessGuard.java` | 仅 trade/course 有专门 Guard |
-| 自动化测试 | 见下方「本次验证」 | 36 个测试类、164 个用例全绿 |
+| 自动化测试 | 见下方「本次验证」 | 36 个测试类、164 个用例全绿（另：pay-service 10 例，见 §2.3⑤） |
 
 **本次验证**：在 23:30 的 HEAD 工作树上跑 `mvn -pl tj-common,tj-microservice-sdk,tj-gateway,tj-auth test`（Maven 3.9.16 / JDK 25）→ BUILD SUCCESS，exit code 0。测试类/用例：tj-common 11/61、tj-microservice-sdk 4/8、tj-gateway 11/55、tj-auth 10/40，合计 36/164，0 失败 0 错误。此后 `tj-auth`/`tj-user` 出现未提交改动，本结果不代表工作区最新代码；另外 `target/surefire-reports` 里有已删除 mTLS 用例的历史残留报告，统计时必须按 mtime 过滤。
 
@@ -92,9 +92,15 @@ HEAD 上无 `AuthenticationEventPublisher`，审计靠 12 处手工调用 `Secur
 
 角色只有 `ROLE_*`（`RoleUtils.resolve`），网关按 `roleId` 集合匹配 `PrivilegeRule`，业务侧用 `hasRole('STAFF')` 一类表达式。没有「资源:动作」权限码，无法表达同角色在不同资源上的差异；`security-audit.md` §4 已记录该结构限制。→ P1。
 
-**⑤ pay-service 无方法级安全**
+**⑤ pay-service 安全链：已定性（2026-12-12 实测，改为显式放行）**
 
-`tj-pay/pay-service/pom.xml:139-160` 引了 `spring-boot-starter-security`，但不依赖 tj-microservice-sdk；模块内无 `SecurityFilterChain`、无 `@PreAuthorize`、无 `UserContextFilter`。网关 `sensitive-paths` 只覆盖 `/v2/pay-channels` 的写操作，`/v2/orders` 等仅要求登录（范围与限制见 [security-audit.md](security-audit.md) §4）。`docker/nacos/pay-service.yaml:30-37` 配了 `tj.auth.exclude-path`，但 pay-service 没有代码读取该键，属无效配置。Spring Boot 4.1 默认安全链是否拦截全部端点**未实测**。→ P0（先定性，再决定补链还是显式放行）。
+`tj-pay/pay-service/pom.xml:139-160` 引了 `spring-boot-starter-security`，但不依赖 tj-microservice-sdk；模块内无 `@PreAuthorize`、无 `UserContextFilter`。**实测结论：Boot 4.1.3（Spring Security 7.1.3）只有 starter、无自定义链时会拦截全部请求**——自动配置 `ServletWebSecurityAutoConfiguration` 注册的默认链是 `anyRequest().authenticated()` + `formLogin` + `httpBasic`（`SecurityFilterChainConfiguration#defaultSecurityFilterChain`，`@ConditionalOnDefaultServletWebSecurity`），匿名 `GET /v2/pay-channels/list` 返回 `401` 且带 `WWW-Authenticate: Basic realm="Realm", charset="UTF-8"`；同一路径带 `Accept: text/html` 时则由 formLogin 入口点 `302` 到 `/login`；同时 `UserDetailsServiceAutoConfiguration` 生成并打印 `Using generated security password: <uuid>`（`InMemoryUserDetailsManager`），即 pay-service 此前无法被网关正常调用。
+
+修复：新增 `tj-pay/pay-service/src/main/java/com/tjxt/payservice/Config/PaySecurityConfig.java`，显式 `SecurityFilterChain`——`csrf`/`httpBasic`/`formLogin`/`logout` 关闭、`sessionManagement(STATELESS)`、`anyRequest().permitAll()`；注释写明理由：身份由网关 JWT 保证、服务仅 ClusterIP、回调按签名校验，服务内再拦无额外安全增益；若日后做用户级鉴权，须先解决 `user-info` 头的信任边界（服务网内可伪造），不能只引 SDK。这与 §3「入口单向 HTTPS、应用层身份由 DPoP + user-info 头承担」一致。
+
+验证：`mvnw -pl :pay-service -am test` → pay-service 10 例全绿（4 个安全探针：`PayServiceDefaultSecurityChainTest` 断言匿名 API 401+Basic、浏览器请求 302 到 `/login`；`PaySecurityConfigTest` 断言放行后 200/405；另 6 例为既有用例），BUILD SUCCESS；探针日志见 2026-12-12 运行记录。
+
+网关 `sensitive-paths` 仍只覆盖 `/v2/pay-channels` 的写操作，`/v2/orders` 等仅要求登录（范围与限制见 [security-audit.md](security-audit.md) §4）。`docker/nacos/pay-service.yaml:30-37` 配了 `tj.auth.exclude-path`，但 pay-service 没有代码读取该键，属无效配置。→ 已从 P0 降级；剩余是网关上写路径覆盖评估（§4 P1）。
 
 **⑥ 审计日志未落库 / 无告警**
 
@@ -112,7 +118,9 @@ HEAD 上无 `AuthenticationEventPublisher`，审计靠 12 处手工调用 `Secur
 | `LoginAttemptGuard.java`（修改） | 移除手工 `loginFailed`，失败审计交给事件监听器；`login_locked` 仍在此处 |
 | `tj-user/src/main/java/com/tjxt/tjuser/Config/UserConfig.java`（修改） | `DelegatingPasswordEncoder` + `setDefaultPasswordEncoderForMatches(new BCryptPasswordEncoder())`，新密码写 `{bcrypt}` |
 
-验证结果（2026-12-12 23:37，工作区）：`mvnw -pl tj-auth,tj-user,tj-gateway -am test` → common 61、sdk 8、auth 60（新增 20）、gateway 55、user 11（新增 6），BUILD SUCCESS。仍缺：登录成功后的 rehash 回写、gRPC 异常分支的失败审计、`pay-service` 安全链定性。
+验证结果（2026-12-12 23:37，工作区）：`mvnw -pl tj-auth,tj-user,tj-gateway -am test` → common 61、sdk 8、auth 60（新增 20）、gateway 55、user 11（新增 6），BUILD SUCCESS。仍缺：登录成功后的 rehash 回写、gRPC 异常分支的失败审计。
+
+> 2026-12-12 23:51 审计对齐补充：`AuthenticationConfig` 为 `InternalAuthenticationServiceException` 增加 `AuthenticationFailureServiceExceptionEvent` 映射。Spring Security 7 的 `DefaultAuthenticationEventPublisher` 按异常类型（含父类）查表，`InternalAuthenticationServiceException`（`DaoAuthenticationProvider` 包装 UserDetailsService/gRPC 异常的产物）及其父类默认无映射，失败事件会被静默丢弃；补映射后仍由 `AuthenticationEventListener` 唯一输出 `login_failed`，service 层不重复记账。新增 `AuthenticationAuditAlignmentTest` 7 例（成功、密码错、账号不存在、验证码成功/失败、gRPC 返回 null、gRPC 抛异常、锁定），`-pl tj-auth -am test` → auth 67，BUILD SUCCESS。
 
 ## 3. 运维边界
 
@@ -130,16 +138,17 @@ HEAD 上无 `AuthenticationEventPublisher`，审计靠 12 处手工调用 `Secur
 
 ### P0（阻塞上线）
 
-- [ ] **pay-service 安全链定性**：实测 `GET /v2/pay-channels` 等端点，确认默认链是否已拦截；若未拦截，补 `SecurityFilterChain` + SDK 依赖，否则在文档中明确「仅网关保护」并让网关规则覆盖全部写路径。现状：未验证。
+- [x] **pay-service 安全链定性**（2026-12-12 已实测）：Boot 4.1.3 默认链拦截全部请求（API 请求匿名 401 + `WWW-Authenticate: Basic realm="Realm"`，浏览器请求 302 到 `/login`，并生成随机密码 `Using generated security password: ...`）；已改为显式 `permitAll` 链并加探针测试（见 §2.3⑤）。剩余：网关 `sensitive-paths` 是否覆盖全部写路径。
 - [ ] **生产密钥与证书复核**：确认 Secret 不是仓库默认密钥，`allow-default-key=false` 生效；门户/管理端/小程序域名的证书链有效（kind 自签不可用于线上）。
 - [ ] **真实 Redis 联调**：refresh 重放撤销、30 秒宽限复用、失败 5 次/300 秒锁定、限流阈值，按 §1.3/§1.4 的数字逐项验一遍。
 
 ### P1（上线前尽量完成）
 
-- [x] 完成并验证 AuthenticationManager/`DaoAuthenticationProvider` 迁移：**已提交 `395d072`**，auth 60 个测试（新增 20）覆盖成功/密码错/账号不存在/账号禁用/会话建立；gRPC 异常分支暂未单独建用例。
+- [x] 完成并验证 AuthenticationManager/`DaoAuthenticationProvider` 迁移：**已提交 `395d072`**，auth 60 个测试（新增 20）覆盖成功/密码错/账号不存在/账号禁用/会话建立；gRPC 异常分支已由 `AuthenticationAuditAlignmentTest` 覆盖（见 §2.4 补充）。
 - [x] 完成密码编码器兼容：**已提交 `395d072`**（`LegacyPasswordEncoder` + tj-user 的 `DelegatingPasswordEncoder`，见 §2.4）；仍缺登录成功 rehash 回写 `{bcrypt}`。
-- [ ] 完成 `AuthenticationEventPublisher` 审计对齐：核对 `login_locked`、`rate_limited`、`refresh_*` 不被事件覆盖、失败审计不重复；补 gRPC 异常分支。
+- [x] 完成 `AuthenticationEventPublisher` 审计对齐：`login_locked` 仅 `LoginAttemptGuard` 输出，`login_failed` 仅 `AuthenticationEventListener` 输出；`rate_limited`/`refresh_*` 仍由过滤器与服务手工记，无事件覆盖、无重复；gRPC 包装异常通过 `AuthenticationConfig` 的异常映射进入监听器（2026-12-12，`AuthenticationAuditAlignmentTest` 7 例）。
 - [ ] 权限码模型：`ROLE_*` 之外补「资源:动作」，网关规则与 `@PreAuthorize` 同步迁移。
+- [ ] 网关写路径覆盖：`sensitive-paths` 目前只收紧 `/pay/v2/pay-channels` 的 `POST/PUT`，需评估 `/v2/orders`、退款等写接口是否也应收紧到员工角色（当前仅要求登录）。
 - [ ] 审计落库：至少 `login_failed`、`refresh_reused`、`forbidden` 三类入表，定义保留期与脱敏字段。
 
 ### P2（可排期）

@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 登录失败锁定：同一账号在窗口内失败达到阈值后临时拒绝登录。
  * <p>Redis 不可用时放行，避免限流器变成可用性单点；计数键只存账号哈希。</p>
+ * <p>{@code login_locked} 的唯一输出点：认证监听器只记 {@code login_failed}，锁定请求在认证前返回，两者不会重复。</p>
  */
 @Slf4j
 @Component

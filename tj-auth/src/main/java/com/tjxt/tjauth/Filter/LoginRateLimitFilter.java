@@ -3,6 +3,7 @@ package com.tjxt.tjauth.Filter;
 import com.alibaba.fastjson2.JSON;
 import com.tjxt.tjauth.Config.AuthProperties;
 import com.tjxt.tjauth.Service.RefreshRateLimiter;
+import com.tjxt.tjcommon.Constants.AuthConstants;
 import com.tjxt.tjcommon.Model.Response.R;
 import com.tjxt.tjcommon.Security.SecurityAudit;
 import jakarta.servlet.FilterChain;
@@ -71,7 +72,15 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
      * 取客户端 IP：优先 X-Forwarded-For 首段，否则 remoteAddr。
      * <p>该头在网关未覆盖前可被客户端伪造，只作粗粒度限流。</p>
      */
+    /**
+     * 取客户端 IP：优先网关注入的 x-client-ip，其次 X-Forwarded-For 首段，最后 remoteAddr。
+     * <p>直连 auth 时 XFF 可被客户端伪造，只作粗粒度限流。
+     */
     private String clientIp(HttpServletRequest request) {
+        String clientIp = request.getHeader(AuthConstants.CLIENT_IP_HEADER);
+        if (clientIp != null && !clientIp.isBlank()) {
+            return clientIp.trim();
+        }
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded != null && !forwarded.isBlank()) {
             return forwarded.split(",")[0].trim();

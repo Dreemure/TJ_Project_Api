@@ -12,7 +12,10 @@ import org.springframework.stereotype.Component;
  * 把 Spring Security 的认证事件接到既有的 SecurityAudit 审计上。
  *
  * <p>失败审计统一从这里输出（成功/失败各一条），登录流程本身不再重复记账；
- * 具体失败原因只写 debug 日志，不进入审计与响应，避免账号枚举。</p>
+ * {@code login_locked} 只由 {@code LoginAttemptGuard} 输出，锁定请求在认证前被拒绝，不会进入这里；
+ * {@code InternalAuthenticationServiceException}（UserDetailsService 或 gRPC 内部错误被包装后的类型）
+ * 在 {@code AuthenticationConfig} 中补充了失败事件映射，同样走这里，不在 service 层重复记账。</p>
+ * <p>具体失败原因只写 debug 日志，不进入审计与响应，避免账号枚举。</p>
  */
 @Slf4j
 @Component

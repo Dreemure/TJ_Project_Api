@@ -65,7 +65,7 @@
 | tj-media | `DELETE /v2/files/{id}`、`/v2/medias/{mediaId}`、`/v2/medias` | 原无授权；已收紧为 `hasRole('STAFF')` |
 | tj-course | 课程管理端：基础信息、章节、题目、教师、上下架、删除 | 新增 `CourseAccessGuard`：员工可管理全部；教师仅限自己的课程（草稿创建人 / 草稿关联教师 / 已发布关联教师）。`see=1` 的查看接口不受限 |
 | tj-message | 短信模板、通知任务、通知模板、短信平台管理写接口 | 原为登录即可访问；已收紧为 `hasRole('STAFF')` |
-| tj-pay | 支付渠道 `POST/PUT /v2/pay-channels` | pay-service 无 SDK/方法级安全，由网关 `sensitive-paths` 收紧为员工；回调与下单接口不动 |
+| tj-pay | 支付渠道 `POST/PUT /v2/pay-channels` | pay-service 无 SDK/方法级安全，由网关 `sensitive-paths` 收紧为员工；服务内已显式 `permitAll`（Boot 4.1 默认链会拦全部请求，2026-12-12 实测匿名 401 + `WWW-Authenticate: Basic`，见 [spring-security-impl.md](spring-security-impl.md) §2.3⑤）；回调与下单接口不动 |
 
 > **tj-media 的已知限制**：`file` 表没有上传者字段，删除无法按归属校验，只能按角色收紧。若以后要支持"学员删除自己上传的头像"，需要给 `file` 表补 `user_id`（含迁移）再补归属校验。
 >
