@@ -209,6 +209,36 @@ public class UserController {
     }
 
     /**
+     * 公开用户名片（小程序等未登录场景）：只返回 id、姓名、头像、简介与类型，
+     * 手机号、邮箱、单位等字段一律置空，避免匿名枚举拿到联系方式。
+     *
+     * @param ids 用户 id 集合
+     * @return 脱敏后的用户列表
+     */
+    @Hidden
+    @GetMapping("/public-list")
+    public List<UserDTO> queryPublicUsers(@RequestParam("ids") List<Long> ids) {
+        if (CollUtils.isEmpty(ids)) {
+            return CollUtils.emptyList();
+        }
+        List<UserDetail> list = detailService.queryByIds(ids);
+        return BeanUtils.copyList(list, UserDTO.class, (d, u) -> {
+            u.setType(d.getType().getValue());
+            u.setCellPhone(null);
+            u.setRoleId(null);
+            u.setJob(null);
+            u.setPhoto(null);
+            u.setUsername(null);
+            u.setEmail(null);
+            u.setQq(null);
+            u.setProvince(null);
+            u.setCity(null);
+            u.setDistrict(null);
+            u.setGender(null);
+        });
+    }
+
+    /**
      * 查询用户类型。
      *
      * @param id 用户id

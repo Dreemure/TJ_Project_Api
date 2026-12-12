@@ -100,6 +100,8 @@ tj:
       - /auth/v2/accounts/admin/refresh
       - /auth/v2/accounts/logout
       - /auth/v2/accounts/admin/logout
+      # 公开用户名片：小程序未登录也能取讲师姓名/头像（服务端已脱敏）
+      - /user/v2/users/public-list
       # ⚠️ 历史遗留：`/auth/v2/key/**`（`getkeyPair` / `ecdsa/sign` / `ecdsa/verify` / `sha3/hash`）
       #    这几个接口**后端从来没有实现过** —— 全仓库搜不到任何 Controller 提供它们，
       #    对应的前端工具类（Protal/Mp 的 `sha3Helper.ts`、auth 的 `Sha3Helper.java`）
@@ -176,7 +178,7 @@ tj:
           role-ids: [1, 3]
         # 用户资料查询：员工
         - prefix: /user/v2/users
-          role-ids: [1]
+          role-ids: [1, 4, 5, 6, 7]
         # 角色、权限、菜单与会话管理：员工
         - prefix: /auth/v2/roles
           role-ids: [1]
@@ -189,10 +191,10 @@ tj:
         # 媒资删除：员工
         - method: DELETE
           prefix: /media/v2/files
-          role-ids: [1]
+          role-ids: [1, 4, 5, 6, 7]
         - method: DELETE
           prefix: /media/v2/medias
-          role-ids: [1]
+          role-ids: [1, 4, 5, 6, 7]
         # 支付渠道管理：员工（pay-service 未引入 SDK/方法级安全，靠网关收紧）
         - method: POST
           prefix: /pay/v2/pay-channels
