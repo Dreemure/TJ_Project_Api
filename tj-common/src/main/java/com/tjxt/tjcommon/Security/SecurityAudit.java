@@ -70,6 +70,15 @@ public final class SecurityAudit {
     }
 
     /**
+     * 记录一次宽限期内的重复刷新（返回上次签发的令牌，不撤销会话）。
+     *
+     * @param userId token 里的用户 ID（拿不到时为 null）
+     */
+    public static void refreshReplayGrace(Long userId) {
+        log.info("security audit event=refresh_replay_grace userId={}", userId);
+    }
+
+    /**
      * 记录一次网关拒绝的业务请求（权限表或敏感路径规则不通过）。
      */
     public static void forbidden(String method, String path, Long roleId) {

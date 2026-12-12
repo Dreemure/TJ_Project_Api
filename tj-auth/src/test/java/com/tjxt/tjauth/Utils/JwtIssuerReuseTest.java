@@ -10,8 +10,11 @@ import org.springframework.data.redis.core.ValueOperations;
 
 import java.time.Duration;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -59,6 +62,32 @@ class JwtIssuerReuseTest {
         when(redisTemplate.hasKey(AuthConstants.JWT_CONSUMED_KEY_PREFIX + "abc")).thenReturn(false);
 
         assertFalse(issuer.wasConsumedRecently(ticket()));
+    }
+
+    @Test
+    void cacheRefreshResultStoresPair() {
+        issuer.cacheRefreshResult("abc", "a", "r", -1);
+
+        verify(valueOperations).set(
+                AuthConstants.JWT_REFRESH_RESULT_KEY_PREFIX + "abc", "a|r|-1", Duration.ofSeconds(30));
+    }
+
+    @Test
+    void readRefreshResultParsesPair() {
+        when(valueOperations.get(AuthConstants.JWT_REFRESH_RESULT_KEY_PREFIX + "abc")).thenReturn("a|r|1800");
+
+        var result = issuer.readRefreshResult("abc");
+
+        assertEquals("a", result.accessToken());
+        assertEquals("r", result.refreshToken());
+        assertEquals(1800, result.maxAge());
+    }
+
+    @Test
+    void readRefreshResultReturnsNullWhenMissing() {
+        when(valueOperations.get(anyString())).thenReturn(null);
+
+        assertNull(issuer.readRefreshResult("abc"));
     }
 
     private static JwtIssuer.RefreshTicket ticket() {

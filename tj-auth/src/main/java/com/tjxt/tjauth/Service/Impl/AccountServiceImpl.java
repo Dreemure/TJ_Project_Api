@@ -241,8 +241,16 @@ public class AccountServiceImpl implements IAccountService {
 
         if (!jwtIssuer.consumeRefreshTicket(ticket)) {
             SecurityAudit.refreshRejected("reused_or_revoked", user.getUserId());
-            // 30 秒内仍能看到"已消费"标记：说明是旧票据被重复使用，按泄露处理
+            // 30 秒内仍能看到"已消费"标记：可能是宽限期内的重复请求，也可能是重放
             if (jwtIssuer.wasConsumedRecently(ticket)) {
+                var cached = jwtIssuer.readRefreshResult(ticket.id());
+                if (cached != null) {
+                    // 双标签页/网络重试：原样返回上次签发的令牌，不撤销会话
+                    SecurityAudit.refreshReplayGrace(user.getUserId());
+                    refreshCookieWriter.write(refreshCookie(expectedScope), cached.refreshToken(), cached.maxAge());
+                    return cached.accessToken();
+                }
+                // 没有缓存可复用，按泄露处理
                 SecurityAudit.refreshReused(user.getUserId());
                 webSessionService.revoke(user.getUserId(), user.getSessionId());
                 throw new UnauthorizedException("检测到 refresh token 重放，当前会话已失效，请重新登录");
@@ -254,7 +262,9 @@ public class AccountServiceImpl implements IAccountService {
             throw new BadRequestException("会话已失效，请重新登录");
         }
 
-        return generateToken(user, expectedScope, session);
+        var pair = issueTokenPair(user, expectedScope, session);
+        jwtIssuer.cacheRefreshResult(ticket.id(), pair.accessToken(), pair.refreshToken(), pair.maxAge());
+        return pair.accessToken();
     }
 
     // ==================== 私有方法 ====================
@@ -275,6 +285,11 @@ public class AccountServiceImpl implements IAccountService {
 
     /** 生成 access/refresh token 并写刷新 Cookie；rememberMe 时 Cookie 过期跟随会话。 */
     private String generateToken(LoginUserDTO user, String loginScope, AdminSession session) {
+        return issueTokenPair(user, loginScope, session).accessToken();
+    }
+
+    /** 签发令牌对并写刷新 Cookie；宽限期重放需要拿到两枚 token 与 Max-Age。 */
+    private TokenPair issueTokenPair(LoginUserDTO user, String loginScope, AdminSession session) {
         // DPoP：user.dpopJkt 为 null 时不写 cnf（小程序 / 关闭 DPoP 的场景）
         String jkt = user.getDpopJkt();
         String accessToken = jwtIssuer.issueToken(user, loginScope, session.getId(), jkt);
@@ -284,7 +299,11 @@ public class AccountServiceImpl implements IAccountService {
                 ? (int) Math.min(remainingSeconds, authProperties.getJwt().getRememberMeTtl().toSeconds())
                 : -1;
         refreshCookieWriter.write(refreshCookie(loginScope), refreshToken, maxAge);
-        return accessToken;
+        return new TokenPair(accessToken, refreshToken, maxAge);
+    }
+
+    /** 一次续期签发的两枚令牌及其 Cookie 过期时间。 */
+    private record TokenPair(String accessToken, String refreshToken, int maxAge) {
     }
 
     /** 按登录端返回刷新 Cookie 名（refresh / admin-refresh）。 */

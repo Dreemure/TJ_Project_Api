@@ -74,6 +74,8 @@ public final class AuthConstants {
     /** 已消费 refresh token 的短期标记，完整格式：jwt:consumed:{jti}（跨模块共享协议） */
     public static final String JWT_CONSUMED_KEY_PREFIX =
             com.tjxt.tjcommon.Constants.AuthConstants.JWT_CONSUMED_KEY_PREFIX;
+    /** 宽限期内缓存的上一次续期结果，完整格式：jwt:refresh-result:{jti} */
+    public static final String JWT_REFRESH_RESULT_KEY_PREFIX = "jwt:refresh-result:";
     /** DPoP proof 的 jti 防重放占位，完整格式：dpop:jti:{jkt}:{jti} */
     public static final String DPOP_JTI_KEY_PREFIX = "dpop:jti:";
     /** 权限缓存 key（与网关共享的协议常量，见 common 的 AuthConstants） */
