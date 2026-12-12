@@ -14,7 +14,7 @@ public class PowerJobProperties {
     private String serverAddress;
     private Integer port = 27777;
     private String protocol = "HTTP";   // PowerJob 枚举是 HTTP/HTTPS（大写），小写会 No enum constant（实测踩过）
-    private String storeStrategy = "DISK";   // 枚举是 DISK/FILE，小写会 No enum constant（实测踩过）
+    private String storeStrategy = "MEMORY";   // 枚举是 MEMORY/DISK（FILE 兼容映射为 DISK）；默认内存存储，避免 worker 依赖 H2
     private int maxResultLength = 8192;
     private int maxAppendedWfContextLength = 8192;
     private int maxLightweightTaskNum = 1024;

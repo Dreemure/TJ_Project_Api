@@ -59,4 +59,5 @@ powerjob:
     enabled: true
     app-name: message-service
     server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+    store-strategy: MEMORY
     allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）

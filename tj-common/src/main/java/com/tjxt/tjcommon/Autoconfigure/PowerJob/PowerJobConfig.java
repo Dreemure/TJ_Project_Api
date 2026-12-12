@@ -65,10 +65,16 @@ public class PowerJobConfig {
             config.setProtocol(Protocol.valueOf(props.getProtocol().trim().toUpperCase()));   // 容错：写 http/https 也能解析
         }
 
-        // 5. 设置存储策略 (可选，默认 disk)
-        if (props.getStoreStrategy() != null) {
-            config.setStoreStrategy(StoreStrategy.valueOf(props.getStoreStrategy().trim().toUpperCase()));
+        // 5. 设置存储策略：默认 MEMORY（内存存储），写 FILE 时兼容映射为 DISK
+        String storeStrategy = props.getStoreStrategy();
+        if (storeStrategy == null || storeStrategy.isBlank()) {
+            storeStrategy = "MEMORY";
         }
+        storeStrategy = storeStrategy.trim().toUpperCase();
+        if ("FILE".equals(storeStrategy)) {
+            storeStrategy = "DISK";
+        }
+        config.setStoreStrategy(StoreStrategy.valueOf(storeStrategy));
 
         // 6. 设置各项最大长度/数量限制
         config.setMaxResultLength(props.getMaxResultLength());
