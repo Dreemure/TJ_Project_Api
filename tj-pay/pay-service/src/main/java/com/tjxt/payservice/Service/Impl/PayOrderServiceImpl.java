@@ -1,5 +1,6 @@
 package com.tjxt.payservice.Service.Impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.extension.conditions.update.LambdaUpdateChainWrapper;
@@ -19,6 +20,7 @@ import com.tjxt.payservice.Third.Model.PayStatus;
 import com.tjxt.payservice.Third.Model.PayStatusResponse;
 import com.tjxt.payservice.Third.Model.PrepayResponse;
 import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
+import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Autoconfigure.Redisson.Annotations.Lock;
 import com.tjxt.tjcommon.Autoconfigure.Redisson.Enums.LockStrategy;
 import com.tjxt.tjcommon.Constants.MqConstants;
@@ -28,9 +30,11 @@ import com.tjxt.tjcommon.Model.Dto.PageDTO;
 import com.tjxt.tjcommon.Utils.BeanUtils;
 import com.tjxt.tjcommon.Utils.StringUtils;
 import jakarta.annotation.Resource;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.Map;
@@ -48,7 +52,6 @@ import static com.tjxt.paydomain.Constants.PayErrorInfo.PAY_ORDER_NOT_FOUND;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> implements IPayOrderService {
 
     /**
@@ -61,6 +64,29 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
 
     /** 消息发送助手（SCSt），发送「支付成功」事件给业务端（tj-trade） */
     private final StreamMqHelper mqHelper;
+
+    /** outbox 事件写入器：支付成功事件与支付单状态在同一事务内落库，由 OutboxRelay 异步投递 */
+    private final OutboxWriter outboxWriter;
+
+    /**
+     * 事务模板：{@link #updatePayStatus2DB} 是私有方法、由本类自调用，{@code @Transactional}
+     * 无法被 Spring 代理拦截；用事务模板把「状态条件更新 + pay.success 事件」包进同一事务，
+     * 同时避免把渠道 HTTP 查询卷进长事务。
+     */
+    private final TransactionTemplate transactionTemplate;
+
+    /**
+     * 构造注入：{@code mqHelper}、{@code outboxWriter}、事务管理器均为必需依赖。
+     * <p>不用 {@code @RequiredArgsConstructor} 是因为需要由事务管理器预先构建只读的
+     * {@link TransactionTemplate}（Boot 4.x 不再自动注册 TransactionTemplate Bean）。</p>
+     */
+    public PayOrderServiceImpl(StreamMqHelper mqHelper,
+                               OutboxWriter outboxWriter,
+                               PlatformTransactionManager transactionManager) {
+        this.mqHelper = mqHelper;
+        this.outboxWriter = outboxWriter;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
 
     @Override
     @Lock(name = PayConstants.RedisKeyFormatter.PAY_APPLY, leaseTime = 3, autoUnlock = false)
@@ -290,15 +316,26 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean markPayOrderSuccess(Long id, LocalDateTime successTime) {
         // 状态机 + 乐观锁：只有「待提交/待支付」才能改成「支付成功」，
         // 因此重复回调时 update 影响 0 行，返回 false，天然幂等。
-        return updateOpenPayOrder(id)
+        boolean updated = updateOpenPayOrder(id)
                 .set(PayOrder::getStatus, PayStatus.TRADE_SUCCESS.getValue())
                 // 置为「回调进行中」：表示还需要通知业务端（后续由业务端确认后改 SUCCESS）
                 .set(PayOrder::getNotifyStatus, NotifyStatus.CALLING.getValue())
                 .set(PayOrder::getPaySuccessTime, successTime)
                 .update();
+        // ===== outbox 接入：支付成功事件（渠道回调路径） =====
+        // 原逻辑未改动，只在 DB 写成功之后追加：append 失败会随 @Transactional 一起回滚，
+        // 保证「支付单状态 + pay.success 事件」同生共死；payload 只放非敏感字段。
+        if (updated) {
+            PayOrder payOrder = getById(id);
+            if (payOrder != null) {
+                appendPaySuccessEvent(payOrder, successTime);
+            }
+        }
+        return updated;
     }
 
     @Override
@@ -399,17 +436,47 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
 
     private boolean updatePayStatus2DB(PayStatusResponse response, PayOrder payOrder, boolean paid) {
         try {
-            return updateCurrentPayAttempt(payOrder)
-                    .set(PayOrder::getStatus, response.getPayStatus())
-                    .set(paid, PayOrder::getNotifyStatus, NotifyStatus.CALLING.getValue())
-                    .set(paid, PayOrder::getPaySuccessTime, response.getSuccessTime())
-                    .set(PayOrder::getResultCode, response.getCode() == null ? "" : response.getCode())
-                    .set(PayOrder::getResultMsg, response.getMsg() == null ? "" : response.getMsg())
-                    .update();
+            // 本方法由 checkPayOrder 私有调用（自调用），@Transactional 不生效；
+            // 用事务模板把「条件更新 + pay.success 事件」包进同一事务，
+            // 渠道 HTTP 查询已在模板外完成，不会被卷进事务。
+            Boolean updated = transactionTemplate.execute(status -> {
+                boolean success = updateCurrentPayAttempt(payOrder)
+                        .set(PayOrder::getStatus, response.getPayStatus())
+                        .set(paid, PayOrder::getNotifyStatus, NotifyStatus.CALLING.getValue())
+                        .set(paid, PayOrder::getPaySuccessTime, response.getSuccessTime())
+                        .set(PayOrder::getResultCode, response.getCode() == null ? "" : response.getCode())
+                        .set(PayOrder::getResultMsg, response.getMsg() == null ? "" : response.getMsg())
+                        .update();
+                // ===== outbox 接入：支付成功事件（定时对账路径） =====
+                // 原逻辑未改动，只在条件更新成功之后追加；append 失败会随事务一起回滚，
+                // 支付单保持「待支付/待提交」，由下一轮对账重试，不会出现「状态成功但事件丢失」。
+                if (success && paid) {
+                    appendPaySuccessEvent(payOrder, response.getSuccessTime());
+                }
+                return success;
+            });
+            return Boolean.TRUE.equals(updated);
         } catch (Exception e) {
             log.error("对账结果落库失败，支付单号：{}", payOrder.getPayOrderNo(), e);
             return false;
         }
+    }
+
+    /**
+     * 追加「支付成功」outbox 事件。
+     * <p>payload 只放非敏感字段：业务订单号、金额（分）、支付用户 id、支付单号、渠道、成功时间；
+     * 不含姓名、手机号、证件号等个人信息。聚合 id 用支付单主键，业务单号放在 payload 里，
+     * 与 tj-user/tj-trade 的接入约定保持一致。</p>
+     */
+    private void appendPaySuccessEvent(PayOrder payOrder, LocalDateTime successTime) {
+        Map<String, Object> payload = Map.of(
+                "bizOrderNo", payOrder.getBizOrderNo() == null ? 0L : payOrder.getBizOrderNo(),
+                "amount", payOrder.getAmount() == null ? 0 : payOrder.getAmount(),
+                "userId", payOrder.getBizUserId() == null ? 0L : payOrder.getBizUserId(),
+                "payOrderNo", String.valueOf(payOrder.getPayOrderNo()),
+                "payChannel", payOrder.getPayChannelCode() == null ? "" : payOrder.getPayChannelCode(),
+                "successTime", successTime == null ? "" : successTime.toString());
+        outboxWriter.append("payment", String.valueOf(payOrder.getId()), "pay.success", JSON.toJSONString(payload));
     }
 
     /**

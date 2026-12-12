@@ -219,12 +219,17 @@ public class NotifyServiceImpl implements INotifyService {
             return null;
         }
         // 4.更新退款单状态（带旧状态条件 = 乐观锁，并发下只有一个能成功）
-        boolean success = refundOrderService.lambdaUpdate()
-                .set(RefundOrder::getStatus, status.getValue())
-                .set(StringUtils.isNotBlank(channel), RefundOrder::getRefundChannel, channel)
-                .eq(RefundOrder::getId, refundOrder.getId())
-                .eq(RefundOrder::getStatus, refundOrder.getStatus())
-                .update();
+        //    outbox 接入：原逻辑是 refundOrderService.lambdaUpdate() 直接更新（原样保留在下方注释），
+        //    改为调用带 @Transactional 的服务方法，让「退款单状态 + pay.refund.success 事件」
+        //    在同一事务里落库；成功/失败/并发语义与原先一致。
+        boolean success = refundOrderService.markRefundStatusFromNotify(refundOrder, status, channel);
+        // 原逻辑（未走事务，事件与状态可能不一致）：
+        // boolean success = refundOrderService.lambdaUpdate()
+        //         .set(RefundOrder::getStatus, status.getValue())
+        //         .set(StringUtils.isNotBlank(channel), RefundOrder::getRefundChannel, channel)
+        //         .eq(RefundOrder::getId, refundOrder.getId())
+        //         .eq(RefundOrder::getStatus, refundOrder.getStatus())
+        //         .update();
         if (!success) {
             // 并发通知：别人已经改过状态了，本此不投递
             return null;

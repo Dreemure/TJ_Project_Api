@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.spring.service.IService;
 import com.tjxt.paydomain.Model.Dto.RefundApplyDTO;
 import com.tjxt.paydomain.Model.Dto.RefundResultDTO;
 import com.tjxt.payservice.Entity.RefundOrder;
+import com.tjxt.payservice.Third.Model.RefundStatus;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
 
 /**
@@ -38,6 +39,19 @@ public interface IRefundOrderService extends IService<RefundOrder> {
      * @return 退款单；不存在时返回 null
      */
     RefundOrder queryByRefundOrderNo(Long refundOrderNo);
+
+    /**
+     * 退款回调专用：带旧状态条件更新退款单状态，退款成功时同事务写入 outbox 事件。
+     * <p>从 {@code NotifyServiceImpl#checkRefundData} 内联的 lambdaUpdate 迁出，
+     * 目的是让「状态更新 + pay.refund.success 事件」落在同一事务里
+     * （回调方经 Spring 代理调用，{@code @Transactional} 生效）。</p>
+     *
+     * @param refundOrder 回调前查到的退款单（用它的 id 与旧状态做乐观锁）
+     * @param status      归一化后的退款状态
+     * @param channel     退款渠道，可为 null（为 null 时不覆盖原渠道，与老逻辑一致）
+     * @return 本次条件更新是否成功；false 表示重复通知/并发已被处理
+     */
+    boolean markRefundStatusFromNotify(RefundOrder refundOrder, RefundStatus status, String channel);
 
     /**
      * 分页查询"退款中/结果未知"的退款单（供定时对账任务使用）。

@@ -14,6 +14,7 @@ import com.tjxt.payservice.Third.Model.PayStatus;
 import com.tjxt.payservice.Third.Model.PayStatusResponse;
 import com.tjxt.payservice.Third.Model.PrepayResponse;
 import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
+import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import org.apache.ibatis.mapping.Environment;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.transaction.SpringManagedTransactionFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
@@ -45,7 +47,8 @@ class PayOrderStateTest {
 
     private final IPayService channel = mock(IPayService.class);
     private final StreamMqHelper mqHelper = mock(StreamMqHelper.class);
-    private final PayOrderServiceImpl service = new PayOrderServiceImpl(mqHelper);
+    private final OutboxWriter outboxWriter = mock(OutboxWriter.class);
+    private PayOrderServiceImpl service;
     private JdbcTemplate jdbc;
 
     @BeforeEach
@@ -74,6 +77,7 @@ class PayOrderStateTest {
         config.setMapUnderscoreToCamelCase(true);
         config.addMapper(PayOrderMapper.class);
         var factory = new MybatisSqlSessionFactoryBuilder().build(config);
+        service = new PayOrderServiceImpl(mqHelper, outboxWriter, new DataSourceTransactionManager(dataSource));
         ReflectionTestUtils.setField(service, "baseMapper", new SqlSessionTemplate(factory).getMapper(PayOrderMapper.class));
         ReflectionTestUtils.setField(service, "payServiceChannels", Map.of("test-channel", channel));
     }
