@@ -1,9 +1,11 @@
 package com.tjxt.tjpromotion.Service.Impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
+import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import com.tjxt.tjcommon.Exceptions.DbException;
@@ -30,6 +32,7 @@ import com.tjxt.tjpromotion.Service.IExchangeCodeService;
 import com.tjxt.tjpromotion.Service.IUserCouponService;
 import com.tjxt.tjpromotion.Utils.CodeUtil;
 import com.tjxt.tjpromotion.Utils.DiscountRuleCodec;
+import com.tjxt.tjpromotion.Utils.OutboxPayloads;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
@@ -72,6 +75,9 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
 
     /** MQ 发送助手（tj-common 的 MqConfig 注册，容器里只有这一个 StreamMqHelper，按类型注入即可） */
     private final StreamMqHelper mqHelper;
+
+    /** outbox 写入端（tj-common 的 OutboxAutoConfiguration 自动装配）：发券/核销事件与业务写入同事务落库 */
+    private final OutboxWriter outboxWriter;
 
     private static final RedisScript<Long> RECEIVE_COUPON_SCRIPT;
     private static final RedisScript<String> EXCHANGE_COUPON_SCRIPT;
@@ -119,7 +125,8 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
             throw new BizIllegalException(PromotionErrorInfo.Msg.COUPON_STOCK_NOT_ENOUGH);
         }
         // 3.新增一个用户券
-        saveUserCoupon(coupon, uc.getUserId());
+        // 原：saveUserCoupon(coupon, uc.getUserId());（原方法无返回值，拿不到落库后的用户券 id，事件无法用它做 aggregateId）
+        UserCoupon userCoupon = saveUserCoupon(coupon, uc.getUserId());
 
         // 4.更新兑换码状态（兑换码领取才有 serialNum）
         if (uc.getSerialNum() != null) {
@@ -129,6 +136,22 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
                     .eq(ExchangeCode::getId, uc.getSerialNum())
                     .update();
         }
+
+        // 5.写入 outbox：发券成功事件。手动领取与兑换码兑换共用本落库路径，用 source 区分。
+        //    在 user_coupon INSERT（以及兑换码状态回写）之后、同一本地事务内追加，事务回滚时事件一起回滚；
+        //    aggregateId 用用户券 id，下游凭它做幂等去重。
+        outboxWriter.append(
+                PromotionConstants.OUTBOX_AGGREGATE_COUPON,
+                String.valueOf(userCoupon.getId()),
+                PromotionConstants.OUTBOX_EVENT_COUPON_ISSUED,
+                JSON.toJSONString(OutboxPayloads.of(
+                        "userId", uc.getUserId(),
+                        "couponId", coupon.getId(),
+                        "userCouponId", userCoupon.getId(),
+                        "quantity", 1,
+                        "source", uc.getSerialNum() == null ? "receive" : "exchange",
+                        "serialNum", uc.getSerialNum(),
+                        "obtainWay", coupon.getObtainWay())));
     }
 
     @Override
@@ -226,6 +249,21 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
                 throw new DbException(PromotionErrorInfo.Msg.UPDATE_USED_NUM_FAILED);
             }
         });
+
+        // 5.写入 outbox：核销成功事件。每张用户券一条（aggregateId=用户券 id，与发券事件同一聚合粒度）。
+        //    在核销 UPDATE 与券模板计数之后、同一本地事务内追加，任何一张失败回滚时事件一起回滚。
+        for (UserCoupon coupon : userCoupons) {
+            outboxWriter.append(
+                    PromotionConstants.OUTBOX_AGGREGATE_COUPON,
+                    String.valueOf(coupon.getId()),
+                    PromotionConstants.OUTBOX_EVENT_COUPON_USED,
+                    JSON.toJSONString(OutboxPayloads.of(
+                            "userId", userId,
+                            "couponId", coupon.getCouponId(),
+                            "userCouponId", coupon.getId(),
+                            "quantity", 1,
+                            "usedTime", now)));
+        }
     }
 
     @Override
@@ -281,7 +319,12 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
 
     /* ==================== 内部方法 ==================== */
 
-    private void saveUserCoupon(Coupon coupon, Long userId) {
+    /**
+     * 保存用户券，并把落库后的实体返回给调用方。
+     * <p>原签名是 {@code private void saveUserCoupon(...)}：{@code save(uc)} 之后主键被回填，
+     * 但 void 调用方拿不到，outbox 事件（aggregateId=用户券 id）必须用返回实体取值。</p>
+     */
+    private UserCoupon saveUserCoupon(Coupon coupon, Long userId) {
         // 1.基本信息
         UserCoupon uc = new UserCoupon();
         uc.setUserId(userId);
@@ -295,8 +338,10 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
         }
         uc.setTermBeginTime(termBeginTime);
         uc.setTermEndTime(termEndTime);
-        // 3.保存
+        // 3.保存（insert 后 uc.getId() 才有值，事件里的 aggregateId 用它）
+        // 原：save(uc);
         save(uc);
+        return uc;
     }
 
     /** 批量增减券模板的已使用数量；失败说明券模板被并发删改，直接抛错回滚事务 */

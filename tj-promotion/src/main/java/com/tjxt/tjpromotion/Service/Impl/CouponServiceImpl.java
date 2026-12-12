@@ -1,9 +1,11 @@
 package com.tjxt.tjpromotion.Service.Impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.TypeReference;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import com.tjxt.tjcommon.Cache.RedisCacheHelper;
@@ -35,6 +37,7 @@ import com.tjxt.tjpromotion.Service.ICouponScopeService;
 import com.tjxt.tjpromotion.Service.ICouponService;
 import com.tjxt.tjpromotion.Service.IExchangeCodeService;
 import com.tjxt.tjpromotion.Service.IUserCouponService;
+import com.tjxt.tjpromotion.Utils.OutboxPayloads;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -83,6 +86,9 @@ public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> impleme
     private final StringRedisTemplate redisTemplate;
 
     private final RedisCacheHelper cacheHelper;
+
+    /** outbox 写入端（tj-common 的 OutboxAutoConfiguration 自动装配）：发券/核销事件与业务写入同事务落库 */
+    private final OutboxWriter outboxWriter;
 
     @Override
     @Transactional
@@ -172,6 +178,24 @@ public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> impleme
             codeService.asyncGenerateCode(coupon);
         }
         cacheHelper.evictAfterCommit(PromotionConstants.ISSUING_COUPON_LIST_KEY);
+
+        // 7.写入 outbox：发放开始（ISSUING）或排期成功（UN_ISSUE）的事件。
+        //    在 DB 更新之后、同一本地事务内追加，事务回滚时事件一起回滚，不会出现"事件已发、券没改"。
+        //    aggregateId 用券模板 id——活动维度；用户券维度的发券事件在落库处发（见 UserCouponServiceImpl）。
+        outboxWriter.append(
+                PromotionConstants.OUTBOX_AGGREGATE_COUPON,
+                String.valueOf(coupon.getId()),
+                PromotionConstants.OUTBOX_EVENT_COUPON_ISSUED,
+                JSON.toJSONString(OutboxPayloads.of(
+                        "couponId", coupon.getId(),
+                        "scope", "activity",
+                        "isBegin", isBegin,
+                        "status", c.getStatus(),
+                        "obtainWay", coupon.getObtainWay(),
+                        "totalNum", coupon.getTotalNum(),
+                        "issueBeginTime", c.getIssueBeginTime(),
+                        "issueEndTime", c.getIssueEndTime(),
+                        "operatorId", UserContext.getUser())));
     }
 
     /** 把券的"发放截止时间 + 库存 + 限领"写进 Redis Hash（领券 Lua 脚本的 KEYS[1]） */

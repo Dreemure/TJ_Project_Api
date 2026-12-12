@@ -23,6 +23,21 @@ public interface PromotionConstants {
     /** 兑换码序列号区间 key（Redis ZSet：member=couponId，score=该券兑换码的最大序列号） */
     String COUPON_RANGE_KEY = "coupon:code:range";
 
+    /* ==================== outbox 事件（写入见 tj-common 的 OutboxWriter） ==================== */
+
+    /**
+     * outbox 聚合类型：优惠券。
+     * <p>活动维度的事件（{@code beginIssue} 发放开始）用券模板 id 作 aggregateId，
+     * 用户券维度的事件（领取/兑换/核销）用 user_coupon.id 作 aggregateId。</p>
+     */
+    String OUTBOX_AGGREGATE_COUPON = "coupon";
+
+    /** outbox 事件类型：发券成功（活动发放开始 / 手动领取 / 兑换码兑换） */
+    String OUTBOX_EVENT_COUPON_ISSUED = "promotion.coupon.issued";
+
+    /** outbox 事件类型：核销成功 */
+    String OUTBOX_EVENT_COUPON_USED = "promotion.coupon.used";
+
     /** 领券 Lua 脚本返回值（1~4）对应的提示，顺序必须与 {@code lua/receive_coupon.lua} 一致 */
     String[] RECEIVE_COUPON_ERROR_MSG = {
             "活动未开始",
