@@ -2,13 +2,9 @@
 # DNS 指向控制器入口，控制器按域名将流量转发给下方的 ClusterIP Service。
 # 本机 port-forward 由 kubectl 在执行机器的回环地址提供，终端关闭后连接结束。
 # 使用 apps 基础清单部署服务器。已有演示管理员需先改密并撤销原会话。
-# 服务器部署时，把下方三个 .localhost 域名换成实际域名，并替换证书 Secret。
+# 服务器部署时，把下方四个 .localhost 域名换成实际域名。
 #
-# ⚠️ 本文件内的 tls 段**默认启用**（不做 mTLS）：引用 tj-public-tls，证书需覆盖下列三个域名。
-#    ingress 资源本身在 kustomization 里默认注释（入口属于可选资源）；单独 apply 或取消注释后生效。
-#    kind/本地演练用自签证书即可；生产请换成真实域名证书，并在部署前先创建该 Secret。
-#    Secret 缺失时 HTTPS 会落到 ingress-nginx 默认证书，浏览器不信任。
-#    完整步骤（三条证书路线、后端协议、HSTS、离线演练）见 docs/ingress-tls.md。
+# 入口默认只提供 HTTP：TLS 需要真实域名与证书，演练/教学步骤见 docs/ingress-tls.md。
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -23,14 +19,6 @@ metadata:
 spec:
   # 改成集群中实际安装的 IngressClass。
   ingressClassName: nginx
-
-  # 入口单向 TLS（不做 mTLS）。证书需覆盖下列域名，Secret 位于 tj 命名空间。
-  tls:
-    - hosts:
-        - portal.localhost
-        - admin.localhost
-        - api.localhost
-      secretName: tj-public-tls
 
   rules:
     # 服务器域名示例：portal.example.com

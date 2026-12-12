@@ -2,6 +2,8 @@
 
 > 本文先讲清 **HTTPS / TLS / mTLS 三者的关系**，再给本项目的落地方案：只做入口单向 HTTPS。
 >
+> **现状说明（2026-12-13）**：仓库当前不启用入口 TLS——没有可用的服务器与真实域名，入口清单只提供 HTTP。本文作为教学与演练参考保留，等具备域名和证书后再按步骤启用。
+>
 > 证书内部细节（信任链、签发流程、PEM 文件）见 [`request-signing.md`](request-signing.md) §9；
 > 算法选型（RSA/EC）见 [`crypto-algorithms.md`](crypto-algorithms.md)；
 > 内部 mTLS 为什么被删、删除边界见 [`security-hardening.md`](security-hardening.md#0-当前部署边界)。
@@ -53,7 +55,7 @@ HTTP ──套上──> TLS ──默认只验服务器──> HTTPS（浏览�
 
 | 位置 | 现状 | 为什么 |
 | :--- | :--- | :--- |
-| [k8s/apps/ingress.yaml](../k8s/apps/ingress.yaml) | `tls` 段默认启用（`tj-public-tls` 自签证书，覆盖 portal/admin/api.localhost）；ingress 资源在 kustomization 中仍注释 | 入口属于可选资源；部署前需先创建 Secret，生产换成真实域名证书 |
+| [k8s/apps/ingress.yaml](../k8s/apps/ingress.yaml) | kind 练习集群已用自签证书启用（`tj-public-tls`，见 §6）；仓库默认配置仍保留注释 | 生产启用需要真实域名与受信任证书；默认注释保证"克隆即部署"不依赖证书 |
 | [k8s/apps/kustomization.yaml](../k8s/apps/kustomization.yaml) | `ingress.yaml` 被注释 | 入口属于可选资源，控制器不一定已装 |
 | 网关 | 监听 HTTP | Ingress 终止外部 TLS 后，集群内这一跳不经过外网 |
 | docker compose | 无 TLS 终结，纯 HTTP | 练习环境；需要时见 §7 的 Caddy 方案 |
@@ -181,7 +183,7 @@ openssl x509 -req -in ingress.csr -CA tls-ca.crt -CAkey tls-ca.key \
 
 ### 4.1 `ingress.yaml`：域名 + `tls` 段
 
-把 `api/portal/admin.localhost` 换成真实域名；`spec.tls` 默认已启用（引用 `tj-public-tls`），克隆部署前先创建该 Secret，或直接替换成真实证书（`deploy.ps1 -IngressClass nginx` 会预检 IngressClass 与这个 Secret）：
+把 `api/portal/admin/mp-api.localhost` 换成真实域名；`spec.tls` 在 kind 练习集群已启用（见 §1 现状表），仓库默认仍是注释状态，启用时取消注释：
 
 ```yaml
 spec:

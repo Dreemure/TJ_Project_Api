@@ -131,7 +131,7 @@ auth 的 `LegacyPasswordEncoder` 先按 `{bcrypt}` 委托、裸 bcrypt 回退；
 
 ## 3. 运维边界
 
-**入口 HTTPS：已开。** `k8s/apps/ingress.yaml:25-31` 为 portal/admin/api.localhost 三个 host 配了 `spec.tls`，证书 Secret `tj-public-tls`（`rules` 里另有 mp-api.localhost，未列入 `tls.hosts`）；kind 环境用自签证书手工创建，`k8s/deploy.ps1:111-112` 单独 apply ingress。`k8s/apps/kustomization.yaml` 里 `# - ingress.yaml` 仍是注释状态，入口资源不在 kustomize 清单内。注意 [ingress-tls.md](ingress-tls.md) 的 TLS 章节（HEAD L56 表格、L184 步骤）仍写「tls 整段被注释」、让读者「取消 spec.tls 的注释」，与 ingress.yaml 现状不符（见 P2；该文正在被他处修订，行号以 HEAD 为准）。
+**入口 HTTPS：未启用。** 仓库的入口清单（`k8s/apps/ingress.yaml`）只提供 HTTP，不配证书、不要求 Secret；TLS 相关步骤作为教学与演练材料保留在 [ingress-tls.md](ingress-tls.md)，等有真实域名与证书时再按该文启用。
 
 **mTLS：不做。** 决策见 [security-hardening.md](security-hardening.md) §0「当前部署边界」与 [ingress-tls.md](ingress-tls.md) §0.1：只做入口单向 HTTPS，ingress→网关、服务间均明文 HTTP（gRPC 明文），应用层身份由 DPoP + `user-info` 头承担。不是「待补」，是明确边界。
 
