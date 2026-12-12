@@ -139,6 +139,7 @@ Web 前端和 API 网关需使用同站点地址，以便浏览器随刷新请�
 | `tj.auth.jwt.private-key-path`                              | PKCS#8 私钥（签发）。生产环境必须由环境变量或挂载文件提供 |
 | `tj.auth.jwt.public-key-path`                               | X.509 公钥（`/jwks` 暴露、验签 refresh token）。生产环境必须由环境变量或挂载文件提供 |
 | `tj.auth.jwt.allow-default-key`                              | 是否允许缺少路径时加载 classpath 开发密钥，默认 `false`；仅 `local` profile 可开启 |
+| `tj.auth.jwt.previous-public-key-path`                        | 轮换过渡期的上一把公钥；配置后旧 access/refresh token 仍可验签 |
 | `tj.auth.jwt.issuer`                                        | 签发者，需与网关一致                                         |
 | `tj.auth.jwt.token-ttl` / `refresh-ttl` / `remember-me-ttl` | 有效期（默认 30m / 7d / 7d）                                 |
 | `TJ_AUTH_COOKIE_SECURE`                                    | `true` 强制加 `Secure`；`false`（默认）按请求是否为 HTTPS 自动判定，网关终止 TLS 时为 `https` |

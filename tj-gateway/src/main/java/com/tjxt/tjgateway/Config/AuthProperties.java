@@ -134,6 +134,11 @@ public class AuthProperties {
          * <p>配置后网关直接用本地公钥验签，不再访问 auth 服务，适合离线/单机调试。
          */
         private String publicKeyPath;
+
+        /**
+         * 可选：轮换过渡期的上一把公钥 PEM 位置；与 public-key-path 同时生效，旧令牌仍可验签。
+         */
+        private String previousPublicKeyPath;
     }
 
     /**

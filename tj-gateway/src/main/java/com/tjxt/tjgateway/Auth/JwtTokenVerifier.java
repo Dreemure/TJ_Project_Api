@@ -17,7 +17,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.security.interfaces.RSAPublicKey;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * JWT 验签器（RS256）。
@@ -34,9 +36,8 @@ public class JwtTokenVerifier {
     private final JwksPublicKeyProvider keyProvider;
     private final AuthProperties authProperties;
 
-    /** 与 boundKey 绑定的验签器，公钥变化时重建 */
-    private volatile JWTVerifier verifier;
-    private volatile RSAPublicKey boundKey;
+    /** 每把公钥一个验签器；轮换过渡期可能同时有新旧两把 */
+    private final Map<RSAPublicKey, JWTVerifier> verifiers = new ConcurrentHashMap<>();
     private JWTVerifier delegationVerifier;
 
     /**
@@ -85,34 +86,68 @@ public class JwtTokenVerifier {
         } catch (JWTVerificationException e) {
             return R.error(ErrorInfo.Code.INVALID_TOKEN, ErrorInfo.Msg.INVALID_TOKEN);
         }
-        JWTVerifier jwtVerifier = verifier();
-        if (jwtVerifier == null) {
+        List<RSAPublicKey> keys = currentKeys();
+        if (keys.isEmpty()) {
             // 公钥尚未加载完成（auth 服务未启动/服务发现不可用）
             log.warn("JWT 公钥尚未就绪，无法验签");
             return R.error(ErrorInfo.Code.UNAUTHORIZED, ErrorInfo.Msg.AUTH_SERVICE_UNAVAILABLE);
         }
-        try {
-            return toResult(jwtVerifier.verify(token));
-        } catch (TokenExpiredException e) {
-            return R.error(ErrorInfo.Code.EXPIRED_TOKEN, ErrorInfo.Msg.EXPIRED_TOKEN);
-        } catch (JWTVerificationException e) {
-            // 签名不匹配可能是 auth 服务轮换了密钥：刷新一次后重试
-            if (keyProvider.refreshNow()) {
-                JWTVerifier refreshed = verifier();
-                if (refreshed != null) {
-                    try {
-                        return toResult(refreshed.verify(token));
-                    } catch (JWTVerificationException ignored) {
-                        // 刷新后仍然失败，按无效 token 处理
-                    }
-                }
-            }
-            log.debug("token 校验失败：{}", e.getMessage());
-            return R.error(ErrorInfo.Code.INVALID_TOKEN, ErrorInfo.Msg.INVALID_TOKEN);
-        } catch (Exception e) {
-            log.warn("token 解析异常：{}", e.getMessage());
-            return R.error(ErrorInfo.Code.INVALID_TOKEN, ErrorInfo.Msg.INVALID_TOKEN);
+        R<LoginUserDTO> result = tryVerify(token, keys);
+        if (result != null) {
+            return result;
         }
+        // 签名都不匹配可能是 auth 服务轮换了密钥：刷新一次后重试
+        if (keyProvider.refreshNow()) {
+            R<LoginUserDTO> retried = tryVerify(token, currentKeys());
+            if (retried != null) {
+                return retried;
+            }
+        }
+        return R.error(ErrorInfo.Code.INVALID_TOKEN, ErrorInfo.Msg.INVALID_TOKEN);
+    }
+
+    /** 当前可用于验签的公钥列表；兼容只提供单钥的实现。 */
+    private List<RSAPublicKey> currentKeys() {
+        List<RSAPublicKey> keys = keyProvider.getPublicKeys();
+        if (keys != null && !keys.isEmpty()) {
+            return keys;
+        }
+        RSAPublicKey single = keyProvider.getPublicKey();
+        return single == null ? List.of() : List.of(single);
+    }
+
+    /**
+     * 逐把公钥尝试验签。
+     *
+     * @return 验签成功或 token 过期的结果；签名均不匹配时返回 null（交给刷新重试/兜底）
+     */
+    private R<LoginUserDTO> tryVerify(String token, List<RSAPublicKey> keys) {
+        boolean expired = false;
+        for (RSAPublicKey key : keys) {
+            try {
+                return toResult(verifierFor(key).verify(token));
+            } catch (TokenExpiredException e) {
+                expired = true;
+            } catch (JWTVerificationException e) {
+                log.debug("token 校验失败（公钥不匹配）：{}", e.getMessage());
+            } catch (Exception e) {
+                log.warn("token 解析异常：{}", e.getMessage());
+                return R.error(ErrorInfo.Code.INVALID_TOKEN, ErrorInfo.Msg.INVALID_TOKEN);
+            }
+        }
+        return expired ? R.error(ErrorInfo.Code.EXPIRED_TOKEN, ErrorInfo.Msg.EXPIRED_TOKEN) : null;
+    }
+
+    /** 按公钥实例缓存验签器（公钥不可变，issuer 固定）。 */
+    private JWTVerifier verifierFor(RSAPublicKey key) {
+        return verifiers.computeIfAbsent(key, k -> {
+            var builder = JWT.require(Algorithm.RSA256(k, null));
+            String issuer = authProperties.getJwt().getIssuer();
+            if (StringUtils.hasText(issuer)) {
+                builder.withIssuer(issuer);
+            }
+            return builder.build();
+        });
     }
 
     private R<LoginUserDTO> verifyDelegation(String token) {
@@ -124,34 +159,6 @@ public class JwtTokenVerifier {
             result.getData().setDelegated(true);
         }
         return result;
-    }
-
-    /**
-     * 获取（必要时重建）验签器：公钥实例变化时重建，避免每次请求都构造。
-     */
-    private JWTVerifier verifier() {
-        RSAPublicKey key = keyProvider.getPublicKey();
-        if (key == null) {
-            return null;
-        }
-        JWTVerifier current = this.verifier;
-        if (current != null && key == this.boundKey) {
-            return current;
-        }
-        synchronized (this) {
-            if (this.verifier == null || key != this.boundKey) {
-                var builder = JWT.require(Algorithm.RSA256(key, null));
-                String issuer = authProperties.getJwt().getIssuer();
-                if (StringUtils.hasText(issuer)) {
-                    builder.withIssuer(issuer);
-                }
-                this.verifier = builder.build();
-                this.boundKey = key;
-                log.info("网关 JWT 验签器已（重）建完成，issuer 校验：{}",
-                        StringUtils.hasText(issuer) ? issuer : "未开启");
-            }
-            return this.verifier;
-        }
     }
 
     /**

@@ -82,6 +82,8 @@ tj:
       remember-me-ttl: 7d
       # true 强制加 Secure；false 时按请求是否为 HTTPS 自动判定
       cookie-secure: ${TJ_AUTH_COOKIE_SECURE:false}
+      # 轮换过渡期：上一把公钥，旧令牌仍可验签（完成轮换后删除）
+      # previous-public-key-path: ${TJ_AUTH_JWT_PREVIOUS_PUBLIC_KEY:}
     # 刷新端点限流：按 IP 与 refresh Cookie 双维度固定窗口计数（Redis）
     refresh-limit:
       enabled: ${TJ_AUTH_REFRESH_LIMIT_ENABLED:true}

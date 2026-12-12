@@ -67,6 +67,8 @@ tj:
       remember-me-ttl: 7d
       # true 强制加 Secure；false 时按请求是否为 HTTPS 自动判定（网关终止 TLS 时为 https）
       cookie-secure: ${TJ_AUTH_COOKIE_SECURE:false}
+      # 轮换过渡期：上一把公钥，旧令牌仍可验签（完成轮换后删除）
+      # previous-public-key-path: ${TJ_AUTH_JWT_PREVIOUS_PUBLIC_KEY:}
     # DPoP（RFC 9449）令牌绑定：登录/刷新必须携带 DPoP proof，签发带 cnf.jkt 的令牌
     dpop:
       required: ${TJ_AUTH_DPOP_REQUIRED:true}
