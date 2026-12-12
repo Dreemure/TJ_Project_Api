@@ -15,6 +15,7 @@ import com.tjxt.tjauth.Utils.WxMiniappClient;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Exceptions.UnauthorizedException;
 import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
+import com.tjxt.tjcommon.Security.SecurityAudit;
 import com.tjxt.tjcommon.Utils.WebUtils;
 import com.tjxt.tjmicroservice.Client.UserGrpcClient;
 import com.tjxt.tjmicroservice.Model.Dto.User.LoginFormDTO;
@@ -97,6 +98,7 @@ public class AccountServiceImpl implements IAccountService {
 
         // 5. 记录登录日志
         loginRecordService.loginSuccess(loginDTO.getCellPhone(), detail.getUserId());
+        SecurityAudit.loginSucceeded(account, detail.getUserId());
 
         // 6. 返回 access token
         return accessToken;
@@ -212,6 +214,7 @@ public class AccountServiceImpl implements IAccountService {
     public String refreshToken(String refreshToken, boolean adminSessionRequired, String dpopJkt) {
         var ticket = jwtIssuer.readRefreshTicket(refreshToken);
         if (ticket == null) {
+            SecurityAudit.refreshRejected("invalid_or_expired", null);
             throw new BadRequestException("refresh token 无效或已过期");
         }
         LoginUserDTO user = ticket.user();
@@ -226,6 +229,7 @@ public class AccountServiceImpl implements IAccountService {
         String boundJkt = jwtIssuer.readRefreshJkt(ticket.id());
         if (boundJkt != null) {
             if (!boundJkt.equals(dpopJkt)) {
+                SecurityAudit.refreshRejected("jkt_mismatch", user.getUserId());
                 throw new UnauthorizedException("令牌未绑定该客户端");
             }
             user.setDpopJkt(boundJkt);
@@ -236,6 +240,7 @@ public class AccountServiceImpl implements IAccountService {
         }
 
         if (!jwtIssuer.consumeRefreshTicket(ticket)) {
+            SecurityAudit.refreshRejected("reused_or_revoked", user.getUserId());
             throw new BadRequestException("refresh token 已被使用或已失效");
         }
         var session = webSessionService.touch(user.getSessionId());

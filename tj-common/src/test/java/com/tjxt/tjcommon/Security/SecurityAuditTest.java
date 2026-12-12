@@ -66,6 +66,37 @@ class SecurityAuditTest {
                 .isEqualTo("security audit event=login_failed account=***");
     }
 
+    @Test
+    void loginSucceededIsInfoWithMaskedAccount() {
+        SecurityAudit.loginSucceeded("13812345678", 42L);
+
+        assertThat(infos()).singleElement()
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .isEqualTo("security audit event=login_succeeded account=138****5678 userId=42");
+    }
+
+    @Test
+    void refreshRejectedCarriesReason() {
+        SecurityAudit.refreshRejected("reused_or_revoked", 42L);
+
+        assertThat(warnings()).singleElement()
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .isEqualTo("security audit event=refresh_rejected reason=reused_or_revoked userId=42");
+    }
+
+    @Test
+    void forbiddenCarriesMethodAndPath() {
+        SecurityAudit.forbidden("POST", "/user/v2/users/1", 2L);
+
+        assertThat(warnings()).singleElement()
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .isEqualTo("security audit event=forbidden method=POST path=/user/v2/users/1 roleId=2");
+    }
+
+    private java.util.List<ILoggingEvent> infos() {
+        return appender.list.stream().filter(event -> event.getLevel() == Level.INFO).toList();
+    }
+
     private java.util.List<ILoggingEvent> warnings() {
         return appender.list.stream().filter(event -> event.getLevel() == Level.WARN).toList();
     }
