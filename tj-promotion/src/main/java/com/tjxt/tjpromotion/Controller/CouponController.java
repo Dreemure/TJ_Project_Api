@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,6 +48,7 @@ public class CouponController {
      *
      * @param dto 提交的优惠券表单信息
      */
+    @PreAuthorize("hasRole('STAFF')")
     @Operation(summary = "新增优惠券接口")
     @PostMapping
     public void saveCoupon(@Valid @RequestBody CouponFormDTO dto) {
@@ -84,6 +86,7 @@ public class CouponController {
      *
      * @param dto 提交的优惠券发放表单信息
      */
+    @PreAuthorize("hasRole('STAFF')")
     @Operation(summary = "发放优惠券接口")
     @PutMapping("/{id}/issue")
     public void beginIssue(@Valid @RequestBody CouponIssueFormDTO dto) {
@@ -95,6 +98,7 @@ public class CouponController {
      *
      * @param id 优惠券id
      */
+    @PreAuthorize("hasRole('STAFF')")
     @Operation(summary = "暂停发放优惠券接口")
     @PutMapping("/{id}/pause")
     public void pauseIssue(
@@ -119,6 +123,7 @@ public class CouponController {
      *
      * @param id 优惠券id
      */
+    @PreAuthorize("hasRole('STAFF')")
     @Operation(summary = "删除优惠券")
     @DeleteMapping("/{id}")
     public void deleteById(
