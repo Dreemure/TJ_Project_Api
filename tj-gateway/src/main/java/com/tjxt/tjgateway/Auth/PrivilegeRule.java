@@ -72,13 +72,14 @@ public record PrivilegeRule(String antPath, HttpMethod method, String uri, Set<L
 
     /**
      * 角色是否允许访问该路径。
-     * <p>规则未配置任何角色时视为不限制角色（只需要登录），与老项目行为一致。
+     * <p>配置了规则但没分配任何角色时按拒绝处理：这种规则通常是权限表只录了路径、
+     * 漏配角色，放开会让"登录即可访问"重新出现。
      * @param roleId 角色ID
      * @return 本次条件判断的结果
      */
     public boolean allows(Long roleId) {
         if (roles.isEmpty()) {
-            return true;
+            return false;
         }
         return roleId != null && roles.contains(roleId);
     }
