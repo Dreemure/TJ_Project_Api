@@ -63,7 +63,7 @@ public class UserController {
      */
     @Operation(summary = "新增用户，一般是员工或教师")
     @PostMapping
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasAuthority('user:manage')") // 原：@PreAuthorize("hasRole('STAFF')")
     public Long saveUser(@Valid @RequestBody UserDTO userDTO) {
         userDTO.setId(null);
         return userService.saveUser(userDTO);
@@ -77,7 +77,7 @@ public class UserController {
      */
     @Operation(summary = "更新用户信息")
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasAuthority('user:manage')") // 原：@PreAuthorize("hasRole('STAFF')")
     public void updateUser(
             @Parameter(description = "用户id", example = "1", required = true)
             @PathVariable("id") Long id,
@@ -167,7 +167,7 @@ public class UserController {
      */
     @Operation(summary = "根据id查询用户信息")
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasAuthority('user:view')") // 原：@PreAuthorize("hasRole('STAFF')")
     public UserDTO queryUserById(
             @Parameter(name = "id", description = "用户id", in = ParameterIn.PATH) @PathVariable("id") Long id) {
         UserDetail userDetail = detailService.queryById(id);
@@ -249,7 +249,7 @@ public class UserController {
      */
     @Hidden
     @GetMapping("/{id}/type")
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasAuthority('user:view')") // 原：@PreAuthorize("hasRole('STAFF')")
     public Integer queryUserType(
             @Parameter(name = "id", description = "用户id", in = ParameterIn.PATH) @PathVariable("id") Long id) {
         User user = userService.getById(id);
@@ -267,7 +267,7 @@ public class UserController {
      */
     @Hidden
     @GetMapping("/ids")
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasAuthority('user:view')") // 原：@PreAuthorize("hasRole('STAFF')")
     public Long exchangeUserIdWithPhone(
             @Parameter(name = "phone", description = "手机号") @RequestParam("phone") String phone) {
         return userService.exchangeUserIdWithPhone(phone);

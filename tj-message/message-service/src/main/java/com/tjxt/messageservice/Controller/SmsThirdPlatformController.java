@@ -31,7 +31,7 @@ public class SmsThirdPlatformController {
      * @param smsThirdPlatformDTO 调用方传入的短信第三方平台表单数据
      * @return 查询得到或新生成的标识
      */
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasAuthority('message:manage')") // 原：@PreAuthorize("hasRole('STAFF')")
     @PostMapping
     @Operation(summary = "新增短信平台信息")
     public Long saveSmsThirdPlatform(@RequestBody SmsThirdPlatformFormDTO smsThirdPlatformDTO){
@@ -44,7 +44,7 @@ public class SmsThirdPlatformController {
      * @param smsThirdPlatformDTO 调用方传入的短信第三方平台表单数据
      * @param id 短信平台id
      */
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasAuthority('message:manage')") // 原：@PreAuthorize("hasRole('STAFF')")
     @PutMapping("/{id}")
     @Operation(summary = "更新短信平台信息")
     public void updateSmsThirdPlatform(
