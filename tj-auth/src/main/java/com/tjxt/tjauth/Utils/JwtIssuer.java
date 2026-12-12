@@ -297,6 +297,44 @@ public class JwtIssuer {
     }
 
     /**
+     * 缓存本轮续期签发的令牌对，供宽限期内的重复请求原样返回。
+     *
+     * @param jti 已消费的旧票据 ID
+     * @param accessToken 新 access token
+     * @param refreshToken 新 refresh token
+     * @param maxAge 新 refresh Cookie 的 Max-Age（-1 表示会话 Cookie）
+     */
+    public void cacheRefreshResult(String jti, String accessToken, String refreshToken, int maxAge) {
+        stringRedisTemplate.opsForValue().set(
+                AuthConstants.JWT_REFRESH_RESULT_KEY_PREFIX + jti,
+                accessToken + "|" + refreshToken + "|" + maxAge,
+                Duration.ofSeconds(30));
+    }
+
+    /**
+     * 读取宽限期内的续期结果。
+     *
+     * @param jti 已消费的旧票据 ID
+     * @return 缓存的令牌对；不存在或格式异常时为 {@code null}
+     */
+    public RefreshResult readRefreshResult(String jti) {
+        String value = stringRedisTemplate.opsForValue().get(AuthConstants.JWT_REFRESH_RESULT_KEY_PREFIX + jti);
+        if (value == null) {
+            return null;
+        }
+        String[] parts = value.split("\\|", 3);
+        try {
+            return parts.length == 3 ? new RefreshResult(parts[0], parts[1], Integer.parseInt(parts[2])) : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** 宽限期内缓存的续期结果（access token、refresh token、Cookie Max-Age）。 */
+    public record RefreshResult(String accessToken, String refreshToken, int maxAge) {
+    }
+
+    /**
      * 校验令牌中的认证时间是否晚于账号的全量会话撤销时间。
      *
      * @param user 从令牌解析出的用户 ID 和认证时间
