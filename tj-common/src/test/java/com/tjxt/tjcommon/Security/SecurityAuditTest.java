@@ -171,4 +171,20 @@ class SecurityAuditTest {
     private java.util.List<ILoggingEvent> warnings() {
         return appender.list.stream().filter(event -> event.getLevel() == Level.WARN).toList();
     }
+
+    @Test
+    void notifyExternalEventReachesListeners() {
+        java.util.concurrent.atomic.AtomicReference<SecurityAuditEvent> received =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        SecurityAuditListener listener = received::set;
+        SecurityAudit.addListener(listener);
+        try {
+            SecurityAudit.notify(new SecurityAuditEvent("forbidden", null, "{\"path\":\"/x\"}",
+                    null, null, java.time.LocalDateTime.now()));
+            org.junit.jupiter.api.Assertions.assertNotNull(received.get());
+        } finally {
+            SecurityAudit.removeListener(listener);
+        }
+    }
+
 }

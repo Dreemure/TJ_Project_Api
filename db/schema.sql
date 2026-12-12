@@ -325,7 +325,7 @@ CREATE TABLE IF NOT EXISTS `role_privilege` (
   `role_id` bigint NOT NULL COMMENT '角色id',
   `privilege_id` bigint NOT NULL COMMENT '权限id',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE=InnoDB AUTO_INCREMENT=78 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='路径权限、角色关联表';
+) ENGINE=InnoDB AUTO_INCREMENT=79 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='路径权限、角色关联表';
 
 -- 初始化数据：tj_auth.role_privilege
 -- 只保留真实存在的 privilege 行：原先 24/27/30/35 指向的 privilege 已不在种子中，属历史残留
@@ -350,7 +350,7 @@ INSERT INTO `role_privilege` (`id`, `role_id`, `privilege_id`) VALUES
 	(44, 1, 1900000000000000004),
 	(45, 1, 1900000000000000005),
 	(46, 1, 1900000000000000006),
-	-- 业务管理码：授给员工类角色 1(超级管理员)/4(系统管理员)/5(财务专员)/6(课程管理员)/7(客服专员)，保持原 hasRole('STAFF') 放行范围；教师(3) 不授 exam:manage
+	-- 业务管理码：授给员工类角色 1(超级管理员)/4(系统管理员)/5(财务专员)/6(课程管理员)/7(客服专员)，保持原 hasRole('STAFF') 放行范围；教师(3) 只授 exam:manage（题库维护）
 	(48, 1, 1900000000000000008),
 	(49, 4, 1900000000000000008),
 	(50, 5, 1900000000000000008),
@@ -380,7 +380,8 @@ INSERT INTO `role_privilege` (`id`, `role_id`, `privilege_id`) VALUES
 	(74, 4, 1900000000000000013),
 	(75, 5, 1900000000000000013),
 	(76, 6, 1900000000000000013),
-	(77, 7, 1900000000000000013);
+	(77, 7, 1900000000000000013),
+	(78, 3, 1900000000000000008);
 
 -- 表：security_audit_log
 -- 结构：tj_auth.security_audit_log

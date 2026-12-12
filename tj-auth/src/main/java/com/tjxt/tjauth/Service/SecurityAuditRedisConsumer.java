@@ -3,6 +3,7 @@ package com.tjxt.tjauth.Service;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.tjxt.tjauth.Config.AuditProperties;
+import com.tjxt.tjcommon.Security.SecurityAudit;
 import com.tjxt.tjcommon.Security.SecurityAuditEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -120,6 +121,7 @@ public class SecurityAuditRedisConsumer {
             }
         }
         if (!events.isEmpty() && auditLogWriter.persist(events)) {
+            events.forEach(SecurityAudit::notify);
             acknowledge(streamKey, group, ids);
         }
     }

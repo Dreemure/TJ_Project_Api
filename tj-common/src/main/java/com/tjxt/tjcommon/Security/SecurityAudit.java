@@ -191,6 +191,23 @@ public final class SecurityAudit {
     }
 
     /** 账号只保留前 3 后 4，避免日志出现明文账号。 */
+    /**
+     * 把外部汇入的审计事件（如网关经 Redis Stream 上报的 forbidden）广播给本地监听器。
+     *
+     * @param event 外部审计事件
+     */
+    public static void notify(SecurityAuditEvent event) {
+        if (event == null || LISTENERS.isEmpty()) {
+            return;
+        }
+        for (SecurityAuditListener listener : LISTENERS) {
+            try {
+                listener.onAuditEvent(event);
+            } catch (Exception e) {
+                log.warn("security audit listener failed: {}", listener.getClass().getName(), e);
+            }
+        }
+    }
     public static String maskAccount(String account) {
         if (account == null || account.length() < 8) {
             return "***";
