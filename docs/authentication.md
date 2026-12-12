@@ -117,15 +117,19 @@ Web 前端和 API 网关需使用同站点地址，以便浏览器随刷新请�
 | `tj.auth.jwt.issuer`                 | 校验 token 的 issuer；留空则不校验（建议与 auth 保持一致后填写）                               |
 | `tj.auth.jwt.public-key-path`        | 可选：本地公钥 PEM（`classpath:` 或 `file:` / 裸路径），配置后不再访问 auth 服务，适合单机调试 |
 | `tj.auth.jwt.mp-public-key-path`     | BFF 委托公钥。未设置时网关拒绝小程序委托凭证 |
-| `TJ_WEB_ALLOWED_ORIGINS`             | 逗号分隔的浏览器 Origin，每项包含协议和端口（如有）。默认允许本地开发地址 |
+| `TJ_WEB_ALLOWED_ORIGINS`             | 逗号分隔的浏览器 Origin。默认只允许本地前端入口，生产必须覆盖为真实域名；`allow-credentials=true` 时不能用 `*` |
 | `tj.auth.jwks.service-name`          | 公钥来源服务名（默认 `auth-service`，走服务发现）                                              |
 | `tj.auth.jwks.uri`                   | 可选：直连 `/jwks` 地址（如 `http://127.0.0.1:10011/jwks`）                                    |
 | `tj.auth.jwks.refresh-interval`      | 公钥刷新间隔（默认 10m，支持 auth 服务密钥轮换）                                               |
+| （`kid` 自动派生）                     | JWT 头部与 `/jwks` 的 `kid` 由公钥 DER 的 SHA-256 前 16 字节生成：同一把钥匙稳定，换钥匙自动变化 |
 | `tj.auth.privilege.enabled`          | 是否开启路径级鉴权（默认 true；置 false 则只认证不鉴权）                                       |
 | `tj.auth.privilege.refresh-interval` | 权限表刷新间隔（默认 20s，先比对版本号）                                                       |
 | `tj.auth.privilege.timeout`          | 读 Redis 超时（默认 3s，超时保留上一次快照）                                                   |
+| `tj.auth.privilege.sensitive-paths`  | 敏感路径默认收紧：权限表未配置时也按"方法 + 前缀 → 角色"判断（课程管理写操作→员工/教师；用户、角色权限菜单、会话管理、媒资删除→员工） |
 
 网关还需要 Redis 连接配置：`application.yaml` 已 import `optional:nacos:shared-redis.yaml`（`PrivilegeCache` 依赖）。
+
+> 权限表里没有该路径的规则时：命中 `sensitive-paths` 的按默认角色收紧（拒绝会记 `forbidden` 审计），其余路径仍是"登录即可访问"。这是为了给漏配权限的新接口兜底。
 
 ### 4.2 认证服务（`docker/nacos/auth-service.yaml` + `tj-auth/application.yaml`）
 

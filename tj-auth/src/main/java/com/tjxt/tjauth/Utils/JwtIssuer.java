@@ -50,6 +50,7 @@ public class JwtIssuer {
 
     private Algorithm algorithm;
     private JWTVerifier verifier;
+    private String keyId;
 
     /**
      * 初始化JWT签发器。
@@ -65,6 +66,7 @@ public class JwtIssuer {
         verifyKeyPair(privateKey, publicKey);
 
         this.algorithm = Algorithm.RSA256((RSAPublicKey) publicKey, (RSAPrivateKey) privateKey);
+        this.keyId = JwtKeyId.of(publicKey);
         this.verifier = JWT.require(algorithm)
                 .withIssuer(authProperties.getJwt().getIssuer())
                 .build();
@@ -118,6 +120,7 @@ public class JwtIssuer {
         Date expiresAt = new Date(System.currentTimeMillis() // 现在时间 +  authProperties配置的token生效时间
                 + authProperties.getJwt().getTokenTtl().toMillis()); // 把配置里的时间转换为实际的分钟
         var builder = JWT.create()
+                .withKeyId(keyId)
                 .withIssuer(authProperties.getJwt().getIssuer()) // 签发者
                 .withClaim(AuthConstants.CLAIM_USER_ID, user.getUserId())
                 .withClaim(AuthConstants.CLAIM_ROLE_ID, user.getRoleId())
@@ -154,6 +157,7 @@ public class JwtIssuer {
         String jti = UUID.randomUUID().toString();
 
         var builder = JWT.create()
+                .withKeyId(keyId)
                 .withIssuer(authProperties.getJwt().getIssuer())
                 .withJWTId(jti)
                 .withClaim(AuthConstants.CLAIM_USER_ID, user.getUserId())

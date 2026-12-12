@@ -1,6 +1,7 @@
 package com.tjxt.tjauth.Controller;
 
 import com.tjxt.tjauth.Config.AuthProperties;
+import com.tjxt.tjauth.Utils.JwtKeyId;
 import com.tjxt.tjauth.Utils.RsaKeyLoader;
 import io.swagger.v3.oas.annotations.Hidden;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +49,7 @@ public class JwkController {
                 "kty", "RSA",
                 "use", "sig",
                 "alg", "RS256",
+                "kid", JwtKeyId.of(publicKey),
                 "n", encoder.encodeToString(stripLeadingZero(rsa.getModulus().toByteArray())),
                 "e", encoder.encodeToString(stripLeadingZero(rsa.getPublicExponent().toByteArray()))
         );
