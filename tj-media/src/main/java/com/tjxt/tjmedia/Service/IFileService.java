@@ -27,4 +27,11 @@ public interface IFileService extends IService<File> {
      * @return 文件
      */
     FileDTO getFileInfo(Long id);
+
+    /**
+     * 删除文件：员工可删全部，其他人只能删自己上传的。
+     *
+     * @param id 文件 ID
+     */
+    void deleteFile(Long id);
 }

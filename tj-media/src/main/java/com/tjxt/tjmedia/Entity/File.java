@@ -64,6 +64,14 @@ public class File implements Serializable {
     private Platform platform;
 
     /**
+     * 上传者用户id
+     *
+     * <p>NULL 表示历史数据或未登录登记（无法按归属判断，仅员工可删）。</p>
+     */
+    @TableField
+    private Long userId;
+
+    /**
      * 创建时间
      */
     @TableField

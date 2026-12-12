@@ -203,6 +203,15 @@ tj:
           prefix: /pay/v2/pay-channels
           role-ids: [1]
 
+  # ==================== 安全审计 ====================
+  # 网关无数据源，禁止事件通过 Redis Stream 发布给 auth 落库；说明见 docs/security-audit.md
+  audit:
+    redis:
+      enabled: ${TJ_AUDIT_REDIS_ENABLED:true}
+      stream-key: ${TJ_AUDIT_REDIS_STREAM_KEY:audit:events}
+      max-len: ${TJ_AUDIT_REDIS_MAX_LEN:10000}
+      trim-every: ${TJ_AUDIT_REDIS_TRIM_EVERY:100}
+
   # DPoP 请求校验（RFC 9449，协议见 docs/request-signing.md）：全局生效，无开关/白名单。
   # 带 Authorization 令牌的请求必须带合法 DPoP proof；无令牌的匿名请求交给 Security 链处理。
   sign:

@@ -238,3 +238,11 @@ tj:
       # 公钥刷新间隔（支持 auth 服务密钥轮换）
       refresh-interval: 10m
       timeout: 5s
+  # ==================== 安全审计 ====================
+  # 网关无数据源，禁止事件通过 Redis Stream 发布给 auth 落库；说明见 docs/security-audit.md
+  audit:
+    redis:
+      enabled: ${TJ_AUDIT_REDIS_ENABLED:true}
+      stream-key: ${TJ_AUDIT_REDIS_STREAM_KEY:audit:events}
+      max-len: ${TJ_AUDIT_REDIS_MAX_LEN:10000}
+      trim-every: ${TJ_AUDIT_REDIS_TRIM_EVERY:100}

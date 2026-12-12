@@ -332,6 +332,21 @@ INSERT INTO `role_privilege` (`id`, `role_id`, `privilege_id`) VALUES
 	(39, 1, 1557010206007828481),
 	(40, 1, 1646407434288848898);
 
+-- 表：security_audit_log
+-- 结构：tj_auth.security_audit_log
+CREATE TABLE IF NOT EXISTS `security_audit_log` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `event` varchar(64) NOT NULL COMMENT '事件类型',
+  `account` varchar(128) DEFAULT NULL COMMENT '账号（脱敏）',
+  `detail` text COMMENT '事件详情（JSON，已脱敏）',
+  `ip` varchar(45) DEFAULT NULL COMMENT '客户端IP',
+  `user_agent` varchar(512) DEFAULT NULL COMMENT 'User-Agent',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '事件时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_event_created_at` (`event`, `created_at`) USING BTREE,
+  KEY `idx_created_at` (`created_at`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='安全审计日志';
+
 
 
 
@@ -1915,13 +1930,15 @@ CREATE TABLE IF NOT EXISTS `file` (
   `request_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '请求id',
   `status` tinyint NOT NULL COMMENT '状态：1-待上传 2-已上传,未使用 3-已使用',
   `platform` tinyint DEFAULT '1' COMMENT '平台：1-腾讯，2-阿里',
+  `user_id` bigint DEFAULT NULL COMMENT '上传者用户id，NULL 表示历史数据或未登录登记',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `creater` bigint NOT NULL DEFAULT '0' COMMENT '创建者',
   `updater` bigint NOT NULL DEFAULT '0' COMMENT '更新者',
   `dep_id` bigint NOT NULL DEFAULT '0' COMMENT '部门id',
   `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除，默认0',
-  PRIMARY KEY (`id`) USING BTREE
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文件表，可以是普通文件、图片等';
 
 -- 初始化数据：tj_media.file
@@ -1961,13 +1978,15 @@ CREATE TABLE IF NOT EXISTS `media` (
   `size` bigint NOT NULL DEFAULT '0' COMMENT '视频大小，单位是字节',
   `request_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '' COMMENT '请求id',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态：1-上传中，2-已上传',
+  `user_id` bigint DEFAULT NULL COMMENT '上传者用户id，NULL 表示历史数据或未登录登记',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `creater` bigint NOT NULL DEFAULT '0' COMMENT '创建者',
   `updater` bigint NOT NULL DEFAULT '0' COMMENT '更新者',
   `dep_id` bigint NOT NULL DEFAULT '0' COMMENT '部门id',
   `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除，默认0',
-  PRIMARY KEY (`id`) USING BTREE
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='媒资表，主要是视频文件';
 
 -- 初始化数据：tj_media.media

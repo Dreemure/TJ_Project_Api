@@ -5,6 +5,7 @@ import com.tjxt.tjcommon.Security.SecurityAudit;
 import com.tjxt.tjgateway.Config.AuthProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authorization.AuthorizationDecision;
@@ -15,6 +16,7 @@ import org.springframework.security.web.server.authorization.AuthorizationContex
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
+import java.net.InetSocketAddress;
 import java.util.List;
 
 /**
@@ -78,7 +80,8 @@ public class PrivilegeAuthorizationManager implements ReactiveAuthorizationManag
             if (!allowed) {
                 log.info("敏感路径未配置权限表，按默认规则拒绝：method={}, path={}, 规则={}, 当前角色={}",
                         request.getMethod(), request.getPath().value(), sensitive.getPrefix(), roleId);
-                SecurityAudit.forbidden(request.getMethod().name(), request.getPath().value(), roleId);
+                SecurityAudit.forbidden(request.getMethod().name(), request.getPath().value(), roleId,
+                        clientIp(request), userAgent(request));
             }
             return new AuthorizationDecision(allowed);
         }
@@ -87,7 +90,8 @@ public class PrivilegeAuthorizationManager implements ReactiveAuthorizationManag
         if (!allowed) {
             log.info("网关鉴权拒绝：method={}, path={}, 规则={}, 当前角色={}",
                     request.getMethod(), request.getPath().value(), rule.antPath(), roleId);
-            SecurityAudit.forbidden(request.getMethod().name(), request.getPath().value(), roleId);
+            SecurityAudit.forbidden(request.getMethod().name(), request.getPath().value(), roleId,
+                    clientIp(request), userAgent(request));
         }
         return new AuthorizationDecision(allowed);
     }
@@ -122,5 +126,17 @@ public class PrivilegeAuthorizationManager implements ReactiveAuthorizationManag
      */
     private Long roleId(Authentication authentication) {
         return authentication.getPrincipal() instanceof LoginUserDTO user ? user.getRoleId() : null;
+    }
+
+    /**
+     * 取客户端 IP：只信任连接地址，避免客户端伪造 X-Forwarded-For。
+     */
+    private static String clientIp(ServerHttpRequest request) {
+        InetSocketAddress remote = request.getRemoteAddress();
+        return remote == null || remote.getAddress() == null ? null : remote.getAddress().getHostAddress();
+    }
+
+    private static String userAgent(ServerHttpRequest request) {
+        return request.getHeaders().getFirst(HttpHeaders.USER_AGENT);
     }
 }

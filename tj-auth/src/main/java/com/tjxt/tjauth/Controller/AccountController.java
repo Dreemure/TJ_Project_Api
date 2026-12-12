@@ -221,6 +221,63 @@ public class AccountController {
         return count;
     }
 
+    /**
+     * 查询当前门户用户的在线会话。
+     *
+     * @param user 登录用户
+     * @return 门户端会话列表
+     */
+    @Operation(summary = "查询当前门户用户的在线会话")
+    @GetMapping("/sessions")
+    public List<AdminSessionVO> sessions(@AuthenticationPrincipal LoginUserDTO user) {
+        return adminSessionService.list(user.getUserId(), user.getSessionId(), false);
+    }
+
+    /**
+     * 撤销指定门户会话；撤销当前会话时会同时退出登录。
+     *
+     * @param sessionId 会话标识
+     * @param user 登录用户
+     */
+    @Operation(summary = "撤销指定门户会话")
+    @DeleteMapping("/sessions/{sessionId}")
+    public void revokeSession(@PathVariable("sessionId") String sessionId,
+                              @AuthenticationPrincipal LoginUserDTO user) {
+        boolean removed = adminSessionService.revoke(user.getUserId(), sessionId);
+        if (!removed) {
+            throw new BadRequestException("会话不存在或已被撤销");
+        }
+        if (sessionId.equals(user.getSessionId())) {
+            accountService.logout(AuthConstants.LOGIN_SCOPE_USER, user);
+        }
+    }
+
+    /**
+     * 退出其他门户设备。
+     *
+     * @param user 登录用户
+     * @return 本次撤销的会话数
+     */
+    @Operation(summary = "退出其他门户设备")
+    @DeleteMapping("/sessions/others")
+    public int revokeOtherSessions(@AuthenticationPrincipal LoginUserDTO user) {
+        return adminSessionService.revokeOthers(user.getUserId(), user.getSessionId(), false);
+    }
+
+    /**
+     * 退出全部门户设备。
+     *
+     * @param user 登录用户
+     * @return 本次撤销的会话数
+     */
+    @Operation(summary = "退出全部门户设备")
+    @DeleteMapping("/sessions")
+    public int revokeAllSessions(@AuthenticationPrincipal LoginUserDTO user) {
+        int count = adminSessionService.revokeAll(user.getUserId(), false);
+        accountService.logout(AuthConstants.LOGIN_SCOPE_USER, user);
+        return count;
+    }
+
     private void requireAdmin(LoginUserDTO user) {
         if (user == null || !AuthConstants.LOGIN_SCOPE_ADMIN.equals(user.getLoginScope())) {
             throw new ForbiddenException("仅管理端会话可访问");

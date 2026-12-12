@@ -86,6 +86,8 @@ public final class AuthConstants {
     public static final String AUTH_ADMIN_SESSION_KEY_PREFIX = "auth:admin:session:";
     /** 用户会话索引 key：auth:admin:user-sessions:{userId}，Redis Set 保存 sessionId */
     public static final String AUTH_ADMIN_USER_SESSION_KEY_PREFIX = "auth:admin:user-sessions:";
+    /** 门户端用户会话索引 key：auth:portal:user-sessions:{userId}，Redis Set 保存 sessionId */
+    public static final String AUTH_PORTAL_USER_SESSION_KEY_PREFIX = "auth:portal:user-sessions:";
 
     // ==================== 请求签名（服务端↔服务端防篡改） ====================
     /** 调用方标识请求头 */

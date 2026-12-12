@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import static com.tjxt.tjcommon.Constants.AuthConstants.ACCOUNT_SESSIONS_REVOKED_AT;
 import static com.tjxt.tjcommon.Constants.AuthConstants.AUTH_ADMIN_SESSION_KEY_PREFIX;
 import static com.tjxt.tjcommon.Constants.AuthConstants.AUTH_ADMIN_USER_SESSION_KEY_PREFIX;
+import static com.tjxt.tjcommon.Constants.AuthConstants.AUTH_PORTAL_USER_SESSION_KEY_PREFIX;
 
 /**
  * Web 登录会话仓库。管理端额外维护用于设备管理的用户会话索引。
@@ -58,10 +59,8 @@ public class WebSessionService {
         session.setUserAgent(truncate(WebUtils.getHeader("User-Agent"), 300));
 
         save(session, ttl);
-        if (admin) {
-            stringRedisTemplate.opsForSet().add(userKey(user.getUserId()), session.getId());
-            stringRedisTemplate.expire(userKey(user.getUserId()), ttl.plusHours(1));
-        }
+        stringRedisTemplate.opsForSet().add(userKey(user.getUserId(), admin), session.getId());
+        stringRedisTemplate.expire(userKey(user.getUserId(), admin), ttl.plusHours(1));
         return session;
     }
 
@@ -114,7 +113,19 @@ public class WebSessionService {
      * @return 管理端会话列表
      */
     public List<AdminSessionVO> list(Long userId, String currentSessionId) {
-        var ids = stringRedisTemplate.opsForSet().members(userKey(userId));
+        return list(userId, currentSessionId, true);
+    }
+
+    /**
+     * 查询某个用户仍存在的会话，按端区分索引。
+     *
+     * @param userId 用户ID
+     * @param currentSessionId 当前会话 ID
+     * @param admin true=管理端会话；false=门户端会话
+     * @return 会话列表
+     */
+    public List<AdminSessionVO> list(Long userId, String currentSessionId, boolean admin) {
+        var ids = stringRedisTemplate.opsForSet().members(userKey(userId, admin));
         if (ids == null || ids.isEmpty()) {
             return List.of();
         }
@@ -133,7 +144,7 @@ public class WebSessionService {
             String sessionId = sessionIds.get(i);
             String json = i < values.size() ? values.get(i) : null;
             if (!StringUtils.hasText(json)) {
-                stringRedisTemplate.opsForSet().remove(userKey(userId), sessionId);
+                stringRedisTemplate.opsForSet().remove(userKey(userId, admin), sessionId);
                 continue;
             }
             try {
@@ -174,7 +185,19 @@ public class WebSessionService {
      * @return 成功撤销的会话数量
      */
     public int revokeOthers(Long userId, String currentSessionId) {
-        return revokeMatching(userId, sessionId -> !sessionId.equals(currentSessionId));
+        return revokeOthers(userId, currentSessionId, true);
+    }
+
+    /**
+     * 撤销当前用户除当前会话外的全部会话，按端区分索引。
+     *
+     * @param userId 用户ID
+     * @param currentSessionId 当前会话 ID
+     * @param admin true=管理端；false=门户端
+     * @return 成功撤销的会话数量
+     */
+    public int revokeOthers(Long userId, String currentSessionId, boolean admin) {
+        return revokeMatching(userId, sessionId -> !sessionId.equals(currentSessionId), admin);
     }
 
     /**
@@ -184,7 +207,18 @@ public class WebSessionService {
      * @return 成功撤销的会话数量
      */
     public int revokeAll(Long userId) {
-        return revokeMatching(userId, ignored -> true);
+        return revokeAll(userId, true);
+    }
+
+    /**
+     * 撤销当前用户全部会话，按端区分索引。
+     *
+     * @param userId 用户ID
+     * @param admin true=管理端；false=门户端
+     * @return 成功撤销的会话数量
+     */
+    public int revokeAll(Long userId, boolean admin) {
+        return revokeMatching(userId, ignored -> true, admin);
     }
 
     /**
@@ -210,8 +244,8 @@ public class WebSessionService {
         }
     }
 
-    private int revokeMatching(Long userId, java.util.function.Predicate<String> predicate) {
-        var ids = stringRedisTemplate.opsForSet().members(userKey(userId));
+    private int revokeMatching(Long userId, java.util.function.Predicate<String> predicate, boolean admin) {
+        var ids = stringRedisTemplate.opsForSet().members(userKey(userId, admin));
         if (ids == null || ids.isEmpty()) {
             return 0;
         }
@@ -225,7 +259,7 @@ public class WebSessionService {
                 remove(session);
                 count++;
             } else {
-                stringRedisTemplate.opsForSet().remove(userKey(userId), sessionId);
+                stringRedisTemplate.opsForSet().remove(userKey(userId, admin), sessionId);
             }
         }
         return count;
@@ -238,7 +272,8 @@ public class WebSessionService {
 
     private void remove(AdminSession session) {
         stringRedisTemplate.delete(sessionKey(session.getId()));
-        stringRedisTemplate.opsForSet().remove(userKey(session.getUserId()), session.getId());
+        stringRedisTemplate.opsForSet().remove(userKey(session.getUserId(), true), session.getId());
+        stringRedisTemplate.opsForSet().remove(userKey(session.getUserId(), false), session.getId());
     }
 
     private AdminSessionVO toVO(AdminSession session, boolean current) {
@@ -258,8 +293,8 @@ public class WebSessionService {
         return AUTH_ADMIN_SESSION_KEY_PREFIX + sessionId;
     }
 
-    private String userKey(Long userId) {
-        return AUTH_ADMIN_USER_SESSION_KEY_PREFIX + userId;
+    private String userKey(Long userId, boolean admin) {
+        return (admin ? AUTH_ADMIN_USER_SESSION_KEY_PREFIX : AUTH_PORTAL_USER_SESSION_KEY_PREFIX) + userId;
     }
 
     private String resolveClientIp() {

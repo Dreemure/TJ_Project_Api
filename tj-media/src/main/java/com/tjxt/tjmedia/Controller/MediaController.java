@@ -99,7 +99,7 @@ public class MediaController {
      */
     @Operation(summary = "删除媒资视频")
     @DeleteMapping("{mediaId}")
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("isAuthenticated()")
     public void deleteMedia(
             @Parameter(description = "媒资id", example = "1", required = true)
             @PathVariable("mediaId") Long mediaId) {
@@ -113,7 +113,7 @@ public class MediaController {
      */
     @Operation(summary = "批量删除媒资视频")
     @DeleteMapping
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("isAuthenticated()")
     public void deleteMedias(
             @Parameter(description = "媒资id集合，例如1,2,3", required = true)
             @RequestParam("ids") List<Long> mediaIds) {

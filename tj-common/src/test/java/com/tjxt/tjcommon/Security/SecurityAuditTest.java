@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -91,6 +93,53 @@ class SecurityAuditTest {
         assertThat(warnings()).singleElement()
                 .extracting(ILoggingEvent::getFormattedMessage)
                 .isEqualTo("security audit event=forbidden method=POST path=/user/v2/users/1 roleId=2");
+    }
+
+    @Test
+    void listenerReceivesMaskedEventAndRequestInfo() {
+        AtomicReference<SecurityAuditEvent> received = new AtomicReference<>();
+        SecurityAuditListener listener = received::set;
+        SecurityAudit.addListener(listener);
+        try {
+            SecurityAudit.forbidden("POST", "/user/v2/users/1", 2L, "10.0.0.1", "JUnit");
+        } finally {
+            SecurityAudit.removeListener(listener);
+        }
+
+        SecurityAuditEvent event = received.get();
+        assertThat(event).isNotNull();
+        assertThat(event.event()).isEqualTo("forbidden");
+        assertThat(event.detail()).contains("\"path\":\"/user/v2/users/1\"");
+        assertThat(event.ip()).isEqualTo("10.0.0.1");
+        assertThat(event.userAgent()).isEqualTo("JUnit");
+    }
+
+    @Test
+    void failingListenerDoesNotBlockOthers() {
+        SecurityAuditListener failing = event -> {
+            throw new IllegalStateException("boom");
+        };
+        AtomicReference<SecurityAuditEvent> received = new AtomicReference<>();
+        SecurityAuditListener healthy = received::set;
+        SecurityAudit.addListener(failing);
+        SecurityAudit.addListener(healthy);
+        try {
+            SecurityAudit.loginFailed("13812345678");
+        } finally {
+            SecurityAudit.removeListener(failing);
+            SecurityAudit.removeListener(healthy);
+        }
+
+        assertThat(received.get()).isNotNull();
+        assertThat(received.get().event()).isEqualTo("login_failed");
+        assertThat(received.get().account()).isEqualTo("138****5678");
+    }
+
+    @Test
+    void maskAccountKeepsPrefixAndSuffix() {
+        assertThat(SecurityAudit.maskAccount("13812345678")).isEqualTo("138****5678");
+        assertThat(SecurityAudit.maskAccount("1234567")).isEqualTo("***");
+        assertThat(SecurityAudit.maskAccount(null)).isEqualTo("***");
     }
 
     private java.util.List<ILoggingEvent> infos() {

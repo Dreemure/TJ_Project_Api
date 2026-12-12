@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.tjcommon.Exceptions.CommonException;
 import com.tjxt.tjcommon.Exceptions.DbException;
 import com.tjxt.tjcommon.Utils.StringUtils;
+import com.tjxt.tjcommon.Utils.UserContext;
 import com.tjxt.tjmedia.Config.PlatformProperties;
 import com.tjxt.tjmedia.Entity.File;
 import com.tjxt.tjmedia.Enums.FileErrorInfo;
@@ -12,6 +13,7 @@ import com.tjxt.tjmedia.Mapper.FileMapper;
 import com.tjxt.tjmedia.Model.Dto.FileDTO;
 import com.tjxt.tjmedia.Service.IFileService;
 import com.tjxt.tjmedia.Storage.IFileStorage;
+import com.tjxt.tjmedia.Utils.FileAccessGuard;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -33,6 +35,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements IF
 
     private final IFileStorage fileStorage;
     private final PlatformProperties properties;
+    private final FileAccessGuard fileAccessGuard;
 
     @Override
     public FileDTO uploadFile(MultipartFile file) {
@@ -58,6 +61,8 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements IF
             fileInfo.setStatus(FileStatus.UPLOADED);
             fileInfo.setRequestId(requestId);
             fileInfo.setPlatform(properties.getFile());
+            // 上传者即当前登录用户；内部调用拿不到用户时留空，不影响上传
+            fileInfo.setUserId(UserContext.getUser());
             save(fileInfo);
         } catch (Exception e) {
             log.error("文件信息保存异常", e);
@@ -79,6 +84,17 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, File> implements IF
             return null;
         }
         return FileDTO.of(file.getId(), file.getFilename(), file.getPlatform().getPath() + file.getKey());
+    }
+
+    @Override
+    public void deleteFile(Long id) {
+        File file = getById(id);
+        if (file == null) {
+            return;
+        }
+        // 员工可删全部；其他人只能删自己的，无归属（NULL）的仅员工可删
+        fileAccessGuard.requireDelete(file.getUserId());
+        removeById(id);
     }
 
     private String generateNewFileName(String originalFilename) {

@@ -61,11 +61,17 @@ auth-service: AccountServiceImpl
 | 管理端刷新 | `POST /auth/v2/accounts/admin/refresh` | 校验管理端会话，消费 `admin-refresh` 中的旧 JTI |
 | 前台登出   | `POST /auth/v2/accounts/logout`       | 撤销当前 Portal 会话并清除 `refresh` |
 | 管理端登出 | `POST /auth/v2/accounts/admin/logout` | 撤销当前管理端会话并清除 `admin-refresh` |
+| 门户在线会话 | `GET /auth/v2/accounts/sessions` | 门户当前用户的全部服务端会话（索引 `auth:portal:user-sessions:{userId}`） |
+| 门户撤销单端 | `DELETE /auth/v2/accounts/sessions/{sessionId}` | 撤销指定门户设备；撤销当前设备时同时退出 |
+| 门户退出其他端 | `DELETE /auth/v2/accounts/sessions/others` | 保留当前会话，撤销该用户其他门户会话 |
+| 门户退出全部端 | `DELETE /auth/v2/accounts/sessions` | 撤销该用户全部门户会话并退出当前设备 |
 | 在线会话   | `GET /auth/v2/accounts/admin/sessions` | 管理端当前用户的全部服务端会话                                                      |
 | 撤销单端   | `DELETE /auth/v2/accounts/admin/sessions/{sessionId}` | 撤销指定设备；撤销当前设备时同时清 Cookie                                           |
 | 退出其他端 | `DELETE /auth/v2/accounts/admin/sessions/others` | 保留当前会话，撤销该用户其他管理端会话                                              |
 | 退出全部端 | `DELETE /auth/v2/accounts/admin/sessions` | 撤销该用户全部管理端会话并退出当前设备                                              |
 
+> 门户会话索引从本次改动起建立：升级前已登录的门户会话不会出现在设备列表里，重新登录后恢复。
+>
 > `refresh token` 不能被当作 access token 使用：令牌里带 `tokenType` 声明，网关与 auth 服务都会校验。
 >
 > 刷新端点按 IP 与 `refresh` Cookie 双维度限流（默认 60 秒 / 60 次 / 12 次），超限返回 HTTP `429` 与 `Retry-After` 响应头。IP 优先取网关注入的 `x-client-ip`，缺失时回落 `X-Forwarded-For` 首段 / `remoteAddr`。

@@ -22,6 +22,7 @@ import com.tjxt.tjmedia.Model.Vo.MediaVO;
 import com.tjxt.tjmedia.Model.Vo.VideoPlayVO;
 import com.tjxt.tjmedia.Service.IMediaService;
 import com.tjxt.tjmedia.Storage.IMediaStorage;
+import com.tjxt.tjmedia.Utils.FileAccessGuard;
 import com.tjxt.tjmedia.Utils.PlayUrlUtils;
 import com.tjxt.tjmicroservice.Client.CourseGrpcClient;
 import com.tjxt.tjmicroservice.Client.LearningGrpcClient;
@@ -58,6 +59,8 @@ public class MediaServiceImpl extends ServiceImpl<MediaMapper, Media> implements
     private final LearningGrpcClient learningClient;
 
     private final UserGrpcClient userClient;
+
+    private final FileAccessGuard fileAccessGuard;
 
     @Override
     public String getUploadSignature() {
@@ -187,7 +190,9 @@ public class MediaServiceImpl extends ServiceImpl<MediaMapper, Media> implements
         }
         // 3.查询视频信息
         media = list.get(0);
-        // 4.直接保存数据库
+        // 4.登记归属：直传后由登录用户登记，写入当前用户 id；回调登记拿不到用户时留空
+        media.setUserId(UserContext.getUser());
+        // 5.直接保存数据库
         save(media);
         return BeanUtils.copyBean(media, MediaDTO.class);
     }
@@ -225,9 +230,11 @@ public class MediaServiceImpl extends ServiceImpl<MediaMapper, Media> implements
         // 1.查询媒资
         Media media = getById(mediaId);
         AssertUtils.isNotNull(media, MEDIA_NOT_EXISTS);
-        // 2.先删云端文件：失败会抛异常，本地记录保留，可重试
+        // 2.校验归属：员工可删全部，其他人只能删自己的，无归属的仅员工可删
+        fileAccessGuard.requireDelete(media.getUserId());
+        // 3.先删云端文件：失败会抛异常，本地记录保留，可重试
         mediaStorage.deleteFile(media.getFileId());
-        // 3.删除本地记录
+        // 4.删除本地记录
         removeById(mediaId);
     }
 
@@ -242,13 +249,15 @@ public class MediaServiceImpl extends ServiceImpl<MediaMapper, Media> implements
         if (CollUtils.isEmpty(mediaList)) {
             return;
         }
-        // 2.批量删除云端文件（内部按点播单次 20 个的上限分批）
+        // 2.逐条校验归属，任一越权直接拒绝，此时还没删云端
+        mediaList.forEach(media -> fileAccessGuard.requireDelete(media.getUserId()));
+        // 3.批量删除云端文件（内部按点播单次 20 个的上限分批）
         List<String> fileIds = mediaList.stream()
                 .map(Media::getFileId)
                 .filter(StringUtils::isNotBlank)
                 .toList();
         mediaStorage.deleteFiles(fileIds);
-        // 3.批量删除本地记录
+        // 4.批量删除本地记录
         removeByIds(mediaList.stream().map(Media::getId).toList());
     }
 }

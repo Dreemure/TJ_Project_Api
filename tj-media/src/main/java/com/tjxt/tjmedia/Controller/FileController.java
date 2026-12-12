@@ -56,9 +56,9 @@ public class FileController {
      */
     @Operation(summary = "删除文件")
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("isAuthenticated()")
     public void deleteFileById(
             @Parameter(description = "文件id", example = "1") @PathVariable("id") Long id) {
-        fileService.removeById(id);
+        fileService.deleteFile(id);
     }
 }

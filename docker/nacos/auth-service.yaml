@@ -83,6 +83,7 @@ tj:
       # true 强制加 Secure；false 时按请求是否为 HTTPS 自动判定
       cookie-secure: ${TJ_AUTH_COOKIE_SECURE:false}
       # 轮换过渡期：上一把公钥，旧令牌仍可验签（完成轮换后删除）
+      # 演练、验证与收尾见 docs/key-rotation.md；新密钥对用 scripts/rotate-jwt-keys.ps1 生成
       # previous-public-key-path: ${TJ_AUTH_JWT_PREVIOUS_PUBLIC_KEY:}
     # 刷新端点限流：按 IP 与 refresh Cookie 双维度固定窗口计数（Redis）
     refresh-limit:
@@ -130,6 +131,26 @@ tj:
   #        allow-default-key: false
   #
   # 在 tj-auth Deployment 中将包含这两个文件的 Secret 挂载到 /app/keys。
+  # ==================== 安全审计 ====================
+  # 落库、保留期与告警指标说明见 docs/security-audit.md
+  audit:
+    retention:
+      days: ${TJ_AUDIT_RETENTION_DAYS:30}
+      cleanup-cron: ${TJ_AUDIT_RETENTION_CLEANUP_CRON:0 30 3 * * ?}
+      batch-size: ${TJ_AUDIT_RETENTION_BATCH_SIZE:1000}
+      max-batches-per-run: ${TJ_AUDIT_RETENTION_MAX_BATCHES_PER_RUN:100}
+    writer:
+      queue-capacity: ${TJ_AUDIT_WRITER_QUEUE_CAPACITY:2000}
+      batch-size: ${TJ_AUDIT_WRITER_BATCH_SIZE:200}
+      flush-interval-ms: ${TJ_AUDIT_WRITER_FLUSH_INTERVAL_MS:2000}
+    redis:
+      enabled: ${TJ_AUDIT_REDIS_ENABLED:true}
+      stream-key: ${TJ_AUDIT_REDIS_STREAM_KEY:audit:events}
+      group: ${TJ_AUDIT_REDIS_GROUP:audit-writers}
+      batch-size: ${TJ_AUDIT_REDIS_BATCH_SIZE:100}
+      block-timeout-ms: ${TJ_AUDIT_REDIS_BLOCK_TIMEOUT_MS:200}
+      poll-interval-ms: ${TJ_AUDIT_REDIS_POLL_INTERVAL_MS:1000}
+      pending-idle-seconds: ${TJ_AUDIT_REDIS_PENDING_IDLE_SECONDS:120}
   swagger:
     package-path: com.tjxt.tjauth # 本服务 Controller 所在包（文档按包分组扫描）
 
