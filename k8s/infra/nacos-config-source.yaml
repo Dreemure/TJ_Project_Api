@@ -103,7 +103,23 @@ data:
           token-ttl: 30m
           refresh-ttl: 7d
           remember-me-ttl: 7d
+          # true 强制加 Secure；false 时按请求是否为 HTTPS 自动判定
           cookie-secure: ${TJ_AUTH_COOKIE_SECURE:false}
+          # 轮换过渡期：上一把公钥，旧令牌仍可验签（完成轮换后删除）
+          # previous-public-key-path: ${TJ_AUTH_JWT_PREVIOUS_PUBLIC_KEY:}
+        # 刷新端点限流：按 IP 与 refresh Cookie 双维度固定窗口计数（Redis）
+        refresh-limit:
+          enabled: ${TJ_AUTH_REFRESH_LIMIT_ENABLED:true}
+          window-seconds: ${TJ_AUTH_REFRESH_LIMIT_WINDOW_SECONDS:60}
+          ip-limit: ${TJ_AUTH_REFRESH_LIMIT_IP:60}
+          cookie-limit: ${TJ_AUTH_REFRESH_LIMIT_COOKIE:12}
+        # 登录端点限流：IP 维度固定窗口计数 + 同账号失败锁定（Redis）
+        login-limit:
+          enabled: ${TJ_AUTH_LOGIN_LIMIT_ENABLED:true}
+          window-seconds: ${TJ_AUTH_LOGIN_LIMIT_WINDOW_SECONDS:60}
+          ip-limit: ${TJ_AUTH_LOGIN_LIMIT_IP:30}
+          fail-window-seconds: ${TJ_AUTH_LOGIN_FAIL_WINDOW_SECONDS:300}
+          fail-limit: ${TJ_AUTH_LOGIN_FAIL_LIMIT:5}
         headers:
           authorization: Authorization
           refresh: Refresh
@@ -550,7 +566,9 @@ data:
                 add-to-simple-url-handler-mapping: true
                 cors-configurations:
                   '[/**]':
-                    allowed-origins: ${TJ_WEB_ALLOWED_ORIGINS:http://localhost:8081,http://localhost:8082,http://localhost:5173,http://localhost:5174,http://localhost:4173,http://127.0.0.1:8081,http://127.0.0.1:8082,http://127.0.0.1:5173,http://127.0.0.1:5174,http://127.0.0.1:4173,http://portal.localhost,http://admin.localhost}
+                    # 开发默认只保留本地前端入口；生产必须用 TJ_WEB_ALLOWED_ORIGINS 覆盖为真实域名。
+                    # allow-credentials=true 时不能写 "*"，必须是具体 origin。
+                    allowed-origins: ${TJ_WEB_ALLOWED_ORIGINS:http://localhost:8081,http://localhost:8082,http://localhost:5173,http://localhost:5174,http://localhost:4173,http://portal.localhost,http://admin.localhost}
                     allowed-methods: [GET, POST, DELETE, PUT, OPTIONS]
                     allowed-headers: '*'
                     allow-credentials: true
@@ -648,6 +666,8 @@ data:
           - /auth/v2/accounts/admin/refresh
           - /auth/v2/accounts/logout
           - /auth/v2/accounts/admin/logout
+          # 公开用户名片：小程序未登录也能取讲师姓名/头像（服务端已脱敏）
+          - /user/v2/users/list
           - /auth/v2/key
           # ---------------- 登录前的用户侧公开接口 ----------------
           # 手机号注册、验证码登录、找回密码都在"还没有 token"时调用，必须放行；
