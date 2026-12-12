@@ -229,6 +229,7 @@ data:
         enabled: true
         app-name: course-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+        store-strategy: MEMORY
 
         allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
 
@@ -247,6 +248,7 @@ data:
         enabled: true
         app-name: data-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+        store-strategy: MEMORY
 
         allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
     tj:
@@ -313,6 +315,7 @@ data:
         enabled: true
         app-name: exam-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+        store-strategy: MEMORY
 
         allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
     tj:
@@ -1073,6 +1076,7 @@ data:
         enabled: true
         app-name: learning-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+        store-strategy: MEMORY
         allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
     tj:
       swagger:
@@ -1204,6 +1208,7 @@ data:
         enabled: true
         app-name: message-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+        store-strategy: MEMORY
         allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
   pay-service.yaml: |
     server:
@@ -1278,6 +1283,7 @@ data:
         enabled: true
         app-name: pay-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+        store-strategy: MEMORY
         allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
   promotion-service.yaml: |
     server:
@@ -1339,6 +1345,7 @@ data:
         enabled: true
         app-name: promotion-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+        store-strategy: MEMORY
         allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
     tj:
       swagger:
@@ -1391,6 +1398,7 @@ data:
         enabled: true
         app-name: remark-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+        store-strategy: MEMORY
         allow-lazy-connect-server: true # Server 未就绪也能启动（与其它服务一致）
 
     tj:
@@ -1761,6 +1769,7 @@ data:
         enabled: true
         app-name: trade-service
         server-address: ${TJ_POWERJOB_HOST:127.0.0.1}:${TJ_POWERJOB_PORT:7700}
+        store-strategy: MEMORY
         allow-lazy-connect-server: true # Server 未就绪也能启动（老项目 xxl-job 同样容忍）
     tj:
       swagger:

@@ -28,6 +28,12 @@ spec:
             - /elasticsearch/init-course-index.ps1
             - -EsUri
             - http://tj-elasticsearch:9200
+          env:
+            - name: ELASTIC_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-security-secret
+                  key: TJ_ELASTICSEARCH_PASSWORD
           resources:
             requests:
               cpu: 50m
