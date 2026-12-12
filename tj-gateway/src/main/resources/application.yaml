@@ -197,3 +197,10 @@ tj:
   sign:
     # 时间戳允许偏差（秒）；设备时钟漂移是最常见的误拒原因
     timestamp-window-seconds: 300
+
+# Actuator：只暴露探针需要的端点（health/info），其余一律不开放
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

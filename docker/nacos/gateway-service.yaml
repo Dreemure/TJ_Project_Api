@@ -142,7 +142,9 @@ spring:
             add-to-simple-url-handler-mapping: true
             cors-configurations:
               '[/**]':
-                allowed-origins: ${TJ_WEB_ALLOWED_ORIGINS:http://localhost:8081,http://localhost:8082,http://localhost:5173,http://localhost:5174,http://localhost:4173,http://127.0.0.1:8081,http://127.0.0.1:8082,http://127.0.0.1:5173,http://127.0.0.1:5174,http://127.0.0.1:4173,http://portal.localhost,http://admin.localhost}
+                # 开发默认只保留本地前端入口；生产必须用 TJ_WEB_ALLOWED_ORIGINS 覆盖为真实域名。
+                # allow-credentials=true 时不能写 "*"，必须是具体 origin。
+                allowed-origins: ${TJ_WEB_ALLOWED_ORIGINS:http://localhost:8081,http://localhost:8082,http://localhost:5173,http://localhost:5174,http://localhost:4173,http://portal.localhost,http://admin.localhost}
                 allowed-methods: [GET, POST, DELETE, PUT, OPTIONS]
                 allowed-headers: '*'
                 allow-credentials: true

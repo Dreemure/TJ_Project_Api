@@ -101,3 +101,10 @@ tj:
       code2-session-url: ${TJ_WX_CODE2SESSION_URL:https://api.weixin.qq.com/sns/jscode2session}
       access-token-url: ${TJ_WX_ACCESS_TOKEN_URL:https://api.weixin.qq.com/cgi-bin/token}
       phone-number-url: ${TJ_WX_PHONE_NUMBER_URL:https://api.weixin.qq.com/wxa/business/getuserphonenumber}
+
+# Actuator：只暴露探针需要的端点（health/info），其余一律不开放
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
