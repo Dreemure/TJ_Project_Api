@@ -54,7 +54,7 @@ public class InteractionQuestionAdminController {
      * @param id 问题id
      * @param hidden 是否隐藏，true/false
      */
-    @PreAuthorize("hasAuthority('learning:manage')") // 原：@PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasRole('STAFF')")
     @Operation(description = "隐藏或显示问题")
     @PutMapping("/{id}/hidden/{hidden}")
     public void hiddenQuestion(

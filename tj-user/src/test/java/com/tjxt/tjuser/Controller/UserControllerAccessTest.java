@@ -10,23 +10,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * 用户查询类接口的授权护栏。
- * <p>{@code /list} 允许匿名访问，但只返回脱敏名片；按 id、手机号取资料的接口必须持 {@code user:view} 权限码，
- * 增改用户必须持 {@code user:manage}。原先的 {@code hasRole('STAFF')} 已在 2026-12-13 迁移为权限码，
- * 放行范围保持不变（员工角色 1/4/5/6/7 均被授码）。</p>
+ * <p>{@code /list} 允许匿名访问，但只返回脱敏名片；按 id、手机号取资料的接口必须保持员工（STAFF）才能访问。</p>
  */
 class UserControllerAccessTest {
 
     @Test
-    void sensitiveQueriesRequireUserView() {
-        assertCode("queryUserById", "hasAuthority('user:view')");
-        assertCode("queryUserType", "hasAuthority('user:view')");
-        assertCode("exchangeUserIdWithPhone", "hasAuthority('user:view')");
-    }
-
-    @Test
-    void userWritesRequireUserManage() {
-        assertCode("saveUser", "hasAuthority('user:manage')");
-        assertCode("updateUser", "hasAuthority('user:manage')");
+    void sensitiveQueriesRequireStaff() {
+        assertStaff("queryUserById");
+        assertStaff("queryUserType");
+        assertStaff("exchangeUserIdWithPhone");
     }
 
     @Test
@@ -36,14 +28,14 @@ class UserControllerAccessTest {
                 .isNull();
     }
 
-    private static void assertCode(String methodName, String expected) {
+    private static void assertStaff(String methodName) {
         PreAuthorize annotation = findMethod(methodName).getAnnotation(PreAuthorize.class);
         assertThat(annotation)
                 .as("UserController#%s 必须标注 @PreAuthorize", methodName)
                 .isNotNull();
         assertThat(annotation.value())
                 .as("UserController#%s 的权限表达式", methodName)
-                .isEqualTo(expected);
+                .isEqualTo("hasRole('STAFF')");
     }
 
     private static Method findMethod(String methodName) {

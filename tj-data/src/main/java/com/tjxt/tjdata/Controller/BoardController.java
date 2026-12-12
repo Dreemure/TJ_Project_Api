@@ -42,7 +42,7 @@ public class BoardController {
      *
      * @param boardDataSetDTO 调用方传入的榜单数据set数据
      */
-    @PreAuthorize("hasAuthority('data:manage')") // 原：@PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasRole('STAFF')")
     @PutMapping("set")
     @Operation(summary = "看板数据设置")
     public void setiBoardData(@Validated @RequestBody BoardDataSetDTO boardDataSetDTO){

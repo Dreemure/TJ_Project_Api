@@ -37,7 +37,7 @@ public class Top10Controller {
      *
      * @param top10DataSetDTO 调用方传入的前十数据set数据
      */
-    @PreAuthorize("hasAuthority('data:manage')") // 原：@PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasRole('STAFF')")
     @PutMapping("set")
     @Operation(summary = "设置top10数据")
     public void setTop10Data(@RequestBody @Validated Top10DataSetDTO top10DataSetDTO) {

@@ -55,7 +55,7 @@ public class NoteAdminController {
      * @param id 笔记id
      * @param hidden 是否隐藏
      */
-    @PreAuthorize("hasAuthority('learning:manage')") // 原：@PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasRole('STAFF')")
     @Operation(description = "隐藏指定笔记")
     @PutMapping("/{id}/hidden/{hidden}")
     public void hiddenNote(
