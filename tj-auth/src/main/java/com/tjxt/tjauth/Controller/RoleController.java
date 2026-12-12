@@ -26,7 +26,7 @@ import java.util.stream.Collectors;
  * 说明：
  *   - 新增角色时强制将 type 设为 CUSTOM，避免误创建内置角色
  *   - 查询列表接口在无数据时返回空集合而非 null，便于前端直接遍历
- *   - 权限控制使用 Spring Security 的方法级注解 @PreAuthorize，权限标识形如 role:xxx
+ *   - 管理端接口用 Spring Security 方法级注解 @PreAuthorize 限定管理员角色（hasRole('ADMIN')）
  */
 @RestController
 @RequestMapping("/v2/roles")
@@ -42,7 +42,7 @@ public class RoleController {
      * @return 角色列表
      */
     @Operation(summary = "查询员工角色列表")
-    @PreAuthorize("hasAuthority('role:view')")
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/list")
     public List<RoleDTO> listAllRoles() {
         List<Role> list = roleService.list();
@@ -60,7 +60,7 @@ public class RoleController {
      * @return 角色列表
      */
     @Operation(summary = "查询员工角色列表")
-    @PreAuthorize("hasAuthority('role:view')")
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping
     public List<RoleDTO> listStaffRoles() {
         List<Role> list = roleService.lambdaQuery()
@@ -80,7 +80,7 @@ public class RoleController {
      * @return 角色
      */
     @Operation(summary = "根据id查询角色")
-    @PreAuthorize("hasAuthority('role:view')")
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/{id}")
     public RoleDTO queryRoleById(
             @Parameter(description = "角色id", example = "1")
@@ -96,7 +96,7 @@ public class RoleController {
      * @return 角色
      */
     @Operation(summary = "新增角色")
-    @PreAuthorize("hasAuthority('role:add')")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping
     public RoleDTO saveRole(@Valid @RequestBody RoleDTO roleDTO) {
         Role role = new Role(roleDTO);
@@ -112,7 +112,7 @@ public class RoleController {
      * @param id 角色id
      */
     @Operation(summary = "修改角色信息")
-    @PreAuthorize("hasAuthority('role:edit')")
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("{id}")
     public void updateRole(
             @Valid @RequestBody RoleDTO roleDTO,
@@ -128,7 +128,7 @@ public class RoleController {
      * @param id 角色id
      */
     @Operation(summary = "删除角色信息")
-    @PreAuthorize("hasAuthority('role:delete')")
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("{id}")
     public void deleteRole(
             @Parameter(description = "角色id", example = "1")

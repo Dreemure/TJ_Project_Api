@@ -80,7 +80,21 @@ tj:
       token-ttl: 30m
       refresh-ttl: 7d
       remember-me-ttl: 7d
+      # true 强制加 Secure；false 时按请求是否为 HTTPS 自动判定
       cookie-secure: ${TJ_AUTH_COOKIE_SECURE:false}
+    # 刷新端点限流：按 IP 与 refresh Cookie 双维度固定窗口计数（Redis）
+    refresh-limit:
+      enabled: ${TJ_AUTH_REFRESH_LIMIT_ENABLED:true}
+      window-seconds: ${TJ_AUTH_REFRESH_LIMIT_WINDOW_SECONDS:60}
+      ip-limit: ${TJ_AUTH_REFRESH_LIMIT_IP:60}
+      cookie-limit: ${TJ_AUTH_REFRESH_LIMIT_COOKIE:12}
+    # 登录端点限流：IP 维度固定窗口计数 + 同账号失败锁定（Redis）
+    login-limit:
+      enabled: ${TJ_AUTH_LOGIN_LIMIT_ENABLED:true}
+      window-seconds: ${TJ_AUTH_LOGIN_LIMIT_WINDOW_SECONDS:60}
+      ip-limit: ${TJ_AUTH_LOGIN_LIMIT_IP:30}
+      fail-window-seconds: ${TJ_AUTH_LOGIN_FAIL_WINDOW_SECONDS:300}
+      fail-limit: ${TJ_AUTH_LOGIN_FAIL_LIMIT:5}
     headers:
       authorization: Authorization
       refresh: Refresh

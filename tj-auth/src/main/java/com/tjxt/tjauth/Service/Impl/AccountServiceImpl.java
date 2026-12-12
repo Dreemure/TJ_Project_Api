@@ -8,7 +8,9 @@ import com.tjxt.tjauth.Model.Entity.AdminSession;
 import com.tjxt.tjauth.Service.WebSessionService;
 import com.tjxt.tjauth.Service.IAccountService;
 import com.tjxt.tjauth.Service.ILoginRecordService;
+import com.tjxt.tjauth.Service.LoginAttemptGuard;
 import com.tjxt.tjauth.Utils.JwtIssuer;
+import com.tjxt.tjauth.Utils.RefreshCookieWriter;
 import com.tjxt.tjauth.Utils.WxMiniappClient;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Exceptions.UnauthorizedException;
@@ -56,20 +58,34 @@ public class AccountServiceImpl implements IAccountService {
     private final UserGrpcClient userGrpcClient;
     private final ILoginRecordService loginRecordService;
     private final AuthProperties authProperties;
+    private final RefreshCookieWriter refreshCookieWriter;
     private final WebSessionService webSessionService;
     private final WxMiniappClient wxMiniappClient;
     private final WxMiniappProperties wxMiniappProperties;
+    private final LoginAttemptGuard loginAttemptGuard;
 
     // ==================== 登录 ====================
 
     @Override
     public String login(LoginFormDTO loginDTO, boolean isStaff, String dpopJkt) {
         long authenticatedAt = System.currentTimeMillis();
+        // 0. 失败锁定：同账号窗口内失败次数过多时直接 429
+        String account = loginDTO.getCellPhone();
+        loginAttemptGuard.check(account);
+
         // 1. gRPC 调用 user 服务校验账号
-        LoginUserDTO detail = userGrpcClient.queryUserDetail(loginDTO, isStaff);
+        LoginUserDTO detail;
+        try {
+            detail = userGrpcClient.queryUserDetail(loginDTO, isStaff);
+        } catch (RuntimeException e) {
+            loginAttemptGuard.recordFailure(account);
+            throw e;
+        }
         if (detail == null) {
+            loginAttemptGuard.recordFailure(account);
             throw new BadRequestException("登录信息有误");
         }
+        loginAttemptGuard.clear(account);
 
         // 2. 设置"记住我"标记；DPoP 令牌绑定：登录成功后签发的双 token 都带 cnf.jkt
         detail.setRememberMe(loginDTO.getRememberMe());
@@ -104,6 +120,7 @@ public class AccountServiceImpl implements IAccountService {
         throw new BadRequestException("小程序登录方式不支持：" + type);
     }
 
+    /** 用微信 code 换取 openid/unionid 后绑定到当前账号。 */
     @Override
     public void bindWxOpenid(WxLoginFormDTO form, Long userId) {
         if (userId == null || form == null || !StringUtils.hasText(form.getCode())) {
@@ -186,7 +203,7 @@ public class AccountServiceImpl implements IAccountService {
         }
         String cookieName = refreshCookie(scope);
         revokeRefreshCookie(scope, cookieName);
-        writeRefreshCookie(cookieName, "", 0);
+        refreshCookieWriter.write(cookieName, "", 0);
     }
 
     // ==================== 刷新 token ====================
@@ -245,6 +262,7 @@ public class AccountServiceImpl implements IAccountService {
         return generateToken(user, scope, session);
     }
 
+    /** 生成 access/refresh token 并写刷新 Cookie；rememberMe 时 Cookie 过期跟随会话。 */
     private String generateToken(LoginUserDTO user, String loginScope, AdminSession session) {
         // DPoP：user.dpopJkt 为 null 时不写 cnf（小程序 / 关闭 DPoP 的场景）
         String jkt = user.getDpopJkt();
@@ -254,28 +272,14 @@ public class AccountServiceImpl implements IAccountService {
         int maxAge = Boolean.TRUE.equals(user.getRememberMe())
                 ? (int) Math.min(remainingSeconds, authProperties.getJwt().getRememberMeTtl().toSeconds())
                 : -1;
-        writeRefreshCookie(refreshCookie(loginScope), refreshToken, maxAge);
+        refreshCookieWriter.write(refreshCookie(loginScope), refreshToken, maxAge);
         return accessToken;
     }
 
+    /** 按登录端返回刷新 Cookie 名（refresh / admin-refresh）。 */
     private String refreshCookie(String scope) {
         return AuthConstants.LOGIN_SCOPE_ADMIN.equals(scope)
                 ? AuthConstants.ADMIN_REFRESH_HEADER : AuthConstants.REFRESH_HEADER;
-    }
-
-    private void writeRefreshCookie(String name, String token, int maxAge) {
-        var response = WebUtils.getResponse();
-        if (response != null) {
-            response.setHeader("Cache-Control", "no-store");
-        }
-        WebUtils.cookieBuilder()
-                .name(name)
-                .value(token)
-                .maxAge(maxAge)
-                .httpOnly(true)
-                .secure(authProperties.getJwt().isCookieSecure())
-                .sameSite("Lax")
-                .build();
     }
 
     /** 根据签名确认刷新 Cookie 所属会话，再撤销会话和 JTI。 */

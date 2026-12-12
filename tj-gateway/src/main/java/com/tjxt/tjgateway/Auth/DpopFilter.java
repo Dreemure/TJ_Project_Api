@@ -10,10 +10,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
@@ -29,19 +29,17 @@ import java.time.Duration;
 import java.util.Map;
 
 /**
- * DPoP（RFC 9449）证明校验过滤器，默认关闭。
+ * DPoP（RFC 9449）证明校验过滤器，全局生效，不依赖开关或路径白名单。
  *
- * <p>每次请求校验 {@code DPoP} 头里的 proof JWT：签名（公钥内嵌在 proof 的 jwk 里，
- * 不再有公钥登记表）、htm / htu / iat / ath，并把 proof 的 jkt 与 access token 的
- * {@code cnf.jkt} 绑定；jti 用 Redis SETNX 防重放。通过后把 jkt 写入 exchange 属性，
- * 供 {@link com.tjxt.tjgateway.Filter.JwtAuthenticationFilter} 在 token 验签后复核。</p>
+ * <p>携带 {@code Authorization} 访问令牌的请求必须带 {@code DPoP} proof：校验签名、htm/htu/iat/ath，
+ * 要求 proof 的 jkt 与令牌 {@code cnf.jkt} 一致，并用 Redis SETNX 对 jti 防重放；通过后把 jkt
+ * 写入 exchange，供 {@link com.tjxt.tjgateway.Filter.JwtAuthenticationFilter} 复核。</p>
  *
- * <p>只校验请求方法与路径，不读取请求体；报文完整性依赖 TLS。</p>
+ * <p>未携带令牌的请求放行给后续 Security 链：受保护路由仍会被 401 拦截，公开白名单匿名放行。</p>
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@ConditionalOnProperty(name = "tj.sign.enabled", havingValue = "true")
 public class DpopFilter implements WebFilter, Ordered {
 
     /** 校验通过的 proof 的 jkt：JwtAuthenticationFilter 用它核对令牌里的 cnf.jkt */
@@ -59,26 +57,32 @@ public class DpopFilter implements WebFilter, Ordered {
     private final SignProperties signProperties;
     private final ReactiveStringRedisTemplate redisTemplate;
 
+    /**
+     * 带 access token 的请求必须携带 proof 并通过校验；OPTIONS 与无 token 请求放行。
+     */
     @Override
     @NullMarked
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         ServerHttpRequest request = exchange.getRequest();
 
-        // 1. 是否需要对这条请求校验（路径匹配 + 方法过滤；OPTIONS / 排除路径放行）
-        if (!signProperties.shouldVerify(request.getPath().value(), request.getMethod())) {
+        // CORS 预检不带自定义头，直接放行
+        if (request.getMethod() == HttpMethod.OPTIONS) {
             return chain.filter(exchange);
         }
 
-        // 2. 先做便宜检查：两个凭据缺任一都直接拒绝。
-        //    不能"没带 proof 就当没启用签名放行"，否则 DPoP 可被"不发头"绕过。
-        String proofJwt = request.getHeaders().getFirst(AuthConstants.DPOP_HEADER);
+        // 未携带访问令牌的请求交给后续 Security 链处理
         String accessToken = resolveToken(request);
-        if (!StringUtils.hasText(proofJwt) || !StringUtils.hasText(accessToken)) {
-            return reject(exchange, "缺少 DPoP 证明/访问令牌");
+        if (!StringUtils.hasText(accessToken)) {
+            return chain.filter(exchange);
         }
 
-        // 3. 解析 proof 并验签（最贵的一步，放在结构与声明检查之前之前先做，
-        //    避免未验签的声明被用于任何判断）
+        // 有令牌但没有 proof：直接拒绝，防止降级绕过
+        String proofJwt = request.getHeaders().getFirst(AuthConstants.DPOP_HEADER);
+        if (!StringUtils.hasText(proofJwt)) {
+            return reject(exchange, "缺少 DPoP 证明");
+        }
+
+        // 先验签再解释声明
         DpopUtils.Proof proof;
         try {
             proof = DpopUtils.parseAndVerify(proofJwt);
@@ -88,7 +92,7 @@ public class DpopFilter implements WebFilter, Ordered {
             return reject(exchange, "DPoP 证明校验失败");
         }
 
-        // 4. 请求语义：方法与路径必须与 proof 声明严格一致
+        // 方法与路径必须与 proof 一致
         if (!request.getMethod().name().equals(proof.htm())) {
             return reject(exchange, "DPoP 证明与请求方法不匹配");
         }
@@ -96,20 +100,18 @@ public class DpopFilter implements WebFilter, Ordered {
             return reject(exchange, "DPoP 证明与请求路径不匹配");
         }
 
-        // 5. 时间窗：与旧签名实现一致，允许客户端时钟两侧各偏差一个窗口
+        // 时间窗
         long now = System.currentTimeMillis() / 1000;
         if (Math.abs(now - proof.iat()) > signProperties.getTimestampWindowSeconds()) {
             return reject(exchange, "请求时间与服务器偏差过大，请检查设备时间");
         }
 
-        // 6. ath = Base64url(SHA-256(access token))，证明"这个 proof 是给这个令牌签的"
+        // ath 绑定具体令牌
         if (!StringUtils.hasText(proof.ath()) || !proof.ath().equals(DpopUtils.ath(accessToken))) {
             return reject(exchange, "DPoP 证明与访问令牌不匹配");
         }
 
-        // 7. 令牌里的 cnf.jkt 必须等于 proof 的 jkt：证明客户端同时持有令牌与私钥。
-        //    JWT.decode 只解码不验签 —— 验签由后面的 JwtAuthenticationFilter 负责；
-        //    这里先做一致性检查，避免把无效令牌放行到更贵的验签/会话查询阶段。
+        // cnf.jkt 必须与 proof 的 jkt 一致（此处只解码，验签在 JwtAuthenticationFilter）
         DecodedJWT decoded;
         try {
             decoded = JWT.decode(accessToken);
@@ -125,7 +127,7 @@ public class DpopFilter implements WebFilter, Ordered {
             return reject(exchange, "令牌与 DPoP 证明不匹配");
         }
 
-        // 8. 防重放：同一个 (jkt, jti) 在时间窗内只能成功一次
+        // jti 防重放
         String jtiKey = JTI_KEY_PREFIX + proof.jkt() + ":" + proof.jti();
         Duration ttl = jtiTtl(now, proof.iat(), signProperties.getTimestampWindowSeconds());
         return redisTemplate.opsForValue().setIfAbsent(jtiKey, "1", ttl)
@@ -184,6 +186,9 @@ public class DpopFilter implements WebFilter, Ordered {
         return getString(request);
     }
 
+    /**
+     * 从 Authorization 头取 token，兼容 "Bearer xxx" 与裸 token；没有则返回 null。
+     */
     @Nullable
     public static String getString(ServerHttpRequest request) {
         String header = request.getHeaders().getFirst(AuthConstants.AUTHORIZATION_HEADER);
@@ -206,6 +211,7 @@ public class DpopFilter implements WebFilter, Ordered {
         return Duration.ofSeconds(Math.max(ttlSeconds, MIN_JTI_TTL_SECONDS));
     }
 
+    /** 返回 401 JSON 并终止请求。 */
     private Mono<Void> reject(ServerWebExchange exchange, String message) {
         exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
         exchange.getResponse().getHeaders().add("Content-Type", "application/json;charset=UTF-8");
@@ -215,6 +221,9 @@ public class DpopFilter implements WebFilter, Ordered {
         return exchange.getResponse().writeWith(Mono.just(buffer));
     }
 
+    /**
+     * 过滤器顺序：在 RequestIdRelayFilter 之后、JwtAuthenticationFilter 之前。
+     */
     @Override
     public int getOrder() {
         // 必须在 RequestIdRelayFilter（HIGHEST_PRECEDENCE）之后、JwtAuthenticationFilter 之前：

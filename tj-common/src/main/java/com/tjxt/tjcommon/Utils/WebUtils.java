@@ -73,6 +73,23 @@ public class WebUtils {
     }
 
     /**
+     * 判断当前请求是否为 HTTPS（入口终止 TLS 时看 X-Forwarded-Proto）。
+     *
+     * @return HTTPS 请求返回 true；无请求上下文返回 false
+     */
+    public static boolean isHttpsRequest() {
+        var request = getRequest();
+        if (request == null) {
+            return false;
+        }
+        if (request.isSecure()) {
+            return true;
+        }
+        String forwardedProto = request.getHeader("X-Forwarded-Proto");
+        return forwardedProto != null && "https".equalsIgnoreCase(forwardedProto.split(",")[0].trim());
+    }
+
+    /**
      * 设置响应头
      *
      * @param key   响应头键

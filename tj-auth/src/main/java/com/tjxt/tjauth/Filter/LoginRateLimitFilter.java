@@ -1,0 +1,92 @@
+package com.tjxt.tjauth.Filter;
+
+import com.alibaba.fastjson2.JSON;
+import com.tjxt.tjauth.Config.AuthProperties;
+import com.tjxt.tjauth.Service.RefreshRateLimiter;
+import com.tjxt.tjcommon.Model.Response.R;
+import com.tjxt.tjcommon.Security.SecurityAudit;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+
+/**
+ * 登录端点限流：POST /v2/accounts/login 与 /v2/accounts/admin/login，按 IP 固定窗口计数。
+ * <p>这是第一层粗限流；同账号的失败锁定在 {@link com.tjxt.tjauth.Service.LoginAttemptGuard}。</p>
+ */
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 9)
+@RequiredArgsConstructor
+public class LoginRateLimitFilter extends OncePerRequestFilter {
+
+    private static final String IP_PREFIX = "tj:auth:rl:login:ip:";
+    private static final String[] LOGIN_PATHS = {"/v2/accounts/login", "/v2/accounts/admin/login"};
+
+    private final AuthProperties authProperties;
+    private final RefreshRateLimiter rateLimiter;
+
+    /**
+     * 只拦截两个登录端点的 POST；限流关闭或方法不符时直接放行。
+     */
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        var limit = authProperties.getLoginLimit();
+        if (!limit.isEnabled() || !"POST".equalsIgnoreCase(request.getMethod())) {
+            return true;
+        }
+        String uri = request.getRequestURI();
+        for (String path : LOGIN_PATHS) {
+            if (uri.endsWith(path)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * IP 维度超限即返回 429，否则继续过滤器链。
+     */
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                    FilterChain filterChain) throws ServletException, IOException {
+        var limit = authProperties.getLoginLimit();
+        boolean allowed = rateLimiter.allow(IP_PREFIX + clientIp(request),
+                limit.getIpLimit(), limit.getWindowSeconds());
+        if (!allowed) {
+            SecurityAudit.rateLimited("login", clientIp(request), limit.getIpLimit());
+            writeTooManyRequests(response, limit.getWindowSeconds());
+            return;
+        }
+        filterChain.doFilter(request, response);
+    }
+
+    /**
+     * 取客户端 IP：优先 X-Forwarded-For 首段，否则 remoteAddr。
+     * <p>该头在网关未覆盖前可被客户端伪造，只作粗粒度限流。</p>
+     */
+    private String clientIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
+    }
+
+    /**
+     * 写出 429：Retry-After 给出重试窗口，响应体沿用统一 R 结构。
+     */
+    private void writeTooManyRequests(HttpServletResponse response, long windowSeconds) throws IOException {
+        response.setStatus(429);
+        response.setHeader("Retry-After", String.valueOf(windowSeconds));
+        response.setHeader("Cache-Control", "no-store");
+        response.setContentType("application/json;charset=UTF-8");
+        response.getWriter().write(JSON.toJSONString(R.error(429, "登录尝试过于频繁，请稍后重试")));
+    }
+}
