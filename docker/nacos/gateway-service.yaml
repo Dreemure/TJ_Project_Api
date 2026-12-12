@@ -191,7 +191,7 @@ tj:
       - /auth/v2/accounts/logout
       - /auth/v2/accounts/admin/logout
       # 公开用户名片：小程序未登录也能取讲师姓名/头像（服务端已脱敏）
-      - /user/v2/users/public-list
+      - /user/v2/users/list
       - /auth/v2/key
       # ---------------- 登录前的用户侧公开接口 ----------------
       # 手机号注册、验证码登录、找回密码都在"还没有 token"时调用，必须放行；
