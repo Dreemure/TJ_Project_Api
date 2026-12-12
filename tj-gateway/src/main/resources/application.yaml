@@ -163,48 +163,8 @@ tj:
       # 读取 Redis 超时：超时或失败时保留上一次快照（首次为空 → 只认证不鉴权，并打告警）
       timeout: 3s
 
-  # ==================== DPoP 请求校验（RFC 9449，协议见 docs/request-signing.md）====================
-  # ⚠️ 与 auth / privilege **同级**（都在 tj: 下），不要写进 privilege 里面。
-  #
-  # 默认 **false**：四端还在逐步接入 DPoP，一上来就强制会让未接入的客户端直接不可用
-  # （用户明确要求"不能影响既有功能"）。关闭时 DpopFilter 这个 Bean 不会创建
-  # （@ConditionalOnProperty 条件），所以是零开销，而不只是"跳过检查"。
-  #
-  # 校验内容（DpopFilter，顺序：凭据 → proof 验签 → htm/htu → iat → ath → cnf.jkt → jti）：
-  #   - proof 放在 DPoP 头里，header 带 jwk；**不再有公钥登记表**，客户端公钥内嵌在 proof 的 jwk 里；
-  #   - access token 的 cnf.jkt 绑定客户端公钥，proof 的 jkt 必须与之一致（令牌与私钥同时持有）；
-  #   - jti 防重放写入 Redis：key = dpop:jti:{jkt}:{jti}，TTL = iat + 时间窗 - now（最小 1 秒）。
-  #
-  # 启用步骤建议：
-  #   1. 先把 include-paths 收窄到单个接口，确认四端都能带对 proof；
-  #   2. 确认无误后再扩大 include-paths 到全部业务接口；
-  #   3. 观察 401 出现率 —— 突然升高时先查客户端时钟（iat 时间窗是最常见的误拒原因）。
+  # DPoP 请求校验（RFC 9449，协议见 docs/request-signing.md）：全局生效，无开关/白名单。
+  # 带 Authorization 令牌的请求必须带合法 DPoP proof；无令牌的匿名请求交给 Security 链处理。
   sign:
-    enabled: false
-    # 时间戳允许偏差（秒）。移动端时钟漂移是这条最常见的误拒原因，300 是常见折中
+    # 时间戳允许偏差（秒）；设备时钟漂移是最常见的误拒原因
     timestamp-window-seconds: 300
-    include-paths:
-      - /search/**
-      - /course/**
-      - /learning/**
-      - /trade/**
-      - /pay/**
-    exclude-paths:
-      - /auth/v2/accounts/login
-      - /auth/v2/accounts/admin/login
-      - /auth/v2/accounts/wx/login
-      - /auth/v2/accounts/refresh
-      - /auth/v2/accounts/admin/refresh
-      - /auth/v2/jwks
-      - /auth/v2/key
-      - /error/**
-      # 支付回调由第三方渠道发起，不可能带我们的签名头
-      - /pay/notify/**
-      - /pay/v2/notify/**
-      - /doc.html
-      - /webjars/**
-      - /v3/api-docs/**
-      - /swagger-ui/**
-      - /swagger-resources/**
-      - /actuator/**
-      - /favicon.ico

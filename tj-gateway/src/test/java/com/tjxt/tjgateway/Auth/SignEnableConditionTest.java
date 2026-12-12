@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 /**
- * 验证 tj.sign.enabled 是 DpopFilter 的唯一装配开关：关闭时零 Bean，开启时创建。
+ * 验证 DpopFilter 默认无条件装配生效，不再依赖 tj.sign.enabled 开关。
  */
 class SignEnableConditionTest {
 
@@ -21,18 +21,9 @@ class SignEnableConditionTest {
             .withUserConfiguration(SignProperties.class, DpopFilter.class);
 
     @Test
-    @DisplayName("tj.sign.enabled=false（默认值）：DpopFilter 不创建")
-    void disabledByDefault() {
+    @DisplayName("默认配置（无任何开关）：DpopFilter 自动创建并生效")
+    void enabledByDefaultWithoutProperty() {
         runner.run(context -> {
-            assertThat(context).hasNotFailed();
-            assertThat(context).doesNotHaveBean(DpopFilter.class);
-        });
-    }
-
-    @Test
-    @DisplayName("tj.sign.enabled=true：DpopFilter 创建")
-    void enabled() {
-        runner.withPropertyValues("tj.sign.enabled=true").run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).hasSingleBean(DpopFilter.class);
         });

@@ -198,7 +198,7 @@ Sentinel 有 Dashboard、规则可持久化到 Nacos 动态生效、支持热点
 |:--:|:--|:--|:--|:--|
 | **1** | **启用 mTLS + 按 CN 的调用授权** | 1 天 | 验证内网调用方身份 | 历史方案，已于 2026-11 移除 |
 | **2** | **网关限流（Sentinel）** | 半天 | 暴力破解、短信轰炸、接口打满 | ✅ **已完成**（依赖缺口已补、规则已配） |
-| **3** | **请求签名（ECDSA / DPoP 风格）** | 1 天 | Web 端报文完整性 + 防重放 | ✅ **协议 + Java 验签 + 两端客户端全部完成**：Java 单测 **15 个**、`TJ_Project_Protal` 与 `TJ_Project_Admin` 的 `src/utils/sign.ts` 已接线。⚠️ 默认**关闭**（`tj.sign.enabled=false`），小程序端**不做**签名（原因见 `docs/request-signing.md`） |
+| **3** | **请求签名（ECDSA / DPoP 风格）** | 1 天 | Web 端报文完整性 + 防重放 | ✅ **协议 + Java 验签 + 两端客户端全部完成**：Java 单测 **15 个**、`TJ_Project_Protal` 与 `TJ_Project_Admin` 的 `src/utils/sign.ts` 已接线。网关**全局强制**（带令牌请求必须带 proof，无开关），小程序端**不做**签名（原因见 `docs/request-signing.md`） |
 | **4** | 证书 90 天 + 自动轮换 + 到期告警 | 已做一半 | 证书过期导致全站故障 | ✅ 有效期与检查已做 |
 | 5 | 数据库每服务独立账号 + 默认值改空 | 半天 | 单服务沦陷 → 全库沦陷 | ⏸️ backlog |
 | 6 | 加安全响应头（HSTS/CSP 等） | 1 小时 | 降级攻击、点击劫持 | ⏸️ backlog |

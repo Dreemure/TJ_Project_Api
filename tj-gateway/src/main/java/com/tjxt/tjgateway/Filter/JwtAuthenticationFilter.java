@@ -51,6 +51,9 @@ public class JwtAuthenticationFilter implements WebFilter {
     private final ServerAuthenticationEntryPoint authenticationEntryPoint;
     private final ExcludePathMatcher excludePathMatcher;
 
+    /**
+     * 鉴权入口：无 token 交给授权规则，有 token 校验会话与 DPoP 绑定。
+     */
     @Override
     @NullMarked
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
@@ -80,16 +83,19 @@ public class JwtAuthenticationFilter implements WebFilter {
         return authenticate(exchange, chain, token, user);
     }
 
+    /**
+     * 校验 DPoP 绑定后写入 Reactive SecurityContext，再放行后续链路。
+     */
     private Mono<Void> authenticate(ServerWebExchange exchange,
                                     WebFilterChain chain,
                                     String token,
                                     LoginUserDTO user) {
-        // DPoP：proof 校验通过时 DpopFilter 会写入 jkt，令牌里的 cnf.jkt 必须是同一把公钥。
-        // 未携带 proof（签名体系关闭或该路径不校验）时保持原有行为。
+        // DPoP：全局生效后，所有携带 access token 的请求在到达这里之前都已通过 DpopFilter
+        // 并写入 DPOP_JKT_ATTRIBUTE；这里再做一次双保险校验，防止过滤器顺序被误调或漏校验。
         String proofJkt = (String) exchange.getAttributes().get(DpopFilter.DPOP_JKT_ATTRIBUTE);
-        if (proofJkt != null && !proofJkt.equals(user.getDpopJkt())) {
-            log.warn("令牌与 DPoP 证明不匹配：userId={}, path={}",
-                    user.getUserId(), exchange.getRequest().getPath().value());
+        if (!StringUtils.hasText(proofJkt) || !proofJkt.equals(user.getDpopJkt())) {
+            log.warn("令牌与 DPoP 证明不匹配：userId={}, path={}, hasProofJkt={}",
+                    user.getUserId(), exchange.getRequest().getPath().value(), StringUtils.hasText(proofJkt));
             return rejectAuthentication(exchange, chain,
                     R.error(ErrorInfo.Code.INVALID_TOKEN, "令牌与 DPoP 证明不匹配"));
         }
@@ -105,6 +111,9 @@ public class JwtAuthenticationFilter implements WebFilter {
                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(authentication));
     }
 
+    /**
+     * token 无效：白名单路径直接放行，其余写认证结果并交给入口点返回 401。
+     */
     private Mono<Void> rejectAuthentication(ServerWebExchange exchange,
                                             WebFilterChain chain,
                                             R<LoginUserDTO> result) {

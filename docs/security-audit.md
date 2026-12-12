@@ -12,7 +12,7 @@
 | 项 | 实现位置 | 为什么算达标 |
 | :-- | :-- | :-- |
 | 网关**默认拒绝**未认证请求 | 白名单是枚举式（只放行明确列出的路径） | 比"黑名单式放行"安全得多 |
-| 请求签名**默认关闭**且可按路径启用 | `tj.sign.enabled=false` + include/exclude 路径 | 渐进启用的前提是有开关，见 [`request-signing.md`](request-signing.md) |
+| 请求签名**全局强制**（带访问令牌的请求必须带 proof，无开关/白名单） | `DpopFilter`（`HIGHEST_PRECEDENCE + 10`） | 缺 proof 直接 401，见 [`request-signing.md`](request-signing.md) |
 | 每服务独立数据库账号 | `docker/mysql/init-service-users.sh` + 各服务 Secret | 跨库拒绝，见 [`security-hardening.md`](security-hardening.md) §2 |
 | 安全响应头 / CSP / HSTS | `tj.security.headers.*` | 默认开、策略写死在配置里 |
 | 字段加密 + 盲索引 | `SensitiveFieldCrypto` | AES-GCM + HMAC，见 [`crypto-algorithms.md`](crypto-algorithms.md) |

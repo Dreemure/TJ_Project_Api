@@ -41,7 +41,7 @@ DPoP（RFC 9449，Demonstrating Proof of Possession）在 token 之外再加一�
 | **刷新** | `POST /auth/v2/accounts/refresh`、`/admin/refresh` | 不带 `ath` | auth 验 proof，并核对 refresh token 绑定的 `jkt` 是否与本次 proof 一致 |
 
 > 登录/刷新端点由 auth 强制要求 proof（`tj.auth.dpop.required`，默认 `true`）；
-> 网关侧是否强校验由 `tj.sign.enabled` 控制（默认 `false`，见 §6）。
+> 网关侧对所有携带访问令牌的请求强制校验 DPoP（无开关，见 §6）；未带令牌的匿名请求交给 Security 链。
 
 ## 2. proof 的结构
 
@@ -140,24 +140,25 @@ DPoP（RFC 9449，Demonstrating Proof of Possession）在 token 之外再加一�
 
 ### 4.2 gateway：业务请求
 
-`@ConditionalOnProperty(tj.sign.enabled=true)` 的 `DpopFilter`，位置在请求 ID 过滤器之后、
+`DpopFilter` **默认全局生效**：没有开关，也没有路径白名单，位置在请求 ID 过滤器之后、
 JWT 鉴权过滤器之前（`HIGHEST_PRECEDENCE + 10`）。流程：
 
 | # | 检查 | 失败结果 |
 |:--|:--|:--|
-| 1 | `shouldVerify(path, method)`：OPTIONS 放行、excludePaths 放行、未命中 includePaths 放行、`enabled=false` 直接放行 | 放行（不校验） |
-| 2 | 取 `DPoP` 头与 `Authorization`（兼容 `Bearer ` 前缀与裸 token），缺任一即拒绝 | 401 `{"code":401,"msg":"缺少 DPoP 证明/访问令牌"}` |
-| 3 | `parseAndVerify(proof)`：结构 + 签名 | 401「DPoP 证明校验失败」 |
-| 4 | `htm == request.method` | 401 |
-| 5 | `htu` 取路径（带 scheme/host 时取 URI 的 rawPath）== `request.path` | 401 |
-| 6 | `|now - iat| <= timestampWindowSeconds`（默认 300） | 401 |
-| 7 | `ath` 非空且 == `Base64url(SHA-256(access token))` | 401 |
-| 8 | `JWT.decode(access token)`（只解码不验签）：`tokenType == access` 且 `cnf.jkt == proof.jkt` | 401「令牌与 DPoP 证明不匹配」 |
-| 9 | Redis `SETNX dpop:jti:{jkt}:{jti}`，TTL = `max(iat + window - now, 1)` 秒；已存在即重放 | 401「请求已被使用过（jti 重复）」 |
-| 10 | 通过后把 `jkt` 写入 exchange attribute，交给后续链路 | — |
+| 1 | `OPTIONS` 预检（浏览器不会带自定义头） | 放行 |
+| 2 | 取 `Authorization`（兼容 `Bearer ` 前缀）；**没有令牌**的匿名请求交给后续 Security 链 | 放行（受保护路由仍会 401） |
+| 3 | 有令牌但没有 `DPoP` 头 | 401「缺少 DPoP 证明」 |
+| 4 | `parseAndVerify(proof)`：结构 + 签名 | 401「DPoP 证明无效」 |
+| 5 | `htm == request.method` | 401 |
+| 6 | `htu` 取路径（带 scheme/host 时取 URI 的 rawPath）== `request.path` | 401 |
+| 7 | `|now - iat| <= timestampWindowSeconds`（默认 300） | 401 |
+| 8 | `ath` 非空且 == `Base64url(SHA-256(access token))` | 401 |
+| 9 | `JWT.decode(access token)`（只解码不验签）：`tokenType == access` 且 `cnf.jkt == proof.jkt` | 401「令牌与 DPoP 证明不匹配」 |
+| 10 | Redis `SETNX dpop:jti:{jkt}:{jti}`，TTL = `max(iat + window - now, 1)` 秒；已存在即重放 | 401「请求已被使用过（jti 重复）」 |
+| 11 | 通过后把 `jkt` 写入 exchange attribute，交给后续链路 | — |
 
-> 第 8 步只解码、不验签；**真正的 token 验签在第 10 步之后**由 `JwtAuthenticationFilter` 完成。
-> `JwtAuthenticationFilter` 验签通过后还会再比对一次"proof 的 `jkt` == token 的 `cnf.jkt`"，
+> 第 9 步只解码、不验签；**真正的 token 验签在 DpopFilter 之后**由 `JwtAuthenticationFilter` 完成。
+> 它验签通过后还会再比对一次"proof 的 `jkt` == token 的 `cnf.jkt`"，
 > 形成纵深防御：任何一条链路放过了不匹配的 proof，都会被拦下。
 
 ### 4.3 Redis 键
@@ -173,10 +174,7 @@ JWT 鉴权过滤器之前（`HIGHEST_PRECEDENCE + 10`）。流程：
 |:--|:--|:--|
 | `tj.auth.dpop.required` | `true` | auth 的登录/刷新是否必须带 proof；`false` 时无 proof 按"不绑定"处理 |
 | `tj.auth.dpop.window-seconds` | `300` | auth 的 `iat` 时间窗，同时是 jti 去重 TTL |
-| `tj.sign.enabled` | `false` | 网关是否启用 DPoP 校验（默认关闭，本地联调可不开） |
-| `tj.sign.include-paths` | `/search/**`、`/course/**`、`/learning/**`、`/trade/**`、`/pay/**` | 需要 proof 的业务路径 |
-| `tj.sign.exclude-paths` | 登录/刷新/JWKS/支付回调/错误页等 | 白名单 |
-| `tj.sign.timestamp-window-seconds` | `300` | 网关的 `iat` 时间窗 |
+| `tj.sign.timestamp-window-seconds` | `300` | 网关的 `iat` 时间窗（网关没有开关/白名单，所有带访问令牌的请求强制校验） |
 
 ## 5. 与标准 DPoP（RFC 9449）的差异
 
@@ -211,10 +209,11 @@ JWT 鉴权过滤器之前（`HIGHEST_PRECEDENCE + 10`）。流程：
 
 ## 6. 覆盖范围与限制
 
-- **网关只校验 includePaths**：`/search/**`、`/course/**`、`/learning/**`、`/trade/**`、`/pay/**`
-  之外的接口只有 JWT 验签、没有持有证明——与旧协议覆盖范围一致。
-- **小程序与 BFF 转发不参与**：小程序走 Elysia BFF，BFF 转发到网关的请求不带 proof；
-  一旦开启 `tj.sign.enabled`，这些被 includePaths 覆盖的接口会 401。本地默认关闭，生产开启前需要把 BFF 侧补上或调整 includePaths。
+- **网关对所有带访问令牌的请求强制校验**：证明持有私钥与令牌绑定，不再分业务路径；
+  未带令牌的匿名请求交给 Security 链（受保护路由 401，公开白名单匿名放行）。
+- **小程序与 BFF 转发**：小程序走 Elysia BFF；BFF 用进程内 EC P-256 密钥签发委托令牌
+  （payload 带 `cnf.jkt`），转发到网关时逐请求附 DPoP proof（`htm`/`htu`/`iat`/`jti`/`ath`），
+  因此带令牌的转发照常通过；公开匿名接口仍不带令牌。
 - **不防"客户端被完全控制"**：私钥存在浏览器里，XSS 可读取。RFC 9449 对此明确 out of scope，
   这是所有浏览器端签名的共同上限。
 - **时钟同步**：300 秒窗口要求客户端时间不能偏差过大，错误信息里要提示"检查设备时间"。

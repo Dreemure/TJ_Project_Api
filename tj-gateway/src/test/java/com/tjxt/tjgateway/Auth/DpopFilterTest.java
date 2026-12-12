@@ -42,11 +42,13 @@ import static org.mockito.Mockito.when;
 
 /**
  * DpopFilter 单测：真实 ES256 签名 + MockServerWebExchange + mock 的 ReactiveStringRedisTemplate。
- * <p>覆盖放行（排除路径 / OPTIONS / 关闭开关）、各校验失败分支与通过路径的 Redis key/TTL。</p>
+ * <p>覆盖全局默认生效（任意路由携带 token 均校验、无 token 匿名请求交由 Security 链、OPTIONS 放行）、
+ * 各校验失败分支与通过路径的 Redis key/TTL。</p>
  */
 class DpopFilterTest {
 
     private static final String PATH = "/course/v2/courses/1";
+    private static final String OTHER_ROUTE_PATH = "/user/v2/students/me";
     private static final long WINDOW = 300L;
 
     private KeyPair keyPair;
@@ -70,7 +72,6 @@ class DpopFilterTest {
                 .thenReturn(Mono.just(true));
 
         properties = new SignProperties();
-        properties.setEnabled(true);
         filter = new DpopFilter(properties, redis);
 
         // jkt 由公钥决定：先用一个探针 proof 让 DpopUtils 算出来，再拿它签真实令牌
@@ -114,24 +115,41 @@ class DpopFilterTest {
     }
 
     @Test
-    @DisplayName("缺少 proof 或访问令牌：401")
-    void rejectsMissingCredentials() {
+    @DisplayName("携带访问令牌但缺少 DPoP proof：401（防止不发头降级绕过）")
+    void rejectsMissingProofWhenTokenPresent() {
         var chain = new RecordingChain();
         var noProof = exchange(HttpMethod.GET, PATH, null, accessToken(jkt));
         filter.filter(noProof, chain).block();
         assertThat(noProof.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(noProof.getResponse().getBodyAsString().block())
-                .contains("\"code\":401").contains("缺少 DPoP 证明/访问令牌");
+                .contains("\"code\":401").contains("缺少 DPoP 证明");
 
-        var noToken = exchange(HttpMethod.GET, PATH, "not-a-jwt", null);
+        var noToken = exchange(HttpMethod.GET, PATH, null, null);
         filter.filter(noToken, chain).block();
-        assertThat(noToken.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(chain.called).isFalse();
+        assertThat(chain.called).isTrue();
     }
 
     @Test
-    @DisplayName("排除路径：不带任何头直接放行")
-    void skipsExcludedPath() {
+    @DisplayName("全局生效：任意业务路由带令牌都强制校验 DPoP")
+    void enforcesGloballyAcrossRoutes() {
+        var chain = new RecordingChain();
+        var noProof = exchange(HttpMethod.GET, OTHER_ROUTE_PATH, null, accessToken(jkt));
+        filter.filter(noProof, chain).block();
+        assertThat(noProof.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(chain.called).isFalse();
+
+        String token = accessToken(jkt);
+        String dpop = proof("GET", OTHER_ROUTE_PATH, DpopUtils.ath(token),
+                Instant.now().getEpochSecond(), "jti-other-route");
+        var exchange = exchange(HttpMethod.GET, OTHER_ROUTE_PATH, dpop, token);
+        filter.filter(exchange, chain).block();
+        assertThat(chain.called).isTrue();
+        assertThat(exchange.getAttributes()).containsEntry(DpopFilter.DPOP_JKT_ATTRIBUTE, jkt);
+    }
+
+    @Test
+    @DisplayName("未携带访问令牌的匿名请求：交由后续 Security 链处理")
+    void delegatesAnonymousRequestToSecurityChain() {
         var chain = new RecordingChain();
         filter.filter(exchange(HttpMethod.GET, "/auth/v2/accounts/login", null, null), chain).block();
         assertThat(chain.called).isTrue();
@@ -142,15 +160,6 @@ class DpopFilterTest {
     void skipsOptions() {
         var chain = new RecordingChain();
         filter.filter(exchange(HttpMethod.OPTIONS, PATH, null, null), chain).block();
-        assertThat(chain.called).isTrue();
-    }
-
-    @Test
-    @DisplayName("tj.sign.enabled=false：放行")
-    void skipsWhenDisabled() {
-        properties.setEnabled(false);
-        var chain = new RecordingChain();
-        filter.filter(exchange(HttpMethod.GET, PATH, null, null), chain).block();
         assertThat(chain.called).isTrue();
     }
 

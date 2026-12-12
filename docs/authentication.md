@@ -67,6 +67,10 @@ auth-service: AccountServiceImpl
 | 退出全部端 | `DELETE /auth/v2/accounts/admin/sessions` | 撤销该用户全部管理端会话并退出当前设备                                              |
 
 > `refresh token` 不能被当作 access token 使用：令牌里带 `tokenType` 声明，网关与 auth 服务都会校验。
+>
+> 刷新端点按 IP 与 `refresh` Cookie 双维度限流（默认 60 秒 / 60 次 / 12 次），超限返回 `429` 与 `Retry-After` 响应头。
+>
+> 登录端点另有两层：IP 每分钟 30 次；同账号 5 分钟内失败 5 次后临时锁定（`429`）。
 
 ---
 
@@ -91,7 +95,7 @@ Admin 和 Portal 都采用一次性轮换，先在 Redis 原子消费旧 JTI，�
 Web 会话的最长有效期从首次登录算起。密码、手机号、角色和账号状态变更后，Java 侧此前的 Web 会话需要重新认证。
 
 小程序 Access Token 由 BFF 校验，受保护请求检查 Redis 会话归属和账号状态。
-小程序刷新凭证重放会撤销整条会话。BFF 用独立的 RS256 密钥签发短期学员委托凭证，网关校验签发者 `tj-mp-gateway`、受众 `tj-gateway` 和学员权限。
+小程序刷新凭证重放会撤销整条会话。BFF 用独立的 RS256 密钥签发短期学员委托凭证，网关校验签发者 `tj-mp-gateway`、受众 `tj-gateway` 和学员权限。委托凭证 payload 带 `cnf.jkt`（BFF 进程内 EC P-256 公钥指纹），BFF 转发时逐请求附 DPoP proof，网关按 `DpopFilter` 校验 proof 与 `cnf` 一致。
 
 Web 前端和 API 网关需使用同站点地址，以便浏览器随刷新请求发送 `SameSite=Lax` Cookie。
 
@@ -133,11 +137,15 @@ Web 前端和 API 网关需使用同站点地址，以便浏览器随刷新请�
 | `tj.auth.jwt.allow-default-key`                              | 是否允许缺少路径时加载 classpath 开发密钥，默认 `false`；仅 `local` profile 可开启 |
 | `tj.auth.jwt.issuer`                                        | 签发者，需与网关一致                                         |
 | `tj.auth.jwt.token-ttl` / `refresh-ttl` / `remember-me-ttl` | 有效期（默认 30m / 7d / 7d）                                 |
-| `TJ_AUTH_COOKIE_SECURE`                                    | HTTPS 部署设为 `true`。本地 HTTP 默认 `false` |
+| `TJ_AUTH_COOKIE_SECURE`                                    | `true` 强制加 `Secure`；`false`（默认）按请求是否为 HTTPS 自动判定，网关终止 TLS 时为 `https` |
+| `tj.auth.refresh-limit.*` | 刷新端点限流：`enabled`、`window-seconds`、`ip-limit`、`cookie-limit`，默认 60 秒窗口、60 次/IP、12 次/Cookie；超限返回 429 与 `Retry-After` |
+| `tj.auth.login-limit.*` | 登录端点限流：`enabled`、`window-seconds`、`ip-limit`、`fail-window-seconds`、`fail-limit`，默认 60 秒 / 30 次/IP，300 秒内 5 次失败锁定 |
 
 auth 启动时会用一次签名和验签确认公钥、私钥匹配，并在日志中输出公钥指纹前 16 位。缺少密钥、密钥格式错误或两把钥匙不匹配时，服务直接启动失败。
 
 > 签名算法固定 RS256（`java-jwt` 的 `Algorithm.RSA256`），不通过配置切换。
+>
+> 管理端接口（角色/菜单/权限）用 `@PreAuthorize("hasRole('ADMIN')")` 做角色级校验；更细的权限码（如 `role:add`）需要先给权限表补 `code` 列，再按角色下发权限码。
 
 ### 4.3 业务服务（SDK）
 

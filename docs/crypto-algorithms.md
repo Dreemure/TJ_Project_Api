@@ -32,7 +32,7 @@
 | 令牌签名 | **RS256**（RSA + SHA-256） | "这个 token 是 auth 签的" | `Authorization: Bearer` |
 | 传输加密 | TLS（叶证书 EC P-256，CA RSA-3072） | "这个连接对面是谁" | HTTPS（入口 TLS 当前默认关闭） |
 
-> 网关侧校验默认关闭（`tj.sign.enabled=false`）；登录/刷新的 proof 由 auth 强制（`tj.auth.dpop.required=true`）。
+> 网关侧对所有带访问令牌的请求**强制**校验 proof（无开关、无路径白名单）；登录/刷新的 proof 由 auth 强制（`tj.auth.dpop.required=true`）。
 
 ---
 
@@ -153,7 +153,7 @@ RS256 的第三步，展开是这样：
 - **令牌绑定**：登录时把 proof 的 `jkt` 写进 token 的 `cnf`，之后每个业务请求都要带 `ath`。
 - **小程序不走这套**：没有硬件密钥库，私钥只能和 token 放同一个明文 Storage，
   签名等于白做——见 [request-signing.md](request-signing.md) §7。
-- **该能力默认关闭**（`tj.sign.enabled=false`），逐步启用。
+- **网关强制校验**：带访问令牌的请求都必须带 proof，缺失直接 401。
 
 ### 代码位置
 
