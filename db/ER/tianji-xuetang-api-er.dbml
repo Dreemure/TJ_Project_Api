@@ -147,6 +147,7 @@ Table "tj_auth"."privilege" [headercolor: #4F6793] {
   "intro" varchar(255) [default: '', note: '权限说明']
   "method" varchar(16) [default: '', note: 'API权限的请求方式']
   "uri" varchar(255) [default: '', note: 'API权限的请求路径']
+  "code" varchar(64) [note: \'权限码（方法级 @PreAuthorize 使用）\']
   "internal" tinyint [default: 0, note: '是否是内部接口权限，默认false(0)']
   "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建时间']
   "update_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '更新时间']
@@ -518,6 +519,7 @@ Table "tj_media"."file" [headercolor: #556BA3] {
   "id" bigint [pk, not null, note: '主键，文件id']
   "key" varchar(255) [not null, note: '文件在云端的唯一标示，例如：aaa.jpg']
   "filename" varchar(255) [not null, note: '文件上传时的名称']
+  "user_id" bigint [note: '上传者 id（NULL 为历史数据）']
   "request_id" varchar(64) [note: '请求id']
   "status" tinyint [not null, note: '状态：1-待上传 2-已上传,未使用 3-已使用']
   "platform" tinyint [default: 1, note: '平台：1-腾讯，2-阿里']
@@ -537,6 +539,7 @@ Table "tj_media"."media" [headercolor: #556BA3] {
   "media_url" varchar(255) [not null, default: '', note: '媒体播放地址']
   "cover_url" varchar(255) [not null, default: '', note: '媒体封面地址']
   "duration" double [not null, default: 0, note: '视频时长，单位秒']
+  "user_id" bigint [note: '上传者 id（NULL 为历史数据）']
   "size" bigint [not null, default: 0, note: '视频大小，单位是字节']
   "request_id" varchar(32) [default: '', note: '请求id']
   "status" tinyint [not null, default: 1, note: '状态：1-上传中，2-已上传']
@@ -1757,5 +1760,20 @@ DiagramView "完整图" {
   }
   Notes {
     *
+  }
+}
+
+Table "tj_auth"."security_audit_log" [headercolor: #4F6793] {
+  "id" bigint [pk, not null, increment, note: '主键']
+  "event" varchar(64) [not null, note: '事件名称']
+  "account" varchar(128) [note: '账号（已脱敏）']
+  "detail" text [note: '事件详情（JSON，已脱敏）']
+  "ip" varchar(45) [note: '客户端 IP']
+  "user_agent" varchar(512) [note: 'User-Agent']
+  "created_at" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '事件时间']
+
+  Indexes {
+    (event, created_at) [name: 'idx_event_created_at']
+    created_at [name: 'idx_created_at']
   }
 }

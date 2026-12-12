@@ -568,6 +568,19 @@
           "notNull": true,
           "increment": false,
           "comment": "逻辑删除，默认0"
+        },
+        {
+          "id": 12,
+          "name": "code",
+          "type": "VARCHAR",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": "权限码（方法级 @PreAuthorize 使用）",
+          "size": 64
         }
       ],
       "indices": [],
@@ -8385,6 +8398,18 @@
           "notNull": true,
           "increment": false,
           "comment": "逻辑删除，默认0"
+        },
+        {
+          "id": 12,
+          "name": "user_id",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": "上传者 id（NULL 为历史数据）"
         }
       ],
       "indices": [],
@@ -8585,6 +8610,18 @@
           "notNull": true,
           "increment": false,
           "comment": "逻辑删除，默认0"
+        },
+        {
+          "id": 15,
+          "name": "user_id",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": "上传者 id（NULL 为历史数据）"
         }
       ],
       "indices": [],
@@ -13015,6 +13052,108 @@
       "uniqueConstraints": [],
       "comment": "",
       "color": "#596473"
+    },
+    {
+      "id": "table-security-audit-log",
+      "name": "tj_auth.security_audit_log",
+      "areaId": "area-auth",
+      "x": 448,
+      "y": 1856,
+      "width": 380,
+      "fields": [
+        {
+          "id": 0,
+          "name": "id",
+          "type": "BIGINT",
+          "default": "",
+          "check": "",
+          "primary": true,
+          "unique": false,
+          "notNull": true,
+          "increment": true,
+          "comment": "主键"
+        },
+        {
+          "id": 1,
+          "name": "event",
+          "type": "VARCHAR",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": "事件名称",
+          "size": 64
+        },
+        {
+          "id": 2,
+          "name": "account",
+          "type": "VARCHAR",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": "账号（已脱敏）",
+          "size": 128
+        },
+        {
+          "id": 3,
+          "name": "detail",
+          "type": "TEXT",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": "事件详情（JSON，已脱敏）"
+        },
+        {
+          "id": 4,
+          "name": "ip",
+          "type": "VARCHAR",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": "客户端 IP",
+          "size": 45
+        },
+        {
+          "id": 5,
+          "name": "user_agent",
+          "type": "VARCHAR",
+          "default": "",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": false,
+          "increment": false,
+          "comment": "User-Agent",
+          "size": 512
+        },
+        {
+          "id": 6,
+          "name": "created_at",
+          "type": "DATETIME",
+          "default": "CURRENT_TIMESTAMP",
+          "check": "",
+          "primary": false,
+          "unique": false,
+          "notNull": true,
+          "increment": false,
+          "comment": "事件时间"
+        }
+      ],
+      "indices": [],
+      "uniqueConstraints": [],
+      "comment": "安全审计日志",
+      "color": "#355C80"
     }
   ],
   "relationships": [
