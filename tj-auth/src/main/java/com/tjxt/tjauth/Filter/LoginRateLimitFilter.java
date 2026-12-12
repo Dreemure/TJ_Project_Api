@@ -69,7 +69,7 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
                 .findFirst();
         if (exceeded.isPresent()) {
             RateRule rule = exceeded.get();
-            SecurityAudit.rateLimited("login", clientIp, rule.limit());
+            SecurityAudit.rateLimited("login", clientIp, rule.limit(), clientIp, request.getHeader("User-Agent"));
             writeTooManyRequests(response, rule.windowSeconds());
             return;
         }

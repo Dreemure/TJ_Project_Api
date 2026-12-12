@@ -79,7 +79,7 @@ public class RefreshRateLimitFilter extends OncePerRequestFilter {
                 .findFirst();
         if (exceeded.isPresent()) {
             RateRule rule = exceeded.get();
-            SecurityAudit.rateLimited("refresh", clientIp, rule.limit());
+            SecurityAudit.rateLimited("refresh", clientIp, rule.limit(), clientIp, request.getHeader("User-Agent"));
             writeTooManyRequests(response, rule.windowSeconds());
             return;
         }

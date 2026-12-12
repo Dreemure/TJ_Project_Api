@@ -3,6 +3,7 @@
 > 项目：`TJ_Project_Api`（Spring Boot 4.1.3 + Spring Cloud 2025.1.3 + Spring Security 7.1 + Java 25）
 > 统一包名前缀：`com.tjxt.*`
 > 本文说明"请求是怎么被认证与鉴权的、配置写在哪里、出问题怎么查"，与代码注释互为补充。
+> 口径：2026-12-13，HEAD `272560a`；本文只写已生效的实现，未提交改动不纳入结论。
 
 ---
 
@@ -11,8 +12,8 @@
 | 层次         | 模块                  | 关键 Spring Security 组件                                                                                                                         | 职责                                                                                                                                  |
 | ------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | 边缘（网关） | `tj-gateway`          | `SecurityWebFilterChain`（`GatewaySecurityConfig`）、`JwtAuthenticationFilter`、`ReactiveAuthorizationManager`（`PrivilegeAuthorizationManager`） | ① 白名单放行 ② JWT 验签（认证）③ 权限表校验"方法+路径 → 角色"（粗粒度鉴权）④ 注入 `user-info` 供下游消费 ⑤ 401/403 统一 JSON          |
-| 认证服务     | `tj-auth`             | `SecurityFilterChain`（`SecurityConfig`）、`JwtAuthenticationFilter`                                                                              | ① 登录/刷新/登出（签发 token）② 保护 auth 自身的管理接口 ③ 动态"路径→角色"权限表的维护与缓存（`AuthUtils` + `AuthCheckAspect`）       |
-| 业务服务     | `tj-microservice-sdk` | `UserContextAutoConfiguration` 提供的默认 `SecurityFilterChain` + `UserContextFilter`                                                             | ① 解析网关注入的 `user-info` 写入 `SecurityContext`/`UserContext` ② 提供 `ROLE_*` 权限供 `@PreAuthorize` 使用 ③ gRPC 调用透传用户信息 |
+| 认证服务     | `tj-auth`             | `SecurityFilterChain`（`SecurityConfig`）、`JwtAuthenticationFilter`、`AuthenticationManager`（`DaoAuthenticationProvider`）                       | ① 登录/刷新/登出（签发 token）② 保护 auth 自身的管理接口 ③ 动态"路径→角色"权限表的维护与缓存（`AuthUtils` + `AuthCheckAspect`）       |
+| 业务服务     | `tj-microservice-sdk` | `UserContextAutoConfiguration` 提供的默认 `SecurityFilterChain` + `UserContextFilter`                                                             | ① 解析网关注入的 `user-info` 写入 `SecurityContext`/`UserContext` ② 提供 `ROLE_*` 与权限码 authority 供 `@PreAuthorize` 使用 ③ gRPC 调用透传用户信息 |
 
 **分层原则**：网关只做"认证 + 粗粒度路径/角色鉴权"，数据级、业务规则的细粒度鉴权留在业务服务（`@PreAuthorize`），避免把业务规则堆到网关。
 
@@ -26,8 +27,8 @@
 前端 POST /auth/v2/accounts/login 或 /auth/v2/accounts/admin/login
   └─► 网关白名单放行，StripPrefix=1 转发到 auth-service
 auth-service: AccountServiceImpl
-   1. 通过 gRPC 调 user-service 校验账号密码
-   2. 在 Redis 建立 Web 会话。管理端另建账号索引，用于查询和撤销设备
+   1. `AuthenticationManager`（`DaoAuthenticationProvider`）通过 gRPC 调 user-service 校验账号密码；登录成功且散列为旧格式时回写 `{bcrypt}`
+   2. 在 Redis 建立 Web 会话（管理端与门户都建；门户另有用户会话索引，用于查询和撤销设备）
    3. JwtIssuer 用 RSA 私钥签发 access token（30m）+ refresh token（7d，JTI 存 Redis）
    4. refresh token 写入 HttpOnly、SameSite=Lax Cookie（refresh / admin-refresh）
    5. 返回 access token（响应体），前端存放并放进 Authorization 头
@@ -38,7 +39,7 @@ auth-service: AccountServiceImpl
 ```
 请求 Authorization: <access token>
   │
-[JwtTokenVerifier] 用 auth 的 /jwks 公钥验签（RS256）→ LoginUserDTO（userId/roleId/roleName/type）
+[JwtTokenVerifier] 用 auth 的 /jwks 公钥验签（RS256）→ LoginUserDTO（userId/roleId/roleName/type/perm 权限码）
   │  Web token 再查 Redis 会话及账号撤销时间，失效则返回 401
   │  失败 → 401 JSON：40101 token 已过期 / 40102 无效 token / 40100 认证服务不可用
   ▼
@@ -50,7 +51,7 @@ auth-service: AccountServiceImpl
   ▼
 路由转发（Kubernetes Service DNS，HTTP，StripPrefix=1）→ 业务服务
   ▼
-[UserContextFilter] 解 user-info → SecurityContext（ROLE_*）+ UserContext → @PreAuthorize / gRPC 透传
+[UserContextFilter] 解 user-info → SecurityContext（ROLE_* + 权限码 authority）+ UserContext → @PreAuthorize / gRPC 透传
 ```
 
 ### 2.3 刷新与登出
@@ -89,12 +90,15 @@ auth-service: AccountServiceImpl
 | `userId`      | 用户ID                                         | 网关 → LoginUserDTO → 下游                          |
 | `roleId`      | 角色ID（权限表按角色ID授权）                   | 网关鉴权                                            |
 | `roleName`    | 角色代号（admin/teacher/student）              | 映射 `ROLE_ADMIN` 等                                |
+| `perm`        | 权限码列表（按 `roleId` 从 `privilege.code` 查出，登录时快照） | 网关透传 → SDK 注入 `SimpleGrantedAuthority` |
 | `type`        | 用户类型：1-员工 2-学员 3-老师                 | 映射 `ROLE_STAFF/ROLE_STUDENT/ROLE_TEACHER`         |
 | `tokenType`   | `access` / `refresh`                           | 防止 refresh token 当 access 用                     |
 | `jti`         | refresh token 的唯一ID（存 Redis，登出即失效） | auth 服务                                           |
 | `loginScope`  | `admin` / `user`，区分 Web 登录端              | 网关、auth |
 | `sessionId`   | Web 服务端会话 ID                             | 网关、auth |
 | `authenticatedAt` | 首次认证时间（毫秒），刷新时保留            | 网关、auth |
+
+`perm` 在登录时快照；角色-权限变更后，已签发的 access token 仍带旧码（最长 30 分钟），需要立即生效就让用户重新登录。
 
 Admin 和 Portal 都采用一次性轮换，先在 Redis 原子消费旧 JTI，再签发新凭证。
 前端使用同标签页共享 Promise，并在支持 Web Locks 的浏览器中串行处理多标签页刷新。
@@ -131,11 +135,13 @@ Web 前端和 API 网关需使用同站点地址，以便浏览器随刷新请�
 | `tj.auth.privilege.enabled`          | 是否开启路径级鉴权（默认 true；置 false 则只认证不鉴权）                                       |
 | `tj.auth.privilege.refresh-interval` | 权限表刷新间隔（默认 20s，先比对版本号）                                                       |
 | `tj.auth.privilege.timeout`          | 读 Redis 超时（默认 3s，超时保留上一次快照）                                                   |
-| `tj.auth.privilege.sensitive-paths`  | 敏感路径默认收紧：权限表未配置时也按"方法 + 前缀 → 角色"判断（课程管理写操作→员工/教师；用户、角色权限菜单、会话管理、媒资删除→员工） |
+| `tj.auth.privilege.sensitive-paths`  | 敏感路径默认收紧：权限表未配置时也按"方法 + 前缀 → 角色"判断（课程管理写→员工/教师；用户、角色权限菜单、会话管理、媒资删除→员工；支付渠道管理 POST/PUT→员工；trade 订单详情读取/退款审批→员工） |
 
 网关还需要 Redis 连接配置：`application.yaml` 已 import `optional:nacos:shared-redis.yaml`（`PrivilegeCache` 依赖）。
 
 > 权限表里没有该路径的规则时：命中 `sensitive-paths` 的按默认角色收紧（拒绝会记 `forbidden` 审计），其余路径仍是"登录即可访问"。这是为了给漏配权限的新接口兜底。
+>
+> ⚠️ 仓库 `tj-gateway/src/main/resources/application.yaml:171-211` 的 `sensitive-paths` 比 `docker/nacos/gateway-service.yaml:247-261` 多出 pay-channels、媒资删除、auth 管理端条目；Nacos 优先级更高，部署前必须同步，否则线上实际只收紧课程/用户/trade 四条。
 
 ### 4.2 认证服务（`docker/nacos/auth-service.yaml` + `tj-auth/application.yaml`）
 
@@ -156,7 +162,7 @@ auth 启动时会用一次签名和验签确认公钥、私钥匹配，并在日
 
 > 签名算法固定 RS256（`java-jwt` 的 `Algorithm.RSA256`），不通过配置切换。
 >
-> 管理端接口（角色/菜单/权限）用 `@PreAuthorize("hasRole('ADMIN')")` 做角色级校验；更细的权限码（如 `role:add`）需要先给权限表补 `code` 列，再按角色下发权限码。
+> 管理端接口的权限码现状见 §6.1：权限表已补 `code` 列，`tj-auth` 的 `RoleController`/`PrivilegeController`/`MenuController` 已切到 `hasAuthority`，其余模块仍是 `ROLE_*`；`SecurityAuditLogController` 仍用 `hasRole('ADMIN')`。
 
 ### 4.3 业务服务（SDK）
 
@@ -213,6 +219,20 @@ auth 启动时会用一次签名和验签确认公钥、私钥匹配，并在日
 
 **与 `@PreAuthorize` 的分工**：网关管"这个角色能不能进这个接口"，业务服务管"这条数据这个人能不能动"。
 
+### 6.1 权限码（`资源:动作`）现状
+
+- **已生效范围**：`tj-auth` 的 `RoleController`、`PrivilegeController`、`MenuController` 共 22 处 `hasAuthority`；角色 1（admin）绑 6 个内部码 `role:view`/`role:manage`/`privilege:view`/`privilege:manage`/`menu:view`/`menu:manage`（`db/schema.sql:255-260`，`role_privilege` 41-46）。
+- **链路**：登录时 `AccountServiceImpl.issueTokenPair()` 按 `roleId` 调 `PrivilegeMapper.selectCodesByRoleId()` 查 `privilege.code`，写入 token 的 `perm` 声明（常量 `AuthConstants.CLAIM_PERMISSIONS`）；网关验签后原样透传，SDK `UserContextFilter` 把它转成 `SimpleGrantedAuthority`。
+- **未生效**：业务侧 38 处仍是 `ROLE_*`——tj-user 7、tj-message 8、tj-trade 6、tj-course 4、tj-promotion 4、tj-learning/exam/data 各 3（trade 为 ADMIN，其余 STAFF）；另有 auth 的 `SecurityAuditLogController` 1 处 ADMIN。网关路径规则也仍按 `roleId`，尚未改成按 `perm`。
+- **边界**：权限码只到"资源:动作"，不含单条资源实例（订单归属等仍靠 `OwnerGuard`/`CourseAccessGuard`）；`perm` 是登录时快照，改角色-权限后旧 token 最多 30 分钟内仍带旧码。
+
+### 6.2 安全审计现状
+
+- **事件**：仍由 `SecurityAudit` 产生 8 类（登录成功/失败/锁定、限流、refresh 拒绝/重放/宽限、越权）；auth 进程内有界队列（2000 容量、批 200、2 秒）批量写 `security_audit_log`，网关无数据源，事件经 Redis Stream `audit:events`（消费者组 `audit-writers`）交给 auth 落库。
+- **保留与脱敏**：`SecurityAuditSanitizer` 写库前脱敏；`SecurityAuditLogCleaner` 默认保留 30 天，每天 03:30 清理（批 1000、最多 100 批）。
+- **指标与查询**：`security.audit.events`（按事件类型）、`security.audit.persist.failures`、`security.audit.events.dropped`；查询接口 `GET /auth/v2/audit-logs`，仍用 `hasRole('ADMIN')`。
+- **告警**：截至 HEAD `272560a` 尚无告警规则与外部通道；P2 正在补 `login_failed` 突增（默认 300 秒窗口 10 次、冷却 60 秒）、`refresh_reused`、`forbidden`，相关实现仍在工作区，未提交前不计入现状。
+
 ---
 
 ## 7. 下游服务集成
@@ -251,6 +271,7 @@ Long userId = UserContext.getUserId();
 | 登录接口也被拦（401）                      | 白名单路径写成了后端路径（少了 `/auth` 前缀）                              | 见第 5 节对照表                                                                          |
 | 403 `无访问权限`                           | 权限表命中了该路径但当前角色不在允许集合                                   | 在 auth 服务后台给角色绑定该权限，或调整 `roles`                                         |
 | 403 出现在以前能访问的接口                 | 权限表里新增/改动了该路径的规则                                            | 看网关日志"网关鉴权拒绝：... 规则=... 当前角色=..."                                      |
+| 403 且其他接口正常（刚改过角色-权限）      | token 里的 `perm` 是登录时的快照                                           | 重新登录刷新权限码；见 §6.1                                                              |
 | 角色权限为空（`@PreAuthorize` 总是不通过） | token 里没有 `type` 声明（旧 token）                                       | 重新登录获取新 token                                                                     |
 | 权限改动后网关不生效                       | 版本号未变（权限写库但没刷新缓存）或超过 `refresh-interval`                | 确认 `PrivilegeServiceImpl` 走了 `refreshPrivilegeCache()`；等待一个刷新周期（默认 20s） |
 | 下游拿不到用户信息                         | 请求没经网关（直连服务端口）或 `user-info` 被中间件丢弃                    | 只通过网关访问；确认 `UserInfoRelayFilter` 顺序在安全链之后                              |
@@ -267,36 +288,41 @@ mvn -pl tj-common,tj-microservice-sdk,tj-gateway,tj-auth test
 
 | 测试类                                  | 覆盖内容                                                                        |
 | --------------------------------------- | ------------------------------------------------------------------------------- |
-| `tj-auth` `JwtKeyIdTest` / `JwtIssuerReuseTest` / `SpringSecurityAuthenticationTest` | `kid` 派生、refresh 重放与 30s 宽限、`AuthenticationManager` 登录链路（成功/失败/锁定） |
-| `tj-gateway` `JwtTokenVerifierTest`     | 合法/过期/篡改/issuer 不符/公钥未就绪/refresh 误用/角色映射                     |
-| `tj-gateway` `ExcludePathMatcherTest`   | 白名单两种写法、方法限定、空白配置                                              |
-| `tj-gateway` `PrivilegeRuleMatcherTest` | 权限表 JSON 解析、方法+路径匹配、路由前缀双候选、未配置权限即放行               |
+| `tj-auth` `SpringSecurityAuthenticationTest` / `AccountServiceImplLoginTest` / `PhoneUserDetailsServiceTest` / `LegacyPasswordEncoderTest` / `AuthenticationAuditAlignmentTest` | `AuthenticationManager` 登录链路（成功/密码错/账号不存在/禁用/锁定）、gRPC 取用户、`{bcrypt}` 与裸 bcrypt 兼容、认证事件审计对齐 |
+| `tj-auth` `JwtIssuerReuseTest` / `JwtKeyIdTest` / `JwkControllerTest` / `RefreshCookieWriterTest` / `DpopProofServiceTest` | refresh 重放与 30s 宽限、`kid` 派生、JWKS 发布、refresh Cookie 写入、DPoP proof |
+| `tj-auth` `LoginAttemptGuardTest` / `LoginRateLimitFilterTest` / `RefreshRateLimitFilterTest` | 失败锁定、登录/刷新限流阈值与 429 响应                                           |
+| `tj-auth` `SecurityAuditLogWriterTest` / `SecurityAuditLogCleanerTest` / `SecurityAuditSanitizerTest` / `SecurityAuditLogControllerTest` | 审计批写与队列降级、30 天清理、字段脱敏、查询接口                               |
+| `tj-gateway` `JwtTokenVerifierTest` / `JwksPublicKeyProviderTest` | 合法/过期/篡改/issuer 不符/公钥未就绪/refresh 误用/角色映射，JWKS 拉取与失败重试 |
+| `tj-gateway` `ExcludePathMatcherTest` / `GatewayWhitelistParityTest` | 白名单两种写法、方法限定、空白配置，本地枚举与 Nacos 白名单一致性                |
+| `tj-gateway` `PrivilegeRuleMatcherTest` / `PrivilegeAuthorizationManagerTest` / `DpopFilterTest` | 权限表 JSON 解析、方法+路径匹配、路由前缀双候选、未配置权限即放行；DPoP 校验与 jti 防重放 |
+
+`tj-common`、`tj-microservice-sdk` 的测试类分别见各自模块，命令已包含在 `mvn -pl` 列表里。
 
 手工联调（顺序：Nacos → Redis/MySQL → auth 10011 → gateway 10010）：
 
 ```bash
-# 1. 登录拿 token
-curl -X POST http://localhost:10010/auth/accounts/login \
+# 1. 登录拿 token（网关路径，StripPrefix=1 转发到 auth 的 /v2/accounts/login）
+curl -X POST http://localhost:10010/auth/v2/accounts/login \
      -H 'Content-Type: application/json' \
      -d '{"cellPhone":"13800000000","password":"123456"}'
 
 # 2. 带 token 访问受保护接口
-curl http://localhost:10010/user/users/1 -H "authorization: <access token>"
+curl http://localhost:10010/user/v2/users/1 -H "authorization: <access token>"
 
 # 3. 不带 token（应 401 JSON）
-curl -i http://localhost:10010/user/users/1
+curl -i http://localhost:10010/user/v2/users/1
 
 # 4. 公开接口（应 200）
-curl http://localhost:10010/auth/jwks
+curl http://localhost:10010/auth/v2/jwks
 ```
 
 ---
 
 ## 10. 已知限制 / 后续可做
 
-1. 权限表按"角色ID"授权，还没有"角色代号"或"用户级"规则；`internal` 字段目前不参与网关校验（与 auth 的 `AuthUtils` 行为一致）。
+1. 权限表按"角色ID"授权，还没有"角色代号"或"用户级"规则；权限码已补（§6.1），但只有 `tj-auth` 三个管理端控制器按码校验，其余模块仍是 `ROLE_*`；`internal` 字段目前不参与网关校验（与 auth 的 `AuthUtils` 行为一致）。
 2. 网关鉴权依赖 Redis 可用；权限表在失败时保留旧快照，管理端会话校验则 故障时拒绝。
 3. `tj.auth.jwt.algorithm` 这类"看起来可配"的配置项已移除，算法固定 RS256；如需 RS512，需同时改 `JwtIssuer` 与网关 `JwtTokenVerifier`。
 4. 下游若直连服务端口（绕过网关），`user-info` 缺失即视为未登录——请把业务端口限制在内网。
-5. 服务端会话目前只覆盖管理端；门户/小程序 access token 仍是自然过期的无状态 JWT。
+5. 服务端会话覆盖管理端与门户 Web 登录；小程序委托凭证仍是自然过期的无状态短期 token（网关不查会话）。
 6. 上线切换时，改造前签发的管理端 access token 没有 `loginScope/sessionId`；最长等待其 30 分钟自然过期，或要求管理员重新登录以进入会话管理模式。

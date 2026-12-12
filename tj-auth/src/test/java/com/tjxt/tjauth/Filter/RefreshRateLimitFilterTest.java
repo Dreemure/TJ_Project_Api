@@ -2,6 +2,9 @@ package com.tjxt.tjauth.Filter;
 
 import com.tjxt.tjauth.Config.AuthProperties;
 import com.tjxt.tjauth.Service.RefreshRateLimiter;
+import com.tjxt.tjcommon.Security.SecurityAudit;
+import com.tjxt.tjcommon.Security.SecurityAuditEvent;
+import com.tjxt.tjcommon.Security.SecurityAuditListener;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -9,12 +12,16 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -67,5 +74,31 @@ class RefreshRateLimitFilterTest {
                 new MockHttpServletResponse(), chain);
         assertNotNull(chain.getRequest());
         verifyNoInteractions(limiter);
+    }
+
+    @Test
+    void publishesRateLimitedEventWhenCookieDimensionExceeded() throws Exception {
+        when(limiter.allow(startsWith("tj:auth:rl:refresh:ip:"), anyInt(), anyLong())).thenReturn(true);
+        when(limiter.allow(startsWith("tj:auth:rl:refresh:cookie:"), anyInt(), anyLong())).thenReturn(false);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/v2/accounts/refresh");
+        request.setCookies(new Cookie("refresh", "token"));
+        request.setRemoteAddr("10.1.2.4");
+        request.addHeader("User-Agent", "junit-agent");
+        List<SecurityAuditEvent> events = new CopyOnWriteArrayList<>();
+        SecurityAuditListener listener = events::add;
+        SecurityAudit.addListener(listener);
+        try {
+            filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+        } finally {
+            SecurityAudit.removeListener(listener);
+        }
+        assertEquals(1, events.size());
+        SecurityAuditEvent event = events.get(0);
+        assertEquals("rate_limited", event.event());
+        assertEquals("10.1.2.4", event.ip());
+        assertEquals("junit-agent", event.userAgent());
+        assertTrue(event.detail().contains("\"endpoint\":\"refresh\""));
+        assertTrue(event.detail().contains("\"client\":\"10.1.2.4\""));
+        assertTrue(event.detail().contains("\"limit\":12"));
     }
 }

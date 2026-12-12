@@ -60,6 +60,28 @@ class SecurityAuditTest {
     }
 
     @Test
+    void rateLimitedWithSourceCarriesIpAndUserAgent() {
+        AtomicReference<SecurityAuditEvent> received = new AtomicReference<>();
+        SecurityAuditListener listener = received::set;
+        SecurityAudit.addListener(listener);
+        try {
+            SecurityAudit.rateLimited("refresh", "127.0.0.1", 12, "10.0.0.2", "JUnit");
+        } finally {
+            SecurityAudit.removeListener(listener);
+        }
+
+        SecurityAuditEvent event = received.get();
+        assertThat(event).isNotNull();
+        assertThat(event.event()).isEqualTo("rate_limited");
+        assertThat(event.detail()).contains("\"endpoint\":\"refresh\"").contains("\"limit\":12");
+        assertThat(event.ip()).isEqualTo("10.0.0.2");
+        assertThat(event.userAgent()).isEqualTo("JUnit");
+        assertThat(warnings()).singleElement()
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .isEqualTo("security audit event=rate_limited endpoint=refresh client=127.0.0.1 limit=12/min ip=10.0.0.2");
+    }
+
+    @Test
     void shortAccountIsFullyMasked() {
         SecurityAudit.loginFailed("1234567");
 

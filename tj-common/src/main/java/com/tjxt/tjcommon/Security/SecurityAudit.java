@@ -75,6 +75,22 @@ public final class SecurityAudit {
     }
 
     /**
+     * 记录一次限流命中，并附带请求来源。
+     * <p>限流过滤器先于请求上下文绑定执行，需要显式传 IP / UA，否则事件里这两项为空。</p>
+     *
+     * @param endpoint  端点标识（login / refresh）
+     * @param client    客户端标识（IP 或 Cookie 哈希前缀）
+     * @param limit     窗口内允许次数
+     * @param ip        客户端 IP
+     * @param userAgent User-Agent
+     */
+    public static void rateLimited(String endpoint, String client, int limit, String ip, String userAgent) {
+        log.warn("security audit event=rate_limited endpoint={} client={} limit={}/min ip={}",
+                endpoint, client, limit, ip);
+        publish("rate_limited", null, detail("endpoint", endpoint, "client", client, "limit", limit), ip, userAgent);
+    }
+
+    /**
      * 记录一次登录成功。
      * @param account 登录账号（手机号）
      * @param userId 用户 ID

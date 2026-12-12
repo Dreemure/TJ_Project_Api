@@ -2,11 +2,17 @@ package com.tjxt.tjauth.Filter;
 
 import com.tjxt.tjauth.Config.AuthProperties;
 import com.tjxt.tjauth.Service.RefreshRateLimiter;
+import com.tjxt.tjcommon.Security.SecurityAudit;
+import com.tjxt.tjcommon.Security.SecurityAuditEvent;
+import com.tjxt.tjcommon.Security.SecurityAuditListener;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -64,5 +70,43 @@ class LoginRateLimitFilterTest {
                 new MockHttpServletResponse(), chain);
         assertNotNull(chain.getRequest());
         verifyNoInteractions(limiter);
+    }
+
+    @Test
+    void publishesRateLimitedEventWithRequestSource() throws Exception {
+        when(limiter.allow(anyString(), anyInt(), anyLong())).thenReturn(false);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/v2/accounts/login");
+        request.setRemoteAddr("10.1.2.3");
+        request.addHeader("User-Agent", "junit-agent");
+        List<SecurityAuditEvent> events = new CopyOnWriteArrayList<>();
+        SecurityAuditListener listener = events::add;
+        SecurityAudit.addListener(listener);
+        try {
+            filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+        } finally {
+            SecurityAudit.removeListener(listener);
+        }
+        assertEquals(1, events.size());
+        SecurityAuditEvent event = events.get(0);
+        assertEquals("rate_limited", event.event());
+        assertEquals("10.1.2.3", event.ip());
+        assertEquals("junit-agent", event.userAgent());
+        assertTrue(event.detail().contains("\"endpoint\":\"login\""));
+        assertTrue(event.detail().contains("\"limit\":30"));
+    }
+
+    @Test
+    void doesNotPublishRateLimitedWhenAllowed() throws Exception {
+        when(limiter.allow(anyString(), anyInt(), anyLong())).thenReturn(true);
+        List<SecurityAuditEvent> events = new CopyOnWriteArrayList<>();
+        SecurityAuditListener listener = events::add;
+        SecurityAudit.addListener(listener);
+        try {
+            filter.doFilter(new MockHttpServletRequest("POST", "/v2/accounts/login"),
+                    new MockHttpServletResponse(), new MockFilterChain());
+        } finally {
+            SecurityAudit.removeListener(listener);
+        }
+        assertTrue(events.isEmpty());
     }
 }

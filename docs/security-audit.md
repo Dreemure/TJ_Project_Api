@@ -17,6 +17,7 @@
 | 安全响应头 / CSP / HSTS | `tj.security.headers.*` | 默认开、策略写死在配置里 |
 | 字段加密 + 盲索引 | `SensitiveFieldCrypto` | AES-GCM + HMAC，见 [`crypto-algorithms.md`](crypto-algorithms.md) |
 | Redis 缓存值加密 | 同上 | 缓存里不留明文敏感字段 |
+| 真实 Redis 联调（刷新轮换/锁定/限流） | `JwtIssuer`、`WebSessionService`、`LoginAttemptGuard`、`LoginRateLimitFilter`、`RefreshRateLimitFilter` | 2026-12-12 在 kind 的真实 Redis（`tj-redis`，非 mock）用测试账号 `13900000001` 验过 8 项：refresh 正常轮换、旧 refresh 重放撤销**当前会话**并 401；30 秒宽限内重放返回同一对 token（审计 `refresh_replay_grace`）；超宽限重放 401 但不撤销会话（审计 `refresh_reused`，与首项语义不同）；连续 5 次密码错锁 5 分钟、到期恢复；登录 30 次/分/IP、刷新 12 次/分/Cookie、60 次/分/IP 均返回 429（auth 返回 429 + `R` 信封，网关透传）。会话语义见 [spring-security-impl.md](spring-security-impl.md) §1.3 |
 
 ---
 

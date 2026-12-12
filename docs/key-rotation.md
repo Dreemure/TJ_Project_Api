@@ -1,4 +1,4 @@
-# JWT 密钥轮换演练与自动化
+﻿# JWT 密钥轮换演练与自动化
 
 > 对象：auth-service 的 RS256 签名密钥对，即 Secret `gateway-signing-key` 里的 `private_key.pem` / `public_key.pem`。
 > 自动化：[scripts/rotate-jwt-keys.ps1](../scripts/rotate-jwt-keys.ps1)。本文只描述手工演练；脚本不会访问集群，也不会改 Secret。
@@ -125,7 +125,7 @@ Copy-Item docker\keys\jwt-public.pem  docker\keys\gateway-jwt-public.pem -Force
 - 如果 `jwt-public-old.pem` 已存在（第二次轮换），先归档为 `jwt-public-old.<yyyyMMdd-HHmmss>.pem`，不覆盖历史；
 - 然后生成 RSA-2048 新对，写 `jwt-private.pem` / `jwt-public.pem`。
 
-脚本会自检公私钥是否配对、PEM 头尾和 DER 是否完整；生成或自检失败时不会覆盖目标文件。
+脚本会自检公私钥是否配对、PEM 头尾和 DER 是否完整；PEM 校验在临时文件上完成，通过后才替换 `jwt-*.pem`，因此编码/自检失败不会覆盖现有的钥匙对（2026-12-13 演练按此验证，见 §8）。
 
 ### 3.3 把三把钥匙写进 Secret
 
@@ -321,7 +321,155 @@ curl.exe -s http://127.0.0.1:10011/v2/jwks
 
 后续如果要做全自动轮换，需要另外补：密钥托管（Vault/KMS/External Secrets）、双钥状态机、窗口计时与自动清理、失败自动回滚；这些都不在本次演练范围内。
 
-## 8. 参考
+## 8. 演练记录（2026-12-13）
+
+本次为**本地密钥生成与加载**演练：只验证「脚本生成 → PEM 结构 → 旧公钥保留 → 新旧钥可被 OpenSSL/Java 解析 → 回滚命令可读」，**未连接集群、未改动 `docker/keys/` 下真实密钥**，Secret/Deployment 相关命令只做文档核对，未执行。集群侧步骤（§3.3–§3.5、§4、§5）仍以本文其他章节为准。
+
+### 8.1 时间与环境
+
+| 项 | 值 |
+| --- | --- |
+| 演练时间 | 2026-12-13 00:56–01:01（Asia/Shanghai, UTC+08:00） |
+| 主机 | Windows 11（NT 10.0.26300） |
+| PowerShell | Windows PowerShell 5.1.26100.10248（主执行路径）；PowerShell 7.7.1（兼容性复测） |
+| Java | OpenJDK 25+36-LTS |
+| OpenSSL | OpenSSL 3.5.4（Git for Windows 自带） |
+| 临时目录 | `E:\data\Temp\jwt-rotation-drill-record`（演练后已删除，未进仓库） |
+| 仓库 | `D:\tjxj\TJ_Project_Api`，`master` |
+
+### 8.2 生成命令
+
+Windows PowerShell 5.1 在本机直接执行 `& .\scripts\rotate-jwt-keys.ps1` 会被执行策略拒绝（见 §8.6 第 1 条），所以按下文方式执行；参数与 §3.2 相同，只是把 `-OutDir` 指向临时目录：
+
+```powershell
+Set-Location D:\tjxj\TJ_Project_Api
+$drill = Join-Path $env:TEMP 'jwt-rotation-drill-record'
+$run = { powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\rotate-jwt-keys.ps1 @args }
+
+& $run -DryRun -OutDir $drill   # 只看计划：不建目录、不写文件
+& $run -OutDir $drill           # 第一次生成（目录不存在，无 jwt-public-old.pem）
+& $run -OutDir $drill -Force    # 第二次生成：旧公钥落为 jwt-public-old.pem
+& $run -OutDir $drill -Force    # 第三次：验证旧 jwt-public-old.pem 的归档行为
+```
+
+`-OutDir` 不传时默认写 `docker/keys`；演练不传默认值，避免碰真实密钥。
+
+### 8.3 生成文件
+
+第一次生成（无 `jwt-public-old.pem`）：
+
+| 文件 | 大小 | sha256 前 16 位 |
+| --- | --- | --- |
+| `jwt-private.pem` | 1732 B | `216FF2C9DB97F087` |
+| `jwt-public.pem` | 460 B | `51EA0B9ED5F994CB` |
+
+第二次生成（`-Force`）：
+
+| 文件 | 大小 | sha256 前 16 位 | 说明 |
+| --- | --- | --- | --- |
+| `jwt-private.pem` | 1732 B | `FE553811376D862A` | 新私钥（PKCS#8） |
+| `jwt-public.pem` | 460 B | `47906682DE350BB4` | 新公钥（X.509） |
+| `jwt-public-old.pem` | 460 B | `51EA0B9ED5F994CB` | 等于第一次公钥，旧钥被正确保留 |
+
+- 两次运行都输出 `PEM check: OK (PKCS#8 private / X.509 public, RSA-2048)`；
+- 第三次 `-Force` 把旧的 `jwt-public-old.pem` 归档为 `jwt-public-old.20261213-010017.pem`，没有静默覆盖；
+- `-DryRun` 未创建目录、未写文件；不带 `-Force` 的重跑按预期拒绝覆盖并以退出码 1 结束。
+
+### 8.4 双钥加载验证方法
+
+#### 8.4.1 OpenSSL
+
+```powershell
+$ossl = 'E:\Git\usr\bin\openssl.exe'
+& $ossl pkey -in $drill\jwt-private.pem -check -noout
+& $ossl rsa  -in $drill\jwt-private.pem -check -noout
+& $ossl pkey -pubin -in $drill\jwt-public.pem     -text -noout
+& $ossl pkey -pubin -in $drill\jwt-public-old.pem -text -noout
+```
+
+实际输出：`Key is valid`、`RSA key ok`，新旧公钥都是 `Public-Key: (2048 bit)`。再把私钥 `-pubout` 得到的 DER 与两份公钥的 DER 比对：新公钥一致、旧公钥不一致，说明「新旧钥都能解析但互不相同」。
+
+#### 8.4.2 Java（与 `RsaKeyLoader` 同一加载方式）
+
+按 `tj-auth` 的 `RsaKeyLoader` 逻辑写一次性校验程序（放临时目录，不进仓库）：去 PEM 头尾、`replaceAll("\\s","")`、Base64 解码，用 `KeyFactory.getInstance("RSA")` + `PKCS8EncodedKeySpec` / `X509EncodedKeySpec` 加载，再用 `SHA256withRSA` 做签名/验签：
+
+```java
+// 关键片段
+KeyFactory kf = KeyFactory.getInstance("RSA");
+PrivateKey priv = kf.generatePrivate(new PKCS8EncodedKeySpec(pemDer("jwt-private.pem", "PRIVATE KEY")));
+PublicKey  pub  = kf.generatePublic(new X509EncodedKeySpec(pemDer("jwt-public.pem", "PUBLIC KEY")));
+PublicKey  old  = kf.generatePublic(new X509EncodedKeySpec(pemDer("jwt-public-old.pem", "PUBLIC KEY")));
+// 私钥签名 → 新公钥验签、旧公钥验签；用 (modulus, publicExponent) 推导公钥并与 pub 比对
+```
+
+实际输出：
+
+```text
+JAVA-KEY-CHECK OK
+  private   PKCS#8 RSA-2048, e=65537, fp=5844F6457EE485A5
+  public    X.509  RSA-2048, fp=5844F6457EE485A5
+  old public X.509 RSA-2048, fp=D5F5E096FA7BB305
+  pair(jwt-private <-> jwt-public) = match
+  sign/verify(new) = true, sign/verify(old public) = false
+  old != new = true
+```
+
+#### 8.4.3 集群侧（本次未执行）
+
+真实演练时按 §3.5 验证：Secret 同时含 `private_key.pem` / `public_key.pem` / `previous_public_key.pem`；auth 启动日志出现两把公钥的指纹；`curl -s http://127.0.0.1:10011/v2/jwks` 返回 2 把 key（新旧 `kid`）；旧 refresh token 在窗口内仍能换发新 token；窗口结束后 JWKS 回到 1 把。
+
+### 8.5 回滚步骤（只做命令核对，未实际执行）
+
+以 §3.1 的 `backup\jwt-rotation-<时间戳>\` 为准，最短路径：
+
+```powershell
+# 1) Secret 恢复成轮换前的一对（同时去掉 previous key）
+kubectl -n tj create secret generic gateway-signing-key `
+  --from-file=private_key.pem="$backup\jwt-private.pre.pem" `
+  --from-file=public_key.pem="$backup\jwt-public.pre.pem" `
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n tj patch secret gateway-signing-key --type=json `
+  -p='[{"op":"remove","path":"/data/previous_public_key.pem"}]'
+
+# 2) 去掉 previous 环境变量并滚动
+kubectl -n tj set env deployment/auth-service TJ_AUTH_JWT_PREVIOUS_PUBLIC_KEY_PATH-
+kubectl -n tj rollout restart deployment/auth-service
+kubectl -n tj rollout status deployment/auth-service --timeout=180s
+
+# 3) 本地部署副本回退，避免后续部署脚本用新钥重建 Secret
+Copy-Item "$backup\gateway-jwt-private.pre.pem" docker\keys\gateway-jwt-private.pem -Force
+Copy-Item "$backup\gateway-jwt-public.pre.pem"  docker\keys\gateway-jwt-public.pem -Force
+```
+
+要点：`kubectl apply` 对 Secret 的 `data` 是**合并**语义，三 key 清单覆盖不了 `previous_public_key.pem`，必须显式 `patch` 删除；回滚后新钥签发的 token 会失效（§4），轮换前签发的旧 token 继续可用。
+
+### 8.6 本次发现与处理
+
+1. **本机执行策略**：Windows PowerShell 5.1 把仓库路径下的 `.ps1` 判为未签名脚本（`Get-ExecutionPolicy` 为 `RemoteSigned`，文件没有 `Zone.Identifier`，`Unblock-File` 无效），直接 `& .\scripts\...` 报 “is not digitally signed”。处理：按 §3.2 用 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\rotate-jwt-keys.ps1 ...`；脚本无需改。PowerShell 7.7.1 可直接执行。
+2. **写前校验（脚本已修）**：原脚本先 `Move-Item` 覆盖 `jwt-*.pem`、再做 PEM 结构校验；编码异常时校验会失败，但目标文件已经被覆盖，与 §3.2 原先「生成或自检失败时不会覆盖目标文件」不符。已改为在临时文件上先跑 `Test-PemFile`，通过后才 `Move-Item`，§3.2 的表述也已改成与实现一致。
+3. **PS 5.1 的 DER 分支**：.NET Framework 4.8 没有 `RSA.ExportPkcs8PrivateKey`，脚本走手写 DER 分支；本次 PS 5.1 生成的两把钥都通过 OpenSSL 与 Java 校验，说明编码正确；PS 7 走现代导出 API，同样通过。
+4. **路径**：`-OutDir` 相对路径按当前目录解析、含空格路径按字面处理；演练中 `.\rel-jwt-drill` 与 `"jwt rotation drill"` 都正确落盘，没有发现问题。
+
+### 8.7 结论
+
+本地演练通过：脚本在 PowerShell 5.1 与 7.7.1 下都能生成合法 RSA-2048 密钥对；`-Force` 能保留/归档旧公钥；生成的 PEM 可被 OpenSSL 3.5.4 和 Java 25 按 `RsaKeyLoader` 的方式解析，签名/验签配对正确，新旧钥互不相同。集群侧变更与回滚本次只做文档核对，真实窗口仍需按 §3–§5 执行并保留 §3.1 备份。
+
+## 9. 演练检查清单
+
+逐项打勾；第 2–5 项已在 2026-12-13 本地演练验证，第 1、6–8 项需在真实环境执行（第 1 项备份真实 Secret/Deployment 只能在集群上做）：
+
+| # | 检查项 | 通过标准 |
+| --- | --- | --- |
+| 1 | 备份完成 | Secret YAML、auth-service 的 Deployment YAML、`docker\keys\jwt-private.pem` / `jwt-public.pem` / `gateway-jwt-*` 都在 `backup\jwt-rotation-<时间戳>\`；目录不进 git |
+| 2 | `-DryRun` 与预期一致 | 不创建目录、不写文件；目标已存在时提示需要 `-Force` |
+| 3 | 生成结果齐全 | `jwt-private.pem`、`jwt-public.pem` 存在；第二次及以后还有 `jwt-public-old.pem`，且其 sha256 等于轮换前的 `jwt-public.pem` |
+| 4 | PEM 与配对 | `openssl pkey -check` / `openssl rsa -check` 通过；Java 按 `RsaKeyLoader` 加载成功；私钥导出的公钥与 `jwt-public.pem` 的 DER 相同、与 `jwt-public-old.pem` 不同 |
+| 5 | 旧钥归档 | 连续两次 `-Force` 时，旧 `jwt-public-old.pem` 归档为带时间戳文件，没有被静默覆盖 |
+| 6 | 部署副本同步 | `gateway-jwt-private.pem` / `gateway-jwt-public.pem` 的 sha256 与新的 `jwt-private.pem` / `jwt-public.pem` 一致（否则 `k8s\generate-security-secrets.ps1` 会用旧钥重建 Secret） |
+| 7 | 双钥生效 | Secret 三个 key 齐全；auth 日志出现两把公钥指纹；`/v2/jwks` 返回 2 把 key（新旧 `kid`）；旧 refresh token 在窗口内仍能换发新 token，且新 token 的 `kid` 为新钥 |
+| 8 | 回滚与清理 | §4 回滚命令可执行（可先用 `--dry-run=client` 核对清单）；窗口结束按 §5 删除 `previous_public_key.pem`、`TJ_AUTH_JWT_PREVIOUS_PUBLIC_KEY_PATH` 和本地旧钥/备份，`/v2/jwks` 回到 1 把 |
+
+## 10. 参考
 
 - [认证配置与双钥验签](authentication.md)
 - [Kubernetes 部署与 Secret 创建](kubernetes-deployment.md)

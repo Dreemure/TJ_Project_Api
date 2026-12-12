@@ -357,6 +357,10 @@ $utf8 = New-Utf8NoBom
 try {
     [System.IO.File]::WriteAllText($tempPrivate, $privatePem, $utf8)
     [System.IO.File]::WriteAllText($tempPublic, $publicPem, $utf8)
+    # Validate the encoded PEM on the temp copies before replacing the live keys:
+    # a broken encode must fail here, not after the old key pair is gone.
+    $null = Test-PemFile -Path $tempPrivate -Label 'PRIVATE KEY' -ExpectedDer $privateDer
+    $null = Test-PemFile -Path $tempPublic -Label 'PUBLIC KEY' -ExpectedDer $publicDer
     Move-Item -LiteralPath $tempPrivate -Destination $privatePath -Force
     Move-Item -LiteralPath $tempPublic -Destination $publicPath -Force
 }
