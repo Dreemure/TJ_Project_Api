@@ -110,3 +110,13 @@ Redis 缓存值同样整体加密。验证码 Redis key 使用手机号盲索引
 日常开发就是 15 个服务共同启动、经网关把主流程走通，这条链路本身是通的；
 没有固化的是"把它写成一条 CI 端到端用例"，以及依赖供应链扫描。
 这两项属于工程化补齐，不是功能缺陷。
+
+## 7. Elasticsearch 基础认证（2026-12）
+
+内置 ES 镜像默认开启 xpack 基础认证，只校验账号密码；HTTP/Transport 不启用 TLS（链路加密由入口 TLS 承担）。
+
+- 镜像：`docker/Dockerfile.elasticsearch` 设置 `xpack.security.enabled=true`、`xpack.security.http.ssl.enabled=false`、`xpack.security.transport.ssl.enabled=false`，首次启动读取 `ELASTIC_PASSWORD`。
+- Secret：`k8s/generate-security-secrets.ps1` 在 `tj-security-secret` 中写入 `TJ_ELASTICSEARCH_USERNAME=elastic` 与随机 `TJ_ELASTICSEARCH_PASSWORD`，并把密码回写 `docker/.env`，重复执行不会更换。
+- K8s：`middleware.yaml` 的 ES 注入上述环境变量；就绪探针改为 TCP（HTTP 探针会被 401 挡住）；canal-adapter 通过 `properties.security.auth: elastic:<密码>` 认证，init 检查接受 200/401。
+- 业务服务：`tj-search` 读取 `TJ_ELASTICSEARCH_USERNAME/PASSWORD`（`docker/nacos/search-service.yaml` 已提供占位）；本地直连 ES 时需自行设置这两个变量。
+- 验证状态：同一组 xpack 参数已在本地 8.11.4 镜像实测——匿名 `_cluster/health` 返回 401，`elastic:<密码>` 返回 200；8.19.0 镜像构建与 canal 联调的端到端验证，待 Docker 能访问 `docker.elastic.co` 后补做。

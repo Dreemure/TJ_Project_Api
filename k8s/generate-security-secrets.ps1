@@ -54,6 +54,12 @@ data:
 $($dbLines -join "`n")
 "@
 
+$esPassword = $envValues['TJ_ELASTICSEARCH_PASSWORD']
+if ([string]::IsNullOrWhiteSpace($esPassword)) {
+    $esPassword = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).ToLowerInvariant()
+    Add-Content -LiteralPath $envFile -Value "TJ_ELASTICSEARCH_PASSWORD=$esPassword"
+}
+
 $securitySecret = @"
 apiVersion: v1
 kind: Secret
@@ -64,6 +70,8 @@ stringData:
   TJ_FIELD_ENCRYPTION_ENABLED: "true"
   TJ_FIELD_ENCRYPTION_KEY: "$(Require-EnvValue 'TJ_FIELD_ENCRYPTION_KEY')"
   TJ_FIELD_BLIND_INDEX_KEY: "$(Require-EnvValue 'TJ_FIELD_BLIND_INDEX_KEY')"
+  TJ_ELASTICSEARCH_USERNAME: "elastic"
+  TJ_ELASTICSEARCH_PASSWORD: "$esPassword"
 "@
 
 function New-SigningSecret([string]$name, [string]$keyPrefix) {

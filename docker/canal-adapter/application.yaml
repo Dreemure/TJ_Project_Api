@@ -29,3 +29,4 @@ canal.conf:
               properties:
                 mode: rest
                 cluster.name: elasticsearch
+                security.auth: "elastic:${TJ_ELASTICSEARCH_PASSWORD:}"

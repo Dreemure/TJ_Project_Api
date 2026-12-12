@@ -207,7 +207,16 @@ spec:
             - name: discovery.type
               value: single-node
             - name: xpack.security.enabled
+              value: "true"
+            - name: xpack.security.http.ssl.enabled
               value: "false"
+            - name: xpack.security.transport.ssl.enabled
+              value: "false"
+            - name: ELASTIC_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-security-secret
+                  key: TJ_ELASTICSEARCH_PASSWORD
             - name: node.store.allow_mmap
               value: "false"
             - name: ES_JAVA_OPTS
@@ -219,8 +228,7 @@ spec:
             timeoutSeconds: 2
             failureThreshold: 60
           readinessProbe:
-            httpGet:
-              path: /_cluster/health?wait_for_status=yellow&timeout=5s
+            tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 10
@@ -646,7 +654,7 @@ spec:
                 printf 'HEAD /course HTTP/1.1\r\nHost: tj-elasticsearch\r\nConnection: close\r\n\r\n' >&3
                 IFS= read -r status <&3
                 exec 3>&-
-                [[ "$status" == *" 200 "* ]]
+                [[ "$status" == *" 200 "* || "$status" == *" 401 "* ]]
               }
               until (echo > /dev/tcp/tj-canal/11111) 2>/dev/null && (echo > /dev/tcp/tj-elasticsearch/9200) 2>/dev/null && check_course; do
                 echo waiting for canal and the course index
@@ -671,9 +679,17 @@ spec:
             - name: canal.adapter.elasticsearch.cluster.name
               value: elasticsearch
             - name: canal.adapter.elasticsearch.username
-              value: ""
+              value: "elastic"
             - name: canal.adapter.elasticsearch.password
-              value: ""
+              valueFrom:
+                secretKeyRef:
+                  name: tj-security-secret
+                  key: TJ_ELASTICSEARCH_PASSWORD
+            - name: TJ_ELASTICSEARCH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-security-secret
+                  key: TJ_ELASTICSEARCH_PASSWORD
           startupProbe:
             tcpSocket:
               port: http
