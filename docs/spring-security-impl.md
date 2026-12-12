@@ -22,8 +22,8 @@
 | 层 | 当前做法 | 证据 |
 | --- | --- | --- |
 | 网关路径级 | 权限表（20 秒刷新、3 秒超时、故障用旧快照）按 `roleId` 匹配；**没有规则** = 登录即可，**规则存在但角色集为空** = 拒绝；`sensitive-paths` 兜底，不满足写 `forbidden` 审计 | `PrivilegeAuthorizationManager.java:49-93`；`tj-gateway/src/main/resources/application.yaml:164-211`；[security-audit.md](security-audit.md) §4 |
-| 服务方法级 | 65 处 `@PreAuthorize`，覆盖 10 个模块（auth 24、message 8、user 7、trade 6、course/promotion 各 4，media/data/exam/learning 各 3）；其中 39 处仍是 `hasRole`（STAFF 32、ADMIN 7），22 处 `hasAuthority`，4 处 `isAuthenticated`（菜单查询、媒资删除） | 见 §2.2；`UserContextAutoConfiguration.java:71-108` |
-| 权限码 | `privilege.code`（`资源:动作`）按 `roleId` 查出，登录时写入 token `perm`；网关原样透传，SDK 注入 `SimpleGrantedAuthority`。角色 1 已绑 6 个内部码（role/menu/privilege 的 view/manage） | `PrivilegeMapper.selectCodesByRoleId`；`AccountServiceImpl.java:327-330`；`JwtIssuer.java:157`；`JwtTokenVerifier.java:189`；`UserContextFilter.java:52-63`；`db/schema.sql:255-260` |
+| 服务方法级 | 65 处 `@PreAuthorize`，覆盖 10 个模块（auth 24、message 8、user 7、trade 6、course/promotion 各 4，media/data/exam/learning 各 3）；48 处 `hasAuthority` 生效，13 处仍是 `hasRole`（STAFF 6：tj-course 分类 4、tj-user 重置密码/改状态 2；ADMIN 7：trade 6、auth 审计 1），4 处 `isAuthenticated`（菜单查询、媒资删除） | 见 §2.2；`UserContextAutoConfiguration.java:71-108` |
+| 权限码 | `privilege.code`（`资源:动作`）按 `roleId` 查出，登录时写入 token `perm`；网关原样透传，SDK 注入 `SimpleGrantedAuthority`。共 12 个内部码：role/menu/privilege 的 view/manage 绑角色 1；`exam:manage`、`learning:manage`、`data:manage`、`message:manage`、`promotion:manage`、`user:view` 绑员工角色 1/4/5/6/7（教师 3 不授 `exam:manage`） | `PrivilegeMapper.selectCodesByRoleId`；`AccountServiceImpl.java:327-330`；`JwtIssuer.java:157`；`JwtTokenVerifier.java:189`；`UserContextFilter.java:52-63`；`db/schema.sql:255-266`、`:347-383` |
 | 对象级 | `OwnerGuard`（trade 订单归属）、`CourseAccessGuard`（课程/章节/课时，区分草稿/发布态）；learning、exam 为内联 `userId` 校验 | `OwnerGuard.java:28-42`；`CourseAccessGuard.java:63-157` |
 | 例外 | pay-service 不依赖 SDK、无方法级安全；Boot 4 默认链会拦全部请求，已改为显式 `permitAll` 放行（2026-12-12 实测） | `tj-pay/pay-service/pom.xml:139-160`；`tj-pay/pay-service/src/main/java/com/tjxt/payservice/Config/PaySecurityConfig.java`；`tj-gateway/src/main/resources/application.yaml:171-211` |
 
@@ -68,12 +68,12 @@
 
 | 项 | 现状 | 缺口 |
 | --- | --- | --- |
-| 服务方法级 | 65 处注解、10 个模块有覆盖；39 处仍是 `ROLE_*` | pay-service 0 处；gateway 不用 `@PreAuthorize`（自定义链）；权限码只覆盖 auth 三个管理端控制器 |
+| 服务方法级 | 65 处注解、10 个模块有覆盖；48 处 `hasAuthority`、13 处仍是 `ROLE_*` | pay-service 0 处；gateway 不用 `@PreAuthorize`（自定义链）；权限码覆盖 auth 三控制器与 user/message/promotion/learning/exam/data 管理端 |
 | 对象级 | trade/course 有 Guard，其余内联校验 | 无统一抽象，覆盖靠人 |
 | 服务端会话 | 管理端与门户 Web 登录都有 7 天固定会话 | 小程序委托凭证仍无服务端会话 |
 | 审计 | 8 类事件齐全，已落库 + 指标 + 30 天清理 | 无外部告警通道（告警规则本轮在补） |
 | 密码 | `DelegatingPasswordEncoder`（tj-user）+ `LegacyPasswordEncoder`（auth）；登录成功 rehash 回写 | 存量裸 bcrypt 只在登录时逐个升级，无批量迁移 |
-| 权限模型 | `ROLE_*` + `roleId` 规则；`perm` 权限码已在 auth 管理端生效 | 其余 8 个业务模块仍是 `ROLE_*`；网关路径规则仍按 `roleId`；权限码不含资源实例 |
+| 权限模型 | `ROLE_*` + `roleId` 规则；`perm` 权限码已在 9 个模块的管理端生效 | 仍用 `ROLE_*` 的 13 处：trade 6（ADMIN）、tj-course 分类 4、tj-user 重置密码/改状态 2、auth 审计查询 1（ADMIN）；网关路径规则仍按 `roleId`；权限码不含资源实例 |
 
 ### 2.3 未到位
 
@@ -89,11 +89,11 @@ auth 的 `LegacyPasswordEncoder` 先按 `{bcrypt}` 委托、裸 bcrypt 回退；
 
 `AuthenticationConfig` 注册 `DefaultAuthenticationEventPublisher`，`AuthenticationEventListener` 把成功/失败事件转成 `SecurityAudit`；`InternalAuthenticationServiceException` 已补异常映射，gRPC 返回 null / 抛异常 / 账号不存在 / 密码错 / 验证码错均有 `login_failed`。框架不产的 `login_locked`、`rate_limited`、`refresh_*` 仍由 `LoginAttemptGuard`、两个限流过滤器和 `AccountServiceImpl` 手工记，未发现重复。→ 已关闭。
 
-**④ 权限码模型（部分完成：auth 管理端已生效，业务侧未迁移）**
+**④ 权限码模型（部分完成：9 个模块的管理端已生效，trade/course 及少数 user 接口仍未迁移）**
 
-`privilege` 表已补 `code` 列，角色 1（admin）绑定 6 个内部码：`role:view`、`role:manage`、`privilege:view`、`privilege:manage`、`menu:view`、`menu:manage`（`db/schema.sql:255-260`，`role_privilege` 41-46）。登录时 `AccountServiceImpl.issueTokenPair()` 按 `roleId` 调 `PrivilegeMapper.selectCodesByRoleId()`，把码写入 token 的 `perm` 声明；网关验签后原样透传，SDK `UserContextFilter` 注入 `SimpleGrantedAuthority`。当前只有 `tj-auth` 的 `RoleController` / `PrivilegeController` / `MenuController` 共 22 处 `hasAuthority` 生效；`SecurityAuditLogController` 仍是 `hasRole('ADMIN')`。
+`privilege` 表已补 `code` 列，现共 12 个内部码：`role:view`、`role:manage`、`privilege:view`、`privilege:manage`、`menu:view`、`menu:manage` 绑角色 1（admin）；`exam:manage`、`learning:manage`、`data:manage`、`message:manage`、`promotion:manage`、`user:view` 绑员工角色 1/4/5/6/7（超级管理员/系统管理员/财务专员/课程管理员/客服专员，教师 3 不授 `exam:manage`），保持原 `hasRole('STAFF')` 的放行范围（`db/schema.sql:255-266`，`role_privilege` 41-77）。登录时 `AccountServiceImpl.issueTokenPair()` 按 `roleId` 调 `PrivilegeMapper.selectCodesByRoleId()`，把码写入 token 的 `perm` 声明；网关验签后原样透传，SDK `UserContextFilter` 注入 `SimpleGrantedAuthority`。当前 48 处 `hasAuthority` 生效：tj-auth 22（Role/Privilege/Menu 三控制器）、tj-user 5、tj-message 8、tj-promotion 4、tj-learning/exam/data 各 3；`SecurityAuditLogController` 仍是 `hasRole('ADMIN')`。
 
-剩余边界：其余 8 个业务模块共 38 处仍是 `ROLE_*`——tj-user 7、tj-message 8、tj-trade 6、tj-course 4、tj-promotion 4、tj-learning/exam/data 各 3（trade 为 ADMIN，其余 STAFF），加上 auth 审计查询 1 处共 39 处；网关路径规则仍按 `roleId` 匹配，未改成按 `perm`；权限码粒度到“资源:动作”，不含单条资源实例；`perm` 是登录时快照，角色-权限变更后已签发 token 最多 30 分钟内仍带旧码，需重新登录立即生效。→ P1 部分完成。
+剩余边界：13 处仍是 `ROLE_*`——trade 6（ADMIN，改 `trade:manage` 须先给财务 5 授码，否则属扩权，等业务确认）、tj-course 分类 4（STAFF）、tj-user 重置密码/改状态 2（STAFF）、auth 审计查询 1（ADMIN）；网关路径规则仍按 `roleId` 匹配，未改成按 `perm`；权限码粒度到“资源:动作”，不含单条资源实例；`perm` 是登录时快照，角色-权限变更后已签发 token 最多 30 分钟内仍带旧码，需重新登录立即生效。→ P1 部分完成。
 
 **⑤ pay-service 安全链：已定性（2026-12-12 实测，改为显式放行）**
 
@@ -154,7 +154,7 @@ auth 的 `LegacyPasswordEncoder` 先按 `{bcrypt}` 委托、裸 bcrypt 回退；
 - [x] 完成并验证 AuthenticationManager/`DaoAuthenticationProvider` 迁移：**已提交 `395d072`**，auth 60 个测试（新增 20）覆盖成功/密码错/账号不存在/账号禁用/会话建立；gRPC 异常分支已由 `AuthenticationAuditAlignmentTest` 覆盖（见 §2.4 补充）。
 - [x] 完成密码编码器兼容：**已提交 `395d072`**（`LegacyPasswordEncoder` + tj-user 的 `DelegatingPasswordEncoder`，见 §2.4）；登录成功 rehash 由 `1473c86` 补齐（`UserServiceImpl.java:180,191-206`，旧散列无 `{` 前缀时回写，失败只 WARN）。
 - [x] 完成 `AuthenticationEventPublisher` 审计对齐：`login_locked` 仅 `LoginAttemptGuard` 输出，`login_failed` 仅 `AuthenticationEventListener` 输出；`rate_limited`/`refresh_*` 仍由过滤器与服务手工记，无事件覆盖、无重复；gRPC 包装异常通过 `AuthenticationConfig` 的异常映射进入监听器（2026-12-12，`AuthenticationAuditAlignmentTest` 7 例）。
-- [x] **权限码模型（部分完成）**：已完成 `privilege.code`、6 个内部码（role/menu/privilege 的 view/manage）绑角色 1、登录写 `perm`、SDK 注入 authority、tj-auth Role/Privilege/Menu 三控制器 22 处 `hasAuthority` 生效。剩余边界：39 处仍是 `ROLE_*`——tj-user 7、tj-message 8、tj-trade 6（ADMIN）、tj-course 4、tj-promotion 4、tj-learning/exam/data 各 3（STAFF），以及 auth `SecurityAuditLogController` 1 处（ADMIN）；网关路径规则仍按 `roleId`；权限码不含资源实例；角色-权限变更后需重新登录才更新 token 快照。
+- [x] **权限码模型（部分完成）**：已完成 `privilege.code`、12 个内部码（auth 三资源 6 个绑角色 1；exam/learning/data/message/promotion/manage 与 user:view 绑员工角色 1/4/5/6/7）、登录写 `perm`、SDK 注入 authority、9 个模块 48 处 `hasAuthority` 生效。剩余边界：13 处仍是 `ROLE_*`——trade 6（ADMIN）、auth 审计 1（ADMIN）、tj-course 分类 4、tj-user 重置密码/改状态 2（STAFF）；网关路径规则仍按 `roleId`；权限码不含资源实例；角色-权限变更后需重新登录才更新 token 快照。
 - [x] **网关写路径覆盖（部分完成）**：管理侧已收紧 `GET /trade/v2/order-details`、`PUT /trade/v2/refund-apply/approval`（`af0d8ed`）和 `/pay/v2/pay-channels` 的 `POST/PUT`（仓库 `tj-gateway/src/main/resources/application.yaml:171-211`）。用户侧 `/v2/orders`、`/v2/refund-apply` 不按角色收窄：trade 已按 `userId` 做归属校验（退款申请校验明细归属、取消按 `userId` 过滤、订单取消/删除走 `OwnerGuard.requireOwner`），收紧到员工会挡住学员/教师。仍未收紧：user/message/promotion/exam/learning/data 的管理写接口；pay-service 本身无方法级安全，写接口仍靠登录。另：`docker/nacos/gateway-service.yaml:247-261` 的 `sensitive-paths` 只有 course/user/trade 四条，缺 pay-channels、media 删除、auth 管理端条目，Nacos 优先级更高，部署前必须同步，否则线上实际不生效。
 - [x] 审计落库：`login_failed`、`login_locked`、`rate_limited`、`login_succeeded`、`refresh_rejected`、`refresh_reused`、`refresh_replay_grace`、`forbidden` 已入 `security_audit_log`（2026-12-13：有界队列 + 批写 + Redis Stream 消费 + 30 天清理 + 字段脱敏 + 指标）。
 
