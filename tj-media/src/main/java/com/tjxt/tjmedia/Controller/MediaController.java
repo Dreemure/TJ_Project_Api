@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -98,6 +99,7 @@ public class MediaController {
      */
     @Operation(summary = "删除媒资视频")
     @DeleteMapping("{mediaId}")
+    @PreAuthorize("hasRole('STAFF')")
     public void deleteMedia(
             @Parameter(description = "媒资id", example = "1", required = true)
             @PathVariable("mediaId") Long mediaId) {
@@ -111,6 +113,7 @@ public class MediaController {
      */
     @Operation(summary = "批量删除媒资视频")
     @DeleteMapping
+    @PreAuthorize("hasRole('STAFF')")
     public void deleteMedias(
             @Parameter(description = "媒资id集合，例如1,2,3", required = true)
             @RequestParam("ids") List<Long> mediaIds) {

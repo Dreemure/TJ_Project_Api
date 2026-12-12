@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -55,6 +56,7 @@ public class FileController {
      */
     @Operation(summary = "删除文件")
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('STAFF')")
     public void deleteFileById(
             @Parameter(description = "文件id", example = "1") @PathVariable("id") Long id) {
         fileService.removeById(id);
