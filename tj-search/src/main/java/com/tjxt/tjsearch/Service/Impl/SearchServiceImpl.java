@@ -443,16 +443,16 @@ public class SearchServiceImpl implements ISearchService {
             LocalDateTime beginTime = query.getBeginTime();
             LocalDateTime endTime = query.getEndTime();
             if (beginTime != null || endTime != null) {
-                b.filter(QueryBuilders.range(r -> {
-                    r.field(CourseRepository.UPDATE_TIME);
+                b.filter(QueryBuilders.range(r -> r.untyped(u -> {
+                    u.field(CourseRepository.UPDATE_TIME);
                     if (beginTime != null) {
-                        r.gte(JsonData.of(beginTime));
+                        u.gte(JsonData.of(beginTime));
                     }
                     if (endTime != null) {
-                        r.lte(JsonData.of(endTime));
+                        u.lte(JsonData.of(endTime));
                     }
-                    return r;
-                }));
+                    return u;
+                })));
             }
             return b;
         });
