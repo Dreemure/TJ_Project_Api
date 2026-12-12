@@ -2,6 +2,7 @@ package com.tjxt.tjauth.Filter;
 
 import com.alibaba.fastjson2.JSON;
 import com.tjxt.tjauth.Config.AuthProperties;
+import com.tjxt.tjauth.Service.RateRule;
 import com.tjxt.tjauth.Service.RefreshRateLimiter;
 import com.tjxt.tjcommon.Constants.AuthConstants;
 import com.tjxt.tjcommon.Model.Response.R;
@@ -17,6 +18,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * 登录端点限流：POST /v2/accounts/login 与 /v2/accounts/admin/login，按 IP 固定窗口计数。
@@ -52,26 +55,27 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
     }
 
     /**
-     * IP 维度超限即返回 429，否则继续过滤器链。
+     * 规则任一超限即返回 429，否则继续过滤器链。
      */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         var limit = authProperties.getLoginLimit();
-        boolean allowed = rateLimiter.allow(IP_PREFIX + clientIp(request),
-                limit.getIpLimit(), limit.getWindowSeconds());
-        if (!allowed) {
-            SecurityAudit.rateLimited("login", clientIp(request), limit.getIpLimit());
-            writeTooManyRequests(response, limit.getWindowSeconds());
+        String clientIp = clientIp(request);
+        List<RateRule> rules = List.of(new RateRule("ip", IP_PREFIX + clientIp,
+                limit.getIpLimit(), limit.getWindowSeconds()));
+        Optional<RateRule> exceeded = rules.stream()
+                .filter(rule -> !rateLimiter.allow(rule.key(), rule.limit(), rule.windowSeconds()))
+                .findFirst();
+        if (exceeded.isPresent()) {
+            RateRule rule = exceeded.get();
+            SecurityAudit.rateLimited("login", clientIp, rule.limit());
+            writeTooManyRequests(response, rule.windowSeconds());
             return;
         }
         filterChain.doFilter(request, response);
     }
 
-    /**
-     * 取客户端 IP：优先 X-Forwarded-For 首段，否则 remoteAddr。
-     * <p>该头在网关未覆盖前可被客户端伪造，只作粗粒度限流。</p>
-     */
     /**
      * 取客户端 IP：优先网关注入的 x-client-ip，其次 X-Forwarded-For 首段，最后 remoteAddr。
      * <p>直连 auth 时 XFF 可被客户端伪造，只作粗粒度限流。

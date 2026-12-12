@@ -2,6 +2,7 @@ package com.tjxt.tjauth.Filter;
 
 import com.alibaba.fastjson2.JSON;
 import com.tjxt.tjauth.Config.AuthProperties;
+import com.tjxt.tjauth.Service.RateRule;
 import com.tjxt.tjauth.Service.RefreshRateLimiter;
 import com.tjxt.tjcommon.Constants.AuthConstants;
 import com.tjxt.tjcommon.Model.Response.R;
@@ -19,7 +20,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * 刷新端点限流：POST /v2/accounts/refresh 与 /v2/accounts/admin/refresh，
@@ -57,23 +61,26 @@ public class RefreshRateLimitFilter extends OncePerRequestFilter {
     }
 
     /**
-     * IP 与 Cookie 任一维度超限即返回 429，否则继续过滤器链。
+     * 按规则逐条判断，任一维度超限即返回 429（审计记录实际生效的阈值）。
      */
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         var limit = authProperties.getRefreshLimit();
         String clientIp = clientIp(request);
-        if (!rateLimiter.allow(IP_PREFIX + clientIp, limit.getIpLimit(), limit.getWindowSeconds())) {
-            SecurityAudit.rateLimited("refresh", clientIp, limit.getIpLimit());
-            writeTooManyRequests(response, limit.getWindowSeconds());
-            return;
-        }
+        List<RateRule> rules = new ArrayList<>(2);
+        rules.add(new RateRule("ip", IP_PREFIX + clientIp, limit.getIpLimit(), limit.getWindowSeconds()));
         String cookieKey = cookieKey(request);
-        if (cookieKey != null
-                && !rateLimiter.allow(cookieKey, limit.getCookieLimit(), limit.getWindowSeconds())) {
-            SecurityAudit.rateLimited("refresh", clientIp, limit.getCookieLimit());
-            writeTooManyRequests(response, limit.getWindowSeconds());
+        if (cookieKey != null) {
+            rules.add(new RateRule("cookie", cookieKey, limit.getCookieLimit(), limit.getWindowSeconds()));
+        }
+        Optional<RateRule> exceeded = rules.stream()
+                .filter(rule -> !rateLimiter.allow(rule.key(), rule.limit(), rule.windowSeconds()))
+                .findFirst();
+        if (exceeded.isPresent()) {
+            RateRule rule = exceeded.get();
+            SecurityAudit.rateLimited("refresh", clientIp, rule.limit());
+            writeTooManyRequests(response, rule.windowSeconds());
             return;
         }
         filterChain.doFilter(request, response);

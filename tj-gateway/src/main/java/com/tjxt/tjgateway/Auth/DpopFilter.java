@@ -26,7 +26,11 @@ import reactor.core.publisher.Mono;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * DPoP（RFC 9449）证明校验过滤器，全局生效，不依赖开关或路径白名单。
@@ -50,6 +54,14 @@ public class DpopFilter implements WebFilter, Ordered {
 
     /** access token 的 cnf 声明里承载客户端公钥指纹的字段名 */
     private static final String CNF_JKT = "jkt";
+
+    /** 校验链：顺序敏感——先做低成本比对，最后才解码令牌 */
+    private static final List<Function<ProofContext, @Nullable String>> CHECKS = List.of(
+            DpopFilter::checkMethod,
+            DpopFilter::checkPath,
+            DpopFilter::checkIssuedAt,
+            DpopFilter::checkTokenHash,
+            DpopFilter::checkTokenBinding);
 
     /** jti 的最小 TTL（秒）：见 {@link #jtiTtl} 的说明，0/负数在 Redis 侧分别是"立即过期"与"报错" */
     private static final long MIN_JTI_TTL_SECONDS = 1L;
@@ -92,39 +104,16 @@ public class DpopFilter implements WebFilter, Ordered {
             return reject(exchange, "DPoP 证明校验失败");
         }
 
-        // 方法与路径必须与 proof 一致
-        if (!request.getMethod().name().equals(proof.htm())) {
-            return reject(exchange, "DPoP 证明与请求方法不匹配");
-        }
-        if (!request.getPath().value().equals(normalizeHtu(proof.htu()))) {
-            return reject(exchange, "DPoP 证明与请求路径不匹配");
-        }
-
-        // 时间窗
+        // 逐项校验：第一个失败原因即终止，顺序见 CHECKS（先低成本比对，最后才解码令牌）
         long now = System.currentTimeMillis() / 1000;
-        if (Math.abs(now - proof.iat()) > signProperties.getTimestampWindowSeconds()) {
-            return reject(exchange, "请求时间与服务器偏差过大，请检查设备时间");
-        }
-
-        // ath 绑定具体令牌
-        if (!StringUtils.hasText(proof.ath()) || !proof.ath().equals(DpopUtils.ath(accessToken))) {
-            return reject(exchange, "DPoP 证明与访问令牌不匹配");
-        }
-
-        // cnf.jkt 必须与 proof 的 jkt 一致（此处只解码，验签在 JwtAuthenticationFilter）
-        DecodedJWT decoded;
-        try {
-            decoded = JWT.decode(accessToken);
-        } catch (JWTDecodeException e) {
-            return reject(exchange, "访问令牌无效");
-        }
-        String tokenType = decoded.getClaim(AuthConstants.CLAIM_TOKEN_TYPE).asString();
-        if (!AuthConstants.TOKEN_TYPE_ACCESS.equals(tokenType)) {
-            return reject(exchange, "访问令牌无效");
-        }
-        if (!proof.jkt().equals(readCnfJkt(decoded))) {
-            log.warn("DPoP 证明与令牌 cnf.jkt 不匹配：path={}", request.getPath().value());
-            return reject(exchange, "令牌与 DPoP 证明不匹配");
+        var context = new ProofContext(request, accessToken, proof, now,
+                signProperties.getTimestampWindowSeconds());
+        Optional<String> failure = CHECKS.stream()
+                .map(check -> check.apply(context))
+                .filter(Objects::nonNull)
+                .findFirst();
+        if (failure.isPresent()) {
+            return reject(exchange, failure.get());
         }
 
         // jti 防重放
@@ -143,9 +132,76 @@ public class DpopFilter implements WebFilter, Ordered {
     }
 
     /**
+     * 校验上下文：一次请求的原始请求、令牌、proof 与时间窗。
+     */
+    private record ProofContext(ServerHttpRequest request, String accessToken,
+                                DpopUtils.Proof proof, long now, long windowSeconds) {
+    }
+
+    /** 请求方法必须与 proof 的 htm 一致。 */
+    @Nullable
+    private static String checkMethod(ProofContext context) {
+        if (!context.request().getMethod().name().equals(context.proof().htm())) {
+            return "DPoP 证明与请求方法不匹配";
+        }
+        return null;
+    }
+
+    /** 请求路径必须与 proof 的 htu 一致（支持完整 URL 形式）。 */
+    @Nullable
+    private static String checkPath(ProofContext context) {
+        if (!context.request().getPath().value().equals(normalizeHtu(context.proof().htu()))) {
+            return "DPoP 证明与请求路径不匹配";
+        }
+        return null;
+    }
+
+    /** proof 的 iat 必须落在允许的时间窗内。 */
+    @Nullable
+    private static String checkIssuedAt(ProofContext context) {
+        if (Math.abs(context.now() - context.proof().iat()) > context.windowSeconds()) {
+            return "请求时间与服务器偏差过大，请检查设备时间";
+        }
+        return null;
+    }
+
+    /** ath 必须绑定当前访问令牌。 */
+    @Nullable
+    private static String checkTokenHash(ProofContext context) {
+        if (!StringUtils.hasText(context.proof().ath())
+                || !context.proof().ath().equals(DpopUtils.ath(context.accessToken()))) {
+            return "DPoP 证明与访问令牌不匹配";
+        }
+        return null;
+    }
+
+    /**
+     * 令牌必须是 access 类型，且其 cnf.jkt 与 proof 的 jkt 一致。
+     * <p>此处只解码，验签在 {@code JwtAuthenticationFilter}。</p>
+     */
+    @Nullable
+    private static String checkTokenBinding(ProofContext context) {
+        DecodedJWT decoded;
+        try {
+            decoded = JWT.decode(context.accessToken());
+        } catch (JWTDecodeException e) {
+            return "访问令牌无效";
+        }
+        String tokenType = decoded.getClaim(AuthConstants.CLAIM_TOKEN_TYPE).asString();
+        if (!AuthConstants.TOKEN_TYPE_ACCESS.equals(tokenType)) {
+            return "访问令牌无效";
+        }
+        if (!context.proof().jkt().equals(readCnfJkt(decoded))) {
+            log.warn("DPoP 证明与令牌 cnf.jkt 不匹配：path={}", context.request().getPath().value());
+            return "令牌与 DPoP 证明不匹配";
+        }
+        return null;
+    }
+
+    /**
      * 读取 access token 的 {@code cnf.jkt}；缺失/格式异常返回 null（不报错）。
      */
-    private String readCnfJkt(DecodedJWT jwt) {
+    private static String readCnfJkt(DecodedJWT jwt) {
         try {
             Map<String, Object> cnf = jwt.getClaim(AuthConstants.CLAIM_CNF).asMap();
             if (cnf == null) {
@@ -164,7 +220,7 @@ public class DpopFilter implements WebFilter, Ordered {
      * <p>带 scheme/host 时取 URI 的 raw path —— 与 {@code request.getPath().value()} 一样保留
      * 百分号编码，避免解码后与网关路径不相等。</p>
      */
-    private String normalizeHtu(String htu) {
+    private static String normalizeHtu(String htu) {
         if (!StringUtils.hasText(htu)) {
             return null;
         }
