@@ -60,7 +60,8 @@
 | tj-exam | 考试记录详情 | 已校验 `record.userId` 与当前用户一致，越权返回 `ForbiddenException` |
 | tj-learning | 笔记、互动问题 | 更新/删除均校验 `userId` |
 | tj-aigc | 会话历史、详情、反馈 | 全部以 `CurrentUser` 绑定，无跨用户入口 |
-| tj-user | `GET /v2/users/{id}`、`/list`、`/ids`、`/{id}/type` | 原为登录即可访问；已收紧为 `hasRole('STAFF')`。另提供 `GET /v2/users/public-list`（匿名、仅 `id/name/icon/intro/type`），供小程序取讲师名片 |
+| tj-user | `GET /v2/users/{id}`、`/ids`、`/{id}/type` | 原为登录即可访问；已收紧为 `hasRole('STAFF')` |
+| tj-user | `GET /v2/users/list` | 放行匿名（网关白名单）；非员工请求只返回 `id/name/icon/intro/type` 脱敏名片，员工返回完整资料 |
 | tj-media | `DELETE /v2/files/{id}`、`/v2/medias/{mediaId}`、`/v2/medias` | 原无授权；已收紧为 `hasRole('STAFF')` |
 | tj-course | 课程管理端：基础信息、章节、题目、教师、上下架、删除 | 新增 `CourseAccessGuard`：员工可管理全部；教师仅限自己的课程（草稿创建人 / 草稿关联教师 / 已发布关联教师）。`see=1` 的查看接口不受限 |
 | tj-message | 短信模板、通知任务、通知模板、短信平台管理写接口 | 原为登录即可访问；已收紧为 `hasRole('STAFF')` |
@@ -74,4 +75,4 @@
 >
 > **空角色规则（2026-12 收紧）**：权限表里"配了路径但没分配任何角色"的规则，网关不再按"登录即可访问"处理，而是一律拒绝（`PrivilegeRule.allows`）；`db/schema.sql` 的 `role_privilege` 种子同时清理了 4 条指向已不存在 privilege 的历史残留。
 
-tj-user 与 tj-media 增加了"注解护栏"测试（反射断言 `@PreAuthorize`），防止后续重构把授权注解丢掉。
+tj-user 与 tj-media 增加了"注解护栏"测试（反射断言 `@PreAuthorize`），并为 `/v2/users/list` 增加了脱敏投影测试，防止后续重构把授权或脱敏逻辑丢掉。

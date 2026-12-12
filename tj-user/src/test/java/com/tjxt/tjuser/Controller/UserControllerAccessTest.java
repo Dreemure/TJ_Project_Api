@@ -10,16 +10,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * 用户查询类接口的授权护栏。
- * <p>这些接口能按 id / 手机号取到用户资料，必须保持员工（STAFF）才能访问；测试防止后续重构把注解删掉。</p>
+ * <p>{@code /list} 允许匿名访问，但只返回脱敏名片；按 id、手机号取资料的接口必须保持员工（STAFF）才能访问。</p>
  */
 class UserControllerAccessTest {
 
     @Test
     void sensitiveQueriesRequireStaff() {
         assertStaff("queryUserById");
-        assertStaff("queryUserByIds");
         assertStaff("queryUserType");
         assertStaff("exchangeUserIdWithPhone");
+    }
+
+    @Test
+    void listIsPublicButNotStaffOnly() {
+        assertThat(findMethod("queryUserByIds").getAnnotation(PreAuthorize.class))
+                .as("UserController#queryUserByIds 允许匿名访问（内部按角色脱敏）")
+                .isNull();
     }
 
     private static void assertStaff(String methodName) {

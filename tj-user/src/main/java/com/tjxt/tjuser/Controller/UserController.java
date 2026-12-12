@@ -9,6 +9,8 @@ import com.tjxt.tjuser.Entity.User;
 import com.tjxt.tjuser.Entity.UserDetail;
 import com.tjxt.tjuser.Enums.UserStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import com.tjxt.tjuser.Model.Dto.UpdatePhoneDTO;
 import com.tjxt.tjuser.Model.Dto.UserFormDTO;
 import com.tjxt.tjuser.Model.Vo.UserDetailVO;
@@ -196,7 +198,6 @@ public class UserController {
      */
     @Hidden
     @GetMapping("/list")
-    @PreAuthorize("hasRole('STAFF')")
     public List<UserDTO> queryUserByIds(
             @Parameter(name = "ids", description = "用户id的列表") @RequestParam("ids") List<Long> ids) {
         if (CollUtils.isEmpty(ids)) {
@@ -204,38 +205,40 @@ public class UserController {
         }
         // 1.查询列表
         List<UserDetail> list = detailService.queryByIds(ids);
-        // 2.转换
-        return BeanUtils.copyList(list, UserDTO.class, (d, u) -> u.setType(d.getType().getValue()));
+        // 2.转换；匿名或非员工请求只返回公开名片字段
+        boolean staff = isStaffRequest();
+        return BeanUtils.copyList(list, UserDTO.class, (d, u) -> {
+            u.setType(d.getType().getValue());
+            if (!staff) {
+                maskUser(u);
+            }
+        });
+    }
+
+    /** 请求方是否员工；网关白名单放行的匿名请求没有认证信息。 */
+    private static boolean isStaffRequest() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.isAuthenticated()
+                && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_STAFF".equals(a.getAuthority()));
     }
 
     /**
-     * 公开用户名片（小程序等未登录场景）：只返回 id、姓名、头像、简介与类型，
-     * 手机号、邮箱、单位等字段一律置空，避免匿名枚举拿到联系方式。
-     *
-     * @param ids 用户 id 集合
-     * @return 脱敏后的用户列表
+     * 匿名或非员工查询只保留公开名片字段：id、姓名、头像、简介、类型。
+     * 手机号、邮箱、单位等一律置空，避免匿名枚举拿到联系方式。
      */
-    @Hidden
-    @GetMapping("/public-list")
-    public List<UserDTO> queryPublicUsers(@RequestParam("ids") List<Long> ids) {
-        if (CollUtils.isEmpty(ids)) {
-            return CollUtils.emptyList();
-        }
-        List<UserDetail> list = detailService.queryByIds(ids);
-        return BeanUtils.copyList(list, UserDTO.class, (d, u) -> {
-            u.setType(d.getType().getValue());
-            u.setCellPhone(null);
-            u.setRoleId(null);
-            u.setJob(null);
-            u.setPhoto(null);
-            u.setUsername(null);
-            u.setEmail(null);
-            u.setQq(null);
-            u.setProvince(null);
-            u.setCity(null);
-            u.setDistrict(null);
-            u.setGender(null);
-        });
+    static void maskUser(UserDTO user) {
+        user.setCellPhone(null);
+        user.setRoleId(null);
+        user.setJob(null);
+        user.setPhoto(null);
+        user.setUsername(null);
+        user.setEmail(null);
+        user.setQq(null);
+        user.setProvince(null);
+        user.setCity(null);
+        user.setDistrict(null);
+        user.setGender(null);
     }
 
     /**
