@@ -25,6 +25,7 @@ import com.tjxt.tjtrade.Model.Vo.PayChannelVO;
 import com.tjxt.tjtrade.Service.IOrderDetailService;
 import com.tjxt.tjtrade.Service.IOrderService;
 import com.tjxt.tjtrade.Service.IPayService;
+import com.tjxt.tjtrade.Utils.OwnerGuard;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -100,6 +101,8 @@ public class PayServiceImpl implements IPayService {
         if (order == null) {
             throw new BadRequestException(ORDER_NOT_EXISTS);
         }
+        // 归属校验：只能为自己的订单发起支付
+        OwnerGuard.requireOwner(order.getUserId(), ORDER_NOT_EXISTS);
         // 2.判断订单状态
         if (!OrderStatus.NO_PAY.equalsValue(order.getStatus())) {
             // 订单已经支付或关闭

@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -43,6 +44,7 @@ public class OrderDetailController {
      */
     @Operation(summary = "分页查询订单明细")
     @GetMapping("/page")
+    @PreAuthorize("hasRole('ADMIN')")
     public PageDTO<OrderDetailPageVO> queryDetailForPage(OrderDetailPageQuery pageQuery) {
         return detailService.queryDetailForPage(pageQuery);
     }
@@ -55,6 +57,7 @@ public class OrderDetailController {
      */
     @Operation(summary = "根据订单明细id获取详细信息")
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public OrderDetailAdminVO queryOrdersDetailProgress(
             @Parameter(description = "订单明细id") @PathVariable("id") Long id) {
         return detailService.queryOrdersDetailProgress(id);

@@ -81,6 +81,14 @@ public interface IRefundApplyService extends IService<RefundApply> {
     RefundApplyVO queryRefundDetailByDetailId(Long id);
 
     /**
+     * 学员按子订单查询自己的最近一次退款详情：不属于自己的申请按"不存在"处理。
+     *
+     * @param detailId 子订单 ID
+     * @return 退款申请详情
+     */
+    RefundApplyVO queryMyRefundDetailByDetailId(Long detailId);
+
+    /**
      * 退款结果回调：写状态、明细状态，成功后发"退款成功"MQ 通知退课
      *
      * @param refundResult 调用方传入的退款结果数据
