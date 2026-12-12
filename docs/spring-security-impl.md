@@ -100,9 +100,9 @@ HEAD 上无 `AuthenticationEventPublisher`，审计靠 12 处手工调用 `Secur
 
 `SecurityAudit.java:12` 只有一个 `Logger`；仓库仅 `docker/canal`、`docker/canal-adapter` 两个 logback 配置，与业务审计无关。审计只随容器日志走，无独立表、无异步写入、无指标、无告警。→ 落库 P1，告警 P2。
 
-### 2.4 已完成、待提交的改造（2026-12-12）
+### 2.4 已完成并提交（395d072，2026-12-12）
 
-`tj-auth`/`tj-user` 的工作区改动针对的正是 ①–③，**已实现并通过测试**，但**尚未提交**；提交后本节应并入 2.1/2.2。
+`tj-auth`/`tj-user` 的改动针对的正是 ①–③，**已实现、通过测试并提交**。
 
 | 新增/改动 | 作用 |
 | --- | --- |
@@ -136,8 +136,8 @@ HEAD 上无 `AuthenticationEventPublisher`，审计靠 12 处手工调用 `Secur
 
 ### P1（上线前尽量完成）
 
-- [ ] 完成并验证 AuthenticationManager/`DaoAuthenticationProvider` 迁移：**工作区已实现并通过测试（见 §2.4），待提交**；覆盖成功、密码错、账号不存在、账号禁用、gRPC 异常与审计事件。
-- [ ] 完成密码编码器兼容：**工作区已实现（`LegacyPasswordEncoder` + tj-user 的 `DelegatingPasswordEncoder`，见 §2.4），待提交**；仍缺登录成功 rehash 回写 `{bcrypt}`。
+- [x] 完成并验证 AuthenticationManager/`DaoAuthenticationProvider` 迁移：**已提交 `395d072`**，auth 60 个测试（新增 20）覆盖成功/密码错/账号不存在/账号禁用/会话建立；gRPC 异常分支暂未单独建用例。
+- [x] 完成密码编码器兼容：**已提交 `395d072`**（`LegacyPasswordEncoder` + tj-user 的 `DelegatingPasswordEncoder`，见 §2.4）；仍缺登录成功 rehash 回写 `{bcrypt}`。
 - [ ] 完成 `AuthenticationEventPublisher` 审计对齐：核对 `login_locked`、`rate_limited`、`refresh_*` 不被事件覆盖、失败审计不重复；补 gRPC 异常分支。
 - [ ] 权限码模型：`ROLE_*` 之外补「资源:动作」，网关规则与 `@PreAuthorize` 同步迁移。
 - [ ] 审计落库：至少 `login_failed`、`refresh_reused`、`forbidden` 三类入表，定义保留期与脱敏字段。
