@@ -141,7 +141,7 @@ Web 前端和 API 网关需使用同站点地址，以便浏览器随刷新请�
 
 > 权限表里没有该路径的规则时：命中 `sensitive-paths` 的按默认角色收紧（拒绝会记 `forbidden` 审计），其余路径仍是"登录即可访问"。这是为了给漏配权限的新接口兜底。
 >
-> ⚠️ 仓库 `tj-gateway/src/main/resources/application.yaml:171-211` 的 `sensitive-paths` 比 `docker/nacos/gateway-service.yaml:247-261` 多出 pay-channels、媒资删除、auth 管理端条目；Nacos 优先级更高，部署前必须同步，否则线上实际只收紧课程/用户/trade 四条。
+> ✅ 两份 yaml 已于 2026-12-13 对齐（各 33 条）：新增 message/promotion/data/exam/learning 管理写接口、pay-channels、媒资删除、auth 管理端；`GatewaySensitivePathParityTest` 钉住两份一致，部署前无需再手工同步。
 
 ### 4.2 认证服务（`docker/nacos/auth-service.yaml` + `tj-auth/application.yaml`）
 
