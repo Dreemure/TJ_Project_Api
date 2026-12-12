@@ -23,6 +23,7 @@ import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Date;
 import java.util.Map;
@@ -275,7 +276,24 @@ public class JwtIssuer {
      * @return Redis 中的旧令牌记录被成功删除时为 {@code true}
      */
     public boolean consumeRefreshTicket(RefreshTicket ticket) {
-        return Boolean.TRUE.equals(stringRedisTemplate.delete(AuthConstants.JWT_REDIS_KEY_PREFIX + ticket.id()));
+        if (!Boolean.TRUE.equals(stringRedisTemplate.delete(AuthConstants.JWT_REDIS_KEY_PREFIX + ticket.id()))) {
+            return false;
+        }
+        // 记一个短期"已消费"标记：再次出现说明是重放，而不是过期后的普通失效
+        stringRedisTemplate.opsForValue().set(
+                AuthConstants.JWT_CONSUMED_KEY_PREFIX + ticket.id(), "1", Duration.ofSeconds(30));
+        return true;
+    }
+
+    /**
+     * 票据是否在最近 30 秒内被消费过（用于区分重放与过期失效）。
+     *
+     * @param ticket 续期票据
+     * @return 最近被消费过时为 {@code true}
+     */
+    public boolean wasConsumedRecently(RefreshTicket ticket) {
+        return Boolean.TRUE.equals(stringRedisTemplate.hasKey(
+                AuthConstants.JWT_CONSUMED_KEY_PREFIX + ticket.id()));
     }
 
     /**

@@ -61,6 +61,15 @@ public final class SecurityAudit {
     }
 
     /**
+     * 记录一次 refresh token 重放（旧票据被再次使用，对应会话已撤销）。
+     *
+     * @param userId token 里的用户 ID（拿不到时为 null）
+     */
+    public static void refreshReused(Long userId) {
+        log.warn("security audit event=refresh_reused userId={}", userId);
+    }
+
+    /**
      * 记录一次网关拒绝的业务请求（权限表或敏感路径规则不通过）。
      */
     public static void forbidden(String method, String path, Long roleId) {

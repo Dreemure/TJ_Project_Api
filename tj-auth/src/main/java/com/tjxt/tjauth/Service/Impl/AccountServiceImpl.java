@@ -241,6 +241,12 @@ public class AccountServiceImpl implements IAccountService {
 
         if (!jwtIssuer.consumeRefreshTicket(ticket)) {
             SecurityAudit.refreshRejected("reused_or_revoked", user.getUserId());
+            // 30 秒内仍能看到"已消费"标记：说明是旧票据被重复使用，按泄露处理
+            if (jwtIssuer.wasConsumedRecently(ticket)) {
+                SecurityAudit.refreshReused(user.getUserId());
+                webSessionService.revoke(user.getUserId(), user.getSessionId());
+                throw new UnauthorizedException("检测到 refresh token 重放，当前会话已失效，请重新登录");
+            }
             throw new BadRequestException("refresh token 已被使用或已失效");
         }
         var session = webSessionService.touch(user.getSessionId());
