@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -71,6 +72,7 @@ public class CategoryController {
      *
      * @param categoryAddDTO 调用方传入的分类add数据
      */
+    @PreAuthorize("hasRole('STAFF')")
     @PostMapping("add")
     @Operation(summary = "新增课程分类")
     public void add(@Valid @RequestBody CategoryAddDTO categoryAddDTO) {
@@ -82,6 +84,7 @@ public class CategoryController {
      *
      * @param id 分类id
      */
+    @PreAuthorize("hasRole('STAFF')")
     @DeleteMapping("{id}")
     @Operation(summary = "删除分类信息")
     public void delete(
@@ -101,6 +104,7 @@ public class CategoryController {
      *
      * @param categoryDisableOrEnableDTO 调用方传入的分类disableor启用数据
      */
+    @PreAuthorize("hasRole('STAFF')")
     @PutMapping("disableOrEnable")
     @Operation(summary = "课程分类停用或启用")
     public void disableOrEnable(
@@ -113,6 +117,7 @@ public class CategoryController {
      *
      * @param categoryUpdateDTO 调用方传入的分类update数据
      */
+    @PreAuthorize("hasRole('STAFF')")
     @PutMapping("update")
     @Operation(summary = "更新课程分类")
     public void updateCategory(

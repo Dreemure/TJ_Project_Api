@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -53,6 +54,7 @@ public class InteractionQuestionAdminController {
      * @param id 问题id
      * @param hidden 是否隐藏，true/false
      */
+    @PreAuthorize("hasRole('STAFF')")
     @Operation(description = "隐藏或显示问题")
     @PutMapping("/{id}/hidden/{hidden}")
     public void hiddenQuestion(

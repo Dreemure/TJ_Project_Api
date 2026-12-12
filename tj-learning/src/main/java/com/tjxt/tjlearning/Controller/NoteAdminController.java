@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -54,6 +55,7 @@ public class NoteAdminController {
      * @param id 笔记id
      * @param hidden 是否隐藏
      */
+    @PreAuthorize("hasRole('STAFF')")
     @Operation(description = "隐藏指定笔记")
     @PutMapping("/{id}/hidden/{hidden}")
     public void hiddenNote(

@@ -6,6 +6,7 @@ import com.tjxt.tjdata.Service.ITop10Service;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -36,6 +37,7 @@ public class Top10Controller {
      *
      * @param top10DataSetDTO 调用方传入的前十数据set数据
      */
+    @PreAuthorize("hasRole('STAFF')")
     @PutMapping("set")
     @Operation(summary = "设置top10数据")
     public void setTop10Data(@RequestBody @Validated Top10DataSetDTO top10DataSetDTO) {
