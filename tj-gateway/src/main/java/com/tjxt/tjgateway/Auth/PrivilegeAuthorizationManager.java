@@ -1,6 +1,7 @@
 package com.tjxt.tjgateway.Auth;
 
 import com.tjxt.tjcommon.Model.Dto.LoginUserDTO;
+import com.tjxt.tjcommon.Security.SecurityAudit;
 import com.tjxt.tjgateway.Config.AuthProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -68,15 +69,45 @@ public class PrivilegeAuthorizationManager implements ReactiveAuthorizationManag
      */
     private AuthorizationResult decide(Authentication authentication, PrivilegeRule rule, ServerHttpRequest request) {
         if (rule == null) {
-            return new AuthorizationDecision(true);
+            AuthProperties.SensitivePath sensitive = matchSensitivePath(request);
+            if (sensitive == null) {
+                return new AuthorizationDecision(true);
+            }
+            Long roleId = roleId(authentication);
+            boolean allowed = roleId != null && sensitive.getRoleIds().contains(roleId);
+            if (!allowed) {
+                log.info("敏感路径未配置权限表，按默认规则拒绝：method={}, path={}, 规则={}, 当前角色={}",
+                        request.getMethod(), request.getPath().value(), sensitive.getPrefix(), roleId);
+                SecurityAudit.forbidden(request.getMethod().name(), request.getPath().value(), roleId);
+            }
+            return new AuthorizationDecision(allowed);
         }
         Long roleId = roleId(authentication);
         boolean allowed = rule.allows(roleId);
         if (!allowed) {
             log.info("网关鉴权拒绝：method={}, path={}, 规则={}, 当前角色={}",
                     request.getMethod(), request.getPath().value(), rule.antPath(), roleId);
+            SecurityAudit.forbidden(request.getMethod().name(), request.getPath().value(), roleId);
         }
         return new AuthorizationDecision(allowed);
+    }
+
+    /**
+     * 匹配敏感路径默认规则（方法为空表示任意方法）。
+     */
+    private AuthProperties.SensitivePath matchSensitivePath(ServerHttpRequest request) {
+        String path = request.getPath().value();
+        String method = request.getMethod() == null ? null : request.getMethod().name();
+        for (AuthProperties.SensitivePath sensitive : authProperties.getPrivilege().getSensitivePaths()) {
+            if (sensitive.getPrefix() == null || !path.startsWith(sensitive.getPrefix())) {
+                continue;
+            }
+            if (sensitive.getMethod() == null || sensitive.getMethod().isBlank()
+                    || sensitive.getMethod().equalsIgnoreCase(method)) {
+                return sensitive;
+            }
+        }
+        return null;
     }
 
     /**

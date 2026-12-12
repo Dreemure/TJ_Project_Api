@@ -42,6 +42,31 @@ public final class SecurityAudit {
                 endpoint, client, limit);
     }
 
+    /**
+     * 记录一次登录成功。
+     * @param account 登录账号（手机号）
+     * @param userId 用户 ID
+     */
+    public static void loginSucceeded(String account, Long userId) {
+        log.info("security audit event=login_succeeded account={} userId={}", mask(account), userId);
+    }
+
+    /**
+     * 记录一次被拒绝的刷新（失效、重放或与当前客户端不匹配）。
+     * @param reason 拒绝原因标识
+     * @param userId token 里的用户 ID（拿不到时为 null）
+     */
+    public static void refreshRejected(String reason, Long userId) {
+        log.warn("security audit event=refresh_rejected reason={} userId={}", reason, userId);
+    }
+
+    /**
+     * 记录一次网关拒绝的业务请求（权限表或敏感路径规则不通过）。
+     */
+    public static void forbidden(String method, String path, Long roleId) {
+        log.warn("security audit event=forbidden method={} path={} roleId={}", method, path, roleId);
+    }
+
     /** 手机号只保留前 3 后 4，避免日志出现明文账号。 */
     private static String mask(String account) {
         if (account == null || account.length() < 8) {

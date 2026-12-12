@@ -7,7 +7,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -88,6 +90,29 @@ public class AuthProperties {
 
         /** 读取 Redis 的超时时间（超时/失败时保留上一次快照）。 */
         private Duration timeout = Duration.ofSeconds(3);
+
+        /**
+         * 敏感路径默认收紧：权限表未配置时，也按"方法 + 路径前缀 → 角色"判断，
+         * 防止新增管理接口漏配权限后变成"登录即可访问"。
+         */
+        private List<SensitivePath> sensitivePaths = new ArrayList<>();
+    }
+
+    /**
+     * 敏感路径默认规则：方法为空表示匹配所有方法。
+     */
+    @Getter
+    @Setter
+    public static class SensitivePath {
+
+        /** HTTP 方法（可空，空表示任意方法）。 */
+        private String method;
+
+        /** 路径前缀（网关侧路径，含服务路由前缀）。 */
+        private String prefix;
+
+        /** 允许的角色 ID 列表。 */
+        private List<Long> roleIds = new ArrayList<>();
     }
 
     /**
