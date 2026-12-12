@@ -100,9 +100,9 @@ public class CourseRepositoryImpl implements CourseRepository {
             esClient.update(u -> u
                     .index(INDEX_NAME)
                     .id(courseId.toString())
-                    .script(s -> s.inline(i -> i
+                    .script(s -> s
                             .source(incrementSource(field))
-                            .params(INCREMENT_SOLD_SCRIPT_PARAM, JsonData.of(amount)))), Void.class);
+                            .params(INCREMENT_SOLD_SCRIPT_PARAM, JsonData.of(amount))), Void.class);
         } catch (Exception e) {
             throw new CommonException(UPDATE_COURSE_STATUS_ERROR, e);
         }
@@ -113,12 +113,13 @@ public class CourseRepositoryImpl implements CourseRepository {
         // 1.组装 bulk 请求：每个课程一条"脚本更新"操作
         List<BulkOperation> operations = new ArrayList<>(courseIds.size());
         for (Long courseId : courseIds) {
-            operations.add(BulkOperation.of(o -> o.update(u -> u
+            BulkOperation operation = BulkOperation.of(o -> o.update(u -> u
                     .index(INDEX_NAME)
                     .id(courseId.toString())
-                    .action(a -> a.script(s -> s.inline(i -> i
+                    .action(a -> a.script(s -> s
                             .source(incrementSource(SOLD))
-                            .params(INCREMENT_SOLD_SCRIPT_PARAM, JsonData.of(amount))))))));
+                            .params(INCREMENT_SOLD_SCRIPT_PARAM, JsonData.of(amount))))));
+            operations.add(operation);
         }
         // 2.发送请求
         try {

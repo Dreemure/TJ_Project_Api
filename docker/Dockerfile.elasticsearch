@@ -1,7 +1,7 @@
-FROM docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+FROM docker.elastic.co/elasticsearch/elasticsearch:8.19.0
 
-# 安装 IK 分词器（注意版本号必须与基础镜像完全一致）
-RUN elasticsearch-plugin install --batch https://release.infinilabs.com/analysis-ik/stable/elasticsearch-analysis-ik-8.11.0.zip
+# 安装 IK 分词器（版本号必须与基础镜像完全一致；插件改由 infinilabs 的新地址分发）
+RUN elasticsearch-plugin install --batch https://get.infini.cloud/elasticsearch/analysis-ik/8.19.0
 
 # 单节点搜索实例由 Kubernetes Service 提供集群内访问。
 ENV xpack.security.enabled=false
