@@ -68,7 +68,7 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
-        <!--aspecj（AOP必须）-->
+        <!-- AspectJ：AOP 织入依赖 -->
         <dependency>
             <groupId>org.aspectj</groupId>
             <artifactId>aspectjweaver</artifactId>
@@ -140,7 +140,7 @@
             <artifactId>spring-cloud-stream-test-binder</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- Lettuce 连接池：Nacos shared-redis.yaml 配置了 lettuce.pool.*，缺 commons-pool2 会静默不池化 -->
+        <!-- Lettuce 连接池：shared-redis.yaml 配了 lettuce.pool.*，缺 commons-pool2 会静默不池化 -->
         <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-pool2</artifactId>
