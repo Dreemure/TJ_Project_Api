@@ -4,6 +4,7 @@ import com.tjxt.tjauth.Config.AuthProperties;
 import com.tjxt.tjauth.Config.WxMiniappProperties;
 import com.tjxt.tjauth.Constants.AuthConstants;
 import com.tjxt.tjauth.Model.Dto.WxLoginFormDTO;
+import com.tjxt.tjauth.Mapper.PrivilegeMapper;
 import com.tjxt.tjauth.Model.Entity.AdminSession;
 import com.tjxt.tjauth.Security.LoginCredentialContext;
 import com.tjxt.tjauth.Security.LoginUserDetails;
@@ -73,6 +74,7 @@ public class AccountServiceImpl implements IAccountService {
     private final WxMiniappClient wxMiniappClient;
     private final WxMiniappProperties wxMiniappProperties;
     private final LoginAttemptGuard loginAttemptGuard;
+    private final PrivilegeMapper privilegeMapper;
 
     // ==================== 登录 ====================
 
@@ -323,6 +325,10 @@ public class AccountServiceImpl implements IAccountService {
 
     /** 签发令牌对并写刷新 Cookie；宽限期重放需要拿到两枚 token 与 Max-Age。 */
     private TokenPair issueTokenPair(LoginUserDTO user, String loginScope, AdminSession session) {
+        // 权限码：登录时按角色加载一次，写入令牌声明（后续改权限需重新登录）
+        if (user.getPermissions() == null && user.getRoleId() != null) {
+            user.setPermissions(privilegeMapper.selectCodesByRoleId(user.getRoleId()));
+        }
         // DPoP：user.dpopJkt 为 null 时不写 cnf（小程序 / 关闭 DPoP 的场景）
         String jkt = user.getDpopJkt();
         String accessToken = jwtIssuer.issueToken(user, loginScope, session.getId(), jkt);

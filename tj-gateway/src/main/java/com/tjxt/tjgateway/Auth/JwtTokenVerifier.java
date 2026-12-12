@@ -185,6 +185,8 @@ public class JwtTokenVerifier {
         user.setSessionId(jwt.getClaim(AuthConstants.CLAIM_SESSION_ID).asString());
         // DPoP：把令牌 cnf.jkt 带进登录态，供 JwtAuthenticationFilter 与 proof 的 jkt 对齐
         user.setDpopJkt(readCnfJkt(jwt));
+        // 权限码：随令牌透传给下游 SDK（网关不直接用它做路径鉴权）
+        user.setPermissions(jwt.getClaim(AuthConstants.CLAIM_PERMISSIONS).asList(String.class));
         Long authenticatedAt = jwt.getClaim(AuthConstants.CLAIM_AUTHENTICATED_AT).asLong();
         if (authenticatedAt == null && jwt.getIssuedAt() != null) {
             authenticatedAt = jwt.getIssuedAt().getTime();

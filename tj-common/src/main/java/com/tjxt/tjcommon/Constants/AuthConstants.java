@@ -49,6 +49,9 @@ public final class AuthConstants {
     /** 令牌绑定（RFC 9449 cnf 声明）：{@code {"jkt":"<客户端公钥指纹>"}}，只有持对应私钥的客户端能用 */
     public static final String CLAIM_CNF = "cnf";
     public static final String CLAIM_AUTHENTICATED_AT = "authenticatedAt";
+
+    /** 权限码声明（角色-权限表派生，方法级鉴权使用）。 */
+    public static final String CLAIM_PERMISSIONS = "perm";
     public static final String ACCOUNT_SESSIONS_REVOKED_AT = "auth:account:revoked-at:";
     /** 已消费 refresh token 的短期标记，用于把"重放"和"过期后的普通失效"区分开 */
     public static final String JWT_CONSUMED_KEY_PREFIX = "jwt:consumed:";

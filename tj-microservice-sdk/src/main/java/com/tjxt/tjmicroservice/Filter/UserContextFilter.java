@@ -20,6 +20,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 
@@ -51,9 +52,16 @@ public class UserContextFilter extends OncePerRequestFilter {
                 LoginUserDTO user = JSON.parseObject(json, LoginUserDTO.class);
 
                 // 1. 映射为 Spring Security 角色名（与网关、auth 服务同一口径）
-                List<GrantedAuthority> authorities = RoleUtils.resolve(user).stream()
+                List<GrantedAuthority> authorities = new ArrayList<>(RoleUtils.resolve(user).stream()
                         .map(role -> (GrantedAuthority) new SimpleGrantedAuthority(role))
-                        .toList();
+                        .toList());
+                // 1.1 权限码（角色-权限表派生）→ authority，供 @PreAuthorize("hasAuthority('xxx')")
+                if (user.getPermissions() != null) {
+                    user.getPermissions().stream()
+                            .filter(StringUtils::hasText)
+                            .map(SimpleGrantedAuthority::new)
+                            .forEach(authorities::add);
+                }
 
                 // 2. 放入 Spring Security 上下文
                 var auth = new UsernamePasswordAuthenticationToken(user, null, authorities);

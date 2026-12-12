@@ -39,4 +39,7 @@ public class LoginUserDTO {
 
     @Schema(description = "令牌绑定的客户端公钥指纹（cnf.jkt，DPoP）", hidden = true)
     private String dpopJkt;
+
+    @Schema(description = "权限码（来自角色-权限表，签发令牌时写入）", hidden = true)
+    private java.util.List<String> permissions;
 }

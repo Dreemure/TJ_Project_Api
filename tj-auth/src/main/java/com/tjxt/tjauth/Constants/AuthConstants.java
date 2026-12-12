@@ -45,6 +45,9 @@ public final class AuthConstants {
             com.tjxt.tjcommon.Constants.AuthConstants.CLAIM_SESSION_ID;
     public static final String CLAIM_AUTHENTICATED_AT =
             com.tjxt.tjcommon.Constants.AuthConstants.CLAIM_AUTHENTICATED_AT;
+
+    public static final String CLAIM_PERMISSIONS =
+            com.tjxt.tjcommon.Constants.AuthConstants.CLAIM_PERMISSIONS;
     /** 是否记住我 */
     public static final String CLAIM_REMEMBER_ME =
             com.tjxt.tjcommon.Constants.AuthConstants.CLAIM_REMEMBER_ME;

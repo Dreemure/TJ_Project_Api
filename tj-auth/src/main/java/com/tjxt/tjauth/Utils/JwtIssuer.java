@@ -152,6 +152,10 @@ public class JwtIssuer {
         if (StringUtils.hasText(jkt)) {
             builder.withClaim(AuthConstants.CLAIM_CNF, Map.of("jkt", jkt));
         }
+        // 权限码：角色-权限表派生，供网关/SDK 做方法级鉴权
+        if (user.getPermissions() != null && !user.getPermissions().isEmpty()) {
+            builder.withClaim(AuthConstants.CLAIM_PERMISSIONS, user.getPermissions());
+        }
         return builder.sign(algorithm);
     }
 

@@ -69,7 +69,7 @@ class AccountServiceImplLoginTest {
         loginAttemptGuard = mock(LoginAttemptGuard.class);
         service = new AccountServiceImpl(jwtIssuer, userGrpcClient, authenticationManager, loginRecordService,
                 new AuthProperties(), refreshCookieWriter, webSessionService, mock(WxMiniappClient.class),
-                new WxMiniappProperties(), loginAttemptGuard);
+                new WxMiniappProperties(), loginAttemptGuard, mock(com.tjxt.tjauth.Mapper.PrivilegeMapper.class));
 
         form = new LoginFormDTO();
         form.setType(1);

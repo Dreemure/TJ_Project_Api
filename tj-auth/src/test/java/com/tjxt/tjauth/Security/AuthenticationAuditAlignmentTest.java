@@ -105,7 +105,7 @@ class AuthenticationAuditAlignmentTest {
 
         service = new AccountServiceImpl(jwtIssuer, userGrpcClient, providerManager, loginRecordService,
                 authProperties, refreshCookieWriter, webSessionService, mock(WxMiniappClient.class),
-                new WxMiniappProperties(), loginAttemptGuard);
+                new WxMiniappProperties(), loginAttemptGuard, mock(com.tjxt.tjauth.Mapper.PrivilegeMapper.class));
 
         form = new LoginFormDTO();
         form.setType(1);
