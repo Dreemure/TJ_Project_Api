@@ -193,6 +193,13 @@ tj:
         - method: DELETE
           prefix: /media/v2/medias
           role-ids: [1]
+        # 支付渠道管理：员工（pay-service 未引入 SDK/方法级安全，靠网关收紧）
+        - method: POST
+          prefix: /pay/v2/pay-channels
+          role-ids: [1]
+        - method: PUT
+          prefix: /pay/v2/pay-channels
+          role-ids: [1]
 
   # DPoP 请求校验（RFC 9449，协议见 docs/request-signing.md）：全局生效，无开关/白名单。
   # 带 Authorization 令牌的请求必须带合法 DPoP proof；无令牌的匿名请求交给 Security 链处理。
