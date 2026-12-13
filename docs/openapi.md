@@ -32,3 +32,7 @@ node scripts/export-openapi.mjs <context-name>
 ~~~
 
 省略上下文时使用 kubectl 当前上下文，默认命名空间为 `tj`。脚本需要读取 Deployment、Service 以及在网关 Pod 中执行命令的权限。导出器在网关 Pod 中使用内部 HTTP 请求各服务的 `/v3/api-docs`。
+
+## 对账
+
+可用 `node scripts/check-docs-drift.mjs` 对账：只读核对 `db/schema.sql` 的表和列与 `db/ER/*.dbml`，以及各模块 Controller 的映射与 [OpenAPI JSON](../openapi/tj-api.openapi.json) 的 `paths`。有差异时退出码为 1，`--report-only` 只报告并退出 0，`--json` 输出机器可读结果；标了 `@Hidden` 的接口不参与对比。脚本只报告差异，不改 sql、dbml、代码或文档。

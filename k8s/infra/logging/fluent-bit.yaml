@@ -1,0 +1,206 @@
+# Fluent Bit DaemonSet：采集节点上的容器 stdout，补齐 Kubernetes 元数据，
+# 用正则拆开 logback 文本字段，最后推到 Loki（labels: app / namespace / level）。
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fluent-bit
+  labels:
+    app.kubernetes.io/name: fluent-bit
+    app.kubernetes.io/part-of: tj
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: tj-fluent-bit-read-pods
+  labels:
+    app.kubernetes.io/name: fluent-bit
+    app.kubernetes.io/part-of: tj
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: tj-fluent-bit-read-pods
+  labels:
+    app.kubernetes.io/name: fluent-bit
+    app.kubernetes.io/part-of: tj
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: tj-fluent-bit-read-pods
+subjects:
+  - kind: ServiceAccount
+    name: fluent-bit
+    namespace: tj
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fluent-bit-config
+  labels:
+    app.kubernetes.io/name: fluent-bit
+    app.kubernetes.io/part-of: tj
+data:
+  fluent-bit.conf: |
+    [SERVICE]
+        Flush         1
+        Log_Level     info
+        Daemon        Off
+        Parsers_File  parsers.conf
+        HTTP_Server   On
+        HTTP_Listen   0.0.0.0
+        HTTP_PORT     2020
+        Health_Check  On
+        HC_Errors_Count        5
+        HC_Retry_Failure_Count 5
+        HC_Period              60
+
+    [INPUT]
+        Name              tail
+        # 容器日志文件名格式 <pod>_<namespace>_<container>-<id>.log，
+        # 用 *_tj_* 只采集 tj 命名空间，避免把 kube-system 等日志也写进 Loki。
+        # 需要扩大采集范围时改成 /var/log/containers/*.log，Loki 侧仍有 namespace 标签可筛。
+        Path              /var/log/containers/*_tj_*.log
+        # 不采集 Fluent Bit 自身的 stdout，避免错误日志自我放大。
+        Exclude_Path      /var/log/containers/*_tj_fluent-bit-*.log
+        Parser            cri
+        Tag               kube.*
+        DB                /var/lib/fluent-bit/tail.db
+        Mem_Buf_Limit     5MB
+        Skip_Long_Lines   On
+        Refresh_Interval  10
+        Rotate_Wait       30
+
+    [FILTER]
+        Name                kubernetes
+        Match               kube.*
+        Kube_URL            https://kubernetes.default.svc:443
+        Kube_CA_File        /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        Kube_Token_File     /var/run/secrets/kubernetes.io/serviceaccount/token
+        Kube_Tag_Prefix     kube.var.log.containers.
+        Merge_Log           Off
+        Keep_Log            On
+        # 把命名空间与 Pod 名同时提升为顶层字段，方便 Loki 输出直接引用。
+        Labels              On
+        Label_Keys          $kubernetes['namespace_name'],$kubernetes['pod_name']
+        K8S-Logging.Parser  Off
+        K8S-Logging.Exclude Off
+
+    [FILTER]
+        Name           parser
+        Match          kube.*
+        Key_Name       log
+        Parser         java_logback
+        Reserve_Data   On
+        Preserve_Key   Off
+
+    [OUTPUT]
+        Name        loki
+        Match       kube.*
+        Host        loki.tj
+        Port        3100
+        # app 取自 Pod 的 app.kubernetes.io/name 标签；缺失时该行只带 namespace/level。
+        Labels      app=$kubernetes['labels']['app.kubernetes.io/name'],namespace=$kubernetes['namespace_name'],level=$level
+        Line_Format json
+        Timeout     10
+        Retry_Limit 5
+
+  parsers.conf: |
+    # CRI 日志行：时间 流 标记 正文。Fluent Bit 默认 parsers.conf 不随 ConfigMap 挂载，
+    # 因此这里显式保留一份 cri 定义。
+    [PARSER]
+        Name        cri
+        Format      regex
+        Regex       ^(?<time>[^ ]+) (?<stream>stdout|stderr) (?<logtag>[^ ]*) (?<log>.*)$
+        Time_Key    time
+        Time_Format %Y-%m-%dT%H:%M:%S.%L%z
+
+    # logback 文本：时间 [线程] [traceId] 级别 类名 - 消息。
+    # 例：2026-12-13 12:22:07.042 [main] [] INFO  c.t.t.A.PowerJob.PowerJobConfig - >>>>>>>>>>> powerjob-worker config init.
+    [PARSER]
+        Name        java_logback
+        Format      regex
+        Regex       ^(?<time>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) \[(?<thread>[^\]]*)\] \[(?<traceId>[^\]]*)\] (?<level>[A-Z]+)\s+(?<logger>\S+)\s+-\s+(?<message>.*)$
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: fluent-bit
+  labels:
+    app.kubernetes.io/name: fluent-bit
+    app.kubernetes.io/part-of: tj
+spec:
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fluent-bit
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fluent-bit
+        app.kubernetes.io/part-of: tj
+    spec:
+      serviceAccountName: fluent-bit
+      automountServiceAccountToken: true
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      # 每个节点都要采；控制面节点通常带污点，这里统一容忍。
+      tolerations:
+        - operator: Exists
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: fluent-bit
+          image: fluent/fluent-bit:4.1
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 2020
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: varlog
+              mountPath: /var/log
+              readOnly: true
+            - name: docker-containers
+              mountPath: /var/lib/docker/containers
+              readOnly: true
+            - name: config
+              mountPath: /fluent-bit/etc
+              readOnly: true
+            - name: db
+              mountPath: /var/lib/fluent-bit
+      volumes:
+        - name: varlog
+          hostPath:
+            path: /var/log
+            type: Directory
+        # containerd 节点上该目录可能不存在，不指定 type 以免 Pod 起不来。
+        - name: docker-containers
+          hostPath:
+            path: /var/lib/docker/containers
+        - name: config
+          configMap:
+            name: fluent-bit-config
+        - name: db
+          emptyDir: {}

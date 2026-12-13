@@ -107,12 +107,26 @@ CREATE TABLE IF NOT EXISTS `outbox_event` (
   `event_type`     varchar(64)  NOT NULL COMMENT '事件类型（routing key）',
   `payload`        json         NOT NULL COMMENT '事件负载',
   `status`         tinyint      NOT NULL DEFAULT '0' COMMENT '0 待发布 1 已发布',
+  `attempts`       int          NOT NULL DEFAULT '0' COMMENT '发布失败次数'
+  `next_attempt_at` datetime    DEFAULT NULL COMMENT '下次可投递时间，NULL 表示立即可投',
   `retry_count`    int          NOT NULL DEFAULT '0' COMMENT '发布失败次数',
   `created_at`     datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at`     datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_outbox_status_id` (`status`, `id`)
 ) ENGINE = InnoDB COMMENT = 'outbox 事件表';
+
+CREATE TABLE IF NOT EXISTS `outbox_dead_letter` (
+  `id`         bigint       NOT NULL COMMENT '原 outbox_event.id',
+  `trade_no`   varchar(64)  NOT NULL COMMENT '业务单号（原 aggregate_id）',
+  `event_type` varchar(64)  NOT NULL COMMENT '事件类型（routing key）',
+  `payload`    json         NOT NULL COMMENT '事件负载',
+  `attempts`   int          NOT NULL DEFAULT '0' COMMENT '累计失败次数',
+  `reason`     varchar(512) NOT NULL DEFAULT '' COMMENT '最后一次发布失败原因',
+  `failed_at`  datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '转入死信时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_dead_letter_failed_at` (`failed_at`)
+) ENGINE = InnoDB COMMENT = 'outbox 死信事件（重试耗尽）';
 
 CREATE TABLE IF NOT EXISTS `processed_event` (
   `event_id`     varchar(64) NOT NULL COMMENT '事件 id',

@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 
 /**
  * outbox 事件：与业务写入同事务落库，由 {@link OutboxRelay} 异步发布到 MQ。
- * <p>表 outbox_event 由各业务库自建（见 db/migrations/006_outbox.sql）。</p>
+ * <p>表 outbox_event 由各业务库自建（见 db/migrations/006_outbox.sql、007_outbox_retry.sql）。</p>
  */
 @Data
 @TableName("outbox_event")
@@ -31,11 +31,14 @@ public class OutboxEvent {
     /** 事件负载（JSON） */
     private String payload;
 
-    /** 0 待发布，1 已发布 */
+    /** 0 待发布，1 已发布，2 已转死信 */
     private Integer status;
 
-    /** 发布失败重试次数 */
-    private Integer retryCount;
+    /** 发布失败次数（重试计数） */
+    private Integer attempts;
+
+    /** 下次可投递时间；为空表示立即可投递（新事件） */
+    private LocalDateTime nextAttemptAt;
 
     private LocalDateTime createdAt;
 

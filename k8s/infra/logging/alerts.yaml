@@ -1,0 +1,82 @@
+# Grafana 统一告警 provisioning：contact point 与 rule 由 Grafana 启动时加载。
+# 目前 webhook 是占位地址，接入真实通道时改 settings.url 并重启 Grafana。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-alerting
+  labels:
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/part-of: tj
+data:
+  alerts.yaml: |
+    apiVersion: 1
+
+    contactPoints:
+      - orgId: 1
+        name: tj-logging-webhook
+        receivers:
+          - uid: tj-logging-webhook
+            type: webhook
+            disableResolveMessage: false
+            settings:
+              url: http://127.0.0.1:9093/tj-grafana-webhook
+              httpMethod: POST
+
+    # 根策略：没有单独路由时所有告警都发到上面的 webhook。
+    policies:
+      - orgId: 1
+        receiver: tj-logging-webhook
+        group_by: ["alertname"]
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 4h
+
+    groups:
+      - orgId: 1
+        name: tj-logging-errors
+        folder: TJ
+        interval: 1m
+        rules:
+          - uid: tj-logging-error-lines
+            title: "tj 命名空间 ERROR 日志 5 分钟超过 50 行"
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 600
+                  to: 0
+                datasourceUid: loki
+                model:
+                  refId: A
+                  editorMode: code
+                  queryType: instant
+                  instant: true
+                  expr: sum(count_over_time({namespace="tj", level="ERROR"}[5m]))
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  refId: C
+                  type: threshold
+                  expression: A
+                  conditions:
+                    - evaluator:
+                        type: gt
+                        params: [50]
+                      operator:
+                        type: and
+                      query:
+                        params: [A]
+                      reducer:
+                        type: last
+            noDataState: NoData
+            execErrState: Error
+            for: 5m
+            annotations:
+              summary: "命名空间 tj 在 5 分钟内产生超过 50 行 ERROR 日志"
+              description: '当前 5 分钟窗口 ERROR 行数 {{ $values.A.Value }}。用 Grafana Explore 执行 {namespace="tj", level="ERROR"} 排查。'
+            labels:
+              severity: warning
+              team: tj
+            isPaused: false

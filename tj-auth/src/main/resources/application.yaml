@@ -47,6 +47,8 @@ tj:
       - /v2/accounts/admin/logout
       - /v2/accounts/refresh
       - /v2/accounts/admin/refresh
+      # 前端错误上报：匿名写入口（仅 POST 业务语义，GET 查询由 @PreAuthorize 控制）
+      - /v2/client-errors
       - /v2/jwks
       - /v2/key/ecdsa/getkeyPair
       - /v2/key/ecdsa/sign

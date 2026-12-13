@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# 与上层 k8s/infra/kustomization.yaml 使用同一命名空间；单独 apply 本目录时也成立。
+namespace: tj
+
+resources:
+  - loki.yaml
+  - fluent-bit.yaml
+  - grafana.yaml
+  - alerts.yaml
+
+# dashboard JSON 直接生成 ConfigMap；Grafana 文件型 provider 会自动重载内容。
+configMapGenerator:
+  - name: grafana-dashboards
+    files:
+      - dashboards/error-lines-by-app.json
+      - dashboards/log-volume-top10.json
+
+# 名字固定，避免 Deployment 里再跟着 hash 改名。
+generatorOptions:
+  disableNameSuffixHash: true

@@ -139,6 +139,8 @@ data:
           - /v2/accounts/admin/logout
           - /v2/accounts/refresh
           - /v2/accounts/admin/refresh
+          # 前端错误上报：匿名写入口（仅 POST 业务语义，GET 查询由 @PreAuthorize 控制）
+          - /v2/client-errors
           - /v2/jwks
           - /v2/key/ecdsa/getkeyPair
           - /v2/key/ecdsa/sign
@@ -715,6 +717,8 @@ data:
           - /auth/v2/accounts/admin/refresh
           - /auth/v2/accounts/logout
           - /auth/v2/accounts/admin/logout
+          # 前端错误上报：只放行匿名写入的 POST；GET 查询仍需登录（auth 侧再校验 system:error:view / ADMIN）
+          - POST:/auth/v2/client-errors
           # 公开用户名片：小程序未登录也能取讲师姓名/头像（服务端已脱敏）
           - /user/v2/users/list
           - /auth/v2/key

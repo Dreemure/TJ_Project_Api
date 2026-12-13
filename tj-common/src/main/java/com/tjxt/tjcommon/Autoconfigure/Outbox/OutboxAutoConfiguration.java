@@ -1,5 +1,6 @@
 package com.tjxt.tjcommon.Autoconfigure.Outbox;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -13,6 +14,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
+import java.time.Clock;
 import java.time.Duration;
 
 /**
@@ -45,8 +47,10 @@ public class OutboxAutoConfiguration {
     @ConditionalOnMissingBean
     public OutboxRelay outboxRelay(OutboxEventMapper outboxEventMapper,
                                    ObjectProvider<OutboxPublisher> publisherProvider,
-                                   ObjectProvider<StringRedisTemplate> redisProvider) {
-        return new OutboxRelay(outboxEventMapper, publisherProvider, redisProvider, 100, Duration.ofSeconds(30));
+                                   ObjectProvider<StringRedisTemplate> redisProvider,
+                                   ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        return new OutboxRelay(outboxEventMapper, publisherProvider, redisProvider,
+                meterRegistryProvider, 100, Duration.ofSeconds(30), Clock.systemDefaultZone());
     }
 
     /**

@@ -258,6 +258,7 @@ INSERT INTO `privilege` (`id`, `menu_id`, `intro`, `method`, `uri`, `code`, `int
 	(1900000000000000004, 0, '权限码：权限维护', '', '', 'privilege:manage', 1, '2026-12-13 00:00:00', '2026-12-13 00:00:00', 1, 1, 0, 0),
 	(1900000000000000005, 0, '权限码：菜单查看', '', '', 'menu:view', 1, '2026-12-13 00:00:00', '2026-12-13 00:00:00', 1, 1, 0, 0),
 	(1900000000000000006, 0, '权限码：菜单维护', '', '', 'menu:manage', 1, '2026-12-13 00:00:00', '2026-12-13 00:00:00', 1, 1, 0, 0),
+	(1900000000000000007, 0, '权限码：前端错误日志查看', '', '', 'system:error:view', 1, '2026-12-13 00:00:00', '2026-12-13 00:00:00', 1, 1, 0, 0),
 	(1900000000000000008, 0, '权限码：考试维护', '', '', 'exam:manage', 1, '2026-12-13 00:00:00', '2026-12-13 00:00:00', 1, 1, 0, 0),
 	(1900000000000000009, 0, '权限码：学习维护', '', '', 'learning:manage', 1, '2026-12-13 00:00:00', '2026-12-13 00:00:00', 1, 1, 0, 0),
 	(1900000000000000010, 0, '权限码：数据维护', '', '', 'data:manage', 1, '2026-12-13 00:00:00', '2026-12-13 00:00:00', 1, 1, 0, 0),
@@ -381,7 +382,8 @@ INSERT INTO `role_privilege` (`id`, `role_id`, `privilege_id`) VALUES
 	(75, 5, 1900000000000000013),
 	(76, 6, 1900000000000000013),
 	(77, 7, 1900000000000000013),
-	(78, 3, 1900000000000000008);
+	(78, 3, 1900000000000000008),
+	(79, 1, 1900000000000000007);
 
 -- 表：security_audit_log
 -- 结构：tj_auth.security_audit_log
@@ -397,6 +399,24 @@ CREATE TABLE IF NOT EXISTS `security_audit_log` (
   KEY `idx_event_created_at` (`event`, `created_at`) USING BTREE,
   KEY `idx_created_at` (`created_at`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='安全审计日志';
+
+-- 表：client_error_log
+-- 结构：tj_auth.client_error_log
+-- 说明：前端错误上报（POST /v2/client-errors 匿名写入，管理端查询）；增量脚本见 db/migrations/008_client_error_log.sql
+CREATE TABLE IF NOT EXISTS `client_error_log` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `app` varchar(16) NOT NULL COMMENT '来源应用：portal / admin',
+  `level` varchar(8) NOT NULL DEFAULT 'error' COMMENT '错误级别：error / warn / info',
+  `message` varchar(500) NOT NULL COMMENT '错误信息（超长截断）',
+  `stack` text COMMENT '错误堆栈（最多保留 4000 字符）',
+  `url` varchar(255) DEFAULT NULL COMMENT '出错页面地址',
+  `user_id` bigint DEFAULT NULL COMMENT '登录用户ID，未登录为空',
+  `user_agent` varchar(255) DEFAULT NULL COMMENT '浏览器 User-Agent',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '上报时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_app_level_created_at` (`app`, `level`, `created_at`) USING BTREE,
+  KEY `idx_created_at` (`created_at`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='前端错误日志';
 
 
 
@@ -3250,3 +3270,55 @@ CREATE TABLE IF NOT EXISTS knowledge_document (
   PRIMARY KEY (id),
   KEY idx_knowledge_search (embedding_model, published_version)
 ) ENGINE=InnoDB COMMENT='学习助手知识资料';
+
+-- ============================================================================
+-- outbox 表（2026-12-13 补齐；tj_pay / tj_trade / tj_promotion / tj_user 各一份）
+-- 说明：与业务数据同事务写入，由 tj-common 的 OutboxRelay 扫描发布；
+--       processed_event 供消费端幂等；outbox_dead_letter 存放重试耗尽的事件。
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS `tj_pay`.`outbox_event` (
+  `id`              bigint       NOT NULL COMMENT '主键（雪花）',
+  `aggregate_type`  varchar(32)  NOT NULL COMMENT '聚合类型',
+  `aggregate_id`    varchar(64)  NOT NULL COMMENT '聚合 id',
+  `event_type`      varchar(64)  NOT NULL COMMENT '事件类型（routing key）',
+  `payload`         json         NOT NULL COMMENT '事件负载',
+  `status`          tinyint      NOT NULL DEFAULT '0' COMMENT '0 待发布 1 已发布 2 死信',
+  `attempts`        int          NOT NULL DEFAULT '0' COMMENT '发布失败次数',
+  `next_attempt_at` datetime     DEFAULT NULL COMMENT '下次可投递时间，NULL 表示立即可投',
+  `retry_count`     int          NOT NULL DEFAULT '0' COMMENT '发布失败次数（保留兼容）',
+  `created_at`      datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`      datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_outbox_status_id` (`status`, `id`),
+  KEY `idx_outbox_next_attempt` (`status`, `next_attempt_at`)
+) ENGINE = InnoDB COMMENT = 'outbox 事件表';
+
+CREATE TABLE IF NOT EXISTS `tj_pay`.`processed_event` (
+  `event_id`     varchar(64) NOT NULL COMMENT '事件 id',
+  `processed_at` datetime    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`event_id`)
+) ENGINE = InnoDB COMMENT = '已消费事件（幂等）';
+
+CREATE TABLE IF NOT EXISTS `tj_pay`.`outbox_dead_letter` (
+  `id`         bigint       NOT NULL COMMENT '原 outbox_event.id',
+  `trade_no`   varchar(64)  NOT NULL COMMENT '业务单号（原 aggregate_id）',
+  `event_type` varchar(64)  NOT NULL COMMENT '事件类型（routing key）',
+  `payload`    json         NOT NULL COMMENT '事件负载',
+  `attempts`   int          NOT NULL DEFAULT '0' COMMENT '累计失败次数',
+  `reason`     varchar(512) NOT NULL DEFAULT '' COMMENT '最后一次发布失败原因',
+  `failed_at`  datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '转入死信时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_dead_letter_failed_at` (`failed_at`)
+) ENGINE = InnoDB COMMENT = 'outbox 死信事件（重试耗尽）';
+
+CREATE TABLE IF NOT EXISTS `tj_trade`.`outbox_event` LIKE `tj_pay`.`outbox_event`;
+CREATE TABLE IF NOT EXISTS `tj_trade`.`processed_event` LIKE `tj_pay`.`processed_event`;
+CREATE TABLE IF NOT EXISTS `tj_trade`.`outbox_dead_letter` LIKE `tj_pay`.`outbox_dead_letter`;
+
+CREATE TABLE IF NOT EXISTS `tj_promotion`.`outbox_event` LIKE `tj_pay`.`outbox_event`;
+CREATE TABLE IF NOT EXISTS `tj_promotion`.`processed_event` LIKE `tj_pay`.`processed_event`;
+CREATE TABLE IF NOT EXISTS `tj_promotion`.`outbox_dead_letter` LIKE `tj_pay`.`outbox_dead_letter`;
+
+CREATE TABLE IF NOT EXISTS `tj_user`.`outbox_event` LIKE `tj_pay`.`outbox_event`;
+CREATE TABLE IF NOT EXISTS `tj_user`.`processed_event` LIKE `tj_pay`.`processed_event`;
+CREATE TABLE IF NOT EXISTS `tj_user`.`outbox_dead_letter` LIKE `tj_pay`.`outbox_dead_letter`;

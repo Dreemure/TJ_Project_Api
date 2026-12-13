@@ -55,6 +55,13 @@ jobs:
           java -version
           mvn -v
 
+      # 权限码存在性：@PreAuthorize 里写的 code 必须能在 db/schema.sql 的
+      # privilege 种子里找到，否则运行期没有任何角色持有该 authority——
+      # 表现是「接口全员 403」而不是编译/测试失败。只扫源码与种子，秒级完成，
+      # 放在编译前，失败时直接给出缺失码和对应的 Java 位置。
+      - name: Check permission codes exist in schema
+        run: node scripts/check-permission-codes.mjs
+
       - name: Compile (all modules)
         run: mvn $MAVEN_ARGS -DskipTests clean compile
 

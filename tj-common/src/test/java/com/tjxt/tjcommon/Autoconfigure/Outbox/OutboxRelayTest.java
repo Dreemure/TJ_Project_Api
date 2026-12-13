@@ -1,24 +1,50 @@
 package com.tjxt.tjcommon.Autoconfigure.Outbox;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OutboxRelayTest {
+
+    /** 固定时钟，退避时间可精确断言。 */
+    private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
+
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 1, 1, 0, 0, 0);
 
     @Mock
     private OutboxEventMapper outboxEventMapper;
@@ -32,61 +58,159 @@ class OutboxRelayTest {
     @Mock
     private ObjectProvider<StringRedisTemplate> redisProvider;
 
-    private OutboxRelay relay() {
-        return new OutboxRelay(outboxEventMapper, publisherProvider, redisProvider, 100, Duration.ofSeconds(30));
+    private Logger relayLogger;
+    private ListAppender<ILoggingEvent> appender;
+
+    @BeforeEach
+    void attachLogCapture() {
+        relayLogger = (Logger) LoggerFactory.getLogger(OutboxRelay.class);
+        appender = new ListAppender<>();
+        appender.start();
+        relayLogger.addAppender(appender);
     }
 
-    private OutboxEvent event(long id, String type, String payload) {
+    @AfterEach
+    void detachLogCapture() {
+        relayLogger.detachAppender(appender);
+    }
+
+    private OutboxRelay relay() {
+        return new OutboxRelay(outboxEventMapper, publisherProvider, redisProvider,
+                null, 100, Duration.ofSeconds(30), FIXED_CLOCK);
+    }
+
+    private OutboxEvent event(long id, int attempts) {
+        return event(id, "pay.success", "{}", attempts);
+    }
+
+    private OutboxEvent event(long id, String type, String payload, int attempts) {
         OutboxEvent event = new OutboxEvent();
         event.setId(id);
         event.setEventType(type);
         event.setPayload(payload);
         event.setStatus(0);
+        event.setAttempts(attempts);
         return event;
+    }
+
+    private boolean hasError(String text) {
+        return appender.list.stream()
+                .anyMatch(e -> e.getLevel() == Level.ERROR && e.getFormattedMessage().contains(text));
     }
 
     @Test
     void skipsWhenAnotherInstanceHoldsLock() {
         when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
-        var redis = org.mockito.Mockito.mock(org.springframework.data.redis.core.StringRedisTemplate.class);
+        var redis = mock(StringRedisTemplate.class);
         @SuppressWarnings("unchecked")
         var ops = (org.springframework.data.redis.core.ValueOperations<String, String>)
-                org.mockito.Mockito.mock(org.springframework.data.redis.core.ValueOperations.class);
+                mock(org.springframework.data.redis.core.ValueOperations.class);
         when(redis.opsForValue()).thenReturn(ops);
-        when(ops.setIfAbsent(org.mockito.ArgumentMatchers.eq("outbox:relay:lock"),
-                org.mockito.ArgumentMatchers.anyString(),
-                org.mockito.ArgumentMatchers.any(java.time.Duration.class))).thenReturn(false);
+        when(ops.setIfAbsent(eq("outbox:relay:lock"), any(String.class), any(Duration.class))).thenReturn(false);
         when(redisProvider.getIfAvailable()).thenReturn(redis);
 
         relay().relay();
 
         verify(outboxEventMapper, never()).selectPending(100);
+        verify(outboxEventMapper, never()).countDue();
     }
 
     @Test
     void publishesPendingEventsAndMarksThem() {
         when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
         when(outboxEventMapper.selectPending(100)).thenReturn(List.of(
-                event(1L, "trade.order.closed", "{\"orderId\":1}"),
-                event(2L, "trade.order.timeout", "{\"orderId\":2}")));
+                event(1L, "pay.success", "{\"orderId\":1}", 0),
+                event(2L, "trade.order.closed", "{\"orderId\":2}", 0)));
 
         relay().relay();
 
-        verify(outboxPublisher).publish("trade.order.closed", "{\"orderId\":1}");
-        verify(outboxPublisher).publish("trade.order.timeout", "{\"orderId\":2}");
+        verify(outboxPublisher).publish("pay.success", "{\"orderId\":1}");
+        verify(outboxPublisher).publish("trade.order.closed", "{\"orderId\":2}");
         verify(outboxEventMapper).markPublished(1L);
         verify(outboxEventMapper).markPublished(2L);
+        assertFalse(hasError("outbox"));
     }
 
     @Test
     void markFailedWhenPublishThrows() {
         when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
-        when(outboxEventMapper.selectPending(100)).thenReturn(List.of(event(1L, "pay.success", "{}")));
+        when(outboxEventMapper.selectPending(100)).thenReturn(List.of(event(1L, 0)));
         doThrow(new IllegalStateException("mq down")).when(outboxPublisher).publish("pay.success", "{}");
 
         relay().relay();
 
-        verify(outboxEventMapper).markFailed(1L);
+        // 第 1 次失败：attempts 由 SQL +1，下次投递时间 = now + 10s
+        verify(outboxEventMapper).markFailed(1L, NOW.plusSeconds(10));
+        verify(outboxEventMapper, never()).insertDeadLetter(anyLong(), any());
+        verify(outboxEventMapper, never()).markDead(anyLong());
+    }
+
+    @ParameterizedTest(name = "已失败 {0} 次 → 下次退避 {1}s")
+    @CsvSource({"0,10", "1,60", "2,300", "3,1800", "4,1800"})
+    void schedulesNextAttemptWithExponentialBackoff(int currentAttempts, long expectedDelaySeconds) {
+        when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
+        when(outboxEventMapper.selectPending(100)).thenReturn(List.of(event(5L, currentAttempts)));
+        doThrow(new IllegalStateException("mq down")).when(outboxPublisher).publish("pay.success", "{}");
+
+        relay().relay();
+
+        verify(outboxEventMapper).markFailed(5L, NOW.plusSeconds(expectedDelaySeconds));
+        verify(outboxEventMapper, never()).insertDeadLetter(anyLong(), any());
+    }
+
+    @Test
+    void movesEventToDeadLetterWhenAttemptsReachLimit() {
+        when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
+        // 已有 5 次失败，本次是第 6 次 → 转死信
+        when(outboxEventMapper.selectPending(100)).thenReturn(List.of(event(7L, 5)));
+        doThrow(new IllegalStateException("mq down")).when(outboxPublisher).publish("pay.success", "{}");
+
+        relay().relay();
+
+        verify(outboxEventMapper).insertDeadLetter(7L, "mq down");
+        verify(outboxEventMapper).markDead(7L);
+        verify(outboxEventMapper, never()).markFailed(anyLong(), any());
+        assertTrue(hasError("死信"), "转入死信必须打 error 日志");
+    }
+
+    @Test
+    void logsErrorWhenDueBacklogExceedsThreshold() {
+        when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
+        when(outboxEventMapper.countDue()).thenReturn(501L);
+        when(outboxEventMapper.selectPending(100)).thenReturn(List.of());
+
+        relay().relay();
+
+        assertTrue(hasError("outbox 积压"), "积压超过 500 必须打 error 日志");
+    }
+
+    @Test
+    void doesNotAlertWhenBacklogAtThreshold() {
+        when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
+        when(outboxEventMapper.countDue()).thenReturn(500L);
+        when(outboxEventMapper.selectPending(100)).thenReturn(List.of());
+
+        relay().relay();
+
+        assertFalse(hasError("outbox 积压"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void recordsMetersWhenMicrometerPresent() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        ObjectProvider<MeterRegistry> meterProvider = mock(ObjectProvider.class);
+        when(meterProvider.getIfAvailable()).thenReturn(registry);
+        when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
+        when(outboxEventMapper.countDue()).thenReturn(12L);
+        when(outboxEventMapper.selectPending(100)).thenReturn(List.of(event(9L, 5)));
+        doThrow(new IllegalStateException("mq down")).when(outboxPublisher).publish("pay.success", "{}");
+
+        new OutboxRelay(outboxEventMapper, publisherProvider, redisProvider,
+                meterProvider, 100, Duration.ofSeconds(30), FIXED_CLOCK).relay();
+
+        assertEquals(12.0d, registry.get("outbox.pending.due").gauge().value(), 0.001d);
+        assertEquals(1.0d, registry.get("outbox.deadletter").counter().count(), 0.001d);
     }
 
     @Test
@@ -96,5 +220,6 @@ class OutboxRelayTest {
         relay().relay();
 
         verify(outboxEventMapper, never()).selectPending(anyInt());
+        verify(outboxEventMapper, never()).countDue();
     }
 }

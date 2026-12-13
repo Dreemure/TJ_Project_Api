@@ -29,7 +29,7 @@ public class OutboxWriter {
         event.setEventType(eventType);
         event.setPayload(payload);
         event.setStatus(0);
-        event.setRetryCount(0);
+        event.setAttempts(0);
         event.setCreatedAt(LocalDateTime.now());
         event.setUpdatedAt(LocalDateTime.now());
         outboxEventMapper.insert(event);
