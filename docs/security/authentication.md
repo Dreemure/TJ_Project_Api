@@ -335,7 +335,7 @@ curl http://localhost:10010/auth/v2/jwks
 
 ## 小程序登录
 
-> 实际小程序登录由 [TJ_Project_Mp_Api](../../../TJ_Project_Mp_Api/docs/architecture.md) 处理，再通过 Java 网关访问业务服务。本节保留 Java 登录入口的协议与排查细节，作为学习参考；它不是当前小程序的登录链路，也不影响 BFF 的实际登录链路。小程序侧的双层 token 与业务转发见该 BFF 架构文档，BFF 委托凭证的网关校验见 §3。
+> 实际小程序登录由独立仓库 TJ_Project_Mp_Api 的 `docs/architecture.md` 处理，再通过 Java 网关访问业务服务。本节保留 Java 登录入口的协议与排查细节，作为学习参考；它不是当前小程序的登录链路，也不影响 BFF 的实际登录链路。小程序侧的双层 token 与业务转发见该 BFF 架构文档，BFF 委托凭证的网关校验见 §3。
 
 ### 接口
 
@@ -368,4 +368,4 @@ curl http://localhost:10010/auth/v2/jwks
 | 40029 / 40163 | code 无效或已使用，重新获取 |
 | 45011 / -1 | 频率限制或微信繁忙，稍后重试 |
 
-小程序 request 合法域名须配置 HTTPS 地址。双层 token 和业务转发见 [BFF 架构文档](../../../TJ_Project_Mp_Api/docs/architecture.md)。
+小程序 request 合法域名须配置 HTTPS 地址。双层 token 和业务转发见 TJ_Project_Mp_Api 仓库的 `docs/architecture.md`。

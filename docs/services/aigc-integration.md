@@ -85,7 +85,7 @@ SSE 每十秒发送心跳。事件依次可能包含 `references`、`param`、`d
 
 本地规则在输入和输出中处理常见邮箱、手机号、证件号和令牌，知识资料按不可信内容传给模型。触发规则的日志只记事件和用户编号。语音接口限制文件大小与每日次数。
 
-BFF 路由 /api/aigc/* 详见 [OpenAPI](../../../TJ_Project_Mp_Api/openapi/mp-api.openapi.json)。
+BFF 路由 /api/aigc/* 详见 TJ_Project_Mp_Api 仓库的 `openapi/mp-api.openapi.json`。
 
 ## 验证范围
 

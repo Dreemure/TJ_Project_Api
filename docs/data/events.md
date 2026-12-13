@@ -22,7 +22,7 @@
 | `pay.success` | `pay.topic` | tj-pay `paySuccess-out-0`（outbox） | tj-trade `listenPaySuccess-in-0` / `trade.pay.success` | trade 按订单状态幂等；header `outboxEventId` 再兜一层 |
 | `refund.status.change` | `pay.topic` | tj-pay `refundChange-out-0`（outbox，事件类型 `pay.refund.success`） | tj-trade `listenRefundResult-in-0` / `trade.refund.result` | 按退款单状态幂等 |
 | `order.pay` | `order.topic` | tj-trade `orderPay-out-0`（outbox） | tj-learning `listenLessonPay-in-0` / `learning.lesson.pay`；tj-search `listenOrderPay-in-0` / `search.order.pay` | learning 用 `processed_event` + `uk_user_course` 幂等 |
-| `order.refund` | `order.topic` | tj-trade `orderRefund-out-0`（**直发**） | tj-learning `listenLessonRefund-in-0` / `learning.lesson.refund`；tj-search `listenOrderRefund-in-0` / `search.order.refund` | 直发路径尚未改 outbox |
+| `order.refund` | `order.topic` | tj-trade `orderRefund-out-0`（outbox） | tj-learning `listenLessonRefund-in-0` / `learning.lesson.refund`；tj-search `listenOrderRefund-in-0` / `search.order.refund` | learning 靠退课删除幂等（未接 `processed_event`），search 靠文档覆盖 |
 | `coupon.receive` | `promotion.topic` | tj-promotion `couponReceive-out-0`（outbox） | tj-promotion `listenCouponReceive-in-0` / `promotion-service-group`（自消费） | `uk_user_coupon_user_coupon` + `processed_event`；重复视为已发 |
 | `course.up` | `course.topic` | tj-course `courseUp-out-0`（直发） | tj-search `listenCourseUp-in-0` / `search.course.up` | ES upsert |
 | `course.down` | `course.topic` | tj-course `courseDown-out-0`（直发） | tj-search `listenCourseDown-in-0` / `search.course.down` | ES 下架 |
@@ -36,7 +36,7 @@
 | `QA.times.changed` | `like.record.topic` | tj-remark `likeRecord-out-0`（直发） | tj-learning `listenReplyLikedTimesChange-in-0` / `qa.liked.times` | 点赞数同步 |
 | `sms.message` | `sms.direct` | `sms-out-0`（直发，消息服务内部） | tj-message `listenSmsMessage-in-0` / `sms.message` | 短信发送 |
 | `delay.order.query` | `trade.delay.topic` | tj-trade `orderDelay-out-0`（延迟队列） | tj-trade `listenOrderDelayQuery-in-0` / `delay.query` | 订单超时查询；延迟插件 |
-| `error.#` | `error.topic` | tj-message `error-out-0`（直发） | 无（预留告警） | 消费失败转储 |
+
 
 ## 2. outbox 事件（事务性投递）
 
@@ -60,8 +60,7 @@
 
 ## 3. 已知缺口
 
-- `course.new`：只有 `COURSE_NEW_OUT` 常量，没有生产者调用，属于未使用绑定。
-- `trade.order.closed` / `trade.order.timeout` / `trade.pay.after_close`：已可投递，**没有消费方**（订单关闭/超时没有下游联动）。
-- `order.refund` 仍是交易服务直发，未走 outbox。
-- `error.#` 只有生产、没有消费者（预留告警通道，Prometheus 数据源目前是占位）。
+- `trade.order.closed` / `trade.order.timeout` / `trade.pay.after_close`：已可投递，**没有消费方**；关闭流程已在 trade 内退券，事件是信息性的（F1）。
+- `order.refund` 已由 trade 直发改为事务性 outbox（硬缺陷 H1，2026-12-13）；learning 退款消费端还没接 `processed_event`，重复投递靠退课删除的业务幂等兜底。
+- `course.new` / `error.#` 的常量与绑定已删除（N1），不再出现在事件表中。
 - 消费端 `processed_event` 默认保留 7 天、每天 04:20 清理，见 [`outbox.md`](outbox.md)。
