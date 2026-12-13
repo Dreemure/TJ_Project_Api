@@ -36,3 +36,11 @@ node scripts/export-openapi.mjs <context-name>
 ## 对账
 
 可用 `node scripts/check-docs-drift.mjs` 对账：只读核对 `db/schema.sql` 的表和列与 `db/ER/*.dbml`，以及各模块 Controller 的映射与 [OpenAPI JSON](../openapi/tj-api.openapi.json) 的 `paths`。有差异时退出码为 1，`--report-only` 只报告并退出 0，`--json` 输出机器可读结果；标了 `@Hidden` 的接口不参与对比。脚本只报告差异，不改 sql、dbml、代码或文档。
+
+| 阶段 | 命令 | CI 里的角色 |
+| :--- | :--- | :--- |
+| 数据模型（schema.sql ↔ DBML） | `--model-only` | **硬门禁**，有差异直接失败（见 [`database.md`](database.md) §6.2） |
+| 接口（Controller ↔ openapi） | `--report-only` | 只报告不阻断：openapi 是集群导出的快照，尚未重新导出，当前还有已知漂移 |
+
+本文件里的 `paths` 由 `scripts/export-openapi.mjs` 从运行中的集群导出，所以接口漂移的
+正解是重新导出后提交 JSON；在那之前 CI 保持 report-only，避免用一份过期快照卡住合并。

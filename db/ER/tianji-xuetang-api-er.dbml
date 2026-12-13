@@ -583,6 +583,13 @@ Table "tj_learning"."mq_consume_record" [headercolor: #7A6544] {
   Note: '学习服务消息消费去重记录'
 }
 
+// 消费端幂等表：event_id 形如 learning/order.pay/<outboxEventId>，outbox 重投时据此跳过
+Table "tj_learning"."processed_event" [headercolor: #7A6544] {
+  "event_id" varchar(64) [pk, not null, note: '幂等键：service/eventType/outboxEventId']
+  "processed_at" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '首次消费时间']
+  Note: '已消费事件（幂等）'
+}
+
 Table "tj_learning"."interaction_question" [headercolor: #7A6544] {
   "id" bigint [pk, not null, note: '主键，互动问题的id']
   "title" varchar(255) [note: '互动问题的标题']
@@ -705,6 +712,7 @@ Table "tj_learning"."points_record" [headercolor: #7A6544] {
 
 TableGroup tj_learning [color: #7A6544, note: '课表、学习进度、问答、笔记和积分'] {
   "tj_learning"."mq_consume_record"
+  "tj_learning"."processed_event"
   "tj_learning"."interaction_question"
   "tj_learning"."interaction_reply"
   "tj_learning"."learning_lesson"

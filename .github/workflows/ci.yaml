@@ -66,6 +66,20 @@ jobs:
       - name: Check Flyway baseline matches schema
         run: node scripts/generate-flyway-baselines.mjs --check
 
+      # 数据模型对账：schema.sql 是表结构的唯一事实来源，db/ER/*.dbml 是照它维护的
+      # ER 图。改了 schema 忘同步 DBML 不会让编译/测试失败，只会在评审或对外文档时
+      # 暴露。--model-only 只读这两份文本，不扫 Controller、不读 openapi，所以可以
+      # 当硬门禁（diff 见 docs/database.md）。
+      - name: Check model drift (schema.sql vs DBML)
+        run: node scripts/check-docs-drift.mjs --model-only
+
+      # 接口对账：openapi/tj-api.openapi.json 是集群里 Springdoc 的导出快照，当前
+      # 还没重新导出、有已知漂移（见 docs/openapi.md），所以只报告不阻断。
+      # 重新导出后把这里换成 `node scripts/check-docs-drift.mjs`（去掉 --report-only）
+      # 就能让接口漂移也变成门禁。
+      - name: Check API drift (report-only)
+        run: node scripts/check-docs-drift.mjs --report-only
+
       - name: Compile (all modules)
         run: mvn $MAVEN_ARGS -DskipTests clean compile
 

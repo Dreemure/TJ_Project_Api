@@ -278,6 +278,102 @@ tj:
         - method: PUT
           prefix: /learning/v2/admin/notes
           role-ids: [1, 4, 5, 6, 7]
+        # ===== P1 补充：管理端读接口 / 未覆盖的管理写接口（权限表无行时也要收紧） =====
+        # 审计日志、客户端错误的管理端查询：超级管理员
+        - method: GET
+          prefix: /auth/v2/audit-logs
+          role-ids: [1]
+        - method: GET
+          prefix: /auth/v2/client-errors
+          role-ids: [1]
+        # 员工/教师/学员管理列表：员工（user:view 只授员工类角色）
+        # 教师列表额外放开角色 3：管理端课程编辑的教师选择器（TeacherPicker）需要它
+        - method: GET
+          prefix: /user/v2/teachers
+          role-ids: [1, 3, 4, 5, 6, 7]
+        - method: GET
+          prefix: /user/v2/staffs
+          role-ids: [1, 4, 5, 6, 7]
+        - method: GET
+          prefix: /user/v2/students
+          role-ids: [1, 4, 5, 6, 7]
+        # 课程分类管理写操作：员工（CategoryController 用 hasRole('STAFF')）
+        - method: POST
+          prefix: /course/v2/categorys
+          role-ids: [1, 4, 5, 6, 7]
+        - method: PUT
+          prefix: /course/v2/categorys
+          role-ids: [1, 4, 5, 6, 7]
+        - method: DELETE
+          prefix: /course/v2/categorys
+          role-ids: [1, 4, 5, 6, 7]
+        # 退款管理端查询：超级管理员（/page、/next 为 ADMIN；/detail/{id} 是学员本人，不在此列）
+        - method: GET
+          prefix: /trade/v2/refund-apply/page
+          role-ids: [1]
+        - method: GET
+          prefix: /trade/v2/refund-apply/next
+          role-ids: [1]
+        # trade-service 还挂了 /order/** 路由（StripPrefix=1），管理端路径同样收紧，避免换前缀绕过
+        - method: GET
+          prefix: /order/v2/order-details
+          role-ids: [1]
+        - method: PUT
+          prefix: /order/v2/refund-apply/approval
+          role-ids: [1]
+        - method: GET
+          prefix: /order/v2/refund-apply/page
+          role-ids: [1]
+        - method: GET
+          prefix: /order/v2/refund-apply/next
+          role-ids: [1]
+        # 支付渠道查询（管理端）：超级管理员（用户侧支付走 trade /v2/pay/channels，不直连 pay）
+        - method: GET
+          prefix: /pay/v2/pay-channels
+          role-ids: [1]
+        # 数据看板查询（管理端首页）：员工（data:manage）
+        - method: GET
+          prefix: /data/v2/data/board
+          role-ids: [1, 4, 5, 6, 7]
+        - method: GET
+          prefix: /data/v2/data/today
+          role-ids: [1, 4, 5, 6, 7]
+        - method: GET
+          prefix: /data/v2/data/top10
+          role-ids: [1, 4, 5, 6, 7]
+        # 短信模板/通知模板/通知任务/短信平台查询：员工（message:manage）
+        - method: GET
+          prefix: /message/v2/message-templates
+          role-ids: [1, 4, 5, 6, 7]
+        - method: GET
+          prefix: /message/v2/notice-templates
+          role-ids: [1, 4, 5, 6, 7]
+        - method: GET
+          prefix: /message/v2/notice-tasks
+          role-ids: [1, 4, 5, 6, 7]
+        - method: GET
+          prefix: /message/v2/sms-platforms
+          role-ids: [1, 4, 5, 6, 7]
+        # 优惠券分页 / 兑换码分页（管理端）：员工（promotion:manage）
+        - method: GET
+          prefix: /promotion/v2/coupons/page
+          role-ids: [1, 4, 5, 6, 7]
+        - method: GET
+          prefix: /promotion/v2/codes
+          role-ids: [1, 4, 5, 6, 7]
+        # 学习互动管理端查询（列表/详情）：员工（learning:manage）；隐藏写操作已有规则
+        - method: GET
+          prefix: /learning/v2/admin
+          role-ids: [1, 4, 5, 6, 7]
+        # AIGC 管理端：助手知识库全部方法、用量汇总/被举报回复查询（CurrentUser.requireEmployee）
+        - prefix: /aigc/embedding
+          role-ids: [1, 4, 5, 6, 7]
+        - method: GET
+          prefix: /aigc/usage/summary
+          role-ids: [1, 4, 5, 6, 7]
+        - method: GET
+          prefix: /aigc/usage/reports
+          role-ids: [1, 4, 5, 6, 7]
 
   # ==================== 安全审计 ====================
   # 网关无数据源，禁止事件通过 Redis Stream 发布给 auth 落库；说明见 docs/security-audit.md

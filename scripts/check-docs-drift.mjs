@@ -26,9 +26,12 @@
 // 用法：
 //   node scripts/check-docs-drift.mjs                 # 有差异退出 1
 //   node scripts/check-docs-drift.mjs --report-only   # 只报告，始终退出 0
+//   node scripts/check-docs-drift.mjs --model-only    # 只对账数据模型，跳过接口阶段
 //   node scripts/check-docs-drift.mjs --json          # 机器可读（stdout 只有 JSON）
 //
 // 退出码：0 无差异（或 --report-only）；1 有差异；2 用法/文件解析错误。
+// --model-only 是 CI 的硬门禁：只读 db/schema.sql 与 db/ER/*.dbml，不扫 Controller、
+// 不读 openapi，所以不受「接口文档还没重新导出」影响，可以安全地卡在 1。
 //
 // 误报边界：纯静态文本解析，不启动 Spring、不连数据库；只看注解里的字符串字面量
 // 路径，@RequestMapping 未写 method 时按全部 HTTP 方法展开。接口/表删了但文档还
@@ -934,15 +937,17 @@ function compareApi() {
 const args = process.argv.slice(2);
 const jsonMode = args.includes('--json');
 const reportOnly = args.includes('--report-only');
-const knownArgs = new Set(['--json', '--report-only', '--help', '-h']);
+const modelOnly = args.includes('--model-only');
+const knownArgs = new Set(['--json', '--report-only', '--model-only', '--help', '-h']);
 const unknownArgs = args.filter((arg) => !knownArgs.has(arg));
 
 if (args.includes('--help') || args.includes('-h')) {
   console.log([
-    '用法：node scripts/check-docs-drift.mjs [--json] [--report-only]',
+    '用法：node scripts/check-docs-drift.mjs [--json] [--report-only] [--model-only]',
     '',
     '  --json         只输出机器可读 JSON（差异清单不截断）',
     '  --report-only  有差异也退出 0，供临时观察/CI 过渡期使用',
+    '  --model-only   只对账数据模型（schema.sql ↔ DBML），跳过接口/openapi 阶段',
     '',
     '默认：有差异退出 1，无差异退出 0，解析失败退出 2。',
   ].join('\n'));
@@ -969,12 +974,24 @@ function formatColumnDiff(entry) {
 
 function main() {
   const model = compareModel();
-  const api = compareApi();
+  // --model-only：接口阶段整体跳过，连 Controller 目录都不走，避免任何 openapi 依赖。
+  const api = modelOnly ? null : compareApi();
   const modelDrift = model.missingInSchema.length + model.missingInDbml.length
     + model.columnCountMismatch.length + model.columnNameMismatch.length;
-  const apiDrift = api.missingInOpenapi.length + api.missingInCode.length;
+  const apiDrift = api ? api.missingInOpenapi.length + api.missingInCode.length : 0;
   const total = modelDrift + apiDrift;
-  const report = { model, api, summary: { modelDrift, apiDrift, total, hasDrift: total > 0 } };
+  const report = {
+    model,
+    api,
+    summary: {
+      modelOnly,
+      modelDrift,
+      // null 表示这次没跑接口阶段，与「跑了但 0 差异」区分开。
+      apiDrift: api ? apiDrift : null,
+      total,
+      hasDrift: total > 0,
+    },
+  };
 
   if (jsonMode) {
     console.log(JSON.stringify(report, null, 2));
@@ -982,7 +999,7 @@ function main() {
     console.log('文档对账（只读，不修改任何文件）');
     console.log('='.repeat(72));
 
-    console.log('\n[1/2] 数据模型：db/schema.sql ↔ db/ER/*.dbml');
+    console.log(`\n[1/${modelOnly ? 1 : 2}] 数据模型：db/schema.sql ↔ db/ER/*.dbml`);
     const checked = model.checked;
     console.log(
       `  已解析：schema.sql ${checked.schemaTables} 张表 / ${checked.schemaColumns} 列；`
@@ -1000,40 +1017,48 @@ function main() {
     printList('[列数不一致]', model.columnCountMismatch, formatColumnDiff);
     printList('[列名集合不一致]', model.columnNameMismatch, formatColumnDiff);
 
-    console.log('\n[2/2] 接口：Controller ↔ openapi/tj-api.openapi.json');
-    console.log(
-      `  已解析：${api.checked.controllers} 个 Controller、${api.checked.endpoints} 个端点；`
-      + `文档 ${api.checked.openapiPaths} 条路径 / ${api.checked.openapiOperations} 个操作。`,
-    );
-    if (api.checked.hiddenControllers || api.checked.hiddenMethods) {
-      const notes = [];
-      if (api.checked.hiddenControllers) notes.push(`${api.checked.hiddenControllers} 个 @Hidden Controller`);
-      if (api.checked.hiddenMethods) notes.push(`${api.checked.hiddenMethods} 个 @Hidden 方法`);
-      console.log(`  已跳过：${notes.join('、')}（Springdoc 不输出，有意不参与对比）。`);
-    }
-    if (api.checked.unresolvedEndpoints) {
-      console.log(`  已跳过：${api.checked.unresolvedEndpoints} 个端点路径由常量/拼接构成，无法静态解析。`);
-    }
-    printList('[文档缺·代码有]', api.missingInOpenapi,
-      (item) => `${item.method} ${item.path}（${item.service}；网关侧 ${item.gatewayPaths.join(' 或 ')}）`, 80);
-    printList('[文档多·代码没有]', api.missingInCode,
-      (item) => `${item.method} ${item.path}（${item.service}）`, 80);
-    if (api.unroutedCode.length) {
-      console.log(`  [提示] 代码里有 ${api.unroutedCode.length} 个端点所属服务没有网关路由，未参与对比。`);
-    }
-    if (api.unroutedDocPaths.length) {
-      console.log(`  [提示] 文档里有 ${api.unroutedDocPaths.length} 条路径不在已知网关前缀下，未参与对比。`);
+    if (!api) {
+      console.log('\n[跳过] 接口：--model-only 只对账数据模型，不读 Controller 与 openapi。');
+    } else {
+      console.log('\n[2/2] 接口：Controller ↔ openapi/tj-api.openapi.json');
+      console.log(
+        `  已解析：${api.checked.controllers} 个 Controller、${api.checked.endpoints} 个端点；`
+        + `文档 ${api.checked.openapiPaths} 条路径 / ${api.checked.openapiOperations} 个操作。`,
+      );
+      if (api.checked.hiddenControllers || api.checked.hiddenMethods) {
+        const notes = [];
+        if (api.checked.hiddenControllers) notes.push(`${api.checked.hiddenControllers} 个 @Hidden Controller`);
+        if (api.checked.hiddenMethods) notes.push(`${api.checked.hiddenMethods} 个 @Hidden 方法`);
+        console.log(`  已跳过：${notes.join('、')}（Springdoc 不输出，有意不参与对比）。`);
+      }
+      if (api.checked.unresolvedEndpoints) {
+        console.log(`  已跳过：${api.checked.unresolvedEndpoints} 个端点路径由常量/拼接构成，无法静态解析。`);
+      }
+      printList('[文档缺·代码有]', api.missingInOpenapi,
+        (item) => `${item.method} ${item.path}（${item.service}；网关侧 ${item.gatewayPaths.join(' 或 ')}）`, 80);
+      printList('[文档多·代码没有]', api.missingInCode,
+        (item) => `${item.method} ${item.path}（${item.service}）`, 80);
+      if (api.unroutedCode.length) {
+        console.log(`  [提示] 代码里有 ${api.unroutedCode.length} 个端点所属服务没有网关路由，未参与对比。`);
+      }
+      if (api.unroutedDocPaths.length) {
+        console.log(`  [提示] 文档里有 ${api.unroutedDocPaths.length} 条路径不在已知网关前缀下，未参与对比。`);
+      }
     }
 
     console.log(`\n${'='.repeat(72)}`);
-    console.log(
-      `汇总：数据模型差异 ${modelDrift} 处，接口差异 ${apiDrift} 处（文档缺 ${api.missingInOpenapi.length}、`
-      + `文档多 ${api.missingInCode.length}）。`,
-    );
+    if (api) {
+      console.log(
+        `汇总：数据模型差异 ${modelDrift} 处，接口差异 ${apiDrift} 处（文档缺 ${api.missingInOpenapi.length}、`
+        + `文档多 ${api.missingInCode.length}）。`,
+      );
+    } else {
+      console.log(`汇总：数据模型差异 ${modelDrift} 处（--model-only：接口对账已跳过）。`);
+    }
   }
 
   if (total === 0) {
-    if (!jsonMode) console.log('[+] 未发现差异。');
+    if (!jsonMode) console.log(modelOnly ? '[+] 未发现数据模型差异。' : '[+] 未发现差异。');
     process.exit(0);
   }
   if (reportOnly) {
@@ -1042,9 +1067,14 @@ function main() {
     }
     process.exit(0);
   }
-  console.error(`[x] 发现 ${total} 处差异（数据模型 ${modelDrift}、接口 ${apiDrift}）。脚本不会自动修复。`);
-  console.error('    确认后手工更新 db/schema.sql、db/ER/*.dbml、Controller 或重新导出 OpenAPI；');
-  console.error('    暂时观察可用 --report-only。');
+  if (modelOnly) {
+    console.error(`[x] 发现 ${modelDrift} 处数据模型差异（db/schema.sql ↔ db/ER/*.dbml）。脚本不会自动修复。`);
+    console.error('    确认后手工更新 db/schema.sql 或 db/ER/*.dbml；暂时观察可用 --report-only。');
+  } else {
+    console.error(`[x] 发现 ${total} 处差异（数据模型 ${modelDrift}、接口 ${apiDrift}）。脚本不会自动修复。`);
+    console.error('    确认后手工更新 db/schema.sql、db/ER/*.dbml、Controller 或重新导出 OpenAPI；');
+    console.error('    暂时观察可用 --report-only。');
+  }
   process.exit(1);
 }
 

@@ -154,6 +154,13 @@ DrawDB 会提示六张表没有主键。四张 Seata `undo_log` 使用 `(xid, br
   重新生成会改变 V1 的 checksum：`flyway_schema_history` 里已经执行过旧 V1 的库（用 Flyway
   从空库跑起来的）在升级前要先 `flyway repair`，否则启动时会报 `Validate failed`；
   以 baseline 记录建立的旧库没有 V1 checksum，不受影响。不要手工编辑 V1。
+- **已执行过旧 V2 的库要 `flyway repair`**：2026-12-13 修正了 `tj-auth` 的
+  `V2__upgrade_existing_db.sql`——`role_privilege` 不再写死 id=79，改为按权限码
+  `system:error:view` 幂等插入（V1 已含该关联的库重复执行为 no-op）。文件内容变了，
+  checksum 也随之改变：已经跑过旧版 V2 的本地开发库，升级前要执行 `flyway repair`
+  （只改 `flyway_schema_history` 的校验和），或者删库重新初始化；否则 Flyway 启动校验
+  会报 `Validate failed: Migration checksum mismatch for version 2`。只跑过 V1 的旧库
+  和尚未执行 V2 的新库不受影响。
 - **变更只加 V2+**：任何表结构或种子数据的变更（新增列、新表、权限码等）都先写进
   `db/schema.sql`，再新增一个 `V2__*.sql`（后续 `V3__*.sql`）。新脚本必须幂等：
   `CREATE TABLE IF NOT EXISTS`、先查 `information_schema` 再 `ALTER`、`INSERT ... ON DUPLICATE KEY UPDATE`
@@ -182,3 +189,18 @@ DrawDB 会提示六张表没有主键。四张 Seata `undo_log` 使用 `(xid, br
 发布顺序：先让目标库执行/应用 V3（启动服务时 Flyway 会自动执行），确认唯一键存在后再发布消费端代码。
 旧库存在重复记录时，V3 执行失败前不会加键，`saveUserCoupon` 的 `DuplicateKeyException` 兜底也不会触发；
 必须先把重复券合并（优先保留已使用/最早的一张），再重跑 V3。
+
+### 6.2 模型对账（CI 门禁）
+
+`db/schema.sql` 和 `db/ER/*.dbml` 是同一套模型的两份载体：前者建库，后者画 ER 图。
+`scripts/check-docs-drift.mjs` 按「库.表」对账两份文件的表名、列名和列数，只读文本，
+不改任何文件。
+
+- **数据模型是硬门禁**：`node scripts/check-docs-drift.mjs --model-only` 只读
+  `db/schema.sql` 与 `db/ER/*.dbml`，不扫 Controller、不读 openapi；有差异时退出码 1。
+  CI 的 `build` job 在 Flyway V1 校验之后跑这一步，所以「改了 schema.sql 忘了同步
+  DBML」会在合并前失败。
+- 本地复现和修复：先跑同一条命令看差异，再手工补 `db/schema.sql` 或 DBML；脚本不会
+  自动修复。`--json` 输出机器可读结果。
+- 接口侧的对账还没进门禁（openapi 是导出快照，尚未重新导出），CI 里以
+  `--report-only` 运行、只报告不阻断，见 [`openapi.md`](openapi.md) §对账。

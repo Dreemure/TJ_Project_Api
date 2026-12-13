@@ -5,7 +5,8 @@
 --       只有 baseline 记录，Flyway 不会重跑 V1，因此旧库缺少本轮新增的结构与种子。
 -- 作用：补齐 system:error:view 权限码及其角色关联、client_error_log 表。
 -- 约束：脚本幂等，可重复执行；新库（已执行 V1）执行时全部为 no-op。
---       后续结构变更一律追加 V3+，不要修改本文件或 V1。
+--       后续结构变更一律追加 V3+，不要再修改本文件或 V1。
+-- 修订：2026-12-13 第 2 节的 role_privilege 写入改为按权限码幂等插入（P1），不再写死 id=79。
 -- =============================================================================
 USE `tj_auth`;
 
@@ -27,14 +28,32 @@ ON DUPLICATE KEY UPDATE
     `deleted`     = VALUES(`deleted`);
 
 -- -----------------------------------------------------------------------------
--- 2. 角色-权限关联：id=79，授予超级管理员（role_id=1）
---    旧库 role_privilege 的 AUTO_INCREMENT 停在 79，id 未被占用。
+-- 2. 角色-权限关联：把 system:error:view 授予超级管理员（role_id=1）
+--    幂等写法：不写死 role_privilege.id —— 旧库的 AUTO_INCREMENT 位置不可预期，
+--    写死 id 在已回填/已重排的库上会撞主键；若该 id 恰好被别的角色占用，
+--    ON DUPLICATE KEY UPDATE 还会改写那一行关联（错授权）。
+--    这里按权限码取 privilege.id，并且只在关联不存在时插入：
+--    新库（V1 已含该关联）为 no-op，旧库（缺关联）补一行，重复执行不产生重复行。
+--    注意 role_privilege 上没有 (role_id, privilege_id) 唯一键，幂等性由 NOT EXISTS 保证，
+--    不能只靠 INSERT IGNORE。
 -- -----------------------------------------------------------------------------
-INSERT INTO `role_privilege` (`id`, `role_id`, `privilege_id`)
-VALUES (79, 1, 1900000000000000007)
-ON DUPLICATE KEY UPDATE
-    `role_id`      = VALUES(`role_id`),
-    `privilege_id` = VALUES(`privilege_id`);
+INSERT INTO `role_privilege` (`role_id`, `privilege_id`)
+SELECT 1, p.`id`
+FROM `privilege` p
+WHERE p.`code` = 'system:error:view'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM `role_privilege` rp
+      WHERE rp.`role_id` = 1
+        AND rp.`privilege_id` = p.`id`
+  );
+
+-- 历史写法（已废止，仅作追溯）：写死 id=79，只在"旧库 AUTO_INCREMENT 恰好停在 79 且该 id 空闲"时成立。
+-- INSERT INTO `role_privilege` (`id`, `role_id`, `privilege_id`)
+-- VALUES (79, 1, 1900000000000000007)
+-- ON DUPLICATE KEY UPDATE
+--     `role_id`      = VALUES(`role_id`),
+--     `privilege_id` = VALUES(`privilege_id`);
 
 -- -----------------------------------------------------------------------------
 -- 3. 前端错误日志表（POST /v2/client-errors 匿名写入，管理端查询）

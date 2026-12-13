@@ -6,7 +6,7 @@
 | Java 后端 | [Spring 注解速查](spring-annotations.md)、[Lombok 注解约定](lombok-conventions.md) |
 | 本地与部署 | [本地开发](local-development.md)、[Kubernetes 总结](kubernetes-summary.md)、[Kubernetes 部署](kubernetes-deployment.md)、[Kubernetes 下一步](kubernetes-next-steps.md)、[日志栈](logging.md)、[发布顺序](rollout.md)、[GitHub Actions 与 Dependabot 字典](github-actions-reference.md)、[CI 存储](github-actions-artifacts.md)、[CI 与 Kubernetes 验证](ci-cd-deployment.md) |
 | 学习助手 | [AIGC 接入与配置](aigc-integration.md) |
-| 通信与数据 | [gRPC](grpc.md)、[MQ](mq.md)、[缓存](cache.md)、[搜索](search.md)、[媒资](media.md) |
+| 通信与数据 | [gRPC](grpc.md)、[MQ](mq.md)、[事件目录](events.md)、[缓存](cache.md)、[搜索](search.md)、[媒资](media.md) |
 | 登录与鉴权 | [认证](authentication.md)、[请求签名](request-signing.md)、[小程序登录](miniapp-login.md) |
 | 安全 | [加固与整体评价](security-hardening.md)、[安全基线审计](security-audit.md)、[前端错误上报](client-error.md)、[Spring Security 实现](spring-security-impl.md)、[公网入口 TLS](ingress-tls.md)、[限流](sentinel-rate-limiting.md) |
 | 当前状态 | [工作审计](work-audit.md)、[文档规范](documentation-standard.md)、[公开仓库前检查](public-repository.md) |
