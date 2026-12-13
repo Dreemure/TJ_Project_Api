@@ -5,7 +5,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -27,8 +29,11 @@ class OutboxRelayTest {
     @Mock
     private ObjectProvider<OutboxPublisher> publisherProvider;
 
+    @Mock
+    private ObjectProvider<StringRedisTemplate> redisProvider;
+
     private OutboxRelay relay() {
-        return new OutboxRelay(outboxEventMapper, publisherProvider, 100);
+        return new OutboxRelay(outboxEventMapper, publisherProvider, redisProvider, 100, Duration.ofSeconds(30));
     }
 
     private OutboxEvent event(long id, String type, String payload) {
@@ -38,6 +43,24 @@ class OutboxRelayTest {
         event.setPayload(payload);
         event.setStatus(0);
         return event;
+    }
+
+    @Test
+    void skipsWhenAnotherInstanceHoldsLock() {
+        when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
+        var redis = org.mockito.Mockito.mock(org.springframework.data.redis.core.StringRedisTemplate.class);
+        @SuppressWarnings("unchecked")
+        var ops = (org.springframework.data.redis.core.ValueOperations<String, String>)
+                org.mockito.Mockito.mock(org.springframework.data.redis.core.ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(ops);
+        when(ops.setIfAbsent(org.mockito.ArgumentMatchers.eq("outbox:relay:lock"),
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(java.time.Duration.class))).thenReturn(false);
+        when(redisProvider.getIfAvailable()).thenReturn(redis);
+
+        relay().relay();
+
+        verify(outboxEventMapper, never()).selectPending(100);
     }
 
     @Test

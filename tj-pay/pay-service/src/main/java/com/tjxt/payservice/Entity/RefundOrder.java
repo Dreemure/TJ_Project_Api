@@ -71,7 +71,9 @@ public class RefundOrder implements Serializable {
     private Integer totalAmount;
 
     /**
-     * 是否是拆单（部分）退款。
+     * 是否全额退款（退款金额等于订单金额）。
+     * <p>当前业务是 1:1 退款：金额相等即全额，字段暂无读取方；不要把它当作“分笔退款”开关，
+     * 将来要支持分笔退款时新增 refund_type 字段。</p>
      * <p><b>为什么显式写列名</b>：属性名以 {@code is} 开头，MyBatis-Plus 不同版本对
      * "是否剥掉 is 前缀"的处理有过变化，不显式指定会得到 {@code is_split} 或 {@code split}
      * 两种结果中的一种，且只会在运行期报 SQL 错误。显式列名让映射与版本无关。</p>

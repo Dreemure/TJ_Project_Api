@@ -10,7 +10,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
+
+import java.time.Duration;
 
 /**
  * outbox 自动装配：写入端、发布端与消费幂等。
@@ -41,8 +44,9 @@ public class OutboxAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public OutboxRelay outboxRelay(OutboxEventMapper outboxEventMapper,
-                                   ObjectProvider<OutboxPublisher> publisherProvider) {
-        return new OutboxRelay(outboxEventMapper, publisherProvider, 100);
+                                   ObjectProvider<OutboxPublisher> publisherProvider,
+                                   ObjectProvider<StringRedisTemplate> redisProvider) {
+        return new OutboxRelay(outboxEventMapper, publisherProvider, redisProvider, 100, Duration.ofSeconds(30));
     }
 
     /**
