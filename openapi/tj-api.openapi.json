@@ -3165,6 +3165,120 @@
         }
       }
     },
+    "/auth/v2/client-errors": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "分页查询前端错误日志",
+        "operationId": "auth_page",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/auth_ClientErrorLogQuery"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/auth_PageDTOClientErrorLogVO"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "上报前端错误（匿名）",
+        "description": "限制 app 枚举，message/stack 超长截断；同一 IP 每分钟最多 30 条，超限静默丢弃并返回 204",
+        "operationId": "auth_reportByBeacon",
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/auth_ClientErrorReportDTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
     "/auth/v2/accounts/wx/login": {
       "post": {
         "tags": [
@@ -3963,6 +4077,162 @@
         }
       }
     },
+    "/auth/v2/audit-logs": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "分页查询审计日志",
+        "operationId": "auth_listAuditLogs",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/auth_SecurityAuditLogQuery"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/auth_PageDTOSecurityAuditLogVO"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/v2/accounts/sessions": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "查询当前门户用户的在线会话",
+        "operationId": "auth_sessions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/auth_AdminSessionVO"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "退出全部门户设备",
+        "operationId": "auth_revokeAllSessions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "integer",
+                          "format": "int32"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/v2/accounts/admin/sessions": {
       "get": {
         "tags": [
@@ -4019,6 +4289,113 @@
         ],
         "summary": "退出全部管理端设备",
         "operationId": "auth_revokeAllAdminSessions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "integer",
+                          "format": "int32"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/v2/accounts/sessions/{sessionId}": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "撤销指定门户会话",
+        "operationId": "auth_revokeSession",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/v2/accounts/sessions/others": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "退出其他门户设备",
+        "operationId": "auth_revokeOtherSessions",
         "responses": {
           "200": {
             "description": "OK",
@@ -4547,16 +4924,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       },
@@ -4616,16 +4983,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       }
@@ -4677,16 +5034,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       },
@@ -4746,16 +5093,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       }
@@ -4807,16 +5144,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       },
@@ -4876,16 +5203,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       }
@@ -4937,16 +5254,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       },
@@ -5006,16 +5313,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       }
@@ -5067,16 +5364,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       }
@@ -5115,16 +5402,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       }
@@ -5173,16 +5450,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       }
@@ -5231,16 +5498,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       },
@@ -5296,16 +5553,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       }
@@ -5354,16 +5601,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       },
@@ -5419,16 +5656,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       }
@@ -5477,16 +5704,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       },
@@ -5542,16 +5759,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       }
@@ -5600,16 +5807,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       },
@@ -5665,16 +5862,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       }
@@ -5723,16 +5910,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       },
@@ -5788,16 +5965,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       }
@@ -5837,16 +6004,6 @@
           },
           "403": {
             "$ref": "#/components/responses/GatewayForbidden"
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
           }
         }
       }
@@ -18454,6 +18611,36 @@
           }
         }
       },
+      "auth_ClientErrorReportDTO": {
+        "type": "object",
+        "description": "前端错误上报请求",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "来源应用：portal / admin",
+            "example": "portal"
+          },
+          "level": {
+            "type": "string",
+            "description": "错误级别：error / warn / info，默认 error",
+            "example": "error"
+          },
+          "message": {
+            "type": "string",
+            "description": "错误信息，超过 500 字符截断",
+            "example": "Cannot read properties of undefined"
+          },
+          "stack": {
+            "type": "string",
+            "description": "错误堆栈，超过 4000 字符截断"
+          },
+          "url": {
+            "type": "string",
+            "description": "出错页面地址，超过 255 字符截断",
+            "example": "/course/detail"
+          }
+        }
+      },
       "auth_WxLoginFormDTO": {
         "type": "object",
         "properties": {
@@ -18666,6 +18853,285 @@
             "items": {
               "$ref": "#/components/schemas/auth_MenuOptionVO"
             }
+          }
+        }
+      },
+      "auth_ClientErrorLogQuery": {
+        "type": "object",
+        "description": "前端错误日志查询条件",
+        "properties": {
+          "pageNo": {
+            "type": "integer",
+            "format": "int32",
+            "description": "页码",
+            "example": 1,
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "每页大小",
+            "example": 5,
+            "minimum": 1
+          },
+          "isAsc": {
+            "type": "boolean",
+            "description": "是否升序",
+            "example": true
+          },
+          "sortBy": {
+            "type": "string",
+            "description": "排序字段",
+            "example": "id"
+          },
+          "app": {
+            "type": "string",
+            "description": "来源应用：portal / admin",
+            "example": "portal"
+          },
+          "level": {
+            "type": "string",
+            "description": "错误级别：error / warn / info",
+            "example": "error"
+          },
+          "startTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "开始时间（含）",
+            "example": "2026-01-01 00:00:00"
+          },
+          "endTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "结束时间（不含）",
+            "example": "2026-01-02 00:00:00"
+          }
+        }
+      },
+      "auth_ClientErrorLogVO": {
+        "type": "object",
+        "description": "前端错误日志",
+        "properties": {
+          "id": {
+            "description": "主键",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "app": {
+            "type": "string",
+            "description": "来源应用：portal / admin"
+          },
+          "level": {
+            "type": "string",
+            "description": "错误级别"
+          },
+          "message": {
+            "type": "string",
+            "description": "错误信息"
+          },
+          "stack": {
+            "type": "string",
+            "description": "错误堆栈"
+          },
+          "url": {
+            "type": "string",
+            "description": "出错页面地址"
+          },
+          "userId": {
+            "description": "登录用户ID",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "userAgent": {
+            "type": "string",
+            "description": "浏览器 User-Agent"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "上报时间"
+          }
+        }
+      },
+      "auth_PageDTOClientErrorLogVO": {
+        "type": "object",
+        "description": "分页结果",
+        "properties": {
+          "total": {
+            "description": "总条数",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "pages": {
+            "description": "总页码数",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "list": {
+            "type": "array",
+            "description": "当前页数据",
+            "items": {
+              "$ref": "#/components/schemas/auth_ClientErrorLogVO"
+            }
+          }
+        }
+      },
+      "auth_SecurityAuditLogQuery": {
+        "type": "object",
+        "description": "审计日志分页查询条件",
+        "properties": {
+          "pageNo": {
+            "type": "integer",
+            "format": "int32",
+            "description": "页码",
+            "example": 1,
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "每页大小",
+            "example": 5,
+            "minimum": 1
+          },
+          "isAsc": {
+            "type": "boolean",
+            "description": "是否升序",
+            "example": true
+          },
+          "sortBy": {
+            "type": "string",
+            "description": "排序字段",
+            "example": "id"
+          },
+          "event": {
+            "type": "string",
+            "description": "事件类型"
+          },
+          "startTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "开始时间（yyyy-MM-dd HH:mm:ss）"
+          },
+          "endTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "结束时间（yyyy-MM-dd HH:mm:ss）"
+          }
+        }
+      },
+      "auth_PageDTOSecurityAuditLogVO": {
+        "type": "object",
+        "description": "分页结果",
+        "properties": {
+          "total": {
+            "description": "总条数",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "pages": {
+            "description": "总页码数",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "list": {
+            "type": "array",
+            "description": "当前页数据",
+            "items": {
+              "$ref": "#/components/schemas/auth_SecurityAuditLogVO"
+            }
+          }
+        }
+      },
+      "auth_SecurityAuditLogVO": {
+        "type": "object",
+        "description": "审计日志",
+        "properties": {
+          "id": {
+            "description": "主键",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "event": {
+            "type": "string",
+            "description": "事件类型"
+          },
+          "account": {
+            "type": "string",
+            "description": "账号（脱敏）"
+          },
+          "detail": {
+            "type": "string",
+            "description": "事件详情（JSON，已脱敏）"
+          },
+          "ip": {
+            "type": "string",
+            "description": "客户端 IP"
+          },
+          "userAgent": {
+            "type": "string",
+            "description": "User-Agent"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "事件时间"
           }
         }
       },

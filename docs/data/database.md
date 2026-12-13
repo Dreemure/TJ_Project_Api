@@ -142,6 +142,7 @@ DrawDB 会提示六张表没有主键。四张 Seata `undo_log` 使用 `(xid, br
 | 现象 | 排查方向 |
 | :--- | :--- |
 | 服务起不来：`Failed to determine a suitable driver class` | 该服务的 Nacos 配置缺 `spring.datasource.url` |
+| `tj-auth` 启动报 Flyway `V2` 失败：`Unknown column 'code' in 'privilege'` | 旧数据卷是用旧版 `schema.sql` 初始化的（没有 `privilege.code` 列），V2 又假设 V1 已跑过。先备份，再补 `code` 列与种子、删除 `flyway_schema_history` 里 `version=2 AND success=0` 的行，重试启动；新环境直接用当前 `schema.sql` 初始化即可 |
 | 改了 `db/schema.sql` 但库里没变化 | 初始化脚本只在**空数据卷**时执行；要么手动补 DDL，要么 `down -v` 重来 |
 | ES 里按 `publishTime` 排序报 `Fielddata is disabled on text fields` | `course` 索引不是用 `init-course-index.ps1` 建的（被动态映射成了 `text`），删掉索引重跑该脚本 |
 | 课程改名了但 ES 没更新 | Canal / canal-adapter 是否在跑、binlog 是否开启（compose 里 MySQL 已配 `binlog ROW`） |

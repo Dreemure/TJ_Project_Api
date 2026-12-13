@@ -4,7 +4,7 @@
 > **最后核对**：2026-12-13
 > **适用**：`tj` 命名空间 Loki + Fluent Bit + Grafana 日志栈的清单、部署、LogQL 查询、告警与保留期配置；集群侧部署与写入尚未验证。
 
-实现状态：清单**已实现**，静态校验通过；本机 Fluent Bit 4.1 实测发现并已修复三处启动/解析问题（`Label_Keys`、`Timeout`、logback 正则），修复后进程可启动；集群部署、Loki 实际写入、Grafana 数据源与告警通道均**未验证**。详见「验证状态」。
+实现状态：清单**已实现**，静态校验通过；本机 Fluent Bit 4.1 实测发现并已修复三处启动/解析问题（`Label_Keys`、`Timeout`、logback 正则），修复后进程可启动；集群部署、Loki 实际写入、Grafana 数据源均**未验证**。告警规则能加载、能触发，但**送达未配置、未验证**（Alertmanager receiver 为空，Grafana contact point 为占位 URL）。详见「验证状态」与「告警送达」。
 
 ## 适用范围
 
@@ -61,7 +61,8 @@
 
 - Loki 实际写入、查询与 compactor 按 7 天删除；`filesystem` 存储在 kind PVC 上的表现。
 - Grafana 数据源连通、dashboard 渲染、provisioning 告警规则加载。
-- 告警 contact point 的 webhook 地址（当前为 `http://127.0.0.1:9093/...` 占位，Grafana Pod 内不可达）。
+- 告警 contact point 的 webhook 地址（当前为 `http://127.0.0.1:9093/...` 占位，Grafana Pod 内不可达）；
+  Alertmanager receiver 为空（无 email/webhook），**送达未配置、未验证**，见「告警送达（2026-12-13：未配置，占位）」。
 - kind 节点拉取 `grafana/loki:3.5`、`fluent/fluent-bit:4.1`、`grafana/grafana:12.2` 镜像；集群 `apply` 与 rollout。
 - 多行堆栈合并；`app` 标签依赖 `app.kubernetes.io/name` 的约定。
 
@@ -227,13 +228,37 @@ sum by (level) (count_over_time({namespace="tj"}[1h]))
 
 `alerts.yaml` 通过 Grafana 文件型 provisioning 加载（挂载到 `/etc/grafana/provisioning/alerting`），内容：
 
-- Contact point `tj-logging-webhook`：`type=webhook`，URL 为占位 `http://127.0.0.1:9093/tj-grafana-webhook`，请求方法 POST。占位地址在 Grafana Pod 内不可达，属于**待配置**项，需替换为公司告警网关、IM 机器人适配器或 Alertmanager 转发服务的真实地址。
+- Contact point `tj-logging-webhook`：`type=webhook`，URL 为占位 `http://127.0.0.1:9093/tj-grafana-webhook`，请求方法 POST。占位地址在 Grafana Pod 内不可达，属于**待配置**项，需替换为公司告警网关、IM 机器人适配器或 Alertmanager 转发服务的真实地址；**「送达」未验证**（见下「告警送达」）。
 - 通知策略：默认 receiver 为该 contact point，`group_wait=30s`，`group_interval=5m`，`repeat_interval=4h`。
 - 告警规则（uid `tj-logging-error-lines`）：
   - 查询 A：`sum(count_over_time({namespace="tj", level="ERROR"}[5m]))`，instant 查询，数据源 `loki`；
   - 条件 C：`A > 50`（阈值 reducer 取 Last）；
   - 持续 `for: 5m` 后进入 Firing；
   - 标签 `severity=warning`、`team=tj`；无数据状态 `NoData`，执行错误状态 `Error`。
+
+### 告警送达（2026-12-13：未配置，占位）
+
+**现状：未配置。** 规则能加载、能触发（YAML 静态校验通过；集群内加载与触发待部署后确认），但「送达」未验证、未配置：
+
+- **Grafana contact point 是占位 URL**：`tj-logging-webhook` 的 URL 为
+  `http://127.0.0.1:9093/tj-grafana-webhook`，Grafana Pod 内不可达，不是可用的通知通道。
+- **Alertmanager 的 receiver 未配置**：`k8s/infra/monitoring/alertmanager.yaml` 的 `receivers`
+  只有 `tj-default`，且是空 receiver（无 `webhook_configs`、无 `email_configs`）。Prometheus
+  （`prometheus.yml` 的 `alerting.alertmanagers`）与 Loki ruler（`loki.yaml` 的 `ruler.alertmanager_url`）
+  都已指向 `alertmanager.tj.svc.cluster.local:9093`，告警能进 Alertmanager 的 API/状态页，但**不外发**。
+- **边界**：规则加载（provisioning / `prometheus-rules.yaml`）与触发（Normal → Pending → Firing）
+  可验证；**「送达」未验证**——没有 email / webhook 接收端，无法确认有人收到。
+
+将来接入（只写位置和需要的凭据类别，具体值不进仓库）：
+
+| 侧 | 改哪个文件 | 填什么 |
+| --- | --- | --- |
+| Alertmanager | `k8s/infra/monitoring/alertmanager.yaml`（ConfigMap `alertmanager-config` 的 `alertmanager.yml`） | `receivers[]` 新增：`webhook_configs: [{ url: <告警网关地址>, send_resolved: true }]`，或 `email_configs: [{ to: <收件地址>, from: <发件地址>, smarthost: <SMTP 主机:端口>, auth_username: <账号>, auth_password_file: <挂载的密码文件路径> }]`；再把 `route.receiver` 指向它 |
+| Grafana | `k8s/infra/logging/alerts.yaml`（ConfigMap `grafana-alerting`） | `contactPoints[].receivers[].settings.url` 换成真实网关/IM 适配器地址；需要鉴权时加 `authorization` 或 `httpHeader`。Grafana 12.2 OSS 不支持 `type: alertmanager`，仍走 webhook |
+| 凭据 | 新建 Secret（名称接入时定） | webhook URL/鉴权 header、SMTP 账号与密码；`auth_password_file` 以文件挂载，或经 `secretKeyRef` 注入 env。**具体值不写进仓库** |
+
+改完 `kubectl apply -k k8s/infra/monitoring` / `-k k8s/infra/logging`，重启 `deployment/alertmanager`
+与 `deployment/grafana`。在真实接收端收到告警之前，一律用「占位」「未验证」，不要写「已配置」「已送达」。
 
 修改 webhook 或阈值后：
 
@@ -247,7 +272,8 @@ kubectl -n tj rollout restart deployment/grafana   # 确保 provisioning 文件�
 1. Grafana → **Alerting → Alert rules** 能看到 `TJ → tj-logging-errors`（provisioned 规则在 UI 中只读）。
 2. 在 Explore 执行 `sum(count_over_time({namespace="tj", level="ERROR"}[5m]))` 确认有数据。
 3. 临时把阈值改成极小值（例如 1）并重启，制造一条 ERROR 日志，观察规则从 Normal → Pending → Firing；测试后还原。
-4. 规则 Firing 后到 contact point 的目标服务确认收到 POST 请求。
+4. 规则 Firing 后到 contact point 的目标服务确认收到 POST 请求——**当前无法执行**：contact point 是
+   占位地址、Alertmanager receiver 为空，送达未配置、未验证（见「告警送达（2026-12-13：未配置，占位）」）。
 
 ## 保留期
 

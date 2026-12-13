@@ -210,7 +210,8 @@ relay **不保证 exactly-once**，重复发布的来源有两个：
 
 ### 4. 告警现状（2026-12-13）
 
-原「已知告警缺口」9 条已按 [`§6.4`](#64-运维项o集群内落地) 收敛，当前生效的告警：
+原「已知告警缺口」9 条已按 [`§6.4`](#64-运维项o集群内落地) 收敛，当前已加载、可触发的告警
+（「生效」只指规则加载与评估，**不代表能送达**，送达见本节末）：
 
 | 告警 | 规则 | 部署位置 |
 |:--|:--|:--|
@@ -226,6 +227,37 @@ relay **不保证 exactly-once**，重复发布的来源有两个：
 `k8s/infra/logging/`（Grafana、Loki、Fluent Bit）；Grafana 的 `prometheus`、`loki`、
 `mysql-tj` 三个数据源都已 provision。Grafana 的死信表直查规则不依赖 Prometheus 抓取，
 即使镜像没带 micrometer 也能在 Grafana 告警页看到「Error」状态暴露问题。
+
+#### 告警送达（2026-12-13：未配置，占位）
+
+规则能加载、能触发（规则随监控栈部署；集群内抓取与告警数字待新镜像滚动确认），但**「送达」未验证、未配置**——告警只落在
+Alertmanager 的 API/状态页和 Grafana 告警页，不会发出邮件或 webhook 请求：
+
+- **Alertmanager**：`k8s/infra/monitoring/alertmanager.yaml` 的 `receivers` 只有 `tj-default`，
+  且是**空 receiver**（无 `webhook_configs`、无 `email_configs`）。Prometheus 的
+  `alerting.alertmanagers` 已指向 `alertmanager.tj.svc.cluster.local:9093`，告警能送到
+  Alertmanager 并在 `:9093` API 查看，但不会外发。
+- **Grafana contact point**：`k8s/infra/logging/alerts.yaml` 的
+  `contactPoints[].receivers[].settings.url` 是占位 `http://127.0.0.1:9093/tj-grafana-webhook`，
+  Grafana Pod 内不可达，属于**占位 URL**，不是可用的通知通道。
+- 结论：**receiver 未配置（无 email / webhook）；规则加载与触发可验证，「送达」未验证。**
+
+将来接入（只登记位置和需要哪类凭据，具体值不进仓库）：
+
+1. **Alertmanager**：在 `k8s/infra/monitoring/alertmanager.yaml` 的 `receivers`（ConfigMap
+   `alertmanager-config` 的 `alertmanager.yml`）新增 receiver，二选一：
+   - `webhook_configs: [{ url: <告警网关地址>, send_resolved: true }]`；
+   - `email_configs: [{ to: <收件地址>, from: <发件地址>, smarthost: <SMTP 地址:端口>,
+     auth_username: <账号>, auth_password_file: <挂载的密码文件路径> }]`。
+   新增后把 `route.receiver` 指向它，`kubectl apply -k k8s/infra/monitoring` 并重启
+   `deployment/alertmanager`。
+2. **Grafana**：改 `k8s/infra/logging/alerts.yaml`（ConfigMap `grafana-alerting`）里
+   `contactPoints[].receivers[].settings.url`，换成真实告警网关/IM 机器人适配器地址；需要鉴权时
+   加 `authorization` 或 `httpHeader`。Grafana 12.2 OSS 不支持 `type: alertmanager`，仍走 webhook；
+   改完 `kubectl apply -k k8s/infra/logging` 并重启 `deployment/grafana`。
+3. **凭据**：新建 Secret（名称接入时定），存放 webhook URL/鉴权 header 或 SMTP 账号密码
+   （`auth_password_file` 以文件挂载，或经 `secretKeyRef` 注入 env）；**具体值由运维填写，不提交**。
+   送达验证前，文档统一用「占位」「未验证」，不要写「已配置」「已送达」。
 
 ### 5. 指标与数据源
 
@@ -257,10 +289,12 @@ P2 只做 H / F / N / O；L 不动。
 | H1 | `order.refund` 仍是直发，未走 outbox | `RefundApplyServiceImpl.java:547`、`:565` 在退款状态落库后调 `sendRefundSuccessEvent`；发送失败无补偿，只有重复回调才偶发重投（`:546` 注释） | 退款成功但 learning 未退课、子订单未更新，事件丢 |
 | H2 | 死信与积压没有可用告警 | `alerts.yaml:107` 的 `prometheus` uid 是占位；`OutboxRelay` 积压只 `log.error`（每 5s 刷屏）；Loki ruler 未配置 | 死信/relay 停摆无人知道 |
 | H3 | 死信无「已处理」标记、无归档 | `outbox_dead_letter` 只有 `status=2`；表无清理策略 | 人工处理后无法与未处理区分，表无限增长 |
+| H4 | 告警**送达**未配置，只有占位 | `k8s/infra/monitoring/alertmanager.yaml:23-25` 的 receiver 为空（无 email/webhook）；`k8s/infra/logging/alerts.yaml:25` 的 webhook 是 `127.0.0.1:9093` 占位 URL | 规则能加载、能触发，但不外发，非工作时间死信/积压仍无人被通知 |
 
 状态（2026-12-13）：**H1** 已修复（`order.refund` 转 outbox，trade 29 个测试绿，待提交）；
-**H2** 已落地（§4 的告警与监控栈，四个 outbox 服务的抓取目标随新镜像滚动确认）；
-**H3** 已落地（`resolved_at`/`resolved_note` + 归档 CronJob，四库增量迁移 V3/V4）。
+**H2** 已落地（§4 的告警与监控栈，四个 outbox 服务的抓取目标随新镜像滚动确认；**送达仍未配置**）；
+**H3** 已落地（`resolved_at`/`resolved_note` + 归档 CronJob，四库增量迁移 V3/V4）；
+**H4** 未配置（占位）：无 email/webhook，规则能加载/触发，「送达」未验证，见 §4「告警送达」。
 
 ### 6.2 功能缺口（F）
 
@@ -290,4 +324,5 @@ P2 只做 H / F / N / O；L 不动。
 1. **H1**（退款事件转 outbox）→ 2. **H2 + O1–O4**（集群内监控/告警闭环）→ 3. **H3 + O5/O6**（死信治理与指标）→ 4. **N1**（清噪音）→ **F1** 按业务需要再排。
 
 **进度（2026-12-13）**：H1、H3、O2、O3、O4、O5、O6、N1 已完成；H2/O1 已部署，待四个服务
-新镜像滚动后确认抓取与告警数字；剩余 F1（按业务需要再补消费者）。
+新镜像滚动后确认抓取与告警数字；**H4（告警送达）未配置，只有占位，见 §4「告警送达」与 §6.1**；
+剩余 F1（按业务需要再补消费者）。
