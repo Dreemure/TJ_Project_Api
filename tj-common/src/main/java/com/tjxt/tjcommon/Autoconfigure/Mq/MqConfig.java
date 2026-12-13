@@ -1,6 +1,7 @@
 package com.tjxt.tjcommon.Autoconfigure.Mq;
 
 import com.tjxt.tjcommon.Utils.RequestIdUtil;
+import com.tjxt.tjcommon.Utils.TraceContext;
 import org.jspecify.annotations.NonNull; //非空注解，用来告诉编译器这个参数不应该为 null
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier; // 当容器里有多个同类型 Bean 时，用 @Qualifier("beanName") 指定要注入哪一个
@@ -18,6 +19,7 @@ import org.springframework.messaging.support.ChannelInterceptor; // 通道拦截
 import java.util.concurrent.Executor;
 
 import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
+import static com.tjxt.tjcommon.Constants.Constant.TRACE_ID;
 
 /**
  * Spring Cloud Stream 消息公共配置。
@@ -52,14 +54,18 @@ public class MqConfig {
                     requestId = RequestIdUtil.generate();
                 }
                 RequestIdUtil.mark(requestId);
+                // 链路追踪头同样落到 MDC：合法则沿用，缺失时退回本次 requestId，消费日志才能关联到上游
+                Object traceHeader = message.getHeaders().get(TRACE_ID);
+                String traceId = (traceHeader == null) ? null : traceHeader.toString();
+                TraceContext.set(TraceContext.isValid(traceId) ? traceId : requestId);
                 // 消息本身不变，仅做 MDC 设置
                 return message;
             }
 
             /**
-             * 同步分派结束后清理本次消费的 requestId。
+             * 同步分派结束后清理本次消费的 requestId / traceId。
              * <p>正常返回和抛异常时都会执行，避免复用的线程把旧编号带到后续日志。
-             * 只移除 requestId，保留 MDC 中的其他字段。
+             * 只移除这两个 key，保留 MDC 中的其他字段。
              */
             @Override
             public void afterSendCompletion(
@@ -68,6 +74,7 @@ public class MqConfig {
                     boolean sent,
                     @Nullable Exception exception) {
                 RequestIdUtil.clear();
+                TraceContext.clear();
             }
         };
     }

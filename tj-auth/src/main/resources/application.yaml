@@ -1,4 +1,9 @@
 spring:
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
+    locations: classpath:db/migration
   application:
     name: auth-service
 
@@ -128,9 +133,10 @@ tj:
       access-token-url: ${TJ_WX_ACCESS_TOKEN_URL:https://api.weixin.qq.com/cgi-bin/token}
       phone-number-url: ${TJ_WX_PHONE_NUMBER_URL:https://api.weixin.qq.com/wxa/business/getuserphonenumber}
 
-# Actuator：只暴露探针需要的端点（health/info），其余一律不开放
+# Actuator：探针端点 + 指标端点。有 Nacos 时以 shared-spring.yaml 为准（同值），
+# 这里保持一致，避免本地不接 Nacos 时 /actuator/prometheus 直接 404。
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics,prometheus

@@ -5,7 +5,8 @@ logging:
     org.springframework.cloud: info
     com.baomidou.mybatisplus: info
   pattern:
-    console: '%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{requestId}] %-5level %logger{36} - %msg%n'
+    # [requestId] 为历史链路ID，[traceId] 为 X-Request-Id 链路ID；过渡期两者同值，MQ/outbox 迁完后可去掉 requestId
+    console: '%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{requestId}] [%X{traceId}] %-5level %logger{36} - %msg%n'
   file:
     name: logs/${spring.application.name}.log
     max-size: 100MB

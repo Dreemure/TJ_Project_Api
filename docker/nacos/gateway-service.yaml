@@ -2,6 +2,15 @@ server:
   port: 10010
   shutdown: graceful
 
+# Actuator：shared-spring.yaml 已开 metrics / prometheus（供 Prometheus 抓取业务服务），
+# 网关对外只留探针端点 —— 网关 /actuator/** 在免认证白名单里，指标不能跟着挂到公网端口上。
+# 注意：Spring Boot 的 include 列表不做跨来源合并，这里整体覆盖共享配置。
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
 spring:
   cloud:
     loadbalancer:
@@ -360,3 +369,6 @@ tj:
       stream-key: ${TJ_AUDIT_REDIS_STREAM_KEY:audit:events}
       max-len: ${TJ_AUDIT_REDIS_MAX_LEN:10000}
       trim-every: ${TJ_AUDIT_REDIS_TRIM_EVERY:100}
+  # DPoP 请求时间戳允许偏差（秒）；设备时钟漂移是最常见的误拒原因
+  sign:
+    timestamp-window-seconds: 300

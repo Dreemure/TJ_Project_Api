@@ -88,6 +88,13 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- /actuator/prometheus 最小闭环：只需这一个 registry，不是 starter，也不新增其他依赖。
+             版本由 spring-boot-dependencies 管理；PrometheusMetricsExportAutoConfiguration
+             已随 actuator 的 micrometer 自动配置一同引入，加上它即自动装配抓取端点。 -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.baizhukui</groupId>
             <artifactId>knife4j-openapi3-boot4-spring-boot-starter</artifactId> <!-- 社区增强分支，业务接口文档用于每个服务 -->

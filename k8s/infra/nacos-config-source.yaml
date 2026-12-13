@@ -108,6 +108,11 @@ data:
           # 轮换过渡期：上一把公钥，旧令牌仍可验签（完成轮换后删除）
           # 演练、验证与收尾见 docs/key-rotation.md；新密钥对用 scripts/rotate-jwt-keys.ps1 生成
           # previous-public-key-path: ${TJ_AUTH_JWT_PREVIOUS_PUBLIC_KEY:}
+        # DPoP（RFC 9449）令牌绑定：登录/刷新必须携带 DPoP proof，签发带 cnf.jkt 的令牌
+        dpop:
+          required: ${TJ_AUTH_DPOP_REQUIRED:true}
+          # proof 的 iat 允许偏移（秒），同时作为 jti 防重放占位的 TTL
+          window-seconds: ${TJ_AUTH_DPOP_WINDOW_SECONDS:300}
         # 刷新端点限流：按 IP 与 refresh Cookie 双维度固定窗口计数（Redis）
         refresh-limit:
           enabled: ${TJ_AUTH_REFRESH_LIMIT_ENABLED:true}
@@ -141,7 +146,9 @@ data:
           - /v2/key/sha3/hash
           - /v3/api-docs/**
           - /doc.html
+          - /webjars/**
           - /swagger-ui/**
+          - /swagger-resources/**
           - /favicon.ico
           - /actuator/**
 
@@ -174,6 +181,15 @@ data:
           block-timeout-ms: ${TJ_AUDIT_REDIS_BLOCK_TIMEOUT_MS:200}
           poll-interval-ms: ${TJ_AUDIT_REDIS_POLL_INTERVAL_MS:1000}
           pending-idle-seconds: ${TJ_AUDIT_REDIS_PENDING_IDLE_SECONDS:120}
+      # ==================== 微信小程序 ====================
+      # appid / app-secret 只从环境变量注入；未配置时微信登录会返回明确错误，而不是空 appid 调微信
+      wx:
+        miniapp:
+          appid: ${TJ_WX_APPID:}
+          app-secret: ${TJ_WX_SECRET:}
+          code2-session-url: ${TJ_WX_CODE2SESSION_URL:https://api.weixin.qq.com/sns/jscode2session}
+          access-token-url: ${TJ_WX_ACCESS_TOKEN_URL:https://api.weixin.qq.com/cgi-bin/token}
+          phone-number-url: ${TJ_WX_PHONE_NUMBER_URL:https://api.weixin.qq.com/wxa/business/getuserphonenumber}
       swagger:
         package-path: com.tjxt.tjauth # 本服务 Controller 所在包（文档按包分组扫描）
 
@@ -449,6 +465,15 @@ data:
     server:
       port: 10010
       shutdown: graceful
+
+    # Actuator：shared-spring.yaml 已开 metrics / prometheus（供 Prometheus 抓取业务服务），
+    # 网关对外只留探针端点 —— 网关 /actuator/** 在免认证白名单里，指标不能跟着挂到公网端口上。
+    # 注意：Spring Boot 的 include 列表不做跨来源合并，这里整体覆盖共享配置。
+    management:
+      endpoints:
+        web:
+          exposure:
+            include: health,info
 
     spring:
       cloud:
@@ -860,6 +885,9 @@ data:
           stream-key: ${TJ_AUDIT_REDIS_STREAM_KEY:audit:events}
           max-len: ${TJ_AUDIT_REDIS_MAX_LEN:10000}
           trim-every: ${TJ_AUDIT_REDIS_TRIM_EVERY:100}
+      # DPoP 请求时间戳允许偏差（秒）；设备时钟漂移是最常见的误拒原因
+      sign:
+        timestamp-window-seconds: 300
   import-nacos.ps1: |
     param(
         [string]$Server = "http://127.0.0.1:8848",
@@ -1637,7 +1665,8 @@ data:
         org.springframework.cloud: info
         com.baomidou.mybatisplus: info
       pattern:
-        console: '%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{requestId}] %-5level %logger{36} - %msg%n'
+        # [requestId] 为历史链路ID，[traceId] 为 X-Request-Id 链路ID；过渡期两者同值，MQ/outbox 迁完后可去掉 requestId
+        console: '%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{requestId}] [%X{traceId}] %-5level %logger{36} - %msg%n'
       file:
         name: logs/${spring.application.name}.log
         max-size: 100MB
@@ -1827,6 +1856,17 @@ data:
     # Knife4j 增强 UI（/doc.html）；auth-service.yaml 中显式关闭，只保留 /v3/api-docs 供网关聚合
     knife4j:
       enable: true
+
+    # 指标端点（/metrics 最小闭环）：只多开 metrics / prometheus，health、info 保持原状。
+    # 业务服务的端口只在集群内可达；网关是公网入口，所以在 gateway-service.yaml 里把暴露面收回到 health,info。
+    management:
+      endpoints:
+        web:
+          exposure:
+            include: health,info,metrics,prometheus
+      metrics:
+        tags:
+          application: ${spring.application.name}
   trade-service.yaml: |
     server:
       port: 10020

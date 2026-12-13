@@ -1,0 +1,25 @@
+{
+  "$comment": "配置漂移白名单：声明本地 dev 专属、本来就不该出现在 Nacos 的 tj.* 键。service 可用 *；key 支持 * 通配（如 tj.auth.jwt.*）。每条必须写 reason。",
+  "entries": [
+    {
+      "service": "auth-service",
+      "key": "tj.auth.jwt.private-key-path",
+      "reason": "application-local.yaml：local profile 指向 classpath 测试密钥；部署用 file:/app/keys 或环境变量"
+    },
+    {
+      "service": "auth-service",
+      "key": "tj.auth.jwt.public-key-path",
+      "reason": "application-local.yaml：local profile 指向 classpath 测试公钥；部署用 file:/app/keys 或环境变量"
+    },
+    {
+      "service": "auth-service",
+      "key": "tj.auth.jwt.allow-default-key",
+      "reason": "application-local.yaml：仅 local profile 允许内置默认密钥，生产必须为 false"
+    },
+    {
+      "service": "aigc-service",
+      "key": "tj.ai.*",
+      "reason": "2026-12-13 决定：AI 模型/端点/额度保持模块本地兜底，不进 Nacos（避免把运行期取值暴露成配置运维面）"
+    }
+  ]
+}

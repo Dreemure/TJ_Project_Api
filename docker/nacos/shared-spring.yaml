@@ -108,3 +108,14 @@ tj:
 # Knife4j 增强 UI（/doc.html）；auth-service.yaml 中显式关闭，只保留 /v3/api-docs 供网关聚合
 knife4j:
   enable: true
+
+# 指标端点（/metrics 最小闭环）：只多开 metrics / prometheus，health、info 保持原状。
+# 业务服务的端口只在集群内可达；网关是公网入口，所以在 gateway-service.yaml 里把暴露面收回到 health,info。
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}

@@ -5,6 +5,7 @@ import com.tjxt.tjcommon.Autoconfigure.Mvc.Advice.CommonExceptionAdvice;
 import com.tjxt.tjcommon.Autoconfigure.Mvc.Advice.WrapperResponseBodyAdvice;
 import com.tjxt.tjcommon.Autoconfigure.Mvc.Converter.WrapperResponseMessageConverter;
 import com.tjxt.tjcommon.Filters.RequestIdFilter;
+import com.tjxt.tjcommon.Filters.TraceContextFilter;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingClass;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -17,7 +18,7 @@ import jakarta.servlet.Filter;
 
 /**
  * Spring MVC 公共配置
- * 职责：注册全局异常处理器、请求ID过滤器、响应包装转换器（基于Fastjson2）、响应体增强建议。 Fastjson2 作为消息转换器
+ * 职责：注册全局异常处理器、请求ID/链路追踪过滤器、响应包装转换器（基于Fastjson2）、响应体增强建议。 Fastjson2 作为消息转换器
  */
 @ConditionalOnClass({CommonExceptionAdvice.class, Filter.class})
 @Configuration
@@ -33,6 +34,20 @@ public class MvcConfig implements WebMvcConfigurer {
     }
 
     /**
+     * 链路追踪过滤器（最先执行，保证后续过滤器和业务代码的日志都带 traceId）。
+     * @return 过滤器registrationbean
+     */
+    @Bean
+    public FilterRegistrationBean<TraceContextFilter> traceContextFilter() {
+        FilterRegistrationBean<TraceContextFilter> bean = new FilterRegistrationBean<>();
+        bean.setFilter(new TraceContextFilter());
+        bean.setName("traceContextFilter");
+        bean.addUrlPatterns("/*");
+        bean.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        return bean;
+    }
+
+    /**
      * 请求ID过滤器（使用 FilterRegistrationBean 控制顺序，避免与 @WebFilter 重复注册）。
      * 注意：请确保 RequestIdFilter 类上不再标注 @WebFilter 和 @Order。
      * @return 过滤器registrationbean
@@ -43,7 +58,7 @@ public class MvcConfig implements WebMvcConfigurer {
         bean.setFilter(new RequestIdFilter());
         bean.setName("requestIdFilter");
         bean.addUrlPatterns("/*");
-        bean.setOrder(Ordered.HIGHEST_PRECEDENCE);   // 最高优先级，保证最先执行
+        bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);   // 紧跟在 traceContextFilter 之后
         return bean;
     }
 

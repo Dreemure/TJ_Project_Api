@@ -3,7 +3,7 @@ package com.tjxt.tjcommon.Constants;
 /**
  * 项目公共常量接口。
  * 职责：集中管理全局常量定义，涵盖请求头、数据字段名、逻辑标志及特殊标识。
- * 内容分类：链路追踪头（REQUEST_ID_HEADER）、服务来源标识（GATEWAY_ORIGIN_NAME）、
+ * 内容分类：链路追踪头（REQUEST_ID_HEADER / TRACE_ID_HEADER / TRACE_ID）、服务来源标识（GATEWAY_ORIGIN_NAME）、
  *           数据库字段名（CREATER/UPDATER等）、软删除标志（DATA_DELETE）、
  *           响应处理标记（BODY_PROCESSED_MARK_HEADER）。
  * 使用：静态导入常量（import static ...Constant.*），避免硬编码字符串。
@@ -15,6 +15,11 @@ public interface Constant {
 
     String REQUEST_ID_HEADER = "requestId";
     String REQUEST_FROM_HEADER = "x-request-from";
+
+    /** 链路追踪请求头：入口读取（合法才沿用）、响应回写，网关向下游透传 */
+    String TRACE_ID_HEADER = "X-Request-Id";
+    /** 链路追踪ID 的 MDC key（对应 logback pattern 的 %X{traceId}），同时用作 MQ 消息头名 */
+    String TRACE_ID = "traceId";
 
     String GATEWAY_ORIGIN_NAME = "gateway";
     String FEIGN_ORIGIN_NAME = "feign";

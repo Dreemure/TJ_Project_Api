@@ -81,6 +81,12 @@ jobs:
       - name: Check Nacos config is generated from source
         run: node scripts/generate-nacos-configmap.mjs --check
 
+      # application.yaml 的本地兜底值与 Nacos 下发的运行时值容易各改各的。
+      # 目前还有已知漂移（见 docs/configuration.md），所以先只报告、不阻断；
+      # 修完后把 --strict 加上即可让 CI 卡漂移。
+      - name: Check config drift (local application.yaml vs Nacos)
+        run: node scripts/check-config-drift.mjs
+
       - name: Render Kubernetes manifests
         run: |
           kubectl kustomize k8s > /dev/null

@@ -175,7 +175,41 @@ kubectl wait job -n tj tj-nacos-config-init --for=condition=complete --timeout=1
 
 ---
 
-## 7. 排查手册
+## 7. 本地默认值 vs Nacos：漂移检查
+
+`docker/nacos/` 是运行时配置的唯一来源；各服务 `application.yaml` 的 `tj.*` 只是兜底。
+两边各改各的，就会出现「本地改了、线上还是旧值」。`scripts/check-config-drift.mjs`
+把每个服务的 `tj.*` 与 `docker/nacos/<spring.application.name>.yaml` 按点号键对比：
+
+- **仅本地**：只在 `application.yaml`（含 `application-local.yaml` 覆盖）里有；
+- **仅 Nacos**：只在 Nacos 里有——生产独有配置（如 `tj.pay.*`、`tj.ali.*`、
+  `tj.auth.headers`、各服务的文档扫描包），**不算失败**；
+- **值不同**：两边都有但值不同。
+
+```powershell
+node scripts/check-config-drift.mjs            # 报告模式，CI 当前用这个
+node scripts/check-config-drift.mjs --strict   # 有未白名单的「仅本地/值不同」则退出 1
+node scripts/check-config-drift.mjs --whitelist scripts/config-drift-whitelist.json
+```
+
+白名单 `scripts/config-drift-whitelist.json` 用来声明本地 dev 专属键（例如
+`application-local.yaml` 里的 classpath 测试密钥），每条必须写 `reason`。
+`application-local.yaml` 的值会覆盖同名键后参与比较，所以其中的 dev 键要在白名单登记。
+`server.port`、`spring.datasource.*` 这类每个环境本就不同的配置不在比较范围内。
+
+### 已知漂移（当前不阻断）
+
+| 服务 | 键 | 说明 |
+| :--- | :--- | :--- |
+| `aigc-service` | `tj.ai.*`（20 个） | **2026-12-13 决定保持本地**：AI 模型/端点/额度只在模块 `application.yaml` 兜底，不进 Nacos；已加入 `scripts/config-drift-whitelist.json`，`--strict` 不再报。新增 AI 配置继续留在模块内。 |
+| `auth-service` | `tj.auth.jwt.private-key-path` / `public-key-path` / `allow-default-key` | `application-local.yaml` 的 local profile 覆盖，已在白名单声明；部署仍按 Nacos 的 `file:/app/keys` 或环境变量。 |
+
+CI 在「Check Nacos config is generated from source」之后运行报告模式；
+漂移清零后把 `ci.yaml` 里那一步改成 `--strict` 即可开始卡住。
+
+---
+
+## 8. 排查手册
 
 | 现象 | 排查方向 |
 | :--- | :--- |
