@@ -531,3 +531,28 @@ Dockerfile 描述镜像构建步骤，Compose 集中声明镜像、构建上下�
 回滚前确认旧代码仍能读写新结构。点赞版本回退可能恢复跨类型误判或让计数降级为 0；不要删除新增表列来配合应用回滚。
 
 部署后检查点赞、交卷和消息列表，并核对服务日志。此顺序只覆盖上述变更，不能套用到删除字段、改变字段含义或订单状态机变更。
+
+## 9. 学习范围与生产差距（不计划补齐）
+
+本仓库是学习项目，K8s 部分的目标是「能把一套微服务栈部署起来、出问题能定位」，不是生产级运维。下面的边界是刻意取舍，后续不再补充。
+
+### 已覆盖
+
+- 工作负载：Deployment、StatefulSet、Job、initContainer、滚动更新与探针
+- 配置与密钥：ConfigMap、Secret（env / envFrom / secretKeyRef / 文件挂载）
+- 网络与入口：Service、Ingress、基础 NetworkPolicy（仅 2 条，未做精细隔离演练）
+- 存储：emptyDir、PVC
+- 排障：`kubectl logs/describe/exec/port-forward`、CrashLoop、ConfigMap 压平、镜像缺失等真实故障
+- 可观测：Prometheus 抓取、Alertmanager、Grafana、Loki + Fluent Bit
+- 工程化：kind、镜像构建与导入、kustomize 分环境、监控相关 RBAC
+
+### 未覆盖（生产方向，不补）
+
+- 弹性与多副本：HPA、PDB、Pod 反亲和、QoS 分层（当前基本单副本）
+- 网络：CNI、CoreDNS 定制、NetworkPolicy 精细隔离、服务网格
+- 发布：GitOps（Argo CD / Flux）、Helm、金丝雀 / 蓝绿
+- 安全：Pod Security、securityContext 加固、Secret 静态加密、准入 webhook
+- 存储运维：备份恢复、PVC 扩容、StorageClass 选型
+- 集群本身：多节点调度、taint / toleration、节点亲和、kubelet / etcd 运维
+
+需要生产部署时，按上表逐项评估，不要直接把这个单节点清单当模板。
