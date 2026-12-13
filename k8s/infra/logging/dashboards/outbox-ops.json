@@ -1,0 +1,275 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "outbox 积压与死信。指标名取自 tj-common OutboxRelay：outbox.pending.due / outbox.deadletter。数据源 uid mysql-tj 与 prometheus 是占位，本栈当前只 provision 了 Loki，见顶部说明面板。",
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "code": { "language": "markdown", "showLineNumbers": false, "showMiniMap": false },
+        "content": "**指标名（读自 `tj-common` 的 `OutboxRelay`，不是猜的）**\n\n- `outbox.pending.due`（Gauge，已到期待发布条数）→ Prometheus 导出名 `outbox_pending_due`\n- `outbox.deadletter`（Counter，转入死信的事件数）→ Prometheus 导出名 `outbox_deadletter_total`\n\n**数据源是占位，本目录未部署**\n\n- `mysql-tj`（四个业务库的 MySQL 只读账号）和 `prometheus`（抓取各服务 `/actuator/prometheus`）都不在 `k8s/infra/logging` 里。\n- 补上这两个数据源之前，依赖它们的面板会显示 `Datasource not found` / `No data`，属于预期，不是面板写错。\n- 只有「死信日志」面板用现有 Loki，今天就能看。\n\n**表分布**：`outbox_event`、`outbox_dead_letter` 只建在 `tj_pay`、`tj_trade`、`tj_promotion`、`tj_user` 四个库。",
+        "mode": "markdown"
+      },
+      "title": "读数口径与占位数据源",
+      "type": "text"
+    },
+    {
+      "datasource": { "type": "mysql", "uid": "mysql-tj" },
+      "description": "四库合计，按 status 分组：0 待发、1 已发布、2 死信。SQL 用 UNION ALL 跨库读取，需要 Grafana 的 MySQL 数据源账号对四个库有 SELECT 权限。status=1 没有归档任务，行数会一直增长，看趋势时别把它当成业务量。",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": { "type": "auto" },
+            "inspect": false
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": { "index": 0, "text": "0 待发" },
+                "1": { "index": 1, "text": "1 已发布" },
+                "2": { "index": 2, "text": "2 死信" }
+              }
+            }
+          ],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }] }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "status" },
+            "properties": [{ "id": "custom.width", "value": 110 }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "total" },
+            "properties": [{ "id": "custom.width", "value": 100 }]
+          }
+        ]
+      },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 4 },
+      "id": 2,
+      "options": {
+        "cellHeight": "sm",
+        "footer": { "countRows": false, "fields": "", "reducer": ["sum"], "show": false },
+        "showHeader": true,
+        "sortBy": [{ "desc": false, "displayName": "status" }]
+      },
+      "targets": [
+        {
+          "datasource": { "type": "mysql", "uid": "mysql-tj" },
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT s.status AS `status`,\n       SUM(CASE WHEN s.db = 'tj_pay' THEN s.cnt ELSE 0 END) AS `tj_pay`,\n       SUM(CASE WHEN s.db = 'tj_trade' THEN s.cnt ELSE 0 END) AS `tj_trade`,\n       SUM(CASE WHEN s.db = 'tj_promotion' THEN s.cnt ELSE 0 END) AS `tj_promotion`,\n       SUM(CASE WHEN s.db = 'tj_user' THEN s.cnt ELSE 0 END) AS `tj_user`,\n       SUM(s.cnt) AS `total`\nFROM (\n    SELECT 'tj_pay' AS db, status, COUNT(*) AS cnt FROM tj_pay.outbox_event GROUP BY status\n    UNION ALL SELECT 'tj_trade', status, COUNT(*) FROM tj_trade.outbox_event GROUP BY status\n    UNION ALL SELECT 'tj_promotion', status, COUNT(*) FROM tj_promotion.outbox_event GROUP BY status\n    UNION ALL SELECT 'tj_user', status, COUNT(*) FROM tj_user.outbox_event GROUP BY status\n) s\nGROUP BY s.status\nORDER BY s.status",
+          "refId": "A"
+        }
+      ],
+      "title": "outbox_event 按 status（四库合计）",
+      "type": "table"
+    },
+    {
+      "datasource": { "type": "mysql", "uid": "mysql-tj" },
+      "description": "四库 outbox_dead_letter 里 failed_at 在近 24 小时的行数。阈值：≥1 黄（已有事件重试耗尽），≥10 红（大概率是 MQ 或下游持续故障）。",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "displayName": "近 24h 死信",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 1 },
+              { "color": "red", "value": 10 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 9, "w": 6, "x": 12, "y": 4 },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "mysql", "uid": "mysql-tj" },
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "SELECT SUM(d.cnt) AS `dead_last_24h`\nFROM (\n    SELECT COUNT(*) AS cnt FROM tj_pay.outbox_dead_letter WHERE failed_at >= NOW() - INTERVAL 24 HOUR\n    UNION ALL SELECT COUNT(*) FROM tj_trade.outbox_dead_letter WHERE failed_at >= NOW() - INTERVAL 24 HOUR\n    UNION ALL SELECT COUNT(*) FROM tj_promotion.outbox_dead_letter WHERE failed_at >= NOW() - INTERVAL 24 HOUR\n    UNION ALL SELECT COUNT(*) FROM tj_user.outbox_dead_letter WHERE failed_at >= NOW() - INTERVAL 24 HOUR\n) d",
+          "refId": "A"
+        }
+      ],
+      "title": "outbox_dead_letter 近 24h 新增",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "sum by (application) (outbox_pending_due)：每个服务实例上报的「status=0 且 next_attempt_at <= NOW()」条数。阈值 500 来自 OutboxRelay.BACKLOG_ALERT_THRESHOLD（同一阈值代码里只打 error 日志，没有告警）；退避等待中的事件不计入，所以这里为 0 不代表没有待发。",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 200 },
+              { "color": "red", "value": 500 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 9, "w": 6, "x": 18, "y": 4 },
+      "id": 4,
+      "options": {
+        "displayMode": "gradient",
+        "minVizHeight": 75,
+        "minVizWidth": 75,
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true,
+        "sizing": "auto"
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "sum by (application) (outbox_pending_due)",
+          "instant": true,
+          "legendFormat": "{{application}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "relay 积压（到期待发，gauge）",
+      "type": "gauge"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "sum(increase(outbox_deadletter_total[5m]))：与 alerts.yaml 的 tj-outbox-deadletter 规则同源，用来对照告警是否该响。counter 在进程重启后归零，increase() 会按重置处理。",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
+            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "scaleDistribution": { "type": "linear" },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": { "group": "A", "mode": "none" },
+            "thresholdsStyle": { "mode": "dashed" }
+          },
+          "mappings": [],
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 13 },
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": ["lastNotNull", "max"],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "sum(increase(outbox_deadletter_total[5m]))",
+          "legendFormat": "近 5 分钟新增死信",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "死信计数增长（5 分钟窗口）",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "loki" },
+      "description": "唯一用现有数据源的面板：outbox 转入死信时 OutboxRelay 打的 error 行（含 id、event_type、attempts、原因）。没有 Prometheus 也能先从日志确认死信发生了、发生在哪个服务。",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 13 },
+      "id": 6,
+      "options": {
+        "dedupStrategy": "none",
+        "detailsMode": "inline",
+        "enableLogDetails": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "loki" },
+          "editorMode": "code",
+          "expr": "{namespace=\"tj\"} |= \"outbox 事件进入死信\"",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "title": "死信日志（Loki）",
+      "type": "logs"
+    }
+  ],
+  "refresh": "1m",
+  "schemaVersion": 39,
+  "tags": ["tj", "outbox", "mysql", "prometheus", "loki"],
+  "templating": { "list": [] },
+  "time": { "from": "now-24h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "TJ 运维 | outbox 积压与死信",
+  "uid": "tj-outbox-ops",
+  "version": 1,
+  "weekStart": ""
+}

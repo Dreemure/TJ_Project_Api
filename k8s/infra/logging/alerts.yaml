@@ -80,3 +80,64 @@ data:
               severity: warning
               team: tj
             isPaused: false
+
+    # ---------------------------------------------------------------------
+    # outbox 死信告警。
+    # 指标来源：tj-common 已引入 micrometer-registry-prometheus，管理端点暴露
+    # prometheus（docker/nacos/shared-spring.yaml），计数器 outbox.deadletter 的
+    # Prometheus 导出名为 outbox_deadletter_total；服务存在 application 标签。
+    # datasourceUid: prometheus 是占位——k8s/infra/logging 目前只有 Loki 数据源，
+    # 没有 Prometheus 与抓取配置。接入 Prometheus 前本规则会停在 Error 状态。
+    # 通知沿用上面的 tj-logging-webhook（占位 URL 127.0.0.1:9093），接入真实
+    # 通道时改 contactPoints[].settings.url 并重启 Grafana。
+    # ---------------------------------------------------------------------
+      - orgId: 1
+        name: tj-outbox
+        folder: TJ
+        interval: 1m
+        rules:
+          - uid: tj-outbox-deadletter
+            title: "tj outbox 死信：5 分钟内有事件重试耗尽"
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 600
+                  to: 0
+                datasourceUid: prometheus
+                model:
+                  refId: A
+                  editorMode: code
+                  expr: sum(increase(outbox_deadletter_total[5m]))
+                  instant: true
+                  range: false
+                  intervalMs: 1000
+                  maxDataPoints: 43200
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  refId: C
+                  type: threshold
+                  expression: A
+                  conditions:
+                    - evaluator:
+                        type: gt
+                        params: [0]
+                      operator:
+                        type: and
+                      query:
+                        params: [A]
+                      reducer:
+                        type: last
+            noDataState: NoData
+            execErrState: Error
+            # 阈值：近 5 分钟死信增量 > 0 即告警（任何一条都代表事件已停止自动重发）。
+            # for 0m：不额外等待去抖——5m 窗口本身已经吸收瞬时抖动，死信应由人立即介入。
+            for: 0m
+            annotations:
+              summary: "outbox 有事件重试 6 次后进入死信，事件不会再自动重发"
+              description: '近 5 分钟死信增量 {{ $values.A.Value }}。先用 Loki 查 {namespace="tj"} |= "outbox 事件进入死信" 拿到事件 id，再按 docs/outbox.md 的「死信处理流程」修数据并重置 status/attempts。'
+            labels:
+              severity: critical
+              team: tj
+            isPaused: false

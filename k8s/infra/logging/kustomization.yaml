@@ -16,6 +16,7 @@ configMapGenerator:
     files:
       - dashboards/error-lines-by-app.json
       - dashboards/log-volume-top10.json
+      - dashboards/outbox-ops.json
 
 # 名字固定，避免 Deployment 里再跟着 hash 改名。
 generatorOptions:
