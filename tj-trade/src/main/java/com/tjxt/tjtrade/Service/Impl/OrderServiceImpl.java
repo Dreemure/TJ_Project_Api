@@ -5,9 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.paydomain.Model.Dto.PayResultDTO;
-import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
 import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
-import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import com.tjxt.tjcommon.Exceptions.DbException;
@@ -77,9 +75,8 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
     private final IOrderDetailService detailService;
     private final ICartService cartService;
     private final TradeProperties tradeProperties;
-    private final StreamMqHelper mqHelper;
     private final PromotionGrpcClient promotionClient;
-    /** outbox 写入端：订单关闭/超时事件与订单状态更新同事务落库 */
+    /** outbox 写入端：订单支付/关闭/超时事件与订单状态更新同事务落库（本服务不再直接发 MQ） */
     private final OutboxWriter outboxWriter;
 
     @Override
@@ -232,16 +229,30 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         // 4.写入数据库
         saveOrderAndDetails(order, CollUtils.singletonList(detail));
 
-        // 5.发送MQ消息，通知报名成功（绑定名 → order.topic / order.pay，见 trade-service.yaml）
-        mqHelper.send(
-                MqConstants.Binding.ORDER_PAY_OUT,
-                OrderBasicDTO.builder()
+        // 5.【outbox】报名成功事件与订单落库同事务写入，提交后由 tj-common 的 OutboxRelay 异步投递；
+        //    事件类型 order.pay → 绑定 orderPay-out-0（order.topic / order.pay，见 trade-service.yaml），
+        //    与原来直接发 MQ 的交换机和 routing key 完全一致，下游消费端无需改动
+        outboxWriter.append(
+                TradeMqConstants.Event.AGGREGATE_ORDER,
+                String.valueOf(orderId),
+                TradeMqConstants.Event.ORDER_PAY,
+                JSON.toJSONString(OrderBasicDTO.builder()
                         .orderId(orderId)
                         .userId(userId)
                         .courseIds(cIds)
                         .finishTime(order.getFinishTime())
-                        .build()
+                        .build())
         );
+        // 原逻辑：直接发 MQ，与订单落库不在同一事务，提交后进程崩溃会丢消息
+        // mqHelper.send(
+        //         MqConstants.Binding.ORDER_PAY_OUT,
+        //         OrderBasicDTO.builder()
+        //                 .orderId(orderId)
+        //                 .userId(userId)
+        //                 .courseIds(cIds)
+        //                 .finishTime(order.getFinishTime())
+        //                 .build()
+        // );
         // 6.返回vo
         return PlaceOrderResultVO.builder()
                 .orderId(orderId)
@@ -553,20 +564,36 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         detailService.markDetailSuccessByOrderId(o.getId(), payResult.getPayChannel(), o.getPayTime());
         // 4.查询订单包含的课程信息
         List<Long> cIds = detailService.queryCourseIdsByOrderId(o.getId());
-        // 5.发送MQ消息，通知报名成功（tj-learning 的 listenLessonPay-in-0 正在等这条）
+        // 5.【outbox】订单支付事件与上面的状态更新同事务落库（tj-learning 的 listenLessonPay-in-0
+        //    与 tj-search 的 listenOrderPay 正在等这条 order.pay），不再直接发 MQ
         sendPaySuccessEvent(order, cIds, o.getPayTime());
     }
 
-    /** 发送订单支付事件。重复发送由下游按订单号幂等处理。 */
+    /**
+     * 追加订单支付事件（outbox）：与 {@code handlePaySuccess} 的订单/明细状态更新同事务落库，
+     * 提交后由 OutboxRelay 投递到 order.topic / order.pay。重复投递由下游按订单号幂等处理。
+     */
     private void sendPaySuccessEvent(Order order, List<Long> courseIds, LocalDateTime payTime) {
-        mqHelper.send(
-                MqConstants.Binding.ORDER_PAY_OUT,
-                OrderBasicDTO.builder()
+        outboxWriter.append(
+                TradeMqConstants.Event.AGGREGATE_ORDER,
+                String.valueOf(order.getId()),
+                TradeMqConstants.Event.ORDER_PAY,
+                JSON.toJSONString(OrderBasicDTO.builder()
                         .orderId(order.getId())
                         .userId(order.getUserId())
                         .courseIds(courseIds)
                         .finishTime(payTime)
-                        .build()
+                        .build())
         );
+        // 原逻辑：直接发 MQ，与订单状态更新不在同一事务，提交后进程崩溃会丢消息
+        // mqHelper.send(
+        //         MqConstants.Binding.ORDER_PAY_OUT,
+        //         OrderBasicDTO.builder()
+        //                 .orderId(order.getId())
+        //                 .userId(order.getUserId())
+        //                 .courseIds(courseIds)
+        //                 .finishTime(payTime)
+        //                 .build()
+        // );
     }
 }

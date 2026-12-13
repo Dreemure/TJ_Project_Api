@@ -27,16 +27,19 @@ public interface PromotionConstants {
 
     /**
      * outbox 聚合类型：优惠券。
-     * <p>活动维度的事件（{@code beginIssue} 发放开始）用券模板 id 作 aggregateId，
-     * 用户券维度的事件（领取/兑换/核销）用 user_coupon.id 作 aggregateId。</p>
+     * <p>当前只有一个事件 {@link #OUTBOX_EVENT_COUPON_RECEIVE}，aggregateId 用「用户 id:券模板 id」
+     * 的业务主键（用户券在消费端才 INSERT，写事件时还拿不到 {@code user_coupon.id}）。</p>
      */
     String OUTBOX_AGGREGATE_COUPON = "coupon";
 
-    /** outbox 事件类型：发券成功（活动发放开始 / 手动领取 / 兑换码兑换） */
-    String OUTBOX_EVENT_COUPON_ISSUED = "promotion.coupon.issued";
-
-    /** outbox 事件类型：核销成功 */
-    String OUTBOX_EVENT_COUPON_USED = "promotion.coupon.used";
+    /**
+     * outbox 事件类型：领券请求（手动领取 / 兑换码兑换共用）。
+     * <p>值必须与路由 key 的后半段一致：{@code tj.outbox.routes.coupon.receive}，见
+     * {@code docker/nacos/promotion-service.yaml}；payload 是消费端 {@code Consumer<UserCouponDTO>}
+     * 直接反序列化的 DTO JSON。原有的 {@code promotion.coupon.issued} / {@code promotion.coupon.used}
+     * 两个事件没有消费者也没有路由，已随本次改造删除。</p>
+     */
+    String OUTBOX_EVENT_COUPON_RECEIVE = "coupon.receive";
 
     /** 领券 Lua 脚本返回值（1~4）对应的提示，顺序必须与 {@code lua/receive_coupon.lua} 一致 */
     String[] RECEIVE_COUPON_ERROR_MSG = {

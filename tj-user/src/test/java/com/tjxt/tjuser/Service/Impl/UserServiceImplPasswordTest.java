@@ -1,6 +1,5 @@
 package com.tjxt.tjuser.Service.Impl;
 
-import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Constants.AuthConstants;
 import com.tjxt.tjcommon.Security.SensitiveFieldCrypto;
@@ -46,7 +45,6 @@ class UserServiceImplPasswordTest {
     private StringRedisTemplate stringRedisTemplate;
     private ValueOperations<String, String> valueOperations;
     private PasswordEncoder passwordEncoder;
-    private OutboxWriter outboxWriter;
     private UserServiceImpl userService;
 
     @SuppressWarnings("unchecked")
@@ -60,11 +58,10 @@ class UserServiceImplPasswordTest {
         detailService = mock(IUserDetailService.class);
         stringRedisTemplate = mock(StringRedisTemplate.class);
         valueOperations = mock(ValueOperations.class);
-        outboxWriter = mock(OutboxWriter.class);
         // 使用与生产 Bean 完全相同的编码器配置
         passwordEncoder = new UserConfig().passwordEncoder();
         userService = new UserServiceImpl(cacheHelper, fieldCrypto, passwordEncoder,
-                codeService, authClient, detailService, stringRedisTemplate, outboxWriter);
+                codeService, authClient, detailService, stringRedisTemplate);
         ReflectionTestUtils.setField(userService, "baseMapper", userMapper);
         when(stringRedisTemplate.opsForValue()).thenReturn(valueOperations);
     }

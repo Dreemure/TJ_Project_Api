@@ -1,7 +1,31 @@
 # outbox 运维与风险
 
 事务性 outbox 的发送端在 `tj-common`：`OutboxWriter` 在同一事务里写 `outbox_event`（status=0），
-`OutboxRelay` 定时扫描并发布到 RabbitMQ（exchange `tj.outbox`，routing key = `event_type`）。
+`OutboxRelay` 定时扫描，`OutboxStreamPublisher` 按 **`tj.outbox.routes.<event_type>` → 输出绑定名**
+找到业务服务已有的绑定，经 Spring Cloud Stream 投到该绑定的 exchange / routing key（消息头带
+`outboxEventId`）。找不到路由会抛 `IllegalStateException`，进重试/死信，不会静默 markPublished。
+
+### 投递路由表（与 `docker/nacos/*.yaml` 保持一致）
+
+| 事件类型 | 服务 | 输出绑定 | exchange / routing key | 消费者 |
+|---|---|---|---|---|
+| `pay.success` | pay | `paySuccess-out-0` | `pay.topic` / `pay.success` | trade `PayMessageListener` |
+| `pay.refund.success` | pay | `refundChange-out-0` | `pay.topic` / `refund.status.change` | trade `PayMessageListener` |
+| `coupon.receive` | promotion | `couponReceive-out-0` | `promotion.topic` / `coupon.receive` | promotion `PromotionMqHandler` |
+| `order.pay` | trade | `orderPay-out-0` | `order.topic` / `order.pay` | learning、search |
+| `trade.order.closed` | trade | `orderClosed-out-0` | `order.topic` / `trade.order.closed` | 暂无（先保证可投递） |
+| `trade.order.timeout` | trade | `orderTimeout-out-0` | `order.topic` / `trade.order.timeout` | 暂无 |
+| `trade.pay.after_close` | trade | `payAfterClose-out-0` | `order.topic` / `trade.pay.after_close` | 暂无 |
+
+`user.registered` 已移除：`tj-user` 没有 StreamBridge，也没有消费方，写进 outbox 只会变成永远发不出去的积压。
+
+### 投递语义（at-least-once）
+
+- relay 可能重复投递（发布后 mark 失败、30s 租约过期被重 claim）；消费端要能重复消费。
+  trade 按订单/支付状态判断可挡住重复；**promotion 的 `coupon.receive` 目前没有
+  `(user_id, coupon_id)` 唯一键**，重复投递会多发一张券 —— 已知缺口，优先补。
+- `notify_status=SUCCESS` 的含义是"事件已提交到 outbox"，不是"broker 已接收"，更不是"对方已处理"。
+- 没有 fencing token：两个 relay 实例在租约边界理论上会同时处理同一行（重复投递，不丢）。
 `outbox_event`、`outbox_dead_letter` 只建在 **tj_pay / tj_trade / tj_promotion / tj_user** 四个库，
 每个库各一套，没有全局视图。看板 `k8s/infra/logging/dashboards/outbox-ops.json`（uid `tj-outbox-ops`），
 告警规则在 `k8s/infra/logging/alerts.yaml` 的 `tj-outbox` 组。

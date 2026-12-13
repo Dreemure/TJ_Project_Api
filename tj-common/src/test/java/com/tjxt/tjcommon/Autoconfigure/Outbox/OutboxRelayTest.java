@@ -124,8 +124,8 @@ class OutboxRelayTest {
 
         relay().relay();
 
-        verify(outboxPublisher).publish("pay.success", "{\"orderId\":1}");
-        verify(outboxPublisher).publish("trade.order.closed", "{\"orderId\":2}");
+        verify(outboxPublisher).publish(1L, "pay.success", "{\"orderId\":1}");
+        verify(outboxPublisher).publish(2L, "trade.order.closed", "{\"orderId\":2}");
         verify(outboxEventMapper).markPublished(1L);
         verify(outboxEventMapper).markPublished(2L);
         assertFalse(hasError("outbox"));
@@ -135,7 +135,7 @@ class OutboxRelayTest {
     void markFailedWhenPublishThrows() {
         when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
         when(outboxEventMapper.selectPending(100)).thenReturn(List.of(event(1L, 0)));
-        doThrow(new IllegalStateException("mq down")).when(outboxPublisher).publish("pay.success", "{}");
+        doThrow(new IllegalStateException("mq down")).when(outboxPublisher).publish(anyLong(), eq("pay.success"), eq("{}"));
 
         relay().relay();
 
@@ -150,7 +150,7 @@ class OutboxRelayTest {
     void schedulesNextAttemptWithExponentialBackoff(int currentAttempts, long expectedDelaySeconds) {
         when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
         when(outboxEventMapper.selectPending(100)).thenReturn(List.of(event(5L, currentAttempts)));
-        doThrow(new IllegalStateException("mq down")).when(outboxPublisher).publish("pay.success", "{}");
+        doThrow(new IllegalStateException("mq down")).when(outboxPublisher).publish(anyLong(), eq("pay.success"), eq("{}"));
 
         relay().relay();
 
@@ -163,7 +163,7 @@ class OutboxRelayTest {
         when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
         // 已有 5 次失败，本次是第 6 次 → 转死信
         when(outboxEventMapper.selectPending(100)).thenReturn(List.of(event(7L, 5)));
-        doThrow(new IllegalStateException("mq down")).when(outboxPublisher).publish("pay.success", "{}");
+        doThrow(new IllegalStateException("mq down")).when(outboxPublisher).publish(anyLong(), eq("pay.success"), eq("{}"));
 
         relay().relay();
 
@@ -204,7 +204,7 @@ class OutboxRelayTest {
         when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
         when(outboxEventMapper.countDue()).thenReturn(12L);
         when(outboxEventMapper.selectPending(100)).thenReturn(List.of(event(9L, 5)));
-        doThrow(new IllegalStateException("mq down")).when(outboxPublisher).publish("pay.success", "{}");
+        doThrow(new IllegalStateException("mq down")).when(outboxPublisher).publish(anyLong(), eq("pay.success"), eq("{}"));
 
         new OutboxRelay(outboxEventMapper, publisherProvider, redisProvider,
                 meterProvider, 100, Duration.ofSeconds(30), FIXED_CLOCK).relay();

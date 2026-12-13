@@ -11,6 +11,7 @@ import com.tjxt.paydomain.Constants.PayErrorInfo;
 import com.tjxt.paydomain.Constants.PayType;
 import com.tjxt.paydomain.Model.Dto.PayApplyDTO;
 import com.tjxt.paydomain.Model.Dto.PayResultDTO;
+import com.tjxt.payservice.Constants.PayMqConstants;
 import com.tjxt.payservice.Entity.PayOrder;
 import com.tjxt.payservice.Enums.NotifyStatus;
 import com.tjxt.payservice.Mapper.PayOrderMapper;
@@ -19,11 +20,9 @@ import com.tjxt.payservice.Third.IPayService;
 import com.tjxt.payservice.Third.Model.PayStatus;
 import com.tjxt.payservice.Third.Model.PayStatusResponse;
 import com.tjxt.payservice.Third.Model.PrepayResponse;
-import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
 import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Autoconfigure.Redisson.Annotations.Lock;
 import com.tjxt.tjcommon.Autoconfigure.Redisson.Enums.LockStrategy;
-import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
@@ -62,9 +61,6 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
     @Resource
     private Map<String, IPayService> payServiceChannels;
 
-    /** 消息发送助手（SCSt），发送「支付成功」事件给业务端（tj-trade） */
-    private final StreamMqHelper mqHelper;
-
     /** outbox 事件写入器：支付成功事件与支付单状态在同一事务内落库，由 OutboxRelay 异步投递 */
     private final OutboxWriter outboxWriter;
 
@@ -76,14 +72,12 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
     private final TransactionTemplate transactionTemplate;
 
     /**
-     * 构造注入：{@code mqHelper}、{@code outboxWriter}、事务管理器均为必需依赖。
+     * 构造注入：{@code outboxWriter}、事务管理器均为必需依赖。
      * <p>不用 {@code @RequiredArgsConstructor} 是因为需要由事务管理器预先构建只读的
      * {@link TransactionTemplate}（Boot 4.x 不再自动注册 TransactionTemplate Bean）。</p>
      */
-    public PayOrderServiceImpl(StreamMqHelper mqHelper,
-                               OutboxWriter outboxWriter,
+    public PayOrderServiceImpl(OutboxWriter outboxWriter,
                                PlatformTransactionManager transactionManager) {
-        this.mqHelper = mqHelper;
         this.outboxWriter = outboxWriter;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
@@ -388,19 +382,14 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
         notifyPaymentSuccess(payOrder, payOrder.getPaySuccessTime());
     }
 
+    /**
+     * 补偿路径（定时任务）：重新追加 outbox 事件，再把支付单标记为「已通知」。
+     * <p><b>不再直接发 MQ</b>：append 抛异常时由 {@code PayNotifyRetryTask} 捕获并置为通知失败，
+     * 下一轮补偿继续重试；append 成功后由 OutboxRelay 负责投递，与业务事务解耦。</p>
+     */
     private void notifyPaymentSuccess(PayOrder payOrder, LocalDateTime successTime) {
-        PayResultDTO message = PayResultDTO.builder()
-                .status(PayResultDTO.SUCCESS)
-                .payOrderNo(payOrder.getPayOrderNo())
-                .bizOrderId(payOrder.getBizOrderNo())
-                .payChannel(payOrder.getPayChannelCode())
-                .successTime(successTime)
-                .build();
-        if (mqHelper.send(MqConstants.Binding.PAY_SUCCESS_OUT, message)) {
-            markNotifyDelivered(payOrder.getId());
-        } else {
-            markNotifyFailed(payOrder.getId());
-        }
+        appendPaySuccessEvent(payOrder, successTime);
+        markNotifyDelivered(payOrder.getId());
     }
 
     @Override
@@ -428,9 +417,11 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
         if (!response.isSuccess() || (!paid && !PayStatus.TRADE_CLOSED.equalsValue(payStatus))) {
             return;
         }
-        // 回调和对账都从未结束状态迁移，只有本次更新成功时才发支付成功通知。
+        // 回调和对账都从未结束状态迁移；只有本次更新成功且确实是支付成功时才确认通知完成。
+        // pay.success 事件已在 updatePayStatus2DB 的事务内追加，这里只落通知状态，
+        // 不能再走 notifyPaymentSuccess（那会再 append 一次，导致同一支付单投递两条事件）。
         if (updatePayStatus2DB(response, payOrder, paid) && paid) {
-            notifyPaymentSuccess(payOrder, response.getSuccessTime());
+            markNotifyDelivered(payOrder.getId());
         }
     }
 
@@ -464,19 +455,21 @@ public class PayOrderServiceImpl extends ServiceImpl<PayOrderMapper, PayOrder> i
 
     /**
      * 追加「支付成功」outbox 事件。
-     * <p>payload 只放非敏感字段：业务订单号、金额（分）、支付用户 id、支付单号、渠道、成功时间；
-     * 不含姓名、手机号、证件号等个人信息。聚合 id 用支付单主键，业务单号放在 payload 里，
-     * 与 tj-user/tj-trade 的接入约定保持一致。</p>
+     * <p>payload 为 {@link PayResultDTO} 的 JSON（与 tj-trade 消费端的入参类型一致）：
+     * status / payOrderNo / bizOrderId / payChannel / successTime；不含姓名、手机号、证件号等个人信息。
+     * 聚合 id 用支付单主键，业务单号放在 payload 里，与 tj-user/tj-trade 的接入约定保持一致。</p>
      */
     private void appendPaySuccessEvent(PayOrder payOrder, LocalDateTime successTime) {
-        Map<String, Object> payload = Map.of(
-                "bizOrderNo", payOrder.getBizOrderNo() == null ? 0L : payOrder.getBizOrderNo(),
-                "amount", payOrder.getAmount() == null ? 0 : payOrder.getAmount(),
-                "userId", payOrder.getBizUserId() == null ? 0L : payOrder.getBizUserId(),
-                "payOrderNo", String.valueOf(payOrder.getPayOrderNo()),
-                "payChannel", payOrder.getPayChannelCode() == null ? "" : payOrder.getPayChannelCode(),
-                "successTime", successTime == null ? "" : successTime.toString());
-        outboxWriter.append("payment", String.valueOf(payOrder.getId()), "pay.success", JSON.toJSONString(payload));
+        PayResultDTO payload = PayResultDTO.builder()
+                // status 必须是 1/2/3：0 是保留值（消费端会判为无有效结果）
+                .status(PayResultDTO.SUCCESS)
+                .payOrderNo(payOrder.getPayOrderNo())
+                .bizOrderId(payOrder.getBizOrderNo())
+                .payChannel(payOrder.getPayChannelCode())
+                .successTime(successTime)
+                .build();
+        outboxWriter.append(PayMqConstants.Event.AGGREGATE_PAYMENT, String.valueOf(payOrder.getId()),
+                PayMqConstants.Event.PAY_SUCCESS, JSON.toJSONString(payload));
     }
 
     /**

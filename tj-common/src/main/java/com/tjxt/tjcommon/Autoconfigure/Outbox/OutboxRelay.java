@@ -110,7 +110,7 @@ public class OutboxRelay {
         List<OutboxEvent> pending = outboxEventMapper.selectPending(batchSize);
         for (OutboxEvent event : pending) {
             try {
-                publisher.publish(event.getEventType(), event.getPayload());
+                publisher.publish(event.getId(), event.getEventType(), event.getPayload());
                 outboxEventMapper.markPublished(event.getId());
             } catch (Exception e) {
                 handleFailure(event, e);

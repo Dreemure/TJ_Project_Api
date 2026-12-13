@@ -25,11 +25,18 @@ public interface TradeMqConstants {
 
     /**
      * outbox 事件类型（同时作为 outbox → MQ 的 routing key）。
-     * <p>订单关闭类事件统一挂在 {@code order} 聚合下，由 tj-common 的 OutboxRelay 扫描投递。</p>
+     * <p>订单类事件统一挂在 {@code order} 聚合下，由 tj-common 的 OutboxRelay 扫描投递。
+     * 事件类型 → 输出绑定名的映射配在 {@code trade-service.yaml} 的 {@code tj.outbox.routes}，
+     * 新增事件类型必须同时补路由与绑定，缺路由时 OutboxRelay 会抛异常进重试/死信（不会静默丢）。</p>
      */
     interface Event {
         /** 聚合类型：订单 */
         String AGGREGATE_ORDER = "order";
+        /**
+         * 订单支付成功：{@code order.topic} / {@code order.pay}（tj-learning、tj-search 消费）。
+         * <p>payload 为 {@code OrderBasicDTO} 的 JSON（orderId / userId / courseIds / finishTime）。</p>
+         */
+        String ORDER_PAY = "order.pay";
         /** 订单关闭：用户取消 / 后台关闭 */
         String ORDER_CLOSED = "trade.order.closed";
         /** 订单超时关闭：延迟查单档位耗尽 */

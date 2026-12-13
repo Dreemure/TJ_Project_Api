@@ -62,3 +62,12 @@ powerjob:
 tj:
   swagger:
     package-path: com.tjxt.tjpromotion # 本服务 Controller 所在包（文档按包分组扫描）
+  # 事务性 outbox 的路由表：事件类型 → 输出绑定名。
+  # tj-common 的 OutboxStreamPublisher 读 tj.outbox.routes.<eventType> 找绑定；
+  # 找不到路由会抛异常（事件退避重试→死信），不会静默成功。
+  # 新增事件类型必须同时补上面 spring.cloud.stream.bindings / rabbit.bindings 与本表。
+  outbox:
+    routes:
+      # 领券/兑换请求（UserCouponServiceImpl）→ couponReceive-out-0，
+      # rabbit 生产者 routingKey 为 'coupon.receive'，消费端 listenCouponReceive-in-0 收同一 routingKey。
+      coupon.receive: couponReceive-out-0

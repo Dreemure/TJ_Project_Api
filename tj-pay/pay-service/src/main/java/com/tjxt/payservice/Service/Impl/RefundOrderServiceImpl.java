@@ -9,6 +9,7 @@ import com.tjxt.paydomain.Constants.PayConstants;
 import com.tjxt.paydomain.Constants.PayErrorInfo;
 import com.tjxt.paydomain.Model.Dto.RefundApplyDTO;
 import com.tjxt.paydomain.Model.Dto.RefundResultDTO;
+import com.tjxt.payservice.Constants.PayMqConstants;
 import com.tjxt.payservice.Entity.PayOrder;
 import com.tjxt.payservice.Entity.RefundOrder;
 import com.tjxt.payservice.Mapper.RefundOrderMapper;
@@ -17,10 +18,8 @@ import com.tjxt.payservice.Service.IRefundOrderService;
 import com.tjxt.payservice.Third.IPayService;
 import com.tjxt.payservice.Third.Model.RefundResponse;
 import com.tjxt.payservice.Third.Model.RefundStatus;
-import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
 import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Autoconfigure.Redisson.Annotations.Lock;
-import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
@@ -52,10 +51,7 @@ public class RefundOrderServiceImpl extends ServiceImpl<RefundOrderMapper, Refun
     /** 支付单服务：退款前必须先确认支付单存在且已支付成功 */
     private final IPayOrderService payOrderService;
 
-    /** 消息发送助手（SCSt），发送「退款状态变更」事件给业务端（tj-trade） */
-    private final StreamMqHelper mqHelper;
-
-    /** outbox 事件写入器：退款成功事件与退款单状态在同一事务内落库，由 OutboxRelay 异步投递 */
+    /** outbox 事件写入器：退款状态事件与退款单状态在同一事务内落库，由 OutboxRelay 异步投递 */
     private final OutboxWriter outboxWriter;
 
     /**
@@ -66,16 +62,14 @@ public class RefundOrderServiceImpl extends ServiceImpl<RefundOrderMapper, Refun
     private final TransactionTemplate transactionTemplate;
 
     /**
-     * 构造注入：支付单服务、MQ、outbox、事务管理器均为必需依赖。
+     * 构造注入：支付单服务、outbox、事务管理器均为必需依赖。
      * <p>不用 {@code @RequiredArgsConstructor} 是因为需要由事务管理器预先构建
      * {@link TransactionTemplate}（Boot 4.x 不再自动注册 TransactionTemplate Bean）。</p>
      */
     public RefundOrderServiceImpl(IPayOrderService payOrderService,
-                                  StreamMqHelper mqHelper,
                                   OutboxWriter outboxWriter,
                                   PlatformTransactionManager transactionManager) {
         this.payOrderService = payOrderService;
-        this.mqHelper = mqHelper;
         this.outboxWriter = outboxWriter;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
@@ -124,15 +118,17 @@ public class RefundOrderServiceImpl extends ServiceImpl<RefundOrderMapper, Refun
      * <p>outbox 接入后语义微调：状态更新与 pay.refund.success 事件在同一事务里，
      * 事件写入失败会整体回滚（状态保持未知/未提交，由对账补偿重试），
      * 不会出现「状态已成功但事件永久丢失」。</p>
+     *
+     * @return 退款单状态是否真的写入成功（渠道查询失败 / 并发更新 0 行时为 false）
      */
-    private void updateRefundStatus(RefundResponse refundResponse, RefundOrder refundOrder) {
+    private boolean updateRefundStatus(RefundResponse refundResponse, RefundOrder refundOrder) {
         try {
             // 本方法是 private 且由本类 public 方法自调用，@Transactional 不生效；
             // 用事务模板把「状态更新 + outbox 事件」包进同一事务。
-            transactionTemplate.executeWithoutResult(status -> {
+            Boolean updated = transactionTemplate.execute(status -> {
                 // Boolean.TRUE.equals 而非直接拆箱：渠道实现漏设 success 时不会 NPE（见类注释第 2 条）
                 boolean success = Boolean.TRUE.equals(refundResponse.getSuccess());
-                boolean updated = lambdaUpdate()
+                boolean rows = lambdaUpdate()
                         .set(success, RefundOrder::getStatus, refundResponse.getStatus())
                         .set(refundResponse.getAmount() != null, RefundOrder::getRefundAmount, refundResponse.getAmount())
                         .set(refundResponse.getChannel() != null, RefundOrder::getRefundChannel, refundResponse.getChannel())
@@ -142,15 +138,20 @@ public class RefundOrderServiceImpl extends ServiceImpl<RefundOrderMapper, Refun
                         .update();
                 // ===== outbox 接入：退款成功事件（主动退款/查询/对账三条内部路径） =====
                 // 原逻辑未改动，只在 DB 写成功之后追加；append 失败会随事务一起回滚。
-                if (updated && Boolean.TRUE.equals(refundResponse.getSuccess()) && refundResponse.refundSuccess()) {
-                    appendRefundSuccessEvent(
+                // 成功事件只在这里追加一次，checkRefundOrder 成功分支不再重复追加（否则会重复投递）。
+                if (rows && success && refundResponse.refundSuccess()) {
+                    appendRefundChangeEvent(refundOrder, buildRefundChangeMessage(
                             refundOrder,
-                            refundResponse.getAmount() != null ? refundResponse.getAmount() : refundOrder.getRefundAmount(),
-                            refundResponse.getChannel() != null ? refundResponse.getChannel() : refundOrder.getRefundChannel());
+                            toDtoStatus(refundResponse.getStatus()),
+                            refundResponse.getChannel() != null
+                                    ? refundResponse.getChannel() : refundOrder.getRefundChannel()));
                 }
+                return rows;
             });
+            return Boolean.TRUE.equals(updated);
         } catch (Exception e) {
             log.error("更新退款单状态发生异常", e);
+            return false;
         }
     }
 
@@ -166,34 +167,30 @@ public class RefundOrderServiceImpl extends ServiceImpl<RefundOrderMapper, Refun
                 .eq(RefundOrder::getId, refundOrder.getId())
                 .eq(RefundOrder::getStatus, refundOrder.getStatus())
                 .update();
-        // ===== outbox 接入：退款成功事件（渠道回调路径） =====
+        // ===== outbox 接入：退款状态变更事件（渠道回调路径） =====
         // 原逻辑未改动，只在 DB 写成功之后追加：append 失败会随 @Transactional 一起回滚，
         // 保证「退款单状态 + pay.refund.success 事件」同生共死；payload 只放非敏感字段。
-        if (updated && RefundStatus.SUCCESS == status) {
-            appendRefundSuccessEvent(refundOrder, refundOrder.getRefundAmount(),
-                    channel != null ? channel : refundOrder.getRefundChannel());
+        if (updated) {
+            // 与老 NotifyServiceImpl 的投递口径一致：成功 → SUCCESS，失败/未知 → FAILED，
+            // 这样去掉直发 MQ 之后，退款失败的通知也不会丢（消费端按状态机幂等处理重复消息）。
+            appendRefundChangeEvent(refundOrder, buildRefundChangeMessage(
+                    refundOrder,
+                    status == RefundStatus.SUCCESS ? RefundResultDTO.SUCCESS : RefundResultDTO.FAILED,
+                    channel != null ? channel : refundOrder.getRefundChannel()));
         }
         return updated;
     }
 
     /**
-     * 追加「退款成功」outbox 事件。
-     * <p>payload 只放非敏感字段：业务订单号、业务端子订单号、退款单号、退款金额（分）、
-     * 支付用户 id（从支付单取）、支付渠道、退款渠道、退款完成时间；不含姓名、手机号等个人信息。</p>
+     * 追加「退款状态变更」outbox 事件。
+     * <p>payload 为 {@link RefundResultDTO} 的 JSON（与 tj-trade 消费端的入参类型一致）：
+     * status / refundOrderNo / bizPayOrderId / bizRefundOrderId / payChannel / refundChannel；
+     * 不含姓名、手机号等个人信息。聚合 id 用退款单主键；事件类型沿用 {@code pay.refund.success}
+     * 历史契约，由 pay-service.yaml 的 {@code tj.outbox.routes} 路由到 {@code refundChange-out-0}。</p>
      */
-    private void appendRefundSuccessEvent(RefundOrder refundOrder, Integer refundAmount, String refundChannel) {
-        PayOrder payOrder = payOrderService.queryByPayOrderNo(refundOrder.getPayOrderNo());
-        Map<String, Object> payload = Map.of(
-                "bizOrderNo", refundOrder.getBizOrderNo() == null ? 0L : refundOrder.getBizOrderNo(),
-                "bizRefundOrderNo", refundOrder.getBizRefundOrderNo() == null ? 0L : refundOrder.getBizRefundOrderNo(),
-                "refundOrderNo", String.valueOf(refundOrder.getRefundOrderNo()),
-                "amount", refundAmount == null ? 0 : refundAmount,
-                "userId", payOrder == null || payOrder.getBizUserId() == null ? 0L : payOrder.getBizUserId(),
-                "payChannel", refundOrder.getPayChannelCode() == null ? "" : refundOrder.getPayChannelCode(),
-                "refundChannel", refundChannel == null ? "" : refundChannel,
-                "refundedAt", java.time.LocalDateTime.now().toString());
-        outboxWriter.append("payment", String.valueOf(refundOrder.getId()), "pay.refund.success",
-                JSON.toJSONString(payload));
+    private void appendRefundChangeEvent(RefundOrder refundOrder, RefundResultDTO payload) {
+        outboxWriter.append(PayMqConstants.Event.AGGREGATE_PAYMENT, String.valueOf(refundOrder.getId()),
+                PayMqConstants.Event.REFUND_RESULT, JSON.toJSONString(payload));
     }
 
     /**
@@ -365,14 +362,12 @@ public class RefundOrderServiceImpl extends ServiceImpl<RefundOrderMapper, Refun
 
     @Override
     public void retryNotify(RefundOrder refundOrder) {
-        boolean sent = mqHelper.send(
-                MqConstants.Binding.REFUND_CHANGE_OUT,
-                buildRefundChangeMessage(refundOrder, refundOrder.getStatus()));
-        if (sent) {
-            markNotifyDelivered(refundOrder.getId());
-        } else {
-            markNotifyFailed(refundOrder.getId());
-        }
+        // 补偿路径：重新追加 outbox 事件，再把退款单标记为「已通知」。
+        // 不再直接发 MQ：append 抛异常时由 {@code RefundNotifyRetryTask} 捕获并置为通知失败，
+        // 下一轮补偿继续重试；append 成功后由 OutboxRelay 负责投递。
+        appendRefundChangeEvent(refundOrder, buildRefundChangeMessage(
+                refundOrder, toDtoStatus(refundOrder.getStatus()), refundOrder.getRefundChannel()));
+        markNotifyDelivered(refundOrder.getId());
     }
 
     @Override
@@ -399,21 +394,28 @@ public class RefundOrderServiceImpl extends ServiceImpl<RefundOrderMapper, Refun
         }
 
         // 3.更新数据库退款单状态
-        updateRefundStatus(refundResponse, refundOrder);
+        //    退款成功时，pay.refund.success 事件由 updateRefundStatus 在同一事务内追加。
+        boolean refundSuccess = Boolean.TRUE.equals(refundResponse.getSuccess()) && refundResponse.refundSuccess();
+        boolean updated = updateRefundStatus(refundResponse, refundOrder);
+        if (!updated) {
+            // 状态没有落库（渠道查询失败 / 并发更新 0 行）：不追加事件、不标记已通知，
+            // 退款单仍是「结果未知」，下一轮对账会重新查询。
+            return;
+        }
 
-        // 4.发送MQ通知业务端
+        // 4.通知业务端：走 outbox，不再直接发 MQ。
         //    ⚠ 老代码这里固定用 RefundResultDTO.success()，即使本次查到的是"退款失败"也发成功消息，
         //      会把业务端的退款单错误地标记为已退款。这里改为按真实状态投递，
         //      与 NotifyServiceImpl 的回调路径口径一致。
-        boolean sent = mqHelper.send(
-                MqConstants.Binding.REFUND_CHANGE_OUT,
-                buildRefundChangeMessage(refundOrder, refundResponse.getStatus())
-        );
-        if (sent) {
-            markNotifyDelivered(refundOrder.getId());
-        } else {
-            markNotifyFailed(refundOrder.getId());
+        //    成功状态的事件已在 updateRefundStatus 的事务里追加过，这里不能再追加（会重复投递）。
+        if (!refundSuccess) {
+            appendRefundChangeEvent(refundOrder, buildRefundChangeMessage(
+                    refundOrder,
+                    toDtoStatus(refundResponse.getStatus()),
+                    refundResponse.getChannel() != null
+                            ? refundResponse.getChannel() : refundOrder.getRefundChannel()));
         }
+        markNotifyDelivered(refundOrder.getId());
     }
 
     @Override
@@ -450,29 +452,36 @@ public class RefundOrderServiceImpl extends ServiceImpl<RefundOrderMapper, Refun
     }
 
     /**
-     * 组装「退款状态变更」MQ 消息体。
+     * 组装「退款状态变更」outbox 事件的消息体（与老项目消费端字段一致）。
      *
-     * @param refundOrder 退款单
-     * @param status      归一化后的退款状态（{@link RefundStatus} 的数值）
+     * @param refundOrder   退款单
+     * @param dtoStatus     {@link RefundResultDTO} 的状态值（SUCCESS / FAILED / RUNNING）
+     * @param refundChannel 本次渠道返回的退款渠道；为 null 时回填库里的值
      * @return 与老项目字段一致的消息体
      */
-    private RefundResultDTO buildRefundChangeMessage(RefundOrder refundOrder, Integer status) {
-        int dtoStatus;
-        if (RefundStatus.SUCCESS.equalsValue(status)) {
-            dtoStatus = RefundResultDTO.SUCCESS;
-        } else if (RefundStatus.FAILED.equalsValue(status)) {
-            dtoStatus = RefundResultDTO.FAILED;
-        } else {
-            // 未提交/结果未知都属于"还在路上"，回「退款中」
-            dtoStatus = RefundResultDTO.RUNNING;
-        }
+    private RefundResultDTO buildRefundChangeMessage(RefundOrder refundOrder, int dtoStatus, String refundChannel) {
         return RefundResultDTO.builder()
                 .status(dtoStatus)
                 .refundOrderNo(refundOrder.getRefundOrderNo())
                 .bizPayOrderId(refundOrder.getBizOrderNo())
                 .bizRefundOrderId(refundOrder.getBizRefundOrderNo())
-                .refundChannel(refundOrder.getRefundChannel())
+                .payChannel(refundOrder.getPayChannelCode())
+                .refundChannel(refundChannel != null ? refundChannel : refundOrder.getRefundChannel())
                 .build();
+    }
+
+    /**
+     * 归一化的退款状态 → 对外 DTO 状态：成功 → SUCCESS、失败 → FAILED；
+     * 未提交/结果未知都属于「还在路上」，回 RUNNING（消费端会把退款单保持在“退款中”）。
+     */
+    private int toDtoStatus(Integer refundStatus) {
+        if (RefundStatus.SUCCESS.equalsValue(refundStatus)) {
+            return RefundResultDTO.SUCCESS;
+        }
+        if (RefundStatus.FAILED.equalsValue(refundStatus)) {
+            return RefundResultDTO.FAILED;
+        }
+        return RefundResultDTO.RUNNING;
     }
 
     /**

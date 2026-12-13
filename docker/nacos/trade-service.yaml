@@ -31,6 +31,13 @@ spring:
         orderPay-out-0: { destination: order.topic }
         orderRefund-out-0: { destination: order.topic }
         orderDelay-out-0: { destination: trade.delay.topic }
+        # ==================== 生产者（outbox 事件）====================
+        # 订单关闭 / 超时 / 支付后补偿：暂时没有消费者，但必须先有绑定，OutboxRelay 才能把
+        # outbox_event 投出去（routing key 见下面 rabbit.bindings）。一个 binding 只能配一个
+        # routing-key-expression，所以同一交换机上的不同 routing key 必须各占一个绑定名。
+        orderClosed-out-0: { destination: order.topic }
+        orderTimeout-out-0: { destination: order.topic }
+        payAfterClose-out-0: { destination: order.topic }
         # ==================== 消费者 ====================
         # group 决定队列名 = destination.group。三个消费者关心同一/不同交换机上的不同 routingKey，
         # 必须用三个不同 group：共用 group 就是共用一条队列，消息会在处理器之间轮询、落到错误的处理器上。
@@ -44,6 +51,11 @@ spring:
           # ==================== 生产者 routingKey ====================
           orderPay-out-0: { producer: { routing-key-expression: "'order.pay'" } }
           orderRefund-out-0: { producer: { routing-key-expression: "'order.refund'" } }
+          # outbox 事件：交换机和消费者仍走 order.topic，只是 routing key 按事件类型区分，
+          # 与 outbox_event.event_type 完全一致（缺一条就等于该事件不可投递）。
+          orderClosed-out-0: { producer: { routing-key-expression: "'trade.order.closed'" } }
+          orderTimeout-out-0: { producer: { routing-key-expression: "'trade.order.timeout'" } }
+          payAfterClose-out-0: { producer: { routing-key-expression: "'trade.pay.after_close'" } }
           # 延迟消息：延迟时长由消息头 x-delay 承载（用 mqHelper.sendDelayMessage 发送），
           # 交换机要声明成 delayed 类型，需要 broker 安装 rabbitmq_delayed_message_exchange 插件。
           orderDelay-out-0:
@@ -87,3 +99,13 @@ powerjob:
 tj:
   swagger:
     package-path: com.tjxt.tjtrade # 本服务 Controller 所在包（文档按包分组扫描）
+  # 事务性 outbox 的路由表：事件类型 → 输出绑定名。
+  # tj-common 的 OutboxStreamPublisher 读 tj.outbox.routes.<eventType> 找绑定；
+  # 找不到路由会抛异常（事件退避重试→死信），不会静默成功。
+  # 新增事件类型必须同时补上面 spring.cloud.stream.bindings / rabbit.bindings 与本表。
+  outbox:
+    routes:
+      order.pay: orderPay-out-0
+      trade.order.closed: orderClosed-out-0
+      trade.order.timeout: orderTimeout-out-0
+      trade.pay.after_close: payAfterClose-out-0

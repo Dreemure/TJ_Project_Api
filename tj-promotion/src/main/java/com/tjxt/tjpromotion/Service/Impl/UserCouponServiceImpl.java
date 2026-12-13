@@ -4,9 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
-import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
 import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
-import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import com.tjxt.tjcommon.Exceptions.DbException;
 import com.tjxt.tjcommon.Exceptions.UnauthorizedException;
@@ -32,7 +30,6 @@ import com.tjxt.tjpromotion.Service.IExchangeCodeService;
 import com.tjxt.tjpromotion.Service.IUserCouponService;
 import com.tjxt.tjpromotion.Utils.CodeUtil;
 import com.tjxt.tjpromotion.Utils.DiscountRuleCodec;
-import com.tjxt.tjpromotion.Utils.OutboxPayloads;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
@@ -58,9 +55,14 @@ import java.util.stream.Collectors;
  * 真正的落库（扣库存 + 写 user_coupon + 回写兑换码状态）在消费端 {@link #checkAndCreateUserCoupon}。
  * 这样发券的写库压力被削峰，且 Lua 已经拦掉了超发。</p>
  *
- * <p><b>MQ 绑定</b>：发送用的是 {@code MqConstants.Binding.COUPON_RECEIVE_OUT}
- * （destination {@code promotion.topic}、routingKey {@code coupon.receive}，见
- * {@code docker/nacos/promotion-service.yaml}），不硬编码绑定名。</p>
+ * <p><b>MQ 绑定</b>：投递只走 outbox。{@code receiveCoupon/exchangeCoupon} 把领券请求写成 outbox 事件
+ * {@code coupon.receive}（payload 就是消费端 {@code Consumer<UserCouponDTO>} 要的那个 DTO 的 JSON），
+ * 由 tj-common 的 relay 按 {@code tj.outbox.routes.coupon.receive=couponReceive-out-0} 投到
+ * destination {@code promotion.topic}、routingKey {@code coupon.receive}
+ * （见 {@code docker/nacos/promotion-service.yaml}）。业务代码不再直接调 {@code StreamMqHelper}。</p>
+ *
+ * <p><b>为什么不再直发</b>：直发是"先发消息、后落库"（或反过来），进程在两步之间退出就丢事件；
+ * outbox 把"待发事件"和业务写入放进同一个本地事务，relay 至少投递一次。</p>
  */
 @Slf4j
 @Service
@@ -73,10 +75,11 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
 
     private final StringRedisTemplate redisTemplate;
 
-    /** MQ 发送助手（tj-common 的 MqConfig 注册，容器里只有这一个 StreamMqHelper，按类型注入即可） */
-    private final StreamMqHelper mqHelper;
-
-    /** outbox 写入端（tj-common 的 OutboxAutoConfiguration 自动装配）：发券/核销事件与业务写入同事务落库 */
+    /**
+     * outbox 写入端（tj-common 的 OutboxAutoConfiguration 自动装配）。
+     * <p>领券/兑换请求只写这里、由 relay 投递。原来直发 MQ 用的 {@code StreamMqHelper} 依赖已经移除：
+     * 本类拿不到 MQ 发送能力，就不会再有人绕过 outbox 直发。</p>
+     */
     private final OutboxWriter outboxWriter;
 
     private static final RedisScript<Long> RECEIVE_COUPON_SCRIPT;
@@ -104,11 +107,18 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
             // 结果大于0，说明出现异常
             throw new BizIllegalException(errorMsg(PromotionConstants.RECEIVE_COUPON_ERROR_MSG, result));
         }
-        // 2.发送MQ消息，由消费端落库（老 RabbitMqHelper.send(交换机, routingKey, 消息) 的等价写法）
+        // 2.把"领券请求"写进 outbox，由 relay 投递；消费端 PromotionMqHandler.listenCouponReceive 负责落库。
+        //    payload 必须是消费端反序列化的那个类型（Consumer<UserCouponDTO>）的 JSON，不要再包一层事件信封，
+        //    否则消费端拿到的 DTO 字段全是 null。
         UserCouponDTO uc = new UserCouponDTO();
         uc.setUserId(userId);
         uc.setCouponId(couponId);
-        mqHelper.send(MqConstants.Binding.COUPON_RECEIVE_OUT, uc);
+        outboxWriter.append(
+                PromotionConstants.OUTBOX_AGGREGATE_COUPON,
+                userCouponAggregateId(userId, couponId),
+                PromotionConstants.OUTBOX_EVENT_COUPON_RECEIVE,
+                JSON.toJSONString(uc));
+        // 原：mqHelper.send(MqConstants.Binding.COUPON_RECEIVE_OUT, uc);
     }
 
     @Transactional
@@ -125,8 +135,10 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
             throw new BizIllegalException(PromotionErrorInfo.Msg.COUPON_STOCK_NOT_ENOUGH);
         }
         // 3.新增一个用户券
-        // 原：saveUserCoupon(coupon, uc.getUserId());（原方法无返回值，拿不到落库后的用户券 id，事件无法用它做 aggregateId）
-        UserCoupon userCoupon = saveUserCoupon(coupon, uc.getUserId());
+        saveUserCoupon(coupon, uc.getUserId());
+        // 原：UserCoupon userCoupon = saveUserCoupon(coupon, uc.getUserId());
+        //     返回值原本只给第 5 步已下线的 promotion.coupon.issued 事件取 aggregateId，
+        //     事件删掉后没有调用方需要主键（save(uc) 仍会回填 uc.getId()）。
 
         // 4.更新兑换码状态（兑换码领取才有 serialNum）
         if (uc.getSerialNum() != null) {
@@ -137,21 +149,12 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
                     .update();
         }
 
-        // 5.写入 outbox：发券成功事件。手动领取与兑换码兑换共用本落库路径，用 source 区分。
-        //    在 user_coupon INSERT（以及兑换码状态回写）之后、同一本地事务内追加，事务回滚时事件一起回滚；
-        //    aggregateId 用用户券 id，下游凭它做幂等去重。
-        outboxWriter.append(
-                PromotionConstants.OUTBOX_AGGREGATE_COUPON,
-                String.valueOf(userCoupon.getId()),
-                PromotionConstants.OUTBOX_EVENT_COUPON_ISSUED,
-                JSON.toJSONString(OutboxPayloads.of(
-                        "userId", uc.getUserId(),
-                        "couponId", coupon.getId(),
-                        "userCouponId", userCoupon.getId(),
-                        "quantity", 1,
-                        "source", uc.getSerialNum() == null ? "receive" : "exchange",
-                        "serialNum", uc.getSerialNum(),
-                        "obtainWay", coupon.getObtainWay())));
+        // 5.原"发券成功事件（promotion.coupon.issued）"已下线：
+        //    全仓没有该事件的消费者、promotion-service.yaml 里也没有 tj.outbox.routes 路由，
+        //    继续 append 只会在 relay 里重试 6 次后进死信。发券链路对外只有 coupon.receive 一条事件。
+        // 原：outboxWriter.append(PromotionConstants.OUTBOX_AGGREGATE_COUPON,
+        //            String.valueOf(userCoupon.getId()), PromotionConstants.OUTBOX_EVENT_COUPON_ISSUED,
+        //            JSON.toJSONString(OutboxPayloads.of("userId", uc.getUserId(), ...)));
     }
 
     @Override
@@ -172,12 +175,18 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
             // 异常结果应该是在1~5之间
             throw new BizIllegalException(errorMsg(PromotionConstants.EXCHANGE_COUPON_ERROR_MSG, (int) r));
         }
-        // 3.发送MQ消息通知落库
+        // 3.把"兑换请求"写进 outbox（与手动领取同一条事件、同一个消费者），由 relay 投递。
+        //    couponId 取 Lua 脚本反查出来的券模板 id，serialNum 让消费端回写兑换码状态。
         UserCouponDTO uc = new UserCouponDTO();
         uc.setUserId(userId);
         uc.setCouponId(r);
         uc.setSerialNum((int) serialNum);
-        mqHelper.send(MqConstants.Binding.COUPON_RECEIVE_OUT, uc);
+        outboxWriter.append(
+                PromotionConstants.OUTBOX_AGGREGATE_COUPON,
+                userCouponAggregateId(userId, r),
+                PromotionConstants.OUTBOX_EVENT_COUPON_RECEIVE,
+                JSON.toJSONString(uc));
+        // 原：mqHelper.send(MqConstants.Binding.COUPON_RECEIVE_OUT, uc);
     }
 
     @Override
@@ -250,20 +259,13 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
             }
         });
 
-        // 5.写入 outbox：核销成功事件。每张用户券一条（aggregateId=用户券 id，与发券事件同一聚合粒度）。
-        //    在核销 UPDATE 与券模板计数之后、同一本地事务内追加，任何一张失败回滚时事件一起回滚。
-        for (UserCoupon coupon : userCoupons) {
-            outboxWriter.append(
-                    PromotionConstants.OUTBOX_AGGREGATE_COUPON,
-                    String.valueOf(coupon.getId()),
-                    PromotionConstants.OUTBOX_EVENT_COUPON_USED,
-                    JSON.toJSONString(OutboxPayloads.of(
-                            "userId", userId,
-                            "couponId", coupon.getCouponId(),
-                            "userCouponId", coupon.getId(),
-                            "quantity", 1,
-                            "usedTime", now)));
-        }
+        // 5.原"核销成功事件（promotion.coupon.used）"已下线：没有消费者、没有 tj.outbox.routes 路由，
+        //    追加出去只会在 relay 里重试到死信。核销结果通过返回/异常告知调用方（tj-trade），不再发事件。
+        // 原：for (UserCoupon coupon : userCoupons) {
+        //         outboxWriter.append(PromotionConstants.OUTBOX_AGGREGATE_COUPON,
+        //                 String.valueOf(coupon.getId()), PromotionConstants.OUTBOX_EVENT_COUPON_USED,
+        //                 JSON.toJSONString(OutboxPayloads.of("userId", userId, "couponId", coupon.getCouponId(), ...)));
+        //     }
     }
 
     @Override
@@ -320,11 +322,12 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
     /* ==================== 内部方法 ==================== */
 
     /**
-     * 保存用户券，并把落库后的实体返回给调用方。
-     * <p>原签名是 {@code private void saveUserCoupon(...)}：{@code save(uc)} 之后主键被回填，
-     * 但 void 调用方拿不到，outbox 事件（aggregateId=用户券 id）必须用返回实体取值。</p>
+     * 保存用户券。
+     * <p>恢复成 void 签名：返回值原本只给已下线的 {@code promotion.coupon.issued} 事件取 aggregateId，
+     * 事件去掉后没有调用方需要主键（{@code save(uc)} 仍会把自增 id 回填到 {@code uc.getId()}，
+     * 将来要用再改回带返回值即可）。</p>
      */
-    private UserCoupon saveUserCoupon(Coupon coupon, Long userId) {
+    private void saveUserCoupon(Coupon coupon, Long userId) {
         // 1.基本信息
         UserCoupon uc = new UserCoupon();
         uc.setUserId(userId);
@@ -338,10 +341,19 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
         }
         uc.setTermBeginTime(termBeginTime);
         uc.setTermEndTime(termEndTime);
-        // 3.保存（insert 后 uc.getId() 才有值，事件里的 aggregateId 用它）
-        // 原：save(uc);
+        // 3.保存（insert 后 uc.getId() 有值，需要时仍可从实体取）
         save(uc);
-        return uc;
+        // 原：return uc;（签名 private UserCoupon saveUserCoupon(...)，事件下线后改回 void）
+    }
+
+    /**
+     * 领券/兑换事件的 aggregateId。
+     * <p>用户券要到消费端才 INSERT，此刻还没有 {@code user_coupon.id}，用「用户 + 券模板」这对业务主键
+     * （{@code userId:couponId}）代表"这张还没落库的用户券"：同一用户同一模板的请求落在同一个聚合上，
+     * relay 单轮按 id 升序发布，不会互相插队。</p>
+     */
+    private String userCouponAggregateId(Long userId, Long couponId) {
+        return userId + ":" + couponId;
     }
 
     /** 批量增减券模板的已使用数量；失败说明券模板被并发删改，直接抛错回滚事务 */

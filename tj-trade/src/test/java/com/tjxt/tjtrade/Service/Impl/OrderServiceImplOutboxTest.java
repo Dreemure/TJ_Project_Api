@@ -5,8 +5,12 @@ import com.alibaba.fastjson2.JSONObject;
 import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Utils.UserContext;
+import com.tjxt.tjmicroservice.Client.CourseGrpcClient;
+import com.tjxt.tjmicroservice.Constants.CourseStatus;
+import com.tjxt.tjmicroservice.Model.Dto.Course.CourseSimpleInfoDTO;
 import com.tjxt.tjtrade.Config.TradeProperties;
 import com.tjxt.tjtrade.Entity.Order;
+import com.tjxt.tjtrade.Entity.OrderDetail;
 import com.tjxt.tjtrade.Enums.OrderCancelReason;
 import com.tjxt.tjtrade.Enums.OrderStatus;
 import com.tjxt.tjtrade.Mapper.OrderMapper;
@@ -18,6 +22,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,16 +38,19 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * 订单关闭 / 超时落库后写 outbox 的单元测试。
+ * 订单状态迁移后写 outbox 的单元测试。
  * <p>只 mock 数据库与 outbox 写入端，不连 MQ/DB；验证事件类型、聚合 id、payload 关键字段，
- * 以及"先更新状态、后写事件"的顺序。</p>
+ * 以及"先更新状态、后写事件"的顺序。支付成功 / 免费报名这两条 order.pay 事件同样走 outbox，
+ * 类里已不存在任何 StreamMqHelper 依赖（直接发 MQ 的入口被移除）。</p>
  */
 class OrderServiceImplOutboxTest {
 
     private static final long ORDER_ID = 9001L;
     private static final long USER_ID = 1001L;
+    private static final long COURSE_ID = 301L;
 
     private final OrderMapper orderMapper = mock(OrderMapper.class);
+    private final CourseGrpcClient courseClient = mock(CourseGrpcClient.class);
     private final IOrderDetailService detailService = mock(IOrderDetailService.class);
     private final OutboxWriter outboxWriter = mock(OutboxWriter.class);
 
@@ -51,13 +59,12 @@ class OrderServiceImplOutboxTest {
     @BeforeEach
     void setUp() {
         UserContext.removeUser();
-        // 只关心取消链路：课程/购物车/MQ/促销客户端在 cancelOrder 中不会被用到
+        // 只关心落库与 outbox：购物车/促销客户端在 cancelOrder、enrolledFreeCourse 中不会被用到
         orderService = new OrderServiceImpl(
-                null,
+                courseClient,
                 detailService,
                 null,
                 new TradeProperties(),
-                null,
                 null,
                 outboxWriter);
         ReflectionTestUtils.setField(orderService, "baseMapper", orderMapper);
@@ -157,6 +164,46 @@ class OrderServiceImplOutboxTest {
                 .isInstanceOf(BadRequestException.class);
 
         verify(outboxWriter, never()).append(anyString(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void enrolledFreeCourseAppendsOrderPayEvent() {
+        UserContext.setUser(USER_ID);
+        when(courseClient.getSimpleInfoList(List.of(COURSE_ID))).thenReturn(List.of(freeCourse()));
+        when(orderMapper.insert(any(Order.class))).thenReturn(1);
+        when(detailService.save(any(OrderDetail.class))).thenReturn(true);
+
+        orderService.enrolledFreeCourse(COURSE_ID);
+
+        ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
+        verify(orderMapper).insert(orderCaptor.capture());
+        ArgumentCaptor<String> payloadCaptor = ArgumentCaptor.forClass(String.class);
+        verify(outboxWriter).append(eq("order"), anyString(), eq("order.pay"), payloadCaptor.capture());
+
+        Order saved = orderCaptor.getValue();
+        JSONObject payload = JSON.parseObject(payloadCaptor.getValue());
+        assertThat(payload.getLongValue("orderId")).isEqualTo(saved.getId());
+        assertThat(payload.getLongValue("userId")).isEqualTo(USER_ID);
+        assertThat(payload.getList("courseIds", Long.class)).containsExactly(COURSE_ID);
+        assertThat(payload.getObject("finishTime", LocalDateTime.class))
+                .isEqualTo(saved.getFinishTime());
+        assertThat(payload.getObject("finishTime", LocalDateTime.class)).isNotNull();
+
+        // 事件必须落在订单与明细之后，保证"状态没落库就不会先发事件"
+        InOrder inOrder = inOrder(detailService, outboxWriter);
+        inOrder.verify(detailService).save(any(OrderDetail.class));
+        inOrder.verify(outboxWriter).append(eq("order"), anyString(), eq("order.pay"), anyString());
+    }
+
+    private CourseSimpleInfoDTO freeCourse() {
+        CourseSimpleInfoDTO course = new CourseSimpleInfoDTO();
+        course.setId(COURSE_ID);
+        course.setName("免费体验课");
+        course.setPrice(0);
+        course.setStatus(CourseStatus.SHELF.getValue());
+        course.setFree(true);
+        course.setValidDuration(12);
+        return course;
     }
 
     private Order pendingOrder() {

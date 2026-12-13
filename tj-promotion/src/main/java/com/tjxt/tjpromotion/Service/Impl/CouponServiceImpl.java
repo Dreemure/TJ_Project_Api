@@ -1,11 +1,9 @@
 package com.tjxt.tjpromotion.Service.Impl;
 
-import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.TypeReference;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
-import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import com.tjxt.tjcommon.Cache.RedisCacheHelper;
@@ -37,7 +35,6 @@ import com.tjxt.tjpromotion.Service.ICouponScopeService;
 import com.tjxt.tjpromotion.Service.ICouponService;
 import com.tjxt.tjpromotion.Service.IExchangeCodeService;
 import com.tjxt.tjpromotion.Service.IUserCouponService;
-import com.tjxt.tjpromotion.Utils.OutboxPayloads;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -87,8 +84,9 @@ public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> impleme
 
     private final RedisCacheHelper cacheHelper;
 
-    /** outbox 写入端（tj-common 的 OutboxAutoConfiguration 自动装配）：发券/核销事件与业务写入同事务落库 */
-    private final OutboxWriter outboxWriter;
+    // 2026-12-13：outbox 只保留消费端真正消费的 coupon.receive（写在 UserCouponServiceImpl），
+    // 本类不再 append 事件，构造器里的 OutboxWriter 依赖一并移除。
+    // 原：private final OutboxWriter outboxWriter;
 
     @Override
     @Transactional
@@ -179,23 +177,13 @@ public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> impleme
         }
         cacheHelper.evictAfterCommit(PromotionConstants.ISSUING_COUPON_LIST_KEY);
 
-        // 7.写入 outbox：发放开始（ISSUING）或排期成功（UN_ISSUE）的事件。
-        //    在 DB 更新之后、同一本地事务内追加，事务回滚时事件一起回滚，不会出现"事件已发、券没改"。
-        //    aggregateId 用券模板 id——活动维度；用户券维度的发券事件在落库处发（见 UserCouponServiceImpl）。
-        outboxWriter.append(
-                PromotionConstants.OUTBOX_AGGREGATE_COUPON,
-                String.valueOf(coupon.getId()),
-                PromotionConstants.OUTBOX_EVENT_COUPON_ISSUED,
-                JSON.toJSONString(OutboxPayloads.of(
-                        "couponId", coupon.getId(),
-                        "scope", "activity",
-                        "isBegin", isBegin,
-                        "status", c.getStatus(),
-                        "obtainWay", coupon.getObtainWay(),
-                        "totalNum", coupon.getTotalNum(),
-                        "issueBeginTime", c.getIssueBeginTime(),
-                        "issueEndTime", c.getIssueEndTime(),
-                        "operatorId", UserContext.getUser())));
+        // 7.原"活动发放开始事件（promotion.coupon.issued）"已下线：
+        //    全仓没有该事件的消费者、promotion-service.yaml 里也没有 tj.outbox.routes 路由，
+        //    继续 append 只会在 relay 里重试 6 次后进死信。发券链路对外只有 coupon.receive 一条事件
+        //    （见 UserCouponServiceImpl.receiveCoupon/exchangeCoupon）。
+        // 原：outboxWriter.append(PromotionConstants.OUTBOX_AGGREGATE_COUPON,
+        //            String.valueOf(coupon.getId()), PromotionConstants.OUTBOX_EVENT_COUPON_ISSUED,
+        //            JSON.toJSONString(OutboxPayloads.of("couponId", coupon.getId(), "scope", "activity", ...)));
     }
 
     /** 把券的"发放截止时间 + 库存 + 限领"写进 Redis Hash（领券 Lua 脚本的 KEYS[1]） */

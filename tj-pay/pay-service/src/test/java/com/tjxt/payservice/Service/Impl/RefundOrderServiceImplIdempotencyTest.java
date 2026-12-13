@@ -8,14 +8,12 @@ import com.tjxt.paydomain.Constants.PayErrorInfo;
 import com.tjxt.paydomain.Model.Dto.RefundApplyDTO;
 import com.tjxt.paydomain.Model.Dto.RefundResultDTO;
 import com.tjxt.payservice.Entity.PayOrder;
-import com.tjxt.payservice.Entity.RefundOrder;
 import com.tjxt.payservice.Mapper.RefundOrderMapper;
 import com.tjxt.payservice.Service.IPayOrderService;
 import com.tjxt.payservice.Third.IPayService;
 import com.tjxt.payservice.Third.Model.PayStatus;
 import com.tjxt.payservice.Third.Model.RefundResponse;
 import com.tjxt.payservice.Third.Model.RefundStatus;
-import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
 import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import org.apache.ibatis.mapping.Environment;
@@ -33,7 +31,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -48,6 +45,8 @@ import static org.mockito.Mockito.when;
  * 重复退款提交的幂等单元测试（H2 内存库承载退款单，渠道与 outbox 均为 mock）。
  * <p>同一 bizRefundOrderNo 第二次提交时：已成功 → 业务异常且不再调渠道；退款中 → 直接返回
  * 「退款执行中」；未提交 → 复用同一退款单号重新提交，渠道侧靠 out_refund_no 幂等。</p>
+ * <p>outbox 是唯一投递通道：退款成功事件在状态事务内追加一次，payload 为消费端
+ * {@link RefundResultDTO} 的 JSON。</p>
  */
 class RefundOrderServiceImplIdempotencyTest {
 
@@ -57,11 +56,9 @@ class RefundOrderServiceImplIdempotencyTest {
     private static final long BIZ_REFUND_ORDER_NO = 3001L;
     private static final long REFUND_ORDER_ID = 2001L;
     private static final long REFUND_ORDER_NO = 8001L;
-    private static final long USER_ID = 77L;
     private static final int TOTAL_AMOUNT = 500;
 
     private final IPayService channel = mock(IPayService.class);
-    private final StreamMqHelper mqHelper = mock(StreamMqHelper.class);
     private final OutboxWriter outboxWriter = mock(OutboxWriter.class);
     private final IPayOrderService payOrderService = mock(IPayOrderService.class);
 
@@ -92,12 +89,11 @@ class RefundOrderServiceImplIdempotencyTest {
         var sessionTemplate = new SqlSessionTemplate(factory);
         DataSourceTransactionManager transactionManager = new DataSourceTransactionManager(dataSource);
 
-        refundOrderService = new RefundOrderServiceImpl(payOrderService, mqHelper, outboxWriter, transactionManager);
+        refundOrderService = new RefundOrderServiceImpl(payOrderService, outboxWriter, transactionManager);
         ReflectionTestUtils.setField(refundOrderService, "baseMapper", sessionTemplate.getMapper(RefundOrderMapper.class));
         ReflectionTestUtils.setField(refundOrderService, "payServiceChannels", Map.of("test-channel", channel));
 
         when(payOrderService.queryByBizOrderNo(BIZ_ORDER_NO)).thenReturn(paidOrder());
-        when(payOrderService.queryByPayOrderNo(PAY_ORDER_NO)).thenReturn(new PayOrder().setBizUserId(USER_ID));
     }
 
     @Test
@@ -116,9 +112,12 @@ class RefundOrderServiceImplIdempotencyTest {
         verify(outboxWriter, times(1)).append(eq("payment"), aggregateIdCaptor.capture(),
                 eq("pay.refund.success"), payloadCaptor.capture());
         JSONObject payload = JSON.parseObject(payloadCaptor.getValue());
-        assertThat(payload.getIntValue("amount")).isEqualTo(300);
-        assertThat(payload.getLongValue("userId")).isEqualTo(USER_ID);
-        assertThat(payload.getString("refundOrderNo")).isEqualTo(String.valueOf(first.getRefundOrderNo()));
+        // payload 是消费端 RefundResultDTO 的 JSON
+        assertThat(payload.getIntValue("status")).isEqualTo(RefundResultDTO.SUCCESS);
+        assertThat(payload.getLongValue("bizPayOrderId")).isEqualTo(BIZ_ORDER_NO);
+        assertThat(payload.getLongValue("bizRefundOrderId")).isEqualTo(BIZ_REFUND_ORDER_NO);
+        assertThat(payload.getLongValue("refundOrderNo")).isEqualTo(first.getRefundOrderNo());
+        assertThat(payload.getString("refundChannel")).isEqualTo("ORIGINAL");
         assertThat(aggregateIdCaptor.getValue()).isNotBlank();
 
         // 同一退款单再次提交：已成功，直接拒绝，不产生第二次渠道调用/事件

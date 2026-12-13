@@ -3,7 +3,7 @@ package com.tjxt.tjcommon.Autoconfigure.Outbox;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.annotation.MapperScan;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.cloud.stream.function.StreamBridge;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -54,16 +54,18 @@ public class OutboxAutoConfiguration {
     }
 
     /**
-     * 默认发布器：RabbitTemplate 发送到 tj.outbox 交换机，routing key 为事件类型。
+     * 默认发布器：复用业务输出绑定（StreamBridge），事件类型到绑定名由
+     * {@code tj.outbox.routes.<eventType>} 配置；找不到路由会抛异常进重试/死信。
      */
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnClass(RabbitTemplate.class)
-    static class RabbitOutboxConfiguration {
+    @ConditionalOnClass(StreamBridge.class)
+    static class StreamOutboxConfiguration {
 
         @Bean
         @ConditionalOnMissingBean
-        public OutboxPublisher rabbitOutboxPublisher(RabbitTemplate rabbitTemplate) {
-            return (routingKey, payload) -> rabbitTemplate.convertAndSend("tj.outbox", routingKey, payload);
+        public OutboxPublisher streamOutboxPublisher(StreamBridge streamBridge,
+                                                     org.springframework.core.env.Environment environment) {
+            return new OutboxStreamPublisher(streamBridge, environment);
         }
     }
 }

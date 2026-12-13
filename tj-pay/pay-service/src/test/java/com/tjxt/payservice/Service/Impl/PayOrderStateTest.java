@@ -5,17 +5,13 @@ import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import com.tjxt.paydomain.Constants.PayErrorInfo;
 import com.tjxt.paydomain.Constants.PayType;
 import com.tjxt.paydomain.Model.Dto.PayApplyDTO;
-import com.tjxt.paydomain.Model.Dto.PayResultDTO;
-import com.tjxt.payservice.Entity.PayOrder;
 import com.tjxt.payservice.Enums.NotifyStatus;
 import com.tjxt.payservice.Mapper.PayOrderMapper;
 import com.tjxt.payservice.Third.IPayService;
 import com.tjxt.payservice.Third.Model.PayStatus;
 import com.tjxt.payservice.Third.Model.PayStatusResponse;
 import com.tjxt.payservice.Third.Model.PrepayResponse;
-import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
 import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
-import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import org.apache.ibatis.mapping.Environment;
 import org.h2.jdbcx.JdbcDataSource;
@@ -35,18 +31,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+/**
+ * 支付单状态机单元测试：H2 内存库承载支付单，渠道与 outbox 均为 mock。
+ * <p>outbox 是唯一投递通道，本类不再有 {@code StreamMqHelper}：对账成功只追加一次支付成功事件，
+ * 重复/迟到对账既不会回滚状态，也不会重复追加事件。</p>
+ */
 class PayOrderStateTest {
     private static final LocalDateTime PAID_AT = LocalDateTime.of(2026, 1, 1, 12, 0);
 
     private final IPayService channel = mock(IPayService.class);
-    private final StreamMqHelper mqHelper = mock(StreamMqHelper.class);
     private final OutboxWriter outboxWriter = mock(OutboxWriter.class);
     private PayOrderServiceImpl service;
     private JdbcTemplate jdbc;
@@ -77,7 +77,7 @@ class PayOrderStateTest {
         config.setMapUnderscoreToCamelCase(true);
         config.addMapper(PayOrderMapper.class);
         var factory = new MybatisSqlSessionFactoryBuilder().build(config);
-        service = new PayOrderServiceImpl(mqHelper, outboxWriter, new DataSourceTransactionManager(dataSource));
+        service = new PayOrderServiceImpl(outboxWriter, new DataSourceTransactionManager(dataSource));
         ReflectionTestUtils.setField(service, "baseMapper", new SqlSessionTemplate(factory).getMapper(PayOrderMapper.class));
         ReflectionTestUtils.setField(service, "payServiceChannels", Map.of("test-channel", channel));
     }
@@ -85,19 +85,21 @@ class PayOrderStateTest {
     @Test
     void expiredSnapshotCannotCloseAnOrderAlreadyPaidByCallback() {
         jdbc.update("UPDATE pay_order SET pay_over_time = DATEADD('HOUR', -1, CURRENT_TIMESTAMP) WHERE id = 1");
-        PayOrder snapshot = service.getById(1L);
+        var snapshot = service.getById(1L);
         assertTrue(service.markPayOrderSuccess(1L, PAID_AT));
 
         service.checkPayOrder(snapshot);
 
         assertEquals(PayStatus.TRADE_SUCCESS.getValue(), service.getById(1L).getStatus());
         assertEquals(PAID_AT, service.getById(1L).getPaySuccessTime());
-        verifyNoInteractions(channel, mqHelper);
+        // 渠道没被查询，也没有第二条事件（只有回调路径那一 次）
+        verifyNoInteractions(channel);
+        verify(outboxWriter, times(1)).append(any(), any(), any(), any());
     }
 
     @Test
     void delayedReconciliationCannotUndoOrResendSuccessfulCallback() {
-        PayOrder snapshot = service.getById(1L);
+        var snapshot = service.getById(1L);
         when(channel.queryPayOrderStatus("100"))
                 .thenAnswer(call -> {
                     assertTrue(service.markPayOrderSuccess(1L, PAID_AT));
@@ -109,31 +111,26 @@ class PayOrderStateTest {
         service.checkPayOrder(snapshot);
         service.checkPayOrder(snapshot);
 
-        PayOrder stored = service.getById(1L);
+        var stored = service.getById(1L);
         assertEquals(PayStatus.TRADE_SUCCESS.getValue(), stored.getStatus());
         assertEquals(NotifyStatus.SUCCESS.getValue(), stored.getNotifyStatus());
         assertEquals(PAID_AT, stored.getPaySuccessTime());
-        verifyNoInteractions(mqHelper);
+        // 迟到对账不能再追加事件
+        verify(outboxWriter, times(1)).append(any(), any(), any(), any());
     }
 
     @Test
-    void successfulReconciliationPersistsPaymentBeforeNotifyingOnce() {
-        PayOrder snapshot = service.getById(1L);
+    void successfulReconciliationAppendsPaySuccessEventOnceAndMarksNotified() {
+        var snapshot = service.getById(1L);
         when(channel.queryPayOrderStatus("100")).thenReturn(response(PayStatus.TRADE_SUCCESS));
-        when(mqHelper.send(eq(MqConstants.Binding.PAY_SUCCESS_OUT), argThat((PayResultDTO event) ->
-                event.getBizOrderId() == 10L && PAID_AT.plusSeconds(1).equals(event.getSuccessTime()))))
-                .thenAnswer(call -> {
-                    assertEquals(PayStatus.TRADE_SUCCESS.getValue(), service.getById(1L).getStatus());
-                    return true;
-                });
 
         service.checkPayOrder(snapshot);
         service.checkPayOrder(snapshot);
 
         assertEquals(PAID_AT.plusSeconds(1), service.getById(1L).getPaySuccessTime());
         assertEquals(NotifyStatus.SUCCESS.getValue(), service.getById(1L).getNotifyStatus());
-        verify(mqHelper).send(eq(MqConstants.Binding.PAY_SUCCESS_OUT), argThat((PayResultDTO event) ->
-                event.getPayOrderNo() == 100L));
+        // 对账成功只追加一次（不再走 notifyPaymentSuccess 的第二次 append）
+        verify(outboxWriter, times(1)).append(any(), any(), any(), any());
     }
 
     @Test
@@ -149,7 +146,7 @@ class PayOrderStateTest {
 
         var error = assertThrows(BizIllegalException.class, () -> service.applyPayOrder(request));
 
-        PayOrder stored = service.getById(1L);
+        var stored = service.getById(1L);
         assertEquals(PayErrorInfo.PAY_ORDER_ALREADY_PAY_CODE, error.getCode());
         assertEquals(PayStatus.TRADE_SUCCESS.getValue(), stored.getStatus());
         assertNull(stored.getQrCodeUrl());

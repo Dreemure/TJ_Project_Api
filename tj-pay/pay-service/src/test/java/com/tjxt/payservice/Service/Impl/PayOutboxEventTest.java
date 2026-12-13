@@ -4,8 +4,8 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
-import com.tjxt.payservice.Entity.PayOrder;
-import com.tjxt.payservice.Entity.RefundOrder;
+import com.tjxt.paydomain.Model.Dto.PayResultDTO;
+import com.tjxt.paydomain.Model.Dto.RefundResultDTO;
 import com.tjxt.payservice.Enums.NotifyStatus;
 import com.tjxt.payservice.Mapper.PayOrderMapper;
 import com.tjxt.payservice.Mapper.RefundOrderMapper;
@@ -15,7 +15,6 @@ import com.tjxt.payservice.Third.Model.PayStatus;
 import com.tjxt.payservice.Third.Model.PayStatusResponse;
 import com.tjxt.payservice.Third.Model.RefundResponse;
 import com.tjxt.payservice.Third.Model.RefundStatus;
-import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
 import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import org.apache.ibatis.mapping.Environment;
 import org.h2.jdbcx.JdbcDataSource;
@@ -37,14 +36,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * outbox 接入单元测试：mock {@link OutboxWriter} 与 MQ，H2 内存库仅用于承载支付单/退款单实体，
- * 验证支付成功、退款成功发生在 DB 写之后，且聚合 id / 事件类型 / payload 关键字段正确、不含敏感信息。
- * <p>不连接真实 MySQL / RabbitMQ。</p>
+ * outbox 接入单元测试：mock {@link OutboxWriter}，H2 内存库仅用于承载支付单/退款单实体，
+ * 验证支付成功、退款状态变更事件发生在 DB 写之后，且聚合 id / 事件类型 / payload 关键字段正确、
+ * payload 是消费端 DTO 的 JSON。
+ * <p>不连接真实 MySQL / RabbitMQ，也不再有直接发 MQ 的入口可验证（{@code StreamMqHelper} 已从
+ * 三个 Service 的依赖里移除，outbox 是唯一投递通道）。</p>
  */
 class PayOutboxEventTest {
 
@@ -53,7 +55,6 @@ class PayOutboxEventTest {
     private static final long REFUND_ORDER_ID = 2001L;
 
     private final IPayService channel = mock(IPayService.class);
-    private final StreamMqHelper mqHelper = mock(StreamMqHelper.class);
     private final OutboxWriter outboxWriter = mock(OutboxWriter.class);
     private final IPayOrderService payOrderServicePort = mock(IPayOrderService.class);
 
@@ -107,9 +108,8 @@ class PayOutboxEventTest {
         var sessionTemplate = new SqlSessionTemplate(factory);
         DataSourceTransactionManager transactionManager = new DataSourceTransactionManager(dataSource);
 
-        payOrderService = new PayOrderServiceImpl(mqHelper, outboxWriter, transactionManager);
-        refundOrderService = new RefundOrderServiceImpl(
-                payOrderServicePort, mqHelper, outboxWriter, transactionManager);
+        payOrderService = new PayOrderServiceImpl(outboxWriter, transactionManager);
+        refundOrderService = new RefundOrderServiceImpl(payOrderServicePort, outboxWriter, transactionManager);
         ReflectionTestUtils.setField(payOrderService, "baseMapper", sessionTemplate.getMapper(PayOrderMapper.class));
         ReflectionTestUtils.setField(payOrderService, "payServiceChannels", Map.of("test-channel", channel));
         ReflectionTestUtils.setField(refundOrderService, "baseMapper", sessionTemplate.getMapper(RefundOrderMapper.class));
@@ -121,12 +121,12 @@ class PayOutboxEventTest {
         assertTrue(payOrderService.markPayOrderSuccess(PAY_ORDER_ID, PAID_AT));
 
         JSONObject payload = capturePayload("payment", String.valueOf(PAY_ORDER_ID), "pay.success");
-        assertEquals(5001L, payload.getLongValue("bizOrderNo"));
-        assertEquals(500, payload.getIntValue("amount"));
-        assertEquals(77L, payload.getLongValue("userId"));
-        assertEquals("9001", payload.getString("payOrderNo"));
+        // payload 是消费端 PayResultDTO 的 JSON
+        assertEquals(PayResultDTO.SUCCESS, payload.getIntValue("status"));
+        assertEquals(5001L, payload.getLongValue("bizOrderId"));
+        assertEquals(9001L, payload.getLongValue("payOrderNo"));
         assertEquals("test-channel", payload.getString("payChannel"));
-        assertEquals(PAID_AT.toString(), payload.getString("successTime"));
+        assertEquals(PAID_AT, payload.getObject("successTime", LocalDateTime.class));
         // 不含敏感字段
         assertFalse(payload.containsKey("phone"));
         assertFalse(payload.containsKey("password"));
@@ -138,7 +138,7 @@ class PayOutboxEventTest {
 
     @Test
     void payReconciliationAppendsOutboxEventOnlyOnce() {
-        PayOrder snapshot = payOrderService.getById(PAY_ORDER_ID);
+        var snapshot = payOrderService.getById(PAY_ORDER_ID);
         when(channel.queryPayOrderStatus("9001")).thenReturn(PayStatusResponse.builder()
                 .success(true)
                 .payStatus(PayStatus.TRADE_SUCCESS.getValue())
@@ -148,33 +148,62 @@ class PayOutboxEventTest {
         payOrderService.checkPayOrder(snapshot);
 
         JSONObject payload = capturePayload("payment", String.valueOf(PAY_ORDER_ID), "pay.success");
-        assertEquals(5001L, payload.getLongValue("bizOrderNo"));
-        assertEquals(PAID_AT, LocalDateTime.parse(payload.getString("successTime")));
+        assertEquals(PayResultDTO.SUCCESS, payload.getIntValue("status"));
+        assertEquals(PAID_AT, payload.getObject("successTime", LocalDateTime.class));
         assertEquals(PayStatus.TRADE_SUCCESS.getValue(), payOrderService.getById(PAY_ORDER_ID).getStatus());
+        // 对账成功：事件只在 updatePayStatus2DB 的事务里追加一次，随后只标记通知完成
+        assertEquals(NotifyStatus.SUCCESS.getValue(), payOrderService.getById(PAY_ORDER_ID).getNotifyStatus());
+        verify(outboxWriter, times(1)).append(any(), any(), any(), any());
     }
 
     @Test
-    void refundNotifySuccessAppendsOutboxEventWithUserId() {
-        when(payOrderServicePort.queryByPayOrderNo(9001L)).thenReturn(new PayOrder().setBizUserId(77L));
-        RefundOrder refundOrder = refundOrderService.getById(REFUND_ORDER_ID);
+    void payRetryNotifyAppendsEventAndMarksNotified() {
+        assertTrue(payOrderService.markPayOrderSuccess(PAY_ORDER_ID, PAID_AT));
+        // 模拟上次只写了事件、没来得及标记「已通知」
+        reset(outboxWriter);
+
+        payOrderService.retryNotify(payOrderService.getById(PAY_ORDER_ID));
+
+        JSONObject payload = capturePayload("payment", String.valueOf(PAY_ORDER_ID), "pay.success");
+        assertEquals(PayResultDTO.SUCCESS, payload.getIntValue("status"));
+        assertEquals(9001L, payload.getLongValue("payOrderNo"));
+        assertEquals(NotifyStatus.SUCCESS.getValue(), payOrderService.getById(PAY_ORDER_ID).getNotifyStatus());
+    }
+
+    @Test
+    void refundNotifySuccessAppendsOutboxEvent() {
+        var refundOrder = refundOrderService.getById(REFUND_ORDER_ID);
 
         assertTrue(refundOrderService.markRefundStatusFromNotify(refundOrder, RefundStatus.SUCCESS, "ORIGINAL"));
 
         JSONObject payload = capturePayload("payment", String.valueOf(REFUND_ORDER_ID), "pay.refund.success");
-        assertEquals(5001L, payload.getLongValue("bizOrderNo"));
-        assertEquals(3001L, payload.getLongValue("bizRefundOrderNo"));
-        assertEquals("8001", payload.getString("refundOrderNo"));
-        assertEquals(300, payload.getIntValue("amount"));
-        assertEquals(77L, payload.getLongValue("userId"));
+        // payload 是消费端 RefundResultDTO 的 JSON
+        assertEquals(RefundResultDTO.SUCCESS, payload.getIntValue("status"));
+        assertEquals(5001L, payload.getLongValue("bizPayOrderId"));
+        assertEquals(3001L, payload.getLongValue("bizRefundOrderId"));
+        assertEquals(8001L, payload.getLongValue("refundOrderNo"));
         assertEquals("ORIGINAL", payload.getString("refundChannel"));
+        assertEquals("test-channel", payload.getString("payChannel"));
         assertFalse(payload.containsKey("phone"));
         assertFalse(payload.containsKey("password"));
-        assertEquals(RefundStatus.SUCCESS.getValue(),
-                refundOrderService.getById(REFUND_ORDER_ID).getStatus());
+        assertEquals(RefundStatus.SUCCESS.getValue(), refundOrderService.getById(REFUND_ORDER_ID).getStatus());
 
         // 旧状态已被消费，重复通知（乐观锁失败）不能再追加事件
         assertFalse(refundOrderService.markRefundStatusFromNotify(refundOrder, RefundStatus.SUCCESS, "ORIGINAL"));
         verify(outboxWriter, times(1)).append(any(), any(), any(), any());
+    }
+
+    @Test
+    void refundFailureNotifyAppendsFailedEvent() {
+        var refundOrder = refundOrderService.getById(REFUND_ORDER_ID);
+
+        // 退款失败同样要通知业务端（老逻辑直发 MQ，现在走 outbox）
+        assertTrue(refundOrderService.markRefundStatusFromNotify(refundOrder, RefundStatus.FAILED, null));
+
+        JSONObject payload = capturePayload("payment", String.valueOf(REFUND_ORDER_ID), "pay.refund.success");
+        assertEquals(RefundResultDTO.FAILED, payload.getIntValue("status"));
+        assertEquals(8001L, payload.getLongValue("refundOrderNo"));
+        assertEquals(RefundStatus.FAILED.getValue(), refundOrderService.getById(REFUND_ORDER_ID).getStatus());
     }
 
     @Test
@@ -185,17 +214,45 @@ class PayOutboxEventTest {
                 .amount(300)
                 .channel("ORIGINAL")
                 .build());
-        when(payOrderServicePort.queryByPayOrderNo(9001L)).thenReturn(new PayOrder().setBizUserId(77L));
 
         refundOrderService.queryRefundResult(3001L);
 
         JSONObject payload = capturePayload("payment", String.valueOf(REFUND_ORDER_ID), "pay.refund.success");
-        assertEquals(3001L, payload.getLongValue("bizRefundOrderNo"));
-        assertEquals(300, payload.getIntValue("amount"));
-        assertEquals(77L, payload.getLongValue("userId"));
+        assertEquals(RefundResultDTO.SUCCESS, payload.getIntValue("status"));
+        assertEquals(3001L, payload.getLongValue("bizRefundOrderId"));
         // 事务提交后状态必须落库（证明更新与事件在同一事务内成功提交）
-        assertEquals(RefundStatus.SUCCESS.getValue(),
-                refundOrderService.getById(REFUND_ORDER_ID).getStatus());
+        assertEquals(RefundStatus.SUCCESS.getValue(), refundOrderService.getById(REFUND_ORDER_ID).getStatus());
+    }
+
+    @Test
+    void refundFailureReconciliationAppendsFailedEventAndMarksNotified() {
+        var snapshot = refundOrderService.getById(REFUND_ORDER_ID);
+        when(channel.queryRefundStatus("9001", "8001")).thenReturn(RefundResponse.builder()
+                .success(true)
+                .status(RefundStatus.FAILED.getValue())
+                .channel("ORIGINAL")
+                .build());
+
+        refundOrderService.checkRefundOrder(snapshot);
+
+        JSONObject payload = capturePayload("payment", String.valueOf(REFUND_ORDER_ID), "pay.refund.success");
+        assertEquals(RefundResultDTO.FAILED, payload.getIntValue("status"));
+        assertEquals(RefundStatus.FAILED.getValue(), refundOrderService.getById(REFUND_ORDER_ID).getStatus());
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT notify_status FROM refund_order WHERE id = ?", Integer.class, REFUND_ORDER_ID));
+    }
+
+    @Test
+    void refundRetryNotifyAppendsEventAndMarksNotified() {
+        jdbc.update("UPDATE refund_order SET status = ? WHERE id = ?",
+                RefundStatus.FAILED.getValue(), REFUND_ORDER_ID);
+
+        refundOrderService.retryNotify(refundOrderService.getById(REFUND_ORDER_ID));
+
+        JSONObject payload = capturePayload("payment", String.valueOf(REFUND_ORDER_ID), "pay.refund.success");
+        assertEquals(RefundResultDTO.FAILED, payload.getIntValue("status"));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT notify_status FROM refund_order WHERE id = ?", Integer.class, REFUND_ORDER_ID));
     }
 
     private JSONObject capturePayload(String aggregateType, String aggregateId, String eventType) {

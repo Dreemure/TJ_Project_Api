@@ -1,8 +1,6 @@
 package com.tjxt.payservice.Service.Impl;
 
 import com.tjxt.paydomain.Constants.PayErrorInfo;
-import com.tjxt.paydomain.Model.Dto.PayResultDTO;
-import com.tjxt.paydomain.Model.Dto.RefundResultDTO;
 import com.tjxt.payservice.Entity.PayOrder;
 import com.tjxt.payservice.Entity.RefundOrder;
 import com.tjxt.payservice.Model.Dto.WxNotifyData;
@@ -11,8 +9,6 @@ import com.tjxt.payservice.Service.IPayNotifyVerifier;
 import com.tjxt.payservice.Service.IPayOrderService;
 import com.tjxt.payservice.Service.IRefundOrderService;
 import com.tjxt.payservice.Third.Model.RefundStatus;
-import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
-import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import com.tjxt.tjcommon.Exceptions.CommonException;
@@ -31,7 +27,10 @@ import java.util.Map;
 
 /**
  * 处理验签后的支付与退款通知，校验金额并更新状态。
- * <p>状态条件更新保证重复通知幂等，仅更新成功的调用投递 MQ；失败交由渠道重试。
+ * <p>状态条件更新保证重复通知幂等；<b>本类不再直接发 MQ</b>：支付成功 / 退款状态变更事件由
+ * {@code IPayOrderService#markPayOrderSuccess}、{@code IRefundOrderService#markRefundStatusFromNotify}
+ * 在状态事务内写入 outbox（见 tj-common 的 OutboxWriter），由 OutboxRelay 异步投递。
+ * 这里只在状态落库成功后把通知状态标记为「已通知」，失败交由渠道重试。
  * <p>验签和报文解析由 IPayNotifyVerifier 完成。
  */
 @Slf4j
@@ -51,9 +50,6 @@ public class NotifyServiceImpl implements INotifyService {
 
     /** 退款单服务：退款回调幂等与状态扭转 */
     private final IRefundOrderService refundOrderService;
-
-    /** 消息发送助手（SCSt）：向业务端投递支付成功 / 退款变更事件 */
-    private final StreamMqHelper mqHelper;
 
     /**
      * 验签/解析端口（实现：{@code Service/Impl/PayNotifyVerifier}）。
@@ -82,22 +78,9 @@ public class NotifyServiceImpl implements INotifyService {
             return;
         }
 
-        // 4.通知业务服务
-        boolean sent = mqHelper.send(
-                MqConstants.Binding.PAY_SUCCESS_OUT,
-                PayResultDTO.builder()
-                        // status 必须是 1/2/3：0 是保留值（见类注释第 4 条）
-                        .status(PayResultDTO.SUCCESS)
-                        .payChannel(payOrder.getPayChannelCode())
-                        .payOrderNo(payOrder.getPayOrderNo())
-                        .bizOrderId(payOrder.getBizOrderNo())
-                        .successTime(successTime)
-                        .build());
-        if (sent) {
-            payOrderService.markNotifyDelivered(payOrder.getId());
-        } else {
-            payOrderService.markNotifyFailed(payOrder.getId());
-        }
+        // 4.通知业务服务：pay.success 事件已在 markPayOrderSuccess 的事务内写入 outbox，
+        //    这里只确认通知完成；若标记失败，补偿任务会按 notify_status 重新追加（消费端幂等）。
+        payOrderService.markNotifyDelivered(payOrder.getId());
     }
 
     @Override
@@ -126,25 +109,9 @@ public class NotifyServiceImpl implements INotifyService {
             return;
         }
 
-        // 4.发送MQ通知业务端
-        boolean sent = mqHelper.send(
-                MqConstants.Binding.REFUND_CHANGE_OUT,
-                RefundResultDTO.builder()
-                        .status(status == RefundStatus.SUCCESS ? RefundResultDTO.SUCCESS : RefundResultDTO.FAILED)
-                        .bizPayOrderId(refundOrder.getBizOrderNo())
-                        .bizRefundOrderId(refundOrder.getBizRefundOrderNo())
-                        .refundChannel(refundOrder.getRefundChannel())
-                        .refundOrderNo(refundOrder.getRefundOrderNo())
-                        // 老代码这里回填的是解密报文里的 "msg" 字段，而微信退款通知（V2/V3）
-                        // 都没有该字段，实际恒为 null；为不把整段报文塞进"失败原因"造成误展示，
-                        // 这里不再回填。若 Third 层能给出渠道提示信息，可扩展 WxNotifyData 后补上。
-                        .build()
-        );
-        if (sent) {
-            refundOrderService.markNotifyDelivered(refundOrder.getId());
-        } else {
-            refundOrderService.markNotifyFailed(refundOrder.getId());
-        }
+        // 4.通知业务端：退款状态变更事件已在 markRefundStatusFromNotify 的事务内写入 outbox，
+        //    这里只确认通知完成（成功/失败/未知都会追加事件，消费端按状态机幂等处理）。
+        refundOrderService.markNotifyDelivered(refundOrder.getId());
     }
 
     @Override
@@ -179,23 +146,8 @@ public class NotifyServiceImpl implements INotifyService {
             return;
         }
 
-        // 5.通知业务服务
-        boolean sent = mqHelper.send(
-                MqConstants.Binding.PAY_SUCCESS_OUT,
-                PayResultDTO.builder()
-                        // status 必须是 1/2/3：0 是保留值（见类注释第 4 条）
-                        .status(PayResultDTO.SUCCESS)
-                        .payOrderNo(payOrder.getPayOrderNo())
-                        .payChannel(payOrder.getPayChannelCode())
-                        .bizOrderId(payOrder.getBizOrderNo())
-                        .successTime(successTime)
-                        .build()
-        );
-        if (sent) {
-            payOrderService.markNotifyDelivered(payOrder.getId());
-        } else {
-            payOrderService.markNotifyFailed(payOrder.getId());
-        }
+        // 5.通知业务服务：pay.success 事件已在 markPayOrderSuccess 的事务内写入 outbox，这里只标记已通知
+        payOrderService.markNotifyDelivered(payOrder.getId());
     }
 
     /**

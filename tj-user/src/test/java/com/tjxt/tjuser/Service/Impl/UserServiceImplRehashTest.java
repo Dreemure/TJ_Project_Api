@@ -1,6 +1,5 @@
 package com.tjxt.tjuser.Service.Impl;
 
-import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Security.SensitiveFieldCrypto;
 import com.tjxt.tjuser.Entity.User;
@@ -43,8 +42,7 @@ class UserServiceImplRehashTest {
                 mock(ICodeService.class),
                 mock(AuthGrpcClient.class),
                 mock(IUserDetailService.class),
-                mock(StringRedisTemplate.class),
-                mock(OutboxWriter.class));
+                mock(StringRedisTemplate.class));
         // ServiceImpl 的 baseMapper 由 Spring 注入，这里手动塞 mock
         ReflectionTestUtils.setField(service, "baseMapper", userMapper);
     }
