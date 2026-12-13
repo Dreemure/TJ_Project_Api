@@ -208,4 +208,4 @@ Copyright (c) 2026 TJ Project contributors
 
 ## 安全
 
-漏洞报告方式与支持版本见 [SECURITY.md](SECURITY.md)。公开部署前请先完成 `docs/deployment/public-repository.md` 中的密钥轮换与历史清理。
+公开部署前请先完成 `docs/deployment/public-repository.md` 中的密钥轮换与历史清理。
