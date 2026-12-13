@@ -3,7 +3,8 @@ spring:
     enabled: true
     baseline-on-migrate: true
     baseline-version: 1
-    locations: classpath:db/migration  application:
+    locations: classpath:db/migration
+  application:
     name: auth-service
 
   threads:
@@ -117,6 +118,19 @@ tj:
       block-timeout-ms: ${TJ_AUDIT_REDIS_BLOCK_TIMEOUT_MS:200}
       poll-interval-ms: ${TJ_AUDIT_REDIS_POLL_INTERVAL_MS:1000}
       pending-idle-seconds: ${TJ_AUDIT_REDIS_PENDING_IDLE_SECONDS:120}
+
+  # ==================== 前端错误日志 ====================
+  # 匿名上报限流、保留期清理与表规模指标说明见 docs/client-error.md
+  client-error:
+    # 保留天数：created_at < now - retention-days 的行由清理任务删除
+    retention-days: ${TJ_CLIENT_ERROR_RETENTION_DAYS:30}
+    # 每天 03:45 清理；cron 支持 6 段带秒，启动时不执行
+    cleanup-cron: ${TJ_CLIENT_ERROR_CLEANUP_CRON:0 45 3 * * ?}
+    # 单批删除条数 / 单轮最多批数，避免一次删太多锁表
+    batch-size: ${TJ_CLIENT_ERROR_CLEANUP_BATCH_SIZE:1000}
+    max-batches-per-run: ${TJ_CLIENT_ERROR_CLEANUP_MAX_BATCHES_PER_RUN:100}
+    # 表行数指标（tj.client.error.rows）的刷新间隔（毫秒），默认 5 分钟
+    metrics-refresh-ms: ${TJ_CLIENT_ERROR_METRICS_REFRESH_MS:300000}
 
   # ==================== 微信小程序 ====================
   # ⚠️ appid / app-secret **不要写在这里**，也不要提交进版本库。
