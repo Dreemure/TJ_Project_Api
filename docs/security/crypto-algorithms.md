@@ -309,7 +309,7 @@ Java 里对应 `java.security.interfaces.RSAPrivateCrtKey`（`getPrimeP()` / `ge
 
 | 环境 | 私钥 | 公钥 | 谁加载 |
 | :--- | :--- | :--- | :--- |
-| 本地（IDE 跑 auth） | `tj-auth/src/main/resources/keys/private_key.pem` | 同目录 `public_key.pem` | `application-local.yaml`，需 `allow-default-key: true` |
+| 本地（IDE 跑 auth） | `docker/keys/jwt-private.pem`（`file:../docker/keys/...`） | `docker/keys/jwt-public.pem` | 启动前跑 `docker/scripts/generate-local-security.ps1`；`application-local.yaml` 需 `allow-default-key: true` |
 | K8s | Secret `gateway-signing-key` 的 `private_key.pem` | 同 Secret 的 `public_key.pem` | 挂到 `/run/secrets/gateway-private-key/`，`TJ_JWT_PRIVATE_KEY` 指过去 |
 | 网关（K8s） | 不持有 | 挂 `/run/secrets/gateway-public-key/public_key.pem` | `tj.auth.jwt.public-key-path` |
 | mp-api | 自己的 `mp-gateway-signing-key` | 网关持有对应公钥 | `mp-gateway-signing-key` |

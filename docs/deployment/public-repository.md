@@ -19,16 +19,15 @@ MIT 只覆盖本项目贡献者有权许可的代码。仓库说明中引用的�
 3. 对无法确认授权的素材，删除或替换为可再分发的素材。
 4. 如后续加入第三方代码，按其许可证补充 `NOTICE`/归属说明。
 
-## 当前仓库需要清理的公开风险
+## 公开风险清理状态（2026-12-13 已完成）
 
-| 位置 | 风险 | 处理要求 |
+| 位置 | 原风险 | 当前状态 |
 | --- | --- | --- |
-| `tj-auth/src/main/resources/keys/private_key.pem` | 认证私钥已进入 Git，当前 HEAD 仍存在 | 立即生成新密钥，移除仓库文件，按“已泄露”处理并用 `git filter-repo`/BFG 清理历史后强推 |
-| `k8s/infra/common-config.yaml` 的 `tj-runtime-secret` | 含 Nacos Token、MySQL/RabbitMQ/PowerJob 口令等部署凭据 | 改为部署时由 Secret/外部密钥管理注入；轮换所有已出现值，确认未在其他环境复用 |
-| `k8s/infra/monitoring/mysql-readonly.yaml` | 只读账号口令以明文/base64 形式写在清单中 | 改为 Secret 引用；轮换该账号口令 |
-| `k8s/observability/graylog-secret.yaml` | 演示默认口令（注释写明 `admin/admin`）与会话签名密钥入库 | 改为部署时注入；公开前轮换或移除该清单 |
-| `docker/nacos`、`db` 和初始化配置 | 可能包含演示账号、固定 Token、第三方模板标识 | 逐项确认是演示值还是外部真实值，真实值全部轮换 |
-| Git 历史 | 删除当前文件不会删除历史提交中的密钥 | 备份后用 `git filter-repo` 或 BFG 清理历史，再强制推送 |
+| `tj-auth/src/main/resources/keys/private_key.pem` | 认证私钥进入 Git | 已从当前树移除；全量历史已重写，私钥提交不再可达；本地开发改为 `docker/scripts/generate-local-security.ps1` 生成 |
+| `k8s/infra/common-config.yaml` | 含 Nacos Token、MySQL/RabbitMQ/PowerJob 口令 | 已替换为 `REPLACE_ME`，部署时由 Secret/外部注入；**所有曾出现的值按已泄露处理，建议轮换** |
+| `k8s/infra/monitoring/mysql-readonly.yaml` | 只读账号口令明文/base64 | 已替换为 `REPLACE_ME`，部署时注入；建议轮换该账号口令 |
+| `k8s/observability/graylog-secret.yaml` | 演示默认口令与会话签名密钥 | 已替换为 `REPLACE_ME`，部署时注入；建议轮换 |
+| Git 历史 | 历史提交中的密钥 | 已用 `git filter-branch` 清理并强推（旧提交可能仍被 GitHub 缓存，因此仍需轮换） |
 
 `.gitignore` 只能阻止新的运行期文件进入仓库，不能替代历史清理。只要私钥或部署口令曾经进入远端历史，就应当按已泄露处理并重新生成。
 
@@ -49,4 +48,4 @@ git log --all -- tj-auth/src/main/resources/keys/private_key.pem
 
 可见性修改是 GitHub 仓库设置操作，代码提交和推送不会自动把仓库变为 Public。确认来源、许可证、密钥轮换和历史清理完成后，在仓库页面进入 `Settings`、`Danger Zone`、`Change repository visibility`，选择 `Public`，再按页面要求确认仓库名称。
 
-本次只提交文档/配置改动，没有修改仓库可见性，没有 `git push`，也没有重写 Git 历史。
+2026-12-13 已执行：清理当前树、重写历史并强推（`master` 已替换为无密钥版本）。仓库可见性仍需在 GitHub 设置页手动切换；旧提交可能被 GitHub 缓存一段时间，所有曾出现的密钥都应轮换。
