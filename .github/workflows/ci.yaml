@@ -61,6 +61,10 @@ jobs:
       # 放在编译前，失败时直接给出缺失码和对应的 Java 位置。
       - name: Check permission codes exist in schema
         run: node scripts/check-permission-codes.mjs
+      # Flyway V1 基线由 db/schema.sql 生成（scripts/generate-flyway-baselines.mjs）。
+      # 两者漂移会让空库走 Flyway 与走 schema.sql 得到两套结构，编译前拦住。
+      - name: Check Flyway baseline matches schema
+        run: node scripts/generate-flyway-baselines.mjs --check
 
       - name: Compile (all modules)
         run: mvn $MAVEN_ARGS -DskipTests clean compile

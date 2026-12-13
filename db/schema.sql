@@ -3271,57 +3271,7 @@ CREATE TABLE IF NOT EXISTS knowledge_document (
   KEY idx_knowledge_search (embedding_model, published_version)
 ) ENGINE=InnoDB COMMENT='学习助手知识资料';
 
--- ============================================================================
--- outbox 表（2026-12-13 补齐；tj_pay / tj_trade / tj_promotion / tj_user 各一份）
--- 说明：与业务数据同事务写入，由 tj-common 的 OutboxRelay 扫描发布；
---       processed_event 供消费端幂等；outbox_dead_letter 存放重试耗尽的事件。
--- ============================================================================
-CREATE TABLE IF NOT EXISTS `tj_pay`.`outbox_event` (
-  `id`              bigint       NOT NULL COMMENT '主键（雪花）',
-  `aggregate_type`  varchar(32)  NOT NULL COMMENT '聚合类型',
-  `aggregate_id`    varchar(64)  NOT NULL COMMENT '聚合 id',
-  `event_type`      varchar(64)  NOT NULL COMMENT '事件类型（routing key）',
-  `payload`         json         NOT NULL COMMENT '事件负载',
-  `status`          tinyint      NOT NULL DEFAULT '0' COMMENT '0 待发布 1 已发布 2 死信',
-  `attempts`        int          NOT NULL DEFAULT '0' COMMENT '发布失败次数',
-  `next_attempt_at` datetime     DEFAULT NULL COMMENT '下次可投递时间，NULL 表示立即可投',
-  `retry_count`     int          NOT NULL DEFAULT '0' COMMENT '发布失败次数（保留兼容）',
-  `created_at`      datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at`      datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  KEY `idx_outbox_status_id` (`status`, `id`),
-  KEY `idx_outbox_next_attempt` (`status`, `next_attempt_at`)
-) ENGINE = InnoDB COMMENT = 'outbox 事件表';
 
-CREATE TABLE IF NOT EXISTS `tj_pay`.`processed_event` (
-  `event_id`     varchar(64) NOT NULL COMMENT '事件 id',
-  `processed_at` datetime    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`event_id`)
-) ENGINE = InnoDB COMMENT = '已消费事件（幂等）';
-
-CREATE TABLE IF NOT EXISTS `tj_pay`.`outbox_dead_letter` (
-  `id`         bigint       NOT NULL COMMENT '原 outbox_event.id',
-  `trade_no`   varchar(64)  NOT NULL COMMENT '业务单号（原 aggregate_id）',
-  `event_type` varchar(64)  NOT NULL COMMENT '事件类型（routing key）',
-  `payload`    json         NOT NULL COMMENT '事件负载',
-  `attempts`   int          NOT NULL DEFAULT '0' COMMENT '累计失败次数',
-  `reason`     varchar(512) NOT NULL DEFAULT '' COMMENT '最后一次发布失败原因',
-  `failed_at`  datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '转入死信时间',
-  PRIMARY KEY (`id`),
-  KEY `idx_dead_letter_failed_at` (`failed_at`)
-) ENGINE = InnoDB COMMENT = 'outbox 死信事件（重试耗尽）';
-
-CREATE TABLE IF NOT EXISTS `tj_trade`.`outbox_event` LIKE `tj_pay`.`outbox_event`;
-CREATE TABLE IF NOT EXISTS `tj_trade`.`processed_event` LIKE `tj_pay`.`processed_event`;
-CREATE TABLE IF NOT EXISTS `tj_trade`.`outbox_dead_letter` LIKE `tj_pay`.`outbox_dead_letter`;
-
-CREATE TABLE IF NOT EXISTS `tj_promotion`.`outbox_event` LIKE `tj_pay`.`outbox_event`;
-CREATE TABLE IF NOT EXISTS `tj_promotion`.`processed_event` LIKE `tj_pay`.`processed_event`;
-CREATE TABLE IF NOT EXISTS `tj_promotion`.`outbox_dead_letter` LIKE `tj_pay`.`outbox_dead_letter`;
-
-CREATE TABLE IF NOT EXISTS `tj_user`.`outbox_event` LIKE `tj_pay`.`outbox_event`;
-CREATE TABLE IF NOT EXISTS `tj_user`.`processed_event` LIKE `tj_pay`.`processed_event`;
-CREATE TABLE IF NOT EXISTS `tj_user`.`outbox_dead_letter` LIKE `tj_pay`.`outbox_dead_letter`;
 
 -- ============================================================================
 -- 2026-12 起：原 db/migrations 的增量已全部并入本文件（新库只导本文件即可）。
@@ -3478,3 +3428,59 @@ CREATE TABLE IF NOT EXISTS `mp_account` (
   UNIQUE KEY `uk_mp_cell_phone` (`cell_phone`),
   KEY `idx_mp_link_user` (`link_user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='小程序账号表（本服务独立维护）';
+
+-- ============================================================================
+-- outbox 表（2026-12-13 补齐；tj_pay / tj_trade / tj_promotion / tj_user 各一份）
+-- 说明：与业务数据同事务写入，由 tj-common 的 OutboxRelay 扫描发布；
+--       processed_event 供消费端幂等；outbox_dead_letter 存放重试耗尽的事件。
+-- ============================================================================
+USE `tj_pay`;
+CREATE TABLE IF NOT EXISTS `tj_pay`.`outbox_event` (
+  `id`              bigint       NOT NULL COMMENT '主键（雪花）',
+  `aggregate_type`  varchar(32)  NOT NULL COMMENT '聚合类型',
+  `aggregate_id`    varchar(64)  NOT NULL COMMENT '聚合 id',
+  `event_type`      varchar(64)  NOT NULL COMMENT '事件类型（routing key）',
+  `payload`         json         NOT NULL COMMENT '事件负载',
+  `status`          tinyint      NOT NULL DEFAULT '0' COMMENT '0 待发布 1 已发布 2 死信',
+  `attempts`        int          NOT NULL DEFAULT '0' COMMENT '发布失败次数',
+  `next_attempt_at` datetime     DEFAULT NULL COMMENT '下次可投递时间，NULL 表示立即可投',
+  `retry_count`     int          NOT NULL DEFAULT '0' COMMENT '发布失败次数（保留兼容）',
+  `created_at`      datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`      datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_outbox_status_id` (`status`, `id`),
+  KEY `idx_outbox_next_attempt` (`status`, `next_attempt_at`)
+) ENGINE = InnoDB COMMENT = 'outbox 事件表';
+
+CREATE TABLE IF NOT EXISTS `tj_pay`.`processed_event` (
+  `event_id`     varchar(64) NOT NULL COMMENT '事件 id',
+  `processed_at` datetime    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`event_id`)
+) ENGINE = InnoDB COMMENT = '已消费事件（幂等）';
+
+CREATE TABLE IF NOT EXISTS `tj_pay`.`outbox_dead_letter` (
+  `id`         bigint       NOT NULL COMMENT '原 outbox_event.id',
+  `trade_no`   varchar(64)  NOT NULL COMMENT '业务单号（原 aggregate_id）',
+  `event_type` varchar(64)  NOT NULL COMMENT '事件类型（routing key）',
+  `payload`    json         NOT NULL COMMENT '事件负载',
+  `attempts`   int          NOT NULL DEFAULT '0' COMMENT '累计失败次数',
+  `reason`     varchar(512) NOT NULL DEFAULT '' COMMENT '最后一次发布失败原因',
+  `failed_at`  datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '转入死信时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_dead_letter_failed_at` (`failed_at`)
+) ENGINE = InnoDB COMMENT = 'outbox 死信事件（重试耗尽）';
+
+USE `tj_trade`;
+CREATE TABLE IF NOT EXISTS `tj_trade`.`outbox_event` LIKE `tj_pay`.`outbox_event`;
+CREATE TABLE IF NOT EXISTS `tj_trade`.`processed_event` LIKE `tj_pay`.`processed_event`;
+CREATE TABLE IF NOT EXISTS `tj_trade`.`outbox_dead_letter` LIKE `tj_pay`.`outbox_dead_letter`;
+
+USE `tj_promotion`;
+CREATE TABLE IF NOT EXISTS `tj_promotion`.`outbox_event` LIKE `tj_pay`.`outbox_event`;
+CREATE TABLE IF NOT EXISTS `tj_promotion`.`processed_event` LIKE `tj_pay`.`processed_event`;
+CREATE TABLE IF NOT EXISTS `tj_promotion`.`outbox_dead_letter` LIKE `tj_pay`.`outbox_dead_letter`;
+
+USE `tj_user`;
+CREATE TABLE IF NOT EXISTS `tj_user`.`outbox_event` LIKE `tj_pay`.`outbox_event`;
+CREATE TABLE IF NOT EXISTS `tj_user`.`processed_event` LIKE `tj_pay`.`processed_event`;
+CREATE TABLE IF NOT EXISTS `tj_user`.`outbox_dead_letter` LIKE `tj_pay`.`outbox_dead_letter`;
