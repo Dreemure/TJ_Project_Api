@@ -5,6 +5,7 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.cloud.stream.function.StreamBridge;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -41,6 +42,16 @@ public class OutboxAutoConfiguration {
     @ConditionalOnMissingBean
     public IdempotentConsumer idempotentConsumer(ProcessedEventMapper processedEventMapper) {
         return new IdempotentConsumer(processedEventMapper);
+    }
+
+    /**
+     * processed_event 过期清理：保留天数由 {@code tj.outbox.processed-retention-days} 控制（默认 7，0=关闭）。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public ProcessedEventCleaner processedEventCleaner(ProcessedEventMapper processedEventMapper,
+                                                       @Value("${tj.outbox.processed-retention-days:7}") int retentionDays) {
+        return new ProcessedEventCleaner(processedEventMapper, retentionDays);
     }
 
     @Bean

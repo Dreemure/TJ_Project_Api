@@ -33,6 +33,7 @@ import com.tjxt.tjpromotion.Utils.DiscountRuleCodec;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
@@ -129,18 +130,28 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
         if (coupon == null) {
             throw new BizIllegalException(PromotionErrorInfo.Msg.COUPON_NOT_EXISTS);
         }
-        // 2.更新优惠券的已经发放的数量 + 1（带 issue_num < total_num 条件，防超发）
-        int r = couponMapper.incrIssueNum(coupon.getId());
-        if (r == 0) {
-            throw new BizIllegalException(PromotionErrorInfo.Msg.COUPON_STOCK_NOT_ENOUGH);
+        // 2.新增一个用户券（先 INSERT 再自增，唯一键是重复投递的最终防线）
+        //    原：先 int r = couponMapper.incrIssueNum(coupon.getId()) 再 saveUserCoupon(...)；
+        //    重复投递时 INSERT 抛 DuplicateKeyException，若先自增，异常被捕获后自增仍会随事务提交，库存被多扣一次。
+        boolean created = saveUserCoupon(coupon, uc.getUserId());
+        // 3.更新优惠券的已经发放的数量 + 1（带 issue_num < total_num 条件，防超发）
+        //    只有真正插入了用户券才自增；重复投递视为"已发放"，不再自增。
+        if (created) {
+            int r = couponMapper.incrIssueNum(coupon.getId());
+            if (r == 0) {
+                // 抛错回滚，刚插入的用户券一并撤销，避免"库存不足但券已发"
+                throw new BizIllegalException(PromotionErrorInfo.Msg.COUPON_STOCK_NOT_ENOUGH);
+            }
+        } else {
+            log.info("用户券已存在，判定为重复投递/已发放，跳过发放数量自增：userId={}, couponId={}",
+                    uc.getUserId(), uc.getCouponId());
         }
-        // 3.新增一个用户券
-        saveUserCoupon(coupon, uc.getUserId());
         // 原：UserCoupon userCoupon = saveUserCoupon(coupon, uc.getUserId());
         //     返回值原本只给第 5 步已下线的 promotion.coupon.issued 事件取 aggregateId，
         //     事件删掉后没有调用方需要主键（save(uc) 仍会回填 uc.getId()）。
 
         // 4.更新兑换码状态（兑换码领取才有 serialNum）
+        //    重复投递也要执行：兑换码在 Lua 里已置位，消费端要保证状态最终一致（UPDATE 幂等）。
         if (uc.getSerialNum() != null) {
             codeService.lambdaUpdate()
                     .set(ExchangeCode::getUserId, uc.getUserId())
@@ -322,12 +333,15 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
     /* ==================== 内部方法 ==================== */
 
     /**
-     * 保存用户券。
-     * <p>恢复成 void 签名：返回值原本只给已下线的 {@code promotion.coupon.issued} 事件取 aggregateId，
-     * 事件去掉后没有调用方需要主键（{@code save(uc)} 仍会把自增 id 回填到 {@code uc.getId()}，
-     * 将来要用再改回带返回值即可）。</p>
+     * 保存用户券，返回是否真正插入了一条新记录。
+     * <p>{@code user_coupon} 上有唯一键 {@code uk_user_coupon_user_coupon(user_id, coupon_id)}：
+     * 同一用户对同一券模板只会有一条记录。outbox 是 at-least-once，重复投递走到这里时 INSERT 会
+     * 命中唯一键，捕获 {@link DuplicateKeyException} 并返回 {@code false}，由调用方按"已发放"处理，
+     * 不再自增 {@code coupon.issue_num}。</p>
+     * <p>原签名是 void（返回值只给已下线的 promotion.coupon.issued 事件取 aggregateId）；
+     * 现在返回 boolean 用来区分"新插入"和"命中唯一键"。</p>
      */
-    private void saveUserCoupon(Coupon coupon, Long userId) {
+    private boolean saveUserCoupon(Coupon coupon, Long userId) {
         // 1.基本信息
         UserCoupon uc = new UserCoupon();
         uc.setUserId(userId);
@@ -342,8 +356,16 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
         uc.setTermBeginTime(termBeginTime);
         uc.setTermEndTime(termEndTime);
         // 3.保存（insert 后 uc.getId() 有值，需要时仍可从实体取）
-        save(uc);
+        try {
+            save(uc);
+        } catch (DuplicateKeyException e) {
+            // 唯一键兜底：同一用户重复领取/relay 重复投递。不抛异常，交给调用方按"已发放"处理。
+            log.info("命中 user_coupon 唯一键，判定为重复投递/已发放：userId={}, couponId={}",
+                    userId, coupon.getId());
+            return false;
+        }
         // 原：return uc;（签名 private UserCoupon saveUserCoupon(...)，事件下线后改回 void）
+        return true;
     }
 
     /**

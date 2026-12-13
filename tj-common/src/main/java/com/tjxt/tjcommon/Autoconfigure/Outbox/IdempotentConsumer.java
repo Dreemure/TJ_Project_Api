@@ -38,4 +38,21 @@ public class IdempotentConsumer {
             return false;
         }
     }
+
+    /**
+     * 尝试登记事件（业务命名空间版）：唯一键为 {@code service/eventType/eventId}。
+     * <p>同一个 outboxEventId 在同一个 service + eventType 下只消费一次，不同业务互不影响。</p>
+     *
+     * @param service   业务服务，如 trade、learning
+     * @param eventType 事件类型，如 pay.success、pay.refund.success、order.pay
+     * @param eventId   outbox 事件 id（消息头 {@code outboxEventId}）
+     * @return true 表示首次处理，可以继续；false 表示已处理过，跳过
+     */
+    @Transactional
+    public boolean tryConsume(String service, String eventType, String eventId) {
+        if (eventId == null || eventId.isBlank()) {
+            return true;
+        }
+        return tryConsume(service + "/" + eventType + "/" + eventId);
+    }
 }

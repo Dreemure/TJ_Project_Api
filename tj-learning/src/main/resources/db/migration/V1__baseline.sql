@@ -15,6 +15,15 @@ CREATE TABLE IF NOT EXISTS `mq_consume_record` (
   PRIMARY KEY (`consumer_group`,`event_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学习服务消息消费去重记录';
 
+-- 表：processed_event
+-- 结构：tj_learning.processed_event
+-- 消费端幂等标记：event_id 形如 learning/order.pay/<outboxEventId>，outbox 重投时据此跳过。
+CREATE TABLE IF NOT EXISTS `processed_event` (
+  `event_id`     varchar(64) NOT NULL COMMENT '幂等键：<service>/<eventType>/<outboxEventId>',
+  `processed_at` datetime    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '首次消费时间',
+  PRIMARY KEY (`event_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='已消费事件（幂等）';
+
 -- 表：interaction_question
 -- 结构：tj_learning.interaction_question
 DROP TABLE IF EXISTS `interaction_question`;

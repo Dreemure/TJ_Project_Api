@@ -1,38 +1,14 @@
 -- =============================================================================
--- ⚠️⚠️ 注意：这是数据库初始化脚本，不是增量变更脚本 ⚠️⚠️
+-- 本文件是「空库初始化」脚本：含 DROP DATABASE / DROP TABLE / DELETE FROM，
+-- 对有数据的库执行会清库。只对空库执行。
+-- 结构以本文件为准：改结构先改这里，再运行
+--   node scripts/generate-flyway-baselines.mjs
+-- 重新生成各服务的 V1 基线（已发布的 V1 不要手改）；已有库的增量写对应服务的 V2+。
 -- =============================================================================
--- 本文件包含 10 个 `DROP DATABASE`、64 个 `DROP TABLE`、45 个 `DELETE FROM`，
--- 用途是「从空库重建一份与当前一致的结构」。
--- **在有数据的库上执行它会清库。**
---
--- 本项目**不维护增量迁移脚本**：结构变更直接改本文件，按「建库即最新结构」使用。
--- （`db/migration/` 目录已废弃：compose 只执行本文件与 nacos-seata.sql，**不会执行 db/migration/** ——
---   新表一律直接加进本文件。）
--- 所以只有一种用法 —— 对**空库**执行它，重建出全套库表。
--- 已有数据的库请自行按需 ALTER（本文件里的 `CREATE TABLE` 就是结构的唯一事实来源）。
--- =============================================================================
-
--- =============================================================================
--- ⚠️ 必须保留这一行：告诉服务端「本文件后续字节按 utf8mb4 解释」
--- =============================================================================
--- 为什么需要它：本文件以 **UTF-8（无 BOM）** 保存，含大量中文（库表注释、字典数据）。
--- 而 docker-compose 把本文件挂到 `/docker-entrypoint-initdb.d/` 后，是由 MySQL 官方
--- entrypoint 里的 **mysql 客户端**执行的，**没有传 `--default-character-set`** ——
--- 客户端会按它的默认字符集（随容器 locale，实测为 latin1/cp1252）解释文件字节，
--- 于是中文被**双重编码**写入：
---
---     写入 HEX(name) = C3A8C2AF…     ← 把 UTF-8 的 E8 AF 当成两个 latin1 字符再转 utf8mb4
---     正确 HEX(name) = E8AFBEE7A88B36  （"课程"）
---
--- 症状很有迷惑性：**建库不报任何错**，只是所有中文变成「è¯¾ç¨‹」，
--- 中文关键词搜索恒为 0 命中（`LIKE '%课程%'` 永远匹配不上）。
--- 服务端 `--character-set-server=utf8mb4` **管不到**这件事 —— 问题出在客户端一侧。
---
--- `SET NAMES utf8mb4` 把**连接**的字符集显式声明为 utf8mb4，
--- 与客户端自己的默认值无关，因此对任何 locale 的容器都成立。
---
--- ⚠️ 已有的数据卷不会因此自动修复：本文件只在**空卷首次初始化**时执行。
---    已初始化的 MySQL PVC 需要手动执行所需的 DDL；空 PVC 会在首次启动时执行此脚本。
+-- 下面的 SET NAMES utf8mb4 必须保留：docker-entrypoint 用 mysql 客户端执行本文件且不带
+-- --default-character-set，容器 locale 可能是 latin1，中文会被双重编码成乱码
+-- （建库不报错，但中文搜索恒为 0 命中）；服务端 character-set-server 管不到客户端。
+-- 本文件只在空卷首次初始化时执行，已有数据卷需手动执行同等 DDL。
 -- =============================================================================
 
 SET NAMES utf8mb4;
@@ -2932,6 +2908,15 @@ CREATE TABLE IF NOT EXISTS `mq_consume_record` (
   PRIMARY KEY (`consumer_group`,`event_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='学习服务消息消费去重记录';
 
+-- 表：processed_event
+-- 结构：tj_learning.processed_event
+-- 消费端幂等标记：event_id 形如 learning/order.pay/<outboxEventId>，outbox 重投时据此跳过。
+CREATE TABLE IF NOT EXISTS `processed_event` (
+  `event_id`     varchar(64) NOT NULL COMMENT '幂等键：<service>/<eventType>/<outboxEventId>',
+  `processed_at` datetime    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '首次消费时间',
+  PRIMARY KEY (`event_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='已消费事件（幂等）';
+
 -- 表：interaction_question
 -- 结构：tj_learning.interaction_question
 DROP TABLE IF EXISTS `interaction_question`;
@@ -3169,7 +3154,8 @@ CREATE TABLE IF NOT EXISTS `user_coupon` (
   `status` tinyint DEFAULT NULL COMMENT '优惠券状态，1：未使用，2：已使用，3：已失效',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  PRIMARY KEY (`id`) USING BTREE
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_user_coupon_user_coupon` (`user_id`,`coupon_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户领取优惠券的记录，是真正使用的优惠券信息';
 
 

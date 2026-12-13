@@ -89,7 +89,8 @@ CREATE TABLE IF NOT EXISTS `user_coupon` (
   `status` tinyint DEFAULT NULL COMMENT '优惠券状态，1：未使用，2：已使用，3：已失效',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  PRIMARY KEY (`id`) USING BTREE
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_user_coupon_user_coupon` (`user_id`,`coupon_id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户领取优惠券的记录，是真正使用的优惠券信息';
 
 -- ============================================================================

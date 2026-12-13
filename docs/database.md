@@ -39,7 +39,7 @@
 | 文件 | 内容 |
 | :--- | :--- |
 | `db/schema.sql` | 14 个业务库的 72 张基础表、2 个报表视图与种子数据（含小程序 `mp_account`） |
-| `db/migrations/` | 已删除：原增量已并入 `db/schema.sql`；各服务 `V1__baseline.sql` 由 `scripts/generate-flyway-baselines.mjs` 从 schema.sql 生成 |
+| `db/migrations/` | 已删除：历史增量已并入 `db/schema.sql`；各服务的增量脚本在 `<service>/src/main/resources/db/migration/`（`V2__*` / `V3__*`），`V1__baseline.sql` 由 `scripts/generate-flyway-baselines.mjs` 从 schema.sql 生成 |
 | `TJ_Project_Mp_Api/db/migrations/001_mp_tables.sql` | 小程序 BFF 仓库的建表脚本（历史参考；新库以 `db/schema.sql` 为准） |
 | `db/nacos-seata.sql` | `nacos` 库（10 张表 + 默认管理员 `nacos/nacos`）与 `seata` 库（4 张事务表） |
 | [`db/ER/tianji-xuetang.drawdb.json`](../db/ER/tianji-xuetang.drawdb.json) | 带坐标、分区和主要关系线的 DrawDB 图 |
@@ -149,22 +149,36 @@ DrawDB 会提示六张表没有主键。四张 Seata `undo_log` 使用 `(xid, br
 各服务的迁移脚本在 `src/main/resources/db/migration/`，`V1__baseline.sql` 是
 `scripts/generate-flyway-baselines.mjs` 从 `db/schema.sql` 生成的基线。
 
-- **V1 冻结**：已执行过 V1 的环境（开发库、测试库、生产库）**不能改 V1**。Flyway 启动时校验
-  checksum，文件一变就报 `Validate failed`、服务起不来。不要手工编辑 V1，也不要为了同步新结构
-  重新生成 V1（会改 checksum）。
+- **V1 是生成物，不要手改**：表结构以 `db/schema.sql` 为准；改完后重新运行
+  `node scripts/generate-flyway-baselines.mjs`，CI 用 `--check` 校验 V1 与 schema.sql 一致。
+  重新生成会改变 V1 的 checksum：`flyway_schema_history` 里已经执行过旧 V1 的库（用 Flyway
+  从空库跑起来的）在升级前要先 `flyway repair`，否则启动时会报 `Validate failed`；
+  以 baseline 记录建立的旧库没有 V1 checksum，不受影响。不要手工编辑 V1。
 - **变更只加 V2+**：任何表结构或种子数据的变更（新增列、新表、权限码等）都先写进
   `db/schema.sql`，再新增一个 `V2__*.sql`（后续 `V3__*.sql`）。新脚本必须幂等：
   `CREATE TABLE IF NOT EXISTS`、先查 `information_schema` 再 `ALTER`、`INSERT ... ON DUPLICATE KEY UPDATE`
   或 `INSERT IGNORE`；重复执行不报错，也不重复插种子。
 - **新环境二选一**：要么导入 `db/schema.sql`（或由 `docker-entrypoint-initdb.d` 执行），要么建空库
-  让服务启动时 Flyway 依次执行 `V1`、`V2`……两者**不能混用**：schema.sql 已建表后不要再让 Flyway
-  从 V1 跑一遍（V1 含 `DROP TABLE`），反之亦然。走 Flyway 时空库要按依赖顺序启动服务：
+  让服务启动时 Flyway 依次执行 `V1`、`V2`、`V3`……两者**不能混用**：schema.sql 已建表后不要再让
+  Flyway 从 V1 跑一遍（V1 含 `DROP TABLE`），反之亦然。走 Flyway 时空库要按依赖顺序启动服务：
   `pay` 先于 `trade`/`promotion`/`user`（V1 的 outbox 表用 `LIKE tj_pay.outbox_event`），
   `data` 最后（视图依赖其它库）；否则 V1 会因跨库对象不存在而失败。
-- **旧库升级**：已有库在 `flyway_schema_history` 里只有 baseline 记录，V1 不会重跑，需要 V2 补齐。
-  步骤：1）**先备份该库**；2）启动对应服务，Flyway 自动执行尚未应用的 V2；或 3）用 mysql 客户端
-  手工执行该服务的 `V2__*.sql`（同样先备份）。完成后确认 `flyway_schema_history` 中 V2 的
-  `success = 1`。
-- **验证**：MySQL 8.4 空库按依赖顺序执行 14 个 V1，再执行各 V2，对象数应与 `db/schema.sql` 一致
-  （2026-12-13 为 86 张表 + 3 个视图）；旧库副本执行 V2 后抽查 `system:error:view`、outbox
-  列/死信表、`mp_account`、`client_error_log`、`course_evaluation_reply` 是否补齐。
+- **旧库升级**：已有库在 `flyway_schema_history` 里只有 baseline 记录，V1 不会重跑，需要 V2+ 补齐。
+  步骤：1）**先备份该库**；2）启动对应服务，Flyway 自动执行尚未应用的 V2/V3；或 3）用 mysql 客户端
+  手工执行该服务的 `V2__*.sql` / `V3__*.sql`（同样先备份）。完成后确认 `flyway_schema_history` 中
+  对应版本的 `success = 1`。
+- **验证**：MySQL 8.4 空库按依赖顺序执行 14 个 V1，再执行各 V2/V3，对象数应与 `db/schema.sql` 一致
+  （2026-12-13 为 86 张表 + 3 个视图）；旧库副本执行 V2/V3 后抽查 `system:error:view`、outbox
+  列/死信表、`mp_account`、`client_error_log`、`course_evaluation_reply`，以及
+  `user_coupon` 的唯一键 `uk_user_coupon_user_coupon (user_id, coupon_id)` 是否补齐。
+
+### 6.1 增量脚本台账
+
+| 库 | 脚本 | 内容 |
+| :--- | :--- | :--- |
+| `tj_promotion` | `V2__upgrade_existing_db.sql` | outbox 重试/死信、`processed_event` 消费幂等表等既有增量（幂等，先查 `information_schema` 再 `ALTER`） |
+| `tj_promotion` | `V3__user_coupon_unique.sql` | 2026-12-13：`user_coupon` 增加唯一键 `uk_user_coupon_user_coupon (user_id, coupon_id)`，消费端重复投递的最终防线。先查 `information_schema.STATISTICS` 判断列集合恰好为 `(user_id, coupon_id)` 的唯一索引是否存在，再用 `PREPARE/EXECUTE` 条件执行 `ALTER`；新库（V1 已含该键）为 no-op，可重复执行。旧库若已有重复数据，`ADD UNIQUE KEY` 会失败（不隐式删券），需先按脚本头部 SQL 手工合并。 |
+
+发布顺序：先让目标库执行/应用 V3（启动服务时 Flyway 会自动执行），确认唯一键存在后再发布消费端代码。
+旧库存在重复记录时，V3 执行失败前不会加键，`saveUserCoupon` 的 `DuplicateKeyException` 兜底也不会触发；
+必须先把重复券合并（优先保留已使用/最早的一张），再重跑 V3。

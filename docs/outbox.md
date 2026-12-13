@@ -22,8 +22,9 @@
 ### 投递语义（at-least-once）
 
 - relay 可能重复投递（发布后 mark 失败、30s 租约过期被重 claim）；消费端要能重复消费。
-  trade 按订单/支付状态判断可挡住重复；**promotion 的 `coupon.receive` 目前没有
-  `(user_id, coupon_id)` 唯一键**，重复投递会多发一张券 —— 已知缺口，优先补。
+  trade 按订单/支付状态判断可挡住重复，并已按 `outboxEventId` 做消费端去重；promotion 的
+  `coupon.receive` 同样按 `outboxEventId` 去重，另有 `user_coupon (user_id, coupon_id)` 唯一键
+  兜底（V3 migration）。
 - `notify_status=SUCCESS` 的含义是"事件已提交到 outbox"，不是"broker 已接收"，更不是"对方已处理"。
 - 没有 fencing token：两个 relay 实例在租约边界理论上会同时处理同一行（重复投递，不丢）。
 `outbox_event`、`outbox_dead_letter` 只建在 **tj_pay / tj_trade / tj_promotion / tj_user** 四个库，
@@ -152,23 +153,55 @@ relay **不保证 exactly-once**，重复发布的来源有两个：
 因此契约是：**消费者必须幂等**（同一 `event_id` 重复到达时，业务副作用只发生一次）。另外同理
 不要依赖 outbox 的消息顺序：批量、重试、多实例都会打乱同一 aggregate 的事件先后。
 
-`processed_event` 的覆盖范围（要紧，现在是缺口）：
+`processed_event` 与其它去重实现的覆盖范围：
 
-- 表在 tj_pay / tj_trade / tj_promotion / tj_user 四库都建了（`event_id` 主键 + `processed_at`），
-  对应 `tj-common` 的 `IdempotentConsumer.tryConsume(eventId)`：insert 成功返回 true，
-  `DuplicateKeyException` 返回 false。
-- **但全仓没有任何业务消费者调用 `tryConsume`**（只出现在单测 `IdempotentConsumerTest`），
-  即这张表当前**实际不提供任何保护**。
-- 真正有去重的是两套独立实现，且都只覆盖部分消费者：
-  - **tj-learning**：`mq_consume_record`（`consumer_group` + `event_id` + `event_type`），
-    `LearningLessonServiceImpl` 对 `learning.lesson.pay`、`learning.lesson.refund` 调 `tryClaim`；
-    同模块的 `LearningPointsConsumer`、`LikeTimesChangeListener` 没去重。
-  - **tj-search**：Redis 键 `search:order-event:<type>:<orderId>:<courseIds>`，TTL 30 天，
-    只覆盖订单支付/退款事件；`CourseEventListener` 只写日志。
-  - **没有去重**：tj-trade `PayMessageListener`、tj-message `SmsMessageProcessor`——重复消费会多算
-    通知/短信，需人工确认可接受。
-- 结论：`processed_event` 目前是「预留但未接线」的表；消费者幂等不能依赖它，要靠各自模块的去重
-  逻辑或业务上的唯一约束兜底。接新消费者前，先明确它重复收到同一条事件会发生什么。
+- `processed_event`（`event_id` 主键 + `processed_at`）建在 tj_pay / tj_trade / tj_promotion / tj_user，
+  tj_learning 由 `V2__processed_event.sql` 补建。`tj-common` 的 `IdempotentConsumer` 提供两种调用：
+  `tryConsume(eventId)` 与 `tryConsume(service, eventType, eventId)`（内部拼成
+  `<service>/<eventType>/<eventId>`）；insert 成功返回 true，`DuplicateKeyException` 返回 false。
+- 已接入：trade 的 `pay.success` / `pay.refund.success`、learning 的 `order.pay`、
+  promotion 的 `coupon.receive`，详见下节「消费端幂等」。
+- 仍未去重：tj-message `SmsMessageProcessor`（重复会重发短信）、tj-learning 的
+  `LearningPointsConsumer` / `LikeTimesChangeListener`；tj-search 的 Redis 键只覆盖订单事件。
+- tj-learning 仍有 `mq_consume_record`（`consumer_group` + `event_id`）作为第二道防线，
+  `LearningLessonServiceImpl` 对 `learning.lesson.pay`、`learning.lesson.refund` 调 `tryClaim`；
+  tj-search 仍用 Redis 键 `search:order-event:<type>:<orderId>:<courseIds>`（TTL 30 天）。
+- 接新消费者前，先明确它重复收到同一条事件会发生什么：优先按 outboxEventId 调 `tryConsume`，
+  再叠加业务状态/唯一键兜底。
+
+### 消费端幂等（outboxEventId）
+
+发送端无法消除重复投递，消费端统一用消息头 `outboxEventId` 去重：
+
+- **消息头**：`OutboxStreamPublisher` 发布时写入 `outboxEventId`（值为 `outbox_event.id`，Long）。
+  消费者签名用 `Consumer<Message<T>>`，从
+  `message.getHeaders().get(OutboxStreamPublisher.EVENT_ID_HEADER)` 取；header 值兼容
+  Long / Integer / String。
+- **键**：`processed_event.event_id = <service>/<eventType>/<outboxEventId>`，由
+  `IdempotentConsumer.tryConsume(service, eventType, eventId)` 生成；`varchar(64)` 足够
+  （雪花 id 最长 19 位，service/eventType 都是短常量）。
+- **已接入的消费者**：
+
+  | service | eventType | 消费者 | 重复时 |
+  |---|---|---|---|
+  | `trade` | `pay.success` | `PayMessageListener.listenPaySuccess` | 日志 + ACK，不再调 `handlePaySuccess` |
+  | `trade` | `pay.refund.success` | `PayMessageListener.listenRefundResult` | 日志 + ACK，不再调 `handleRefundResult` |
+  | `learning` | `order.pay` | `LessonChangeListener.listenLessonPay` | 日志 + ACK，不再调 `addUserLessons` |
+  | `promotion` | `coupon.receive` | `PromotionMqHandler.listenCouponReceive` | 日志 + ACK，不再调 `checkAndCreateUserCoupon` |
+
+- **行为**：header 存在且 `tryConsume` 返回 false → 记日志后正常返回（ACK，不重试），业务不再执行；
+  首次则继续原业务。header 缺失 → 每个消费者实例只 WARN 一次，然后照常处理，**不写**
+  `processed_event`，完全靠业务状态/唯一键兜底。
+- **ACK 语义风险**：`IdempotentConsumer.tryConsume` 在 trade/learning 是独立事务提交的；如果业务随后失败，
+  消息会被重投，但重投时已命中 `processed_event` 而直接 ACK，业务失败的那一次不会自动重试。
+  trade 靠订单/退款单状态迁移兜底，learning 靠 `mq_consume_record` 认领与 `uk_user_course` 唯一键兜底；
+  promotion 用 `TransactionTemplate` 把 `tryConsume` 和发券包在同一事务里，失败一起回滚。若某业务
+  失败必须自动重试，应按 promotion 的方式把标记与业务放进同一事务，而不是只调 `tryConsume`。
+- **保留与清理**：`ProcessedEventCleaner` 按 `tj.outbox.processed-cleanup-cron`（默认
+  `0 20 4 * * ?`，每天 04:20）启动，删除 `processed_at` 早于 `tj.outbox.processed-retention-days`
+  （默认 7 天，0=关闭）的记录；单批 1000 条、单次最多 100 批。保留期必须大于最大重投窗口
+  （relay 退避 + 人工处理死信的时间），否则超期事件会被当作新事件再消费一次。清理按库分别执行，
+  每个库的 `processed_event` 结构相同。
 
 ### 4. 已知告警缺口
 

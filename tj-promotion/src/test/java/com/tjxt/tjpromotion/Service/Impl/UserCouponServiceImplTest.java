@@ -33,6 +33,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -42,6 +43,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -54,6 +56,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -257,6 +260,26 @@ class UserCouponServiceImplTest {
 
         verify(exchangeCodeMapper).update(any(), any());
         verifyNoInteractions(outboxWriter);
+    }
+
+    @Test
+    @DisplayName("落库（重复投递）：INSERT 命中 uk_user_coupon_user_coupon 时按已发放处理，不再自增发放数量")
+    void checkAndCreateUserCoupon_whenInsertHitsUniqueKey_shouldNotIncrementIssueNum() {
+        Coupon coupon = coupon(ObtainType.PUBLIC);
+        when(couponMapper.selectById(COUPON_ID)).thenReturn(coupon);
+        when(userCouponMapper.insert(any(UserCoupon.class)))
+                .thenThrow(new DuplicateKeyException("uk_user_coupon_user_coupon"));
+
+        UserCouponDTO uc = new UserCouponDTO();
+        uc.setUserId(USER_ID);
+        uc.setCouponId(COUPON_ID);
+
+        // 重复投递不能把异常抛给 MQ（会触发无意义的重试/死信），也不能再扣一次发放数量
+        assertDoesNotThrow(() -> service.checkAndCreateUserCoupon(uc));
+
+        verify(couponMapper, never()).incrIssueNum(anyLong());
+        verifyNoInteractions(outboxWriter);
+        verifyNoInteractions(codeService);
     }
 
     @Test
