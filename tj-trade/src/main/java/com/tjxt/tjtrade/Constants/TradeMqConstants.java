@@ -34,6 +34,8 @@ public interface TradeMqConstants {
         String ORDER_CLOSED = "trade.order.closed";
         /** 订单超时关闭：延迟查单档位耗尽 */
         String ORDER_TIMEOUT = "trade.order.timeout";
+        /** 已关闭订单收到支付成功：异常补偿事件（人工/对账处理） */
+        String PAY_AFTER_CLOSE = "trade.pay.after_close";
     }
 
     /** 消费者组（= SCSt 的 group，队列名 = destination.group），三个消费者必须各不相同 */

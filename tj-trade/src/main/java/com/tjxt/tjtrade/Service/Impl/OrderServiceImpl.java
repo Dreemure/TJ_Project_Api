@@ -531,11 +531,19 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
                 .update();
         if (!transitioned) {
             if (OrderStatus.PAYED.equalsValue(order.getStatus())) {
-                log.debug("支付成功消息重复消费，订单已是已支付状态，orderId={}", order.getId());
-                // 交易库已经是已支付，但上一次 order.pay 可能在 RabbitMQ 投递前失败。
-                // 重新发送是安全的，课表和搜索消费者各自按订单事件去重。
-                sendPaySuccessEvent(order, detailService.queryCourseIdsByOrderId(order.getId()),
-                        order.getPayTime() == null ? LocalDateTime.now() : order.getPayTime());
+                // 重复回调：首次成功时已经发过 order.pay；这里不再重发，避免同一订单重复投递。
+                // 若担心首次投递丢失，用对账/补偿工具补发，而不是依赖回调重复触发。
+                log.info("支付成功消息重复消费，订单已是已支付状态，忽略重发，orderId={}", order.getId());
+            } else if (OrderStatus.CLOSED.equalsValue(order.getStatus())) {
+                // 订单已关闭但收到支付成功：钱已到账，落一条补偿事件供人工/补偿流程处理
+                log.error("已关闭订单收到支付成功，记录补偿事件，orderId={}, payOrderNo={}",
+                        order.getId(), payResult.getPayOrderNo());
+                outboxWriter.append(TradeMqConstants.Event.AGGREGATE_ORDER, String.valueOf(order.getId()),
+                        TradeMqConstants.Event.PAY_AFTER_CLOSE,
+                        JSON.toJSONString(Map.of(
+                                "orderId", order.getId(),
+                                "payOrderNo", payResult.getPayOrderNo() == null ? "" : payResult.getPayOrderNo(),
+                                "payChannel", payResult.getPayChannel() == null ? "" : payResult.getPayChannel())));
             } else {
                 log.warn("忽略不允许的支付状态迁移，orderId={}, currentStatus={}", order.getId(), order.getStatus());
             }

@@ -259,9 +259,20 @@ public class NotifyServiceImpl implements INotifyService {
             log.error("支付回调通知的支付单{}不存在", tradingOrderNo);
             return null;
         }
-        // 2.2.支付单如果是已支付或已关闭，则不能重复处理
-        if (payOrder.success() || payOrder.closed()) {
-            log.error("支付回调通知的支付单{}已经支付或已经关闭，属于重复通知", tradingOrderNo);
+        // 2.2.支付单如果是已支付，属于重复通知，直接幂等返回
+        if (payOrder.success()) {
+            log.error("支付回调通知的支付单{}已经支付，属于重复通知", tradingOrderNo);
+            return null;
+        }
+        // 2.3.支付单已关闭：钱已到账但无法自动入账，记录待人工处理，避免静默 ACK 后无迹可查
+        if (payOrder.closed()) {
+            log.error("支付回调通知的支付单{}已关闭，金额到账但无法自动入账，记录待人工处理", tradingOrderNo);
+            PayOrder pending = new PayOrder();
+            pending.setId(payOrder.getId());
+            pending.setNotifyStatus(2);
+            pending.setResultCode("PAY_ORDER_CLOSED");
+            pending.setResultMsg("支付单已关闭，回调已记录待人工处理");
+            payOrderService.updateById(pending);
             return null;
         }
 

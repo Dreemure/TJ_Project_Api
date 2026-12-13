@@ -133,13 +133,12 @@ class OrderServiceImplPayCloseRaceTest {
         // 第二次回调不会再次写订单/明细
         verify(detailService, times(1)).markDetailSuccessByOrderId(ORDER_ID, "wxpay", PAID_AT);
         verifyNoInteractions(outboxWriter);
-        // 但实现会针对「已支付订单的重复回调」重发 order.pay，下游按订单号去重；
-        // 这里照实断言现状，避免把重发误判成 bug 或漏测
-        verify(mqHelper, times(2)).send(eq(MqConstants.Binding.ORDER_PAY_OUT), any(OrderBasicDTO.class));
+        // 重复回调不再重发 order.pay，避免同一订单重复投递
+        verify(mqHelper, times(1)).send(eq(MqConstants.Binding.ORDER_PAY_OUT), any(OrderBasicDTO.class));
     }
 
     @Test
-    void paySuccessForClosedOrderIsIgnoredWithoutCompensation() {
+    void paySuccessForClosedOrderWritesCompensationEvent() {
         when(orderMapper.selectById(ORDER_ID)).thenReturn(closedOrder());
         when(orderMapper.update(any(), any())).thenReturn(0);
 
@@ -149,7 +148,8 @@ class OrderServiceImplPayCloseRaceTest {
         verify(detailService, never()).markDetailSuccessByOrderId(any(), anyString(), any());
         verify(detailService, never()).queryCourseIdsByOrderId(any());
         verifyNoInteractions(mqHelper);
-        verifyNoInteractions(outboxWriter);
+        verify(outboxWriter, times(1)).append(
+                eq("order"), eq(String.valueOf(ORDER_ID)), eq("trade.pay.after_close"), anyString());
     }
 
     private PayResultDTO payResult() {

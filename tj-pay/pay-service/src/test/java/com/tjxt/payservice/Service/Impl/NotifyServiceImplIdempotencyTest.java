@@ -144,7 +144,7 @@ class NotifyServiceImplIdempotencyTest {
     }
 
     @Test
-    void payNotifyForClosedPayOrderIsIgnoredWithoutWriteOrEvent() {
+    void payNotifyForClosedPayOrderIsMarkedPendingManualHandling() {
         when(verifier.parseWxPayNotify(WX_PAY_BODY)).thenReturn(WxNotifyData.builder()
                 .payOrderNo(PAY_ORDER_NO)
                 .amount(500)
@@ -154,11 +154,16 @@ class NotifyServiceImplIdempotencyTest {
 
         notifyService.handleWxPayNotify(WX_PAY_BODY);
 
-        // 已关闭的支付单收到支付成功：实现只记日志并应答成功，不写状态、不投递、不触发补偿
+        // 已关闭的支付单收到支付成功：记录待人工处理，不改支付状态、不投递
+        org.mockito.ArgumentCaptor<PayOrder> captor =
+                org.mockito.ArgumentCaptor.forClass(PayOrder.class);
+        verify(payOrderService).updateById(captor.capture());
+        PayOrder update = captor.getValue();
+        org.junit.jupiter.api.Assertions.assertEquals(PAY_ORDER_ID, update.getId());
+        org.junit.jupiter.api.Assertions.assertEquals(2, update.getNotifyStatus());
+        org.junit.jupiter.api.Assertions.assertEquals("PAY_ORDER_CLOSED", update.getResultCode());
         verify(payOrderService, never()).markPayOrderSuccess(any(), any());
         verify(mqHelper, never()).send(anyString(), any());
-        verify(payOrderService, never()).markNotifyDelivered(any());
-        verify(payOrderService, never()).markNotifyFailed(any());
     }
 
     private PayOrder waitingPayOrder() {
