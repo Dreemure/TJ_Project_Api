@@ -2,15 +2,15 @@
 // 实线表示已声明的 MySQL 外键。虚线表示按 ID 关联的业务关系。
 Project tianji_xuetang_api_er {
   database_type: 'MySQL'
-  Note: '包含 73 张业务库物理表和 14 张 Nacos / Seata 表。tj_data 的 3 个报表视图见图中注释。'
+  Note: '包含 77 张业务库物理表和 14 张 Nacos / Seata 表。tj_data 的 3 个报表视图已并入 db/schema.sql。'
 }
 
 Note overview [color: #E2EBF3] {
-  '73 张业务库物理表 · 14 张 Nacos / Seata 表。实线表示 MySQL 外键，虚线表示业务关系。可按业务域查看。'
+  '77 张业务库物理表 · 14 张 Nacos / Seata 表。实线表示 MySQL 外键，虚线表示业务关系。可按业务域查看。'
 }
 
 Note reporting_views [color: #E2EBF3] {
-  'tj_data 报表视图：today_metrics、dashboard_daily、dashboard_course_totals。由迁移 003 和 004 创建。'
+  'tj_data 报表视图：today_metrics、dashboard_daily、dashboard_course_totals。已并入 db/schema.sql（原迁移 003/004）。'
 }
 
 Note seasonal_boards [color: #F1E7D8] {
@@ -1776,4 +1776,59 @@ Table "tj_auth"."security_audit_log" [headercolor: #4F6793] {
     (event, created_at) [name: 'idx_event_created_at']
     created_at [name: 'idx_created_at']
   }
+}
+
+// ---------------------------------------------------------------------------
+// 2026-12 补充：原先只在 db/migrations 里的表（错误日志、outbox）已并入 schema.sql，
+// 这里按 schema.sql 的最新结构补齐。
+// ---------------------------------------------------------------------------
+
+Table "tj_auth"."client_error_log" [headercolor: #35638B] {
+  "id" bigint [pk, not null, note: '主键']
+  "app" varchar(16) [not null, note: '来源应用：portal / admin']
+  "level" varchar(8) [not null, default: 'error', note: '错误级别：error / warn / info']
+  "message" varchar(500) [not null, note: '错误信息（超长截断）']
+  "stack" text [note: '错误堆栈（最多保留 4000 字符）']
+  "url" varchar(255) [note: '出错页面地址']
+  "user_id" bigint [note: '登录用户ID，未登录为空']
+  "user_agent" varchar(255) [note: '浏览器 User-Agent']
+  "created_at" datetime [not null, default: CURRENT_TIMESTAMP, note: '上报时间']
+
+  Indexes {
+    (app, level, created_at) [type: btree, name: "idx_app_level_created_at"]
+    created_at [type: btree, name: "idx_created_at"]
+  }
+}
+
+Table "tj_pay"."outbox_event" [headercolor: #35638B] {
+  "id" bigint [pk, not null, note: '主键']
+  "aggregate_type" varchar(32) [not null, note: '聚合类型']
+  "aggregate_id" bigint [not null, note: '聚合ID']
+  "event_type" varchar(64) [not null, note: '事件类型']
+  "payload" text [not null, note: '事件负载 JSON']
+  "status" tinyint [not null, default: 0, note: '状态：0-待发送 1-已发送 2-死信']
+  "attempts" int [not null, default: 0, note: '已尝试次数']
+  "next_attempt_at" datetime [not null, default: CURRENT_TIMESTAMP, note: '下次重试时间']
+  "retry_count" int [not null, default: 0, note: '重试次数（历史字段）']
+  "created_at" datetime [not null, default: CURRENT_TIMESTAMP, note: '创建时间']
+  "updated_at" datetime [not null, default: CURRENT_TIMESTAMP, note: '更新时间']
+
+  Indexes {
+    (status, next_attempt_at) [type: btree, name: "idx_outbox_pending"]
+  }
+}
+
+Table "tj_pay"."processed_event" [headercolor: #35638B] {
+  "event_id" varchar(64) [pk, not null, note: '事件ID']
+  "processed_at" datetime [not null, default: CURRENT_TIMESTAMP, note: '处理时间']
+}
+
+Table "tj_pay"."outbox_dead_letter" [headercolor: #35638B] {
+  "id" bigint [pk, not null, note: '主键']
+  "trade_no" varchar(64) [note: '关联单号']
+  "event_type" varchar(64) [not null, note: '事件类型']
+  "payload" text [not null, note: '事件负载 JSON']
+  "attempts" int [not null, default: 0, note: '尝试次数']
+  "reason" varchar(255) [note: '失败原因']
+  "failed_at" datetime [not null, default: CURRENT_TIMESTAMP, note: '失败时间']
 }

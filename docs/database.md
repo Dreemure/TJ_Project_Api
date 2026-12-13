@@ -38,9 +38,9 @@
 
 | 文件 | 内容 |
 | :--- | :--- |
-| `db/schema.sql` | 14 个业务库的 70 张基础表与种子数据 |
-| `db/migrations/` | 评价回复表、订单课程名称数据修复和报表视图 |
-| `TJ_Project_Mp_Api/db/migrations/001_mp_tables.sql` | 小程序 BFF 仓库的 `tj_user.mp_account` 建表脚本 |
+| `db/schema.sql` | 14 个业务库的 72 张基础表、2 个报表视图与种子数据（含小程序 `mp_account`） |
+| `db/migrations/` | 已删除：原增量（评价回复表、报表视图、outbox、错误日志等）已并入 `db/schema.sql` |
+| `TJ_Project_Mp_Api/db/migrations/001_mp_tables.sql` | 小程序 BFF 仓库的建表脚本（历史参考；新库以 `db/schema.sql` 为准） |
 | `db/nacos-seata.sql` | `nacos` 库（10 张表 + 默认管理员 `nacos/nacos`）与 `seata` 库（4 张事务表） |
 | [`db/ER/tianji-xuetang.drawdb.json`](../db/ER/tianji-xuetang.drawdb.json) | 带坐标、分区和主要关系线的 DrawDB 图 |
 | [`db/ER/tianji-xuetang-api-er.dbml`](../db/ER/tianji-xuetang-api-er.dbml) | 带库名、字段索引及业务关系的 DBML 模型 |
@@ -48,7 +48,7 @@
 基础 SQL 由 Kubernetes ConfigMap 挂载到 MySQL 的 `docker-entrypoint-initdb.d`。
 `01-schema-*.sql` 和 `99-nacos-seata.sql` 在空数据卷首次启动时执行。`tj-db-service-users-init` 和 `tj-mp-db-init` Job 分别运行后端与小程序迁移。
 
-> 更新基础 SQL 后，已有 MySQL 数据卷需要执行对应的增量 DDL。
+> 更新基础 SQL 后，已有 MySQL 数据卷需要手工执行对应的增量 DDL（仓库不再维护 `db/migrations` 目录）。
 > 使用独立测试集群或全新 PVC 验证初始化，保留已有数据卷。
 
 课程浏览量使用 `course_view_flush_log` 记录 Redis 已处理批次。它和 `course.view_count` 的累加在同一个 MySQL 事务中完成，定时任务重复执行同一批次时不会重复增加。每轮默认最多处理 200 个批次（`tj.course.views.flush-max-batches`），积压时先处理已生成的批次，新浏览继续按课程累计。已有数据库需要先执行 `db/schema.sql` 中该表的建表段，再发布课程服务。

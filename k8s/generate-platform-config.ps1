@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param([string]$MpApiProject)
 
 $ErrorActionPreference = 'Stop'
@@ -134,10 +134,6 @@ $documents = @(
     }),
     (New-ConfigMapDocument -Name 'db-service-users' -Files @{
         'init-service-users.sh' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'docker/mysql/init-service-users.sh')
-        '001-course-evaluation-replies.sql' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'db/migrations/001-course-evaluation-replies.sql')
-        '002-order-course-names.sql' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'db/migrations/002-order-course-names.sql')
-        '003-today-metrics.sql' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'db/migrations/003-today-metrics.sql')
-        '004-dashboard-metrics.sql' = Get-Content -Raw -Encoding utf8 (Join-Path $repoRoot 'db/migrations/004-dashboard-metrics.sql')
     })
 )
 

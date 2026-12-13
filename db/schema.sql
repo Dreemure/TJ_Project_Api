@@ -402,7 +402,7 @@ CREATE TABLE IF NOT EXISTS `security_audit_log` (
 
 -- 表：client_error_log
 -- 结构：tj_auth.client_error_log
--- 说明：前端错误上报（POST /v2/client-errors 匿名写入，管理端查询）；增量脚本见 db/migrations/008_client_error_log.sql
+-- 说明：前端错误上报（POST /v2/client-errors 匿名写入，管理端查询）；表结构已包含在本文件中
 CREATE TABLE IF NOT EXISTS `client_error_log` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
   `app` varchar(16) NOT NULL COMMENT '来源应用：portal / admin',
@@ -3322,3 +3322,159 @@ CREATE TABLE IF NOT EXISTS `tj_promotion`.`outbox_dead_letter` LIKE `tj_pay`.`ou
 CREATE TABLE IF NOT EXISTS `tj_user`.`outbox_event` LIKE `tj_pay`.`outbox_event`;
 CREATE TABLE IF NOT EXISTS `tj_user`.`processed_event` LIKE `tj_pay`.`processed_event`;
 CREATE TABLE IF NOT EXISTS `tj_user`.`outbox_dead_letter` LIKE `tj_pay`.`outbox_dead_letter`;
+
+-- ============================================================================
+-- 2026-12 起：原 db/migrations 的增量已全部并入本文件（新库只导本文件即可）。
+-- 原目录 db/migrations 已删除；已有库仍按原增量脚本升级过，无需再执行。
+-- ============================================================================
+
+-- ---------------------------------------------------------------------------
+-- 课程评价回复（原 db/migrations/001-course-evaluation-replies.sql）
+-- ---------------------------------------------------------------------------
+USE `tj_course`;
+CREATE TABLE IF NOT EXISTS tj_course.course_evaluation_reply (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    evaluation_id BIGINT NOT NULL,
+    parent_id BIGINT,
+    user_id BIGINT NOT NULL,
+    content VARCHAR(512) NOT NULL,
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    -- 按评价筛选并按回复 ID 分页。
+    KEY idx_evaluation_reply (evaluation_id, id),
+    CONSTRAINT fk_reply_evaluation FOREIGN KEY (evaluation_id)
+        REFERENCES tj_course.course_evaluation (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+
+-- ---------------------------------------------------------------------------
+-- 数据服务聚合视图（原 003-today-metrics.sql / 004-dashboard-metrics.sql）
+-- ---------------------------------------------------------------------------
+USE `tj_data`;
+CREATE OR REPLACE SQL SECURITY DEFINER VIEW tj_data.today_metrics AS
+WITH day_boundary AS (
+    SELECT TIMESTAMPADD(
+        SECOND, TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), CURRENT_TIMESTAMP()),
+        DATE(UTC_TIMESTAMP() + INTERVAL 8 HOUR) - INTERVAL 8 HOUR
+    ) AS day_start
+)
+SELECT
+    (SELECT COALESCE(SUM(delta), 0)
+     FROM tj_course.course_view_flush_log
+     WHERE created_time >= day_start
+       AND created_time < day_start + INTERVAL 1 DAY) AS visit_count,
+    (SELECT COALESCE(SUM(total_amount), 0)
+     FROM tj_trade.`order`
+     WHERE deleted = 0 AND create_time >= day_start
+       AND create_time < day_start + INTERVAL 1 DAY) AS order_amount_cents,
+    (SELECT COUNT(*)
+     FROM tj_trade.`order`
+     WHERE deleted = 0 AND create_time >= day_start
+       AND create_time < day_start + INTERVAL 1 DAY) AS order_count,
+    (SELECT COUNT(*)
+     FROM tj_user.`user`
+     WHERE type = 2 AND create_time >= day_start
+       AND create_time < day_start + INTERVAL 1 DAY) AS new_student_count
+FROM day_boundary;
+
+CREATE OR REPLACE SQL SECURITY DEFINER VIEW tj_data.dashboard_daily AS
+WITH RECURSIVE days AS (
+    SELECT DATE(UTC_TIMESTAMP() + INTERVAL 8 HOUR) - INTERVAL 14 DAY AS report_day
+    UNION ALL
+    SELECT report_day + INTERVAL 1 DAY FROM days
+    WHERE report_day < DATE(UTC_TIMESTAMP() + INTERVAL 8 HOUR)
+),
+boundaries AS (
+    -- 将北京时间零点转换到当前 MySQL 会话时区，与业务表的时间字段比较。
+    SELECT report_day,
+           TIMESTAMPADD(SECOND, TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), CURRENT_TIMESTAMP()),
+                        report_day - INTERVAL 8 HOUR) AS start_time
+    FROM days
+),
+orders AS (
+    SELECT b.report_day, COUNT(*) AS order_count, SUM(o.total_amount) AS order_amount_cents
+    FROM boundaries b
+    JOIN tj_trade.`order` o ON o.deleted = 0
+        AND o.create_time >= b.start_time AND o.create_time < b.start_time + INTERVAL 1 DAY
+    GROUP BY b.report_day
+)
+SELECT b.report_day,
+    (SELECT COALESCE(SUM(v.delta), 0) FROM tj_course.course_view_flush_log v
+     WHERE v.created_time >= b.start_time AND v.created_time < b.start_time + INTERVAL 1 DAY) AS visits,
+    COALESCE(o.order_amount_cents, 0) AS order_amount_cents,
+    COALESCE(o.order_count, 0) AS order_count,
+    (SELECT COUNT(*) FROM tj_user.`user` u WHERE u.type = 2
+       AND u.create_time >= b.start_time AND u.create_time < b.start_time + INTERVAL 1 DAY) AS new_students,
+    (SELECT COUNT(*) FROM tj_user.`user` u WHERE u.type = 2
+       AND u.create_time < b.start_time + INTERVAL 1 DAY) AS total_students,
+    (SELECT COUNT(DISTINCT r.user_id) FROM tj_auth.login_record r
+     JOIN tj_user.`user` u ON u.id = r.user_id AND u.type = 2
+     WHERE r.login_time >= b.start_time AND r.login_time < b.start_time + INTERVAL 1 DAY) AS student_logins,
+    (SELECT COUNT(*) FROM tj_trade.`order` p WHERE p.deleted = 0 AND p.status IN (2, 4)
+       AND p.pay_time >= b.start_time AND p.pay_time < b.start_time + INTERVAL 1 DAY) AS purchases
+FROM boundaries b
+LEFT JOIN orders o ON o.report_day = b.report_day;
+
+-- 工作台课程排行。分别统计有效订单的实付金额和每门课程的去重学员数。
+CREATE OR REPLACE SQL SECURITY DEFINER VIEW tj_data.dashboard_course_totals AS
+WITH sales AS (
+    SELECT d.course_id, SUM(d.real_pay_amount) AS paid_amount_cents
+    FROM tj_trade.order_detail d
+    JOIN tj_trade.`order` o ON o.id = d.order_id AND o.deleted = 0
+    WHERE d.status IN (2, 4) AND COALESCE(d.refund_status, 0) <> 5
+    GROUP BY d.course_id
+),
+enrollments AS (
+    -- 同一学员可能同时有课表和订单，用 UNION 按课程与学员去重。
+    SELECT course_id, user_id FROM tj_learning.learning_lesson
+    WHERE user_id IS NOT NULL AND course_id IS NOT NULL
+    UNION
+    SELECT d.course_id, d.user_id
+    FROM tj_trade.order_detail d
+    JOIN tj_trade.`order` o ON o.id = d.order_id AND o.deleted = 0
+    WHERE d.status IN (2, 4, 5) AND COALESCE(d.refund_status, 0) <> 5
+),
+students AS (
+    SELECT course_id, COUNT(*) AS student_count FROM enrollments GROUP BY course_id
+)
+SELECT c.id AS course_id, c.name, cat.name AS category,
+       COALESCE(s.student_count, 0) AS student_count,
+       COALESCE(p.paid_amount_cents, 0) AS paid_amount_cents
+FROM tj_course.course c
+LEFT JOIN tj_course.category cat ON cat.id = c.second_cate_id AND cat.deleted = 0
+LEFT JOIN students s ON s.course_id = c.id
+LEFT JOIN sales p ON p.course_id = c.id
+WHERE c.deleted = 0;
+
+
+-- ---------------------------------------------------------------------------
+-- 小程序账号（原 TJ_Project_Mp_Api/db/migrations/001_mp_tables.sql）
+-- ---------------------------------------------------------------------------
+USE `tj_user`;
+CREATE TABLE IF NOT EXISTS `mp_account` (
+  `id` bigint NOT NULL COMMENT '小程序账号id（雪花，由应用侧生成）',
+  `openid` varchar(64) DEFAULT NULL COMMENT '微信小程序 openid；手机号登录时可能为空',
+  `unionid` varchar(64) DEFAULT NULL COMMENT '开放平台 unionid，小程序绑定开放平台后才有',
+  `cell_phone` varchar(11) DEFAULT NULL COMMENT '手机号；未授权时为空',
+  `name` varchar(64) DEFAULT NULL COMMENT '昵称（微信昵称或用户自填）',
+  `icon` varchar(512) DEFAULT NULL COMMENT '头像地址',
+  `gender` tinyint NOT NULL DEFAULT '0' COMMENT '性别：0-未知，1-男，2-女',
+  -- 下面几列刻意与 `tj_user.user_detail` 同名同义：
+  -- 将来若要把小程序账号"归并"进主账号体系，字段名对得上，迁移脚本不用做映射表。
+  `email` varchar(255) DEFAULT NULL COMMENT '邮箱',
+  `birthday` date DEFAULT NULL COMMENT '生日',
+  `province` varchar(32) DEFAULT NULL COMMENT '省',
+  `city` varchar(32) DEFAULT NULL COMMENT '市',
+  `intro` varchar(512) DEFAULT NULL COMMENT '个人介绍',
+  `link_user_id` bigint DEFAULT NULL COMMENT '按手机号只读匹配到的 tj_user.user.id；NULL 表示纯小程序账号',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '账号状态：0-禁用，1-正常',
+  `last_login_time` datetime DEFAULT NULL COMMENT '最近一次登录时间',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  -- ⚠️ MySQL 的唯一索引允许多个 NULL，所以"手机号登录时 openid 为空"不会互相冲突；
+  --    反过来，同一个 openid 也只能有一行（并发首登时靠它兜住重复插入）。
+  UNIQUE KEY `uk_mp_openid` (`openid`),
+  UNIQUE KEY `uk_mp_cell_phone` (`cell_phone`),
+  KEY `idx_mp_link_user` (`link_user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='小程序账号表（本服务独立维护）';

@@ -94,12 +94,6 @@
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>
-			<!-- Flyway MySQL 方言；flyway-core 由 Boot BOM 管理 -->
-			<dependency>
-				<groupId>org.flywaydb</groupId>
-				<artifactId>flyway-mysql</artifactId>
-				<version>${flyway.version}</version>
-			</dependency>
 		</dependencies>
 	</dependencyManagement>
 

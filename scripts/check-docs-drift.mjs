@@ -12,7 +12,7 @@
 //   a) 数据模型：db/schema.sql 的 CREATE TABLE（表名、列名、列数）↔ db/ER/*.dbml
 //      的 Table/columns，按「库.表」对齐。只比较 schema.sql 里声明过的库：DBML 里
 //      nacos、seata 库的表来自 db/nacos-seata.sql，不属于 schema.sql，跳过；
-//      由 db/migrations 里 CREATE VIEW 建出来的视图不算表。SQL/DBML 注释里提到
+//      由 schema.sql 里 CREATE VIEW 建出来的视图不算表。SQL/DBML 注释里提到
 //      的表名不参与解析（先剥注释再找语句）。
 //
 //   b) 接口：各模块 *Controller.java 的 @RequestMapping/@GetMapping 等（HTTP 方法 +
@@ -43,7 +43,6 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const SCHEMA_FILE = join(repoRoot, 'db', 'schema.sql');
 const ER_DIR = join(repoRoot, 'db', 'ER');
-const MIGRATION_DIR = join(repoRoot, 'db', 'migrations');
 const OPENAPI_FILE = join(repoRoot, 'openapi', 'tj-api.openapi.json');
 const GATEWAY_FILE = join(repoRoot, 'docker', 'nacos', 'gateway-service.yaml');
 
@@ -414,27 +413,18 @@ function parseDbml() {
   return { tables, duplicates, files };
 }
 
-/** 视图不是表：从 schema.sql 和 db/migrations/*.sql 的 CREATE [OR REPLACE] ... VIEW 收集名字。 */
+/** 视图不是表：从 schema.sql 的 CREATE [OR REPLACE] ... VIEW 收集名字。 */
 function collectViewNames() {
   const names = new Set();
-  const files = [SCHEMA_FILE];
-  if (existsSync(MIGRATION_DIR)) {
-    for (const file of readdirSync(MIGRATION_DIR).filter((entry) => entry.endsWith('.sql'))) {
-      files.push(join(MIGRATION_DIR, file));
-    }
-  }
   const viewRe = new RegExp(
     String.raw`CREATE\s+(?:OR\s+REPLACE\s+)?(?:ALGORITHM\s*=\s*\w+\s+)?(?:DEFINER\s*=\s*\S+\s+)?`
     + String.raw`(?:SQL\s+SECURITY\s+(?:DEFINER|INVOKER)\s+)?VIEW\s+([^\s(]+)`,
     'gi',
   );
-  for (const file of files) {
-    if (!existsSync(file)) continue;
-    const sql = stripSqlComments(readText(file));
-    for (const match of sql.matchAll(viewRe)) {
-      const name = splitQualifiedName(match[1]).at(-1);
-      if (name) names.add(name.toLowerCase());
-    }
+  const sql = existsSync(SCHEMA_FILE) ? stripSqlComments(readText(SCHEMA_FILE)) : '';
+  for (const match of sql.matchAll(viewRe)) {
+    const name = splitQualifiedName(match[1]).at(-1);
+    if (name) names.add(name.toLowerCase());
   }
   return names;
 }

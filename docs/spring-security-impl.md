@@ -164,4 +164,4 @@ auth 的 `LegacyPasswordEncoder` 先按 `{bcrypt}` 委托、裸 bcrypt 回退；
 - [x] **密钥轮换演练与自动化（部分完成）**：`scripts/rotate-jwt-keys.ps1`（`-DryRun`/`-Force`）与 [key-rotation.md](key-rotation.md) 已固化手工演练与回滚步骤；2026-12-13 已在本地临时目录按 `key-rotation.md` §8 完成脚本演练（PS5.1/7.7.1/OpenSSL 3.5.4/Java 25 验签），未连集群。剩余：集群侧真实换钥演练未做，未接 Vault/KMS/External Secrets，无定时轮换与自动回滚。
 - [x] 文档同步（2026-12-13）：本轮更新本清单、§1–§3 与 [authentication.md](authentication.md) §4.2/§6/§10；对应提交 `335546a`、`20a9836`、`7a53de1`、`1473c86`。
 - [x] 服务端会话覆盖门户：`7a53de1` 已完成——门户 Web 登录建会话并可按设备撤销；小程序委托凭证仍是无状态短期 token（网关不查会话，见 §1.3）。
-- [x] `tj-media` 文件表 `user_id` 归属：`7a53de1` 已完成——`file`/`media` 加 `user_id`，`FileAccessGuard` 校验归属（STAFF 放行，非 STAFF 只能删自己的，NULL 仅 STAFF 可删）；`db/migrations` 没有对应迁移脚本，既有库需手工 `ALTER TABLE`（见 [security-audit.md](security-audit.md) §4）。
+- [x] `tj-media` 文件表 `user_id` 归属：`7a53de1` 已完成——`file`/`media` 加 `user_id`，`FileAccessGuard` 校验归属（STAFF 放行，非 STAFF 只能删自己的，NULL 仅 STAFF 可删）；`db/schema.sql` 未收录这两列，既有库需手工 `ALTER TABLE`（见 [security-audit.md](security-audit.md) §4）。
