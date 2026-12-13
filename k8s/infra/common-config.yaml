@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tj-common-config
+data:
+  NACOS_SERVER: tj-nacos:8848
+  SENTINEL_DASHBOARD: tj-sentinel:8858
+
+  TJ_MYSQL_HOST: tj-mysql
+  TJ_MYSQL_PORT: "3306"
+  # 单节点学习集群要为滚动更新时并存的新旧 Pod 预留 MySQL 连接。
+  SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: "1"
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+  TJ_REDIS_HOST: tj-redis
+  TJ_REDIS_PORT: "6379"
+  TJ_RABBITMQ_HOST: tj-rabbitmq
+  TJ_RABBITMQ_PORT: "5672"
+  TJ_POWERJOB_HOST: tj-powerjob
+  TJ_POWERJOB_PORT: "7700"
+  TJ_SEATA_HOST: tj-seata-server
+  TJ_SEATA_PORT: "8091"
+  TJ_ELASTICSEARCH_URIS: http://tj-elasticsearch:9200
+
+  # gRPC 客户端使用 Kubernetes Service DNS。
+  TJ_GRPC_AUTH_TARGET: static://auth-service:11011
+  TJ_GRPC_USER_TARGET: static://user-service:11012
+  TJ_GRPC_COURSE_TARGET: static://course-service:11013
+  TJ_GRPC_DATA_TARGET: static://data-service:11014
+  TJ_GRPC_EXAM_TARGET: static://exam-service:11015
+  TJ_GRPC_LEARNING_TARGET: static://learning-service:11016
+  TJ_GRPC_MEDIA_TARGET: static://media-service:11017
+  TJ_GRPC_MESSAGE_TARGET: static://message-service:11018
+  TJ_GRPC_PAY_TARGET: static://pay-service:11019
+  TJ_GRPC_TRADE_TARGET: static://trade-service:11020
+  TJ_GRPC_SEARCH_TARGET: static://search-service:11021
+  TJ_GRPC_REMARK_TARGET: static://remark-service:11022
+  TJ_GRPC_PROMOTION_TARGET: static://promotion-service:11023
+
+  JAVA_TOOL_OPTIONS: >-
+    -XX:MaxRAMPercentage=60.0
+    -XX:ActiveProcessorCount=4
+    -XX:+ExitOnOutOfMemoryError
+    -Djava.awt.headless=true
+    -XX:AOTCache=/app/aot/app.aot
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: tj-runtime-secret
+type: Opaque
+stringData:
+  # 仅用于本地学习集群。修改已部署实例的账号密码时需同步更新持久卷中的账号。
+  NACOS_USERNAME: nacos
+  NACOS_PASSWORD: REPLACE_ME
+  NACOS_AUTH_TOKEN: REPLACE_ME
+  TJ_MYSQL_USERNAME: root
+  TJ_MYSQL_PASSWORD: REPLACE_ME
+  TJ_RABBITMQ_USERNAME: admin
+  TJ_RABBITMQ_PASSWORD: REPLACE_ME
+  POWERJOB_MYSQL_ROOT_PASSWORD: REPLACE_ME
+  POWERJOB_MYSQL_PASSWORD: REPLACE_ME
+

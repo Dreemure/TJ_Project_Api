@@ -1,23 +1,19 @@
-# 开发环境内置 RSA 密钥对（RS256）
+# 本地开发密钥（RS256）
 
-- `private_key.pem`：PKCS#8 私钥，auth 服务签发 token 用（`tj.auth.jwt.private-key-path`）
-- `public_key.pem`：X.509 公钥，auth 服务 `/jwks` 暴露、网关与下游服务验签用（`tj.auth.jwt.public-key-path`）
+仓库**不再包含**任何真实私钥/公钥。首次本地启动前先生成：
 
-文件命名与 `application-local.yaml` 中配置的 `classpath:keys/private_key.pem` /
-`classpath:keys/public_key.pem` 保持一致。本地启动时使用 `local` profile，才会加载这对开发密钥。
-
-> 这两个文件仅用于本地开发/联调，**生产环境不会加载它们**：部署时按 auth-service.yaml 注释中的方式，
-> 用 Docker secret/挂载把 `/app/keys/private_key.pem` 与 `/app/keys/public_key.pem` 提供给容器，
-> 并把私钥从代码仓库中移除。网关不需要私钥，它通过服务发现拉取 auth 的 `/jwks` 公钥
-> （也可配置 `tj.auth.jwt.public-key-path` 使用本地公钥离线验签）。
-
-生成方式（任选其一）：
-
-```bash
-# openssl
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out private_key.pem
-openssl rsa -in private_key.pem -pubout -out public_key.pem
+```powershell
+pwsh -File docker/scripts/generate-local-security.ps1
 ```
 
-密钥轮换：替换 auth 服务的密钥文件并重启，网关会按 `tj.auth.jwks.refresh-interval`（默认 10 分钟）
-自动重新拉取公钥；验签失败时也会立即触发一次带节流的刷新。
+脚本会在 `docker/keys/` 下生成 `jwt-private.pem` / `jwt-public.pem`（以及网关、小程序用的密钥对），
+该目录已被 `.gitignore` 排除，不会进入版本库。
+
+- `application-local.yaml` 指向 `file:../docker/keys/jwt-private.pem` 与 `jwt-public.pem`；
+  从 `tj-auth/` 目录启动时相对路径生效。
+- 生产环境通过 Secret/挂载把私钥提供给 auth 容器（见 `k8s/apps/auth-service.yaml`），
+  网关通过服务发现拉取 auth 的 `/jwks` 公钥，不需要私钥。
+- 密钥轮换：替换 auth 的密钥文件并重启，网关按 `tj.auth.jwks.refresh-interval`（默认 10 分钟）
+  重新拉取；验签失败时会触发一次带节流的刷新。
+
+> 仅用于本地开发/联调；泄露的密钥应立即轮换，不要提交任何 `*.pem` 到仓库。

@@ -7,6 +7,6 @@ spring:
 tj:
   auth:
     jwt:
-      private-key-path: classpath:keys/private_key.pem
-      public-key-path: classpath:keys/public_key.pem
+      private-key-path: file:../docker/keys/jwt-private.pem
+      public-key-path: file:../docker/keys/jwt-public.pem
       allow-default-key: true

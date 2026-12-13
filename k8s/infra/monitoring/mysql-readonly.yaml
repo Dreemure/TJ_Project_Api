@@ -1,0 +1,75 @@
+# Grafana mysql-tj 数据源用的只读账号。生产环境应改为独立账号 + 最小库授权；
+# 这里复用 tj-runtime-secret 里的 root 密码，建 tj_ro 并只授 4 个 outbox 库的 SELECT。
+# Job 幂等：CREATE USER IF NOT EXISTS + ALTER USER + GRANT。
+apiVersion: v1
+kind: Secret
+metadata:
+  name: tj-grafana-mysql-ro
+  labels:
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/part-of: tj
+type: Opaque
+data:
+  password: REPLACE_ME
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tj-mysql-ro-init
+  labels:
+    app.kubernetes.io/name: mysql-ro-init
+    app.kubernetes.io/part-of: tj
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mysql-ro-init
+        app.kubernetes.io/part-of: tj
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: init
+          image: mysql:8.4
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              mysql -h tj-mysql.tj.svc.cluster.local -uroot -e "
+                CREATE USER IF NOT EXISTS 'tj_ro'@'%' IDENTIFIED BY '${RO_PASSWORD}';
+                ALTER USER 'tj_ro'@'%' IDENTIFIED BY '${RO_PASSWORD}';
+                GRANT SELECT ON tj_pay.* TO 'tj_ro'@'%';
+                GRANT SELECT ON tj_trade.* TO 'tj_ro'@'%';
+                GRANT SELECT ON tj_promotion.* TO 'tj_ro'@'%';
+                GRANT SELECT ON tj_user.* TO 'tj_ro'@'%';
+                FLUSH PRIVILEGES;"
+              echo "tj_ro ready (SELECT on tj_pay/tj_trade/tj_promotion/tj_user)"
+          env:
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-runtime-secret
+                  key: TJ_MYSQL_PASSWORD
+            - name: RO_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-grafana-mysql-ro
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
