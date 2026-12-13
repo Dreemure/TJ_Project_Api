@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# outbox 监控最小闭环：Prometheus（抓取 4 个 outbox 服务的 actuator）
+# + Alertmanager（接收 Prometheus / Loki ruler / Grafana 告警）
+# + MySQL 只读账号（Grafana mysql-tj 数据源使用）。
+namespace: tj
+
+resources:
+  - prometheus-rbac.yaml
+  - prometheus-config.yaml
+  - prometheus-rules.yaml
+  - prometheus.yaml
+  - alertmanager.yaml
+  - outbox-metrics-relay.yaml
+  - mysql-readonly.yaml

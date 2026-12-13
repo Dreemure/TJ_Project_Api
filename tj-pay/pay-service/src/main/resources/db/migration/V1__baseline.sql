@@ -163,13 +163,31 @@ CREATE TABLE IF NOT EXISTS `tj_pay`.`processed_event` (
 ) ENGINE = InnoDB COMMENT = '已消费事件（幂等）';
 
 CREATE TABLE IF NOT EXISTS `tj_pay`.`outbox_dead_letter` (
-  `id`         bigint       NOT NULL COMMENT '原 outbox_event.id',
-  `trade_no`   varchar(64)  NOT NULL COMMENT '业务单号（原 aggregate_id）',
-  `event_type` varchar(64)  NOT NULL COMMENT '事件类型（routing key）',
-  `payload`    json         NOT NULL COMMENT '事件负载',
-  `attempts`   int          NOT NULL DEFAULT '0' COMMENT '累计失败次数',
-  `reason`     varchar(512) NOT NULL DEFAULT '' COMMENT '最后一次发布失败原因',
-  `failed_at`  datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '转入死信时间',
+  `id`            bigint       NOT NULL COMMENT '原 outbox_event.id',
+  `trade_no`      varchar(64)  NOT NULL COMMENT '业务单号（原 aggregate_id）',
+  `event_type`    varchar(64)  NOT NULL COMMENT '事件类型（routing key）',
+  `payload`       json         NOT NULL COMMENT '事件负载',
+  `attempts`      int          NOT NULL DEFAULT '0' COMMENT '累计失败次数',
+  `reason`        varchar(512) NOT NULL DEFAULT '' COMMENT '最后一次发布失败原因',
+  `failed_at`     datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '转入死信时间',
+  `resolved_at`   datetime     DEFAULT NULL COMMENT '人工处理时间（重发成功或确认放弃）；NULL 表示未处理',
+  `resolved_note` varchar(255) DEFAULT NULL COMMENT '人工处理备注（处理方式、工单号等）',
   PRIMARY KEY (`id`),
-  KEY `idx_dead_letter_failed_at` (`failed_at`)
+  KEY `idx_dead_letter_failed_at` (`failed_at`),
+  KEY `idx_dead_letter_resolved_at` (`resolved_at`)
 ) ENGINE = InnoDB COMMENT = 'outbox 死信事件（重试耗尽）';
+
+CREATE TABLE IF NOT EXISTS `tj_pay`.`outbox_dead_letter_archive` (
+  `id`            bigint       NOT NULL COMMENT '原 outbox_event.id',
+  `trade_no`      varchar(64)  NOT NULL COMMENT '业务单号（原 aggregate_id）',
+  `event_type`    varchar(64)  NOT NULL COMMENT '事件类型（routing key）',
+  `payload`       json         NOT NULL COMMENT '事件负载',
+  `attempts`      int          NOT NULL DEFAULT '0' COMMENT '累计失败次数',
+  `reason`        varchar(512) NOT NULL DEFAULT '' COMMENT '最后一次发布失败原因',
+  `failed_at`     datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '转入死信时间',
+  `resolved_at`   datetime     DEFAULT NULL COMMENT '人工处理时间（重发成功或确认放弃）',
+  `resolved_note` varchar(255) DEFAULT NULL COMMENT '人工处理备注（处理方式、工单号等）',
+  `archived_at`   datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '归档时间（由归档 CronJob 写入）',
+  PRIMARY KEY (`id`),
+  KEY `idx_dead_letter_archive_archived_at` (`archived_at`)
+) ENGINE = InnoDB COMMENT = 'outbox 死信归档（已处理且超过保留期）';

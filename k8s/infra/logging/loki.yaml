@@ -55,6 +55,21 @@ data:
       compaction_interval: 10m
       retention_delete_delay: 2h
 
+    # outbox 死信日志告警：规则文件由 loki-rules ConfigMap 挂到
+    # /var/loki/rules/fake/（auth_enabled=false 时租户固定为 fake）。
+    # 单副本用 local 存储 + inmemory ring，不引入对象存储。
+    ruler:
+      rule_path: /var/loki/rules-temp
+      alertmanager_url: http://alertmanager.tj.svc.cluster.local:9093
+      storage:
+        type: local
+        local:
+          directory: /var/loki/rules
+      ring:
+        kvstore:
+          store: inmemory
+      enable_api: true
+
     analytics:
       reporting_enabled: false
 ---
@@ -135,10 +150,16 @@ spec:
               readOnly: true
             - name: data
               mountPath: /var/loki
+            - name: ruler-rules
+              mountPath: /var/loki/rules/fake
+              readOnly: true
       volumes:
         - name: config
           configMap:
             name: loki-local-config
+        - name: ruler-rules
+          configMap:
+            name: loki-rules
   volumeClaimTemplates:
     - metadata:
         name: data

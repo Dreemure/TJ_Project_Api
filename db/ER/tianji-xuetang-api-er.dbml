@@ -1839,4 +1839,19 @@ Table "tj_pay"."outbox_dead_letter" [headercolor: #35638B] {
   "attempts" int [not null, default: 0, note: '尝试次数']
   "reason" varchar(255) [note: '失败原因']
   "failed_at" datetime [not null, default: CURRENT_TIMESTAMP, note: '失败时间']
+  "resolved_at" datetime [note: '人工处理时间；NULL=未处理']
+  "resolved_note" varchar(255) [note: '人工处理备注']
+}
+
+Table "tj_pay"."outbox_dead_letter_archive" [headercolor: #35638B] {
+  "id" bigint [pk, not null, note: '主键']
+  "trade_no" varchar(64) [note: '关联单号']
+  "event_type" varchar(64) [not null, note: '事件类型']
+  "payload" text [not null, note: '事件负载 JSON']
+  "attempts" int [not null, default: 0, note: '尝试次数']
+  "reason" varchar(255) [note: '失败原因']
+  "failed_at" datetime [not null, default: CURRENT_TIMESTAMP, note: '失败时间']
+  "resolved_at" datetime [note: '人工处理时间']
+  "resolved_note" varchar(255) [note: '人工处理备注']
+  "archived_at" datetime [not null, default: CURRENT_TIMESTAMP, note: '归档时间']
 }

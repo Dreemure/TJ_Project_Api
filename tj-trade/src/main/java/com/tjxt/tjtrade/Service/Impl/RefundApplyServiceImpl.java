@@ -1,8 +1,9 @@
 package com.tjxt.tjtrade.Service.Impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
-import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
+import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Constants.Constant;
 import com.tjxt.tjcommon.Constants.ErrorInfo;
 import com.tjxt.tjcommon.Constants.MqConstants;
@@ -25,6 +26,7 @@ import com.tjxt.paydomain.Constants.PayChannel;
 import com.tjxt.paydomain.Constants.RefundChannelEnum;
 import com.tjxt.paydomain.Model.Dto.RefundApplyDTO;
 import com.tjxt.paydomain.Model.Dto.RefundResultDTO;
+import com.tjxt.tjtrade.Constants.TradeMqConstants;
 import com.tjxt.tjtrade.Entity.Order;
 import com.tjxt.tjtrade.Entity.OrderDetail;
 import com.tjxt.tjtrade.Entity.RefundApply;
@@ -95,7 +97,11 @@ public class RefundApplyServiceImpl extends ServiceImpl<RefundApplyMapper, Refun
      * 未必会把该注解复制到构造参数上，靠字段名更稳。</p>
      */
     private final ThreadPoolTaskExecutor sendRefundRequestExecutor;
-    private final StreamMqHelper mqHelper;
+    /**
+     * outbox 写入端：退款成功事件与退款状态迁移同事务落库，提交后由 tj-common 的
+     * {@code OutboxRelay} 异步投递（本服务不再直接发 MQ）。
+     */
+    private final OutboxWriter outboxWriter;
 
     @Override
     public List<RefundApply> queryByDetailId(Long id) {
@@ -543,7 +549,9 @@ public class RefundApplyServiceImpl extends ServiceImpl<RefundApplyMapper, Refun
                     refundApply.getId(), refundApply.getStatus(), status);
             if (status == RefundResultDTO.SUCCESS
                     && RefundStatus.SUCCESS.equalsValue(refundApply.getStatus())) {
-                // 退款状态已经落库，但上一次 order.refund 可能没有发出去，允许安全重投。
+                // 退款状态已经落库，但上一次 order.refund 可能没投出去（outbox 事件未写入或 relay 未成功）。
+                // 重复回调允许再 append 一条：outbox 每条事件有独立 eventId，重复投递由消费端
+                // processed_event 去重 + 业务状态（uk_user_course / 课表删除幂等）兜底。
                 sendRefundSuccessEvent(refundApply);
             }
             return;
@@ -561,7 +569,8 @@ public class RefundApplyServiceImpl extends ServiceImpl<RefundApplyMapper, Refun
                         refundApply.getId(), refundApply.getOrderDetailId());
                 return;
             }
-            // 4.2.发送MQ消息，通知退款成功（绑定名 → order.topic / order.refund，由 tj-learning 消费退课）
+            // 4.2.写入 outbox 事件（事件类型 order.refund → order.topic / order.refund，
+            //     由 tj-learning 消费退课），与上面的退款状态迁移同事务落库
             sendRefundSuccessEvent(refundApply);
         }
     }
@@ -621,19 +630,39 @@ public class RefundApplyServiceImpl extends ServiceImpl<RefundApplyMapper, Refun
         sendRefundRequestExecutor.execute(() -> this.sendRefundRequest(refundApply));
     }
 
-    /** 发送退款成功事件。重复发送由课表和搜索消费者按业务键幂等处理。 */
+    /**
+     * 追加退款成功事件（outbox）：与 {@code handleRefundResult} 的退款状态迁移同事务落库，
+     * 提交后由 tj-common 的 {@code OutboxRelay} 投递到 {@code order.topic / order.refund}
+     * （tj-learning 的 {@code listenLessonRefund-in-0} 消费退课）。
+     * <p>事件类型同时也是 routing key，必须与 {@code trade-service.yaml} 的
+     * {@code tj.outbox.routes.order.refund} 以及 {@code orderRefund-out-0} 的
+     * {@code routing-key-expression} 保持一致；payload 是 {@code OrderBasicDTO} 的 JSON
+     * （orderId / userId / courseIds），与原来直发的消息体完全一致。</p>
+     * <p>重复 append 是允许的：outbox 至少一次投递，消费端按 processed_event / 业务状态兜底。</p>
+     */
     private void sendRefundSuccessEvent(RefundApply refundApply) {
         OrderDetail detail = detailService.getById(refundApply.getOrderDetailId());
         if (detail == null) {
-            log.warn("退款成功但订单明细不存在，无法发送退课事件，refundId={}", refundApply.getId());
+            log.warn("退款成功但订单明细不存在，无法写入退课事件，refundId={}", refundApply.getId());
             return;
         }
-        mqHelper.send(
-                MqConstants.Binding.ORDER_REFUND_OUT,
-                OrderBasicDTO.builder()
+        outboxWriter.append(
+                TradeMqConstants.Event.AGGREGATE_ORDER,
+                String.valueOf(refundApply.getOrderId()),
+                MqConstants.Key.ORDER_REFUND_KEY,
+                JSON.toJSONString(OrderBasicDTO.builder()
                         .orderId(refundApply.getOrderId())
                         .userId(refundApply.getUserId())
                         .courseIds(CollUtils.singletonList(detail.getCourseId()))
-                        .build());
+                        .build())
+        );
+        // 原逻辑：直接发 MQ，与退款状态落库不在同一事务，发送失败/进程崩溃会丢退课事件（H1）
+        // mqHelper.send(
+        //         MqConstants.Binding.ORDER_REFUND_OUT,
+        //         OrderBasicDTO.builder()
+        //                 .orderId(refundApply.getOrderId())
+        //                 .userId(refundApply.getUserId())
+        //                 .courseIds(CollUtils.singletonList(detail.getCourseId()))
+        //                 .build());
     }
 }

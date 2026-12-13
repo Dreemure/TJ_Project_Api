@@ -97,17 +97,47 @@ public class LessonChangeListener {
      * @return 消费者
      */
     @Bean
-    public Consumer<OrderBasicDTO> listenLessonRefund() {
-        return order -> {
+    public Consumer<Message<OrderBasicDTO>> listenLessonRefund() {
+        // 原：
+        // public Consumer<OrderBasicDTO> listenLessonRefund() {
+        //     return order -> {
+        //         if (order == null || order.getUserId() == null || CollUtils.isEmpty(order.getCourseIds())) {
+        //             log.error("接收到MQ消息有误，订单数据为空");
+        //             return;
+        //         }
+        //         String eventId = "order.refund:" + order.getOrderId();
+        //         lessonService.deleteCourseFromLesson(order.getUserId(), order.getCourseIds().get(0), eventId);
+        //     };
+        // }
+        AtomicBoolean missingHeaderWarned = new AtomicBoolean(false);
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        return message -> {
+            OrderBasicDTO order = message == null ? null : message.getPayload();
             // 1.健壮性处理
             if (order == null || order.getUserId() == null || CollUtils.isEmpty(order.getCourseIds())) {
                 log.error("接收到MQ消息有误，订单数据为空");
                 return;
             }
-            // 2.移除课程
-            log.debug("监听到用户{}的订单{}要退款，需要删除课程{}", order.getUserId(), order.getOrderId(), order.getCourseIds());
+            // 2.移除课程（processed_event 与业务写入同事务；重复投递直接 ACK）
             String eventId = "order.refund:" + order.getOrderId();
-            lessonService.deleteCourseFromLesson(order.getUserId(), order.getCourseIds().get(0), eventId);
+            String outboxEventId = outboxEventIdOf(message);
+            if (outboxEventId == null) {
+                warnMissingOutboxEventIdOnce(missingHeaderWarned, "order.refund");
+                log.debug("监听到用户{}的订单{}要退款，需要删除课程{}", order.getUserId(), order.getOrderId(), order.getCourseIds());
+                lessonService.deleteCourseFromLesson(order.getUserId(), order.getCourseIds().get(0), eventId);
+                return;
+            }
+            Boolean consumed = transaction.execute(status -> {
+                if (!idempotentConsumer.tryConsume("learning", "order.refund", outboxEventId)) {
+                    return Boolean.FALSE;
+                }
+                log.debug("监听到用户{}的订单{}要退款，需要删除课程{}", order.getUserId(), order.getOrderId(), order.getCourseIds());
+                lessonService.deleteCourseFromLesson(order.getUserId(), order.getCourseIds().get(0), eventId);
+                return Boolean.TRUE;
+            });
+            if (Boolean.FALSE.equals(consumed)) {
+                log.info("订单退款事件重复投递，跳过：outboxEventId={}", outboxEventId);
+            }
         };
     }
 

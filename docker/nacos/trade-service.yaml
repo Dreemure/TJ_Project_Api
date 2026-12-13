@@ -31,6 +31,8 @@ spring:
         # Rabbit binder 专有属性，必须写在下面 spring.cloud.stream.rabbit.bindings 里。
         # ==================== 生产者 ====================
         orderPay-out-0: { destination: order.topic }
+        # 退款成功：order.topic / order.refund。退款事件已改走事务性 outbox，
+        # 本绑定由 OutboxRelay 复用（路由见下面 tj.outbox.routes.order.refund）。
         orderRefund-out-0: { destination: order.topic }
         orderDelay-out-0: { destination: trade.delay.topic }
         # ==================== 生产者（outbox 事件）====================
@@ -110,6 +112,8 @@ tj:
     relay-enabled: true
     routes:
       order.pay: orderPay-out-0
+      # 退款成功：order.topic / order.refund（tj-learning 消费退课，payload = OrderBasicDTO）
+      order.refund: orderRefund-out-0
       trade.order.closed: orderClosed-out-0
       trade.order.timeout: orderTimeout-out-0
       trade.pay.after_close: payAfterClose-out-0

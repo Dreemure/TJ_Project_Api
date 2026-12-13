@@ -58,9 +58,15 @@
 `pay.success`/`pay.refund.success`、learning 的 `order.pay`、promotion 的 `coupon.receive`），
 其余消费靠业务状态/唯一键兜底。
 
-## 3. 已知缺口
+## 3. 收口状态与剩余缺口
 
-- `trade.order.closed` / `trade.order.timeout` / `trade.pay.after_close`：已可投递，**没有消费方**；关闭流程已在 trade 内退券，事件是信息性的（F1）。
-- `order.refund` 已由 trade 直发改为事务性 outbox（硬缺陷 H1，2026-12-13）；learning 退款消费端还没接 `processed_event`，重复投递靠退课删除的业务幂等兜底。
-- `course.new` / `error.#` 的常量与绑定已删除（N1），不再出现在事件表中。
+**已收口（2026-12-13）**
+
+- `order.refund`：trade 由直发改为事务性 outbox（H1），与退款状态迁移同事务；learning 靠退课删除的业务幂等兜底，search 靠文档覆盖。
+- `course.new` / `error.#`：常量与绑定已删除（N1），不再出现在事件表中。
+
+**剩余**
+
+- `trade.order.closed` / `trade.order.timeout` / `trade.pay.after_close`：已可投递，**没有消费方**；关闭流程已在 trade 内退券，事件是信息性的（F1，按业务需要再补）。
+- learning 退款消费端已接 `processed_event`（`tryConsume("learning","order.refund",id)`，与退课删除同事务），见 [`outbox.md`](outbox.md) 的「消费端幂等」。
 - 消费端 `processed_event` 默认保留 7 天、每天 04:20 清理，见 [`outbox.md`](outbox.md)。

@@ -34,6 +34,18 @@ public interface OutboxEventMapper extends BaseMapper<OutboxEvent> {
             """)
     long countDue();
 
+    /**
+     * 统计准死信条数：待发布且已失败 5 次（{@code OutboxRelay.MAX_ATTEMPTS - 1}），下一次失败即转死信。
+     * <p>只按 status 前缀走现有索引 idx_outbox_status_id，不回表扫描全量历史事件。</p>
+     */
+    @Select("""
+            SELECT COUNT(*)
+            FROM outbox_event
+            WHERE status = 0
+              AND attempts >= 5
+            """)
+    long countPendingRetry();
+
     /** 标记已发布；并发下只有一个 relay 能命中 status = 0 的行。 */
     @Update("UPDATE outbox_event SET status = 1, next_attempt_at = NULL, updated_at = NOW() WHERE id = #{id} AND status = 0")
     int markPublished(@Param("id") Long id);

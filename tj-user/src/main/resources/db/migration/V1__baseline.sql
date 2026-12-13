@@ -201,9 +201,12 @@ CREATE TABLE IF NOT EXISTS `mp_account` (
 -- ============================================================================
 -- outbox 表（2026-12-13 补齐；tj_pay / tj_trade / tj_promotion / tj_user 各一份）
 -- 说明：与业务数据同事务写入，由 tj-common 的 OutboxRelay 扫描发布；
---       processed_event 供消费端幂等；outbox_dead_letter 存放重试耗尽的事件。
+--       processed_event 供消费端幂等；outbox_dead_letter 存放重试耗尽的事件，
+--       人工处理过的死信（resolved_at 非空）超过保留期后由归档 CronJob 搬入
+--       outbox_dead_letter_archive（见 k8s/infra/outbox/ 与 scripts/outbox-inspect.sql）。
 -- ============================================================================
 USE `tj_user`;
 CREATE TABLE IF NOT EXISTS `tj_user`.`outbox_event` LIKE `tj_pay`.`outbox_event`;
 CREATE TABLE IF NOT EXISTS `tj_user`.`processed_event` LIKE `tj_pay`.`processed_event`;
 CREATE TABLE IF NOT EXISTS `tj_user`.`outbox_dead_letter` LIKE `tj_pay`.`outbox_dead_letter`;
+CREATE TABLE IF NOT EXISTS `tj_user`.`outbox_dead_letter_archive` LIKE `tj_pay`.`outbox_dead_letter_archive`;

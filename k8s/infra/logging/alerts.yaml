@@ -15,6 +15,9 @@ data:
       - orgId: 1
         name: tj-logging-webhook
         receivers:
+          # Grafana 12.2 OSS 不支持 contact point type=alertmanager，这里保留
+          # webhook 占位；Prometheus / Loki ruler 的告警已直接发往
+          # k8s/infra/monitoring 的 Alertmanager（只记录，不对外通知）。
           - uid: tj-logging-webhook
             type: webhook
             disableResolveMessage: false
@@ -82,12 +85,12 @@ data:
             isPaused: false
 
     # ---------------------------------------------------------------------
-    # outbox 死信告警。
+    # outbox 死信告警（Prometheus 指标 + MySQL 死信表双保险）。
     # 指标来源：tj-common 已引入 micrometer-registry-prometheus，管理端点暴露
     # prometheus（docker/nacos/shared-spring.yaml），计数器 outbox.deadletter 的
     # Prometheus 导出名为 outbox_deadletter_total；服务存在 application 标签。
-    # datasourceUid: prometheus 是占位——k8s/infra/logging 目前只有 Loki 数据源，
-    # 没有 Prometheus 与抓取配置。接入 Prometheus 前本规则会停在 Error 状态。
+    # Prometheus 由 k8s/infra/monitoring 部署并抓取 pay/trade/promotion/user；
+    # MySQL 规则直查四库 outbox_dead_letter，不依赖 Prometheus 抓取是否在线。
     # 通知沿用上面的 tj-logging-webhook（占位 URL 127.0.0.1:9093），接入真实
     # 通道时改 contactPoints[].settings.url 并重启 Grafana。
     # ---------------------------------------------------------------------
@@ -137,6 +140,80 @@ data:
             annotations:
               summary: "outbox 有事件重试 6 次后进入死信，事件不会再自动重发"
               description: '近 5 分钟死信增量 {{ $values.A.Value }}。先用 Loki 查 {namespace="tj"} |= "outbox 事件进入死信" 拿到事件 id，再按 docs/data/outbox.md 的「死信处理流程」修数据并重置 status/attempts。'
+            labels:
+              severity: critical
+              team: tj
+            isPaused: false
+
+      # MySQL 直查：即使 Prometheus 抓取挂了或镜像没带 micrometer，也能发现死信。
+      # 四库分别计数再求和；只看最近 15 分钟新增，已处理的历史死信不会反复触发。
+      - orgId: 1
+        name: tj-outbox-mysql
+        folder: TJ
+        interval: 1m
+        rules:
+          - uid: tj-outbox-mysql-deadletter
+            title: "tj outbox 死信表：15 分钟内新增死信（MySQL 直查）"
+            condition: C
+            data:
+              - refId: A
+                relativeTimeRange:
+                  from: 900
+                  to: 0
+                datasourceUid: mysql-tj
+                model:
+                  refId: A
+                  editorMode: code
+                  rawQuery: true
+                  format: table
+                  rawSql: |
+                    SELECT COALESCE(SUM(cnt), 0) AS dead_letters FROM (
+                      SELECT COUNT(*) AS cnt FROM tj_pay.outbox_dead_letter
+                        WHERE failed_at >= NOW() - INTERVAL 15 MINUTE
+                      UNION ALL
+                      SELECT COUNT(*) AS cnt FROM tj_trade.outbox_dead_letter
+                        WHERE failed_at >= NOW() - INTERVAL 15 MINUTE
+                      UNION ALL
+                      SELECT COUNT(*) AS cnt FROM tj_promotion.outbox_dead_letter
+                        WHERE failed_at >= NOW() - INTERVAL 15 MINUTE
+                      UNION ALL
+                      SELECT COUNT(*) AS cnt FROM tj_user.outbox_dead_letter
+                        WHERE failed_at >= NOW() - INTERVAL 15 MINUTE
+                    ) t
+                  intervalMs: 1000
+                  maxDataPoints: 100
+              - refId: B
+                datasourceUid: __expr__
+                model:
+                  refId: B
+                  type: reduce
+                  expression: A
+                  reducer: last
+                  settings:
+                    mode: dropNN
+              - refId: C
+                datasourceUid: __expr__
+                model:
+                  refId: C
+                  type: threshold
+                  expression: B
+                  conditions:
+                    - evaluator:
+                        type: gt
+                        params: [0]
+                      operator:
+                        type: and
+                      query:
+                        params: [B]
+                      reducer:
+                        type: last
+            noDataState: OK
+            execErrState: Error
+            # 15 分钟窗口本身就是去抖；新增一条即告警（人必须介入重置 status/attempts）。
+            for: 1m
+            annotations:
+              summary: "四库 outbox_dead_letter 在 15 分钟内新增死信"
+              description: '死信总数 {{ $values.B.Value }}。按 scripts/outbox-inspect.sql 查看四库死信明细，修复后把 status 重置为 0、attempts 归零；详见 docs/data/outbox.md 的死信处理流程。'
             labels:
               severity: critical
               team: tj

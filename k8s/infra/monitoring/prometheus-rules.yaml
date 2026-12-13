@@ -1,0 +1,74 @@
+# outbox 告警规则。指标由 tj-common 的 OutboxRelay 注册：
+#   outbox_pending_due      Gauge   sum by (application) 当前到期未投递事件数
+#   outbox_deadletter_total Counter 累计死信数（Prometheus 导出名）
+# 规则文件由 StatefulSet/Deployment 挂载到 /etc/prometheus/rules。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/part-of: tj
+data:
+  outbox-rules.yaml: |
+    groups:
+      - name: tj-outbox
+        interval: 30s
+        rules:
+          - alert: OutboxPendingDueHigh
+            # 按 application 聚合；>500 持续 5m 才触发，避免瞬时峰值。
+            expr: sum by (application) (outbox_pending_due) > 500
+            for: 5m
+            labels:
+              severity: warning
+              team: tj
+            annotations:
+              summary: "{{ $labels.application }} outbox 待投递事件积压超过 500"
+              description: '{{ $labels.application }} 当前 outbox_pending_due={{ $value }}，已持续 5 分钟。先看 Grafana outbox-ops 面板和 relay 日志，再确认 MySQL 中 outbox_event 的 status/next_attempt_at。'
+
+          - alert: OutboxDeadLetter
+            # 5 分钟窗口内只要新增死信就告警；死信不会自动重发。
+            expr: increase(outbox_deadletter_total[5m]) > 0
+            for: 0m
+            labels:
+              severity: critical
+              team: tj
+            annotations:
+              summary: "{{ $labels.application }} outbox 在 5 分钟内新增死信"
+              description: '{{ $labels.application }} 近 5 分钟 deadletter 增量={{ $value }}。用 Loki 查 {namespace="tj"} |= "outbox 事件进入死信" 拿到事件 id，再按 docs/data/outbox.md 的死信处理流程修复。'
+
+          - alert: OutboxPendingRetry
+            # attempts>=5 的事件：还没进死信，但已经接近重试上限，需要人提前介入。
+            # 与 OutboxPendingDueHigh（到期积压）互补：后者看“量”，这个看“快耗尽”。
+            expr: sum by (application) (outbox_pending_retry) > 0
+            for: 10m
+            labels:
+              severity: warning
+              team: tj
+            annotations:
+              summary: "{{ $labels.application }} 有 outbox 事件已重试 5 次仍未成功"
+              description: '{{ $labels.application }} 当前 attempts>=5 的待投递事件 {{ $value }} 条，再失败一次即进入死信。看 Grafana outbox-ops 面板或 MySQL 查 status=0 AND attempts>=5，先修下游/路由，再重置 next_attempt_at 让 relay 重试。'
+
+          - alert: OutboxLockFailure
+            # 抢不到 Redis 租约时 relay 本轮跳过；持续失败说明另一实例在跑、
+            # Redis 不可用或锁 TTL 与 relay 周期不匹配，积压会快速增长。
+            expr: rate(outbox_lock_failures_total[5m]) > 0
+            for: 5m
+            labels:
+              severity: warning
+              team: tj
+            annotations:
+              summary: "{{ $labels.application }} outbox relay 持续抢不到分布式锁"
+              description: '{{ $labels.application }} 近 5 分钟锁失败速率 {{ $value }}/s。确认是否多副本同时在跑、Redis 是否可写、以及 tj.outbox.lock-ttl 是否大于单轮 relay 耗时。'
+
+          - alert: OutboxMetricsScrapeDown
+            # 兜底：指标端点是告警的前提。抓取不到时也必须告警，否则
+            # outbox_pending_due / outbox_deadletter_total 会静默变成“无数据”。
+            expr: up{job="tj-outbox"} == 0
+            for: 5m
+            labels:
+              severity: warning
+              team: tj
+            annotations:
+              summary: "{{ $labels.application }} 的 /actuator/prometheus 抓取失败"
+              description: '{{ $labels.instance }} 已连续 5 分钟抓取失败。先确认服务 MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE 是否包含 prometheus，再检查 9001 端口与镜像是否带 micrometer-registry-prometheus。'

@@ -1,0 +1,197 @@
+# =============================================================================
+# 死信归档 CronJob（H3，2026-12-13）
+# =============================================================================
+# 作用：每天 03:30（Asia/Shanghai）把四个库里「已处理（resolved_at 非空）且
+#       超过 30 天」的死信搬进 <db>.outbox_dead_letter_archive，再从
+#       outbox_dead_letter 删除。未处理死信（resolved_at IS NULL）永远不动。
+#
+# 前置：
+#   1) 四个服务已执行最新 Flyway 迁移（V3/V4__outbox_deadletter_resolved.sql），
+#      死信表有 resolved_at/resolved_note，归档表已建好；
+#   2) 集群里已有 tj-runtime-secret（root 账号）与 tj-mysql Service。
+#   缺表/缺列时 Job 报错退出，不会删数据（REPLACE 在 DELETE 之前，且失败即中止）。
+#
+# 手工触发一次：
+#   kubectl -n tj create job --from=cronjob/tj-outbox-deadletter-archive \
+#     tj-outbox-archive-manual-$(date +%s)
+# 查看最近执行：
+#   kubectl -n tj get jobs -l app.kubernetes.io/name=tj-outbox-deadletter-archive
+#   kubectl -n tj logs job/<job-name>
+#
+# 保留期 30 天写在下面 ConfigMap 的 SQL 里（INTERVAL 30 DAY）；
+# 下面 ConfigMap 的内联 SQL 与 scripts/outbox-archive.sql 逐字一致，
+# 改保留期或改归档逻辑时两处同步改（本地可先用脚本预演）。
+# =============================================================================
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: tj-outbox-deadletter-archive
+  labels:
+    app.kubernetes.io/name: tj-outbox-deadletter-archive
+    app.kubernetes.io/part-of: tj
+spec:
+  schedule: "30 3 * * *"
+  timeZone: Asia/Shanghai
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tj-outbox-deadletter-archive
+        app.kubernetes.io/part-of: tj
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      ttlSecondsAfterFinished: 259200
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: tj-outbox-deadletter-archive
+            app.kubernetes.io/part-of: tj
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          initContainers:
+            - name: wait-for-mysql
+              image: envoyproxy/envoy:v1.36.7
+              imagePullPolicy: IfNotPresent
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
+              command:
+                - /usr/bin/bash
+                - -c
+                - until (echo > /dev/tcp/tj-mysql/3306) 2>/dev/null; do echo waiting for tj-mysql; sleep 3; done
+          containers:
+            - name: archive
+              image: mysql:8.4
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: MYSQL_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: tj-runtime-secret
+                      key: TJ_MYSQL_USERNAME
+                - name: MYSQL_PWD
+                  valueFrom:
+                    secretKeyRef:
+                      name: tj-runtime-secret
+                      key: TJ_MYSQL_PASSWORD
+              command:
+                - sh
+                - -c
+                - mysql --host=tj-mysql --user="$MYSQL_USER" --default-character-set=utf8mb4 < /sql/outbox-archive.sql
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: sql
+                  mountPath: /sql
+                  readOnly: true
+          volumes:
+            - name: sql
+              configMap:
+                name: tj-outbox-archive-sql
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tj-outbox-archive-sql
+  labels:
+    app.kubernetes.io/name: tj-outbox-deadletter-archive
+    app.kubernetes.io/part-of: tj
+data:
+  outbox-archive.sql: |-
+    -- =============================================================================
+    -- 死信归档：把「已处理且超过保留期」的死信搬进归档表，再从死信表删除
+    -- =============================================================================
+    -- 用途：outbox_dead_letter 只保留最近 30 天已处理的死信，避免无限增长；
+    --       历史死信（含处理备注）进 outbox_dead_letter_archive，可按 id/trade_no 回溯。
+    --
+    -- 用法（手工执行；需要 tj_pay / tj_trade / tj_promotion / tj_user 的写权限）：
+    --   mysql --host=tj-mysql --user=root -p -t < scripts/outbox-archive.sql
+    --   只预演不删除：先在 mysql 里跑 SELECT 部分，或把 DELETE 换成 SELECT 查看行数。
+    --
+    -- 生产由 k8s/infra/outbox/archive-cronjob.yaml 每天 03:30 自动执行；
+    -- 该 CronJob 的 ConfigMap 内联 SQL 与本文件逐字一致（本文件是副本，改一处要同步另一处）。
+    --
+    -- 保留期：30 天。改保留期需同步改 CronJob；归档表已存在时不需要重新迁移。
+    -- 幂等：REPLACE INTO 按主键 id 覆盖归档行，随后同条件 DELETE；
+    --       即使 REPLACE 与 DELETE 之间进程被杀，重跑也不会重复或丢数据。
+    -- 边界：只搬 resolved_at 非空且早于 NOW()-INTERVAL 30 DAY 的行；
+    --       未处理死信（resolved_at IS NULL）永远留在死信表，等人工处理。
+    -- =============================================================================
+
+    SET NAMES utf8mb4;
+
+    -- ----------------------------------------------------------------------------
+    -- tj_pay
+    -- ----------------------------------------------------------------------------
+    REPLACE INTO `tj_pay`.`outbox_dead_letter_archive`
+      (`id`, `trade_no`, `event_type`, `payload`, `attempts`, `reason`,
+       `failed_at`, `resolved_at`, `resolved_note`, `archived_at`)
+    SELECT `id`, `trade_no`, `event_type`, `payload`, `attempts`, `reason`,
+           `failed_at`, `resolved_at`, `resolved_note`, NOW()
+    FROM `tj_pay`.`outbox_dead_letter`
+    WHERE `resolved_at` IS NOT NULL
+      AND `resolved_at` < NOW() - INTERVAL 30 DAY;
+
+    DELETE FROM `tj_pay`.`outbox_dead_letter`
+    WHERE `resolved_at` IS NOT NULL
+      AND `resolved_at` < NOW() - INTERVAL 30 DAY;
+
+    -- ----------------------------------------------------------------------------
+    -- tj_trade
+    -- ----------------------------------------------------------------------------
+    REPLACE INTO `tj_trade`.`outbox_dead_letter_archive`
+      (`id`, `trade_no`, `event_type`, `payload`, `attempts`, `reason`,
+       `failed_at`, `resolved_at`, `resolved_note`, `archived_at`)
+    SELECT `id`, `trade_no`, `event_type`, `payload`, `attempts`, `reason`,
+           `failed_at`, `resolved_at`, `resolved_note`, NOW()
+    FROM `tj_trade`.`outbox_dead_letter`
+    WHERE `resolved_at` IS NOT NULL
+      AND `resolved_at` < NOW() - INTERVAL 30 DAY;
+
+    DELETE FROM `tj_trade`.`outbox_dead_letter`
+    WHERE `resolved_at` IS NOT NULL
+      AND `resolved_at` < NOW() - INTERVAL 30 DAY;
+
+    -- ----------------------------------------------------------------------------
+    -- tj_promotion
+    -- ----------------------------------------------------------------------------
+    REPLACE INTO `tj_promotion`.`outbox_dead_letter_archive`
+      (`id`, `trade_no`, `event_type`, `payload`, `attempts`, `reason`,
+       `failed_at`, `resolved_at`, `resolved_note`, `archived_at`)
+    SELECT `id`, `trade_no`, `event_type`, `payload`, `attempts`, `reason`,
+           `failed_at`, `resolved_at`, `resolved_note`, NOW()
+    FROM `tj_promotion`.`outbox_dead_letter`
+    WHERE `resolved_at` IS NOT NULL
+      AND `resolved_at` < NOW() - INTERVAL 30 DAY;
+
+    DELETE FROM `tj_promotion`.`outbox_dead_letter`
+    WHERE `resolved_at` IS NOT NULL
+      AND `resolved_at` < NOW() - INTERVAL 30 DAY;
+
+    -- ----------------------------------------------------------------------------
+    -- tj_user
+    -- ----------------------------------------------------------------------------
+    REPLACE INTO `tj_user`.`outbox_dead_letter_archive`
+      (`id`, `trade_no`, `event_type`, `payload`, `attempts`, `reason`,
+       `failed_at`, `resolved_at`, `resolved_note`, `archived_at`)
+    SELECT `id`, `trade_no`, `event_type`, `payload`, `attempts`, `reason`,
+           `failed_at`, `resolved_at`, `resolved_note`, NOW()
+    FROM `tj_user`.`outbox_dead_letter`
+    WHERE `resolved_at` IS NOT NULL
+      AND `resolved_at` < NOW() - INTERVAL 30 DAY;
+
+    DELETE FROM `tj_user`.`outbox_dead_letter`
+    WHERE `resolved_at` IS NOT NULL
+      AND `resolved_at` < NOW() - INTERVAL 30 DAY;

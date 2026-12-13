@@ -5,6 +5,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -24,13 +26,16 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -79,6 +84,18 @@ class OutboxRelayTest {
                 null, 100, Duration.ofSeconds(30), FIXED_CLOCK);
     }
 
+    private OutboxRelay relay(ObjectProvider<MeterRegistry> meterProvider) {
+        return new OutboxRelay(outboxEventMapper, publisherProvider, redisProvider,
+                meterProvider, 100, Duration.ofSeconds(30), FIXED_CLOCK);
+    }
+
+    @SuppressWarnings("unchecked")
+    private ObjectProvider<MeterRegistry> meterProvider(SimpleMeterRegistry registry) {
+        ObjectProvider<MeterRegistry> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(registry);
+        return provider;
+    }
+
     private OutboxEvent event(long id, int attempts) {
         return event(id, "pay.success", "{}", attempts);
     }
@@ -113,6 +130,7 @@ class OutboxRelayTest {
 
         verify(outboxEventMapper, never()).selectPending(100);
         verify(outboxEventMapper, never()).countDue();
+        verify(outboxEventMapper, never()).countPendingRetry();
     }
 
     @Test
@@ -196,21 +214,97 @@ class OutboxRelayTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void recordsMetersWhenMicrometerPresent() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
-        ObjectProvider<MeterRegistry> meterProvider = mock(ObjectProvider.class);
-        when(meterProvider.getIfAvailable()).thenReturn(registry);
         when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
         when(outboxEventMapper.countDue()).thenReturn(12L);
-        when(outboxEventMapper.selectPending(100)).thenReturn(List.of(event(9L, 5)));
+        when(outboxEventMapper.countPendingRetry()).thenReturn(3L);
+        OutboxEvent retrying = event(9L, 5);
+        retrying.setCreatedAt(NOW.minusSeconds(42));
+        when(outboxEventMapper.selectPending(100)).thenReturn(List.of(retrying));
         doThrow(new IllegalStateException("mq down")).when(outboxPublisher).publish(anyLong(), eq("pay.success"), eq("{}"));
 
-        new OutboxRelay(outboxEventMapper, publisherProvider, redisProvider,
-                meterProvider, 100, Duration.ofSeconds(30), FIXED_CLOCK).relay();
+        relay(meterProvider(registry)).relay();
 
         assertEquals(12.0d, registry.get("outbox.pending.due").gauge().value(), 0.001d);
+        assertEquals(3.0d, registry.get("outbox.pending.retry").gauge().value(), 0.001d);
         assertEquals(1.0d, registry.get("outbox.deadletter").counter().count(), 0.001d);
+        Timer failureTimer = registry.get("outbox.publish.latency").tag("outcome", "failure").timer();
+        assertEquals(1L, failureTimer.count());
+        assertEquals(42.0d, failureTimer.totalTime(TimeUnit.SECONDS), 0.001d);
+        assertNull(registry.find("outbox.publish.latency").tag("outcome", "success").timer(),
+                "发布失败时不应记 success 耗时");
+    }
+
+    @Test
+    void recordsPublishLatencyOnSuccess() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
+        OutboxEvent published = event(11L, 0);
+        published.setCreatedAt(NOW.minusSeconds(7));
+        when(outboxEventMapper.selectPending(100)).thenReturn(List.of(published));
+
+        relay(meterProvider(registry)).relay();
+
+        Timer successTimer = registry.get("outbox.publish.latency").tag("outcome", "success").timer();
+        assertEquals(1L, successTimer.count());
+        assertEquals(7.0d, successTimer.totalTime(TimeUnit.SECONDS), 0.001d);
+        verify(outboxEventMapper).markPublished(11L);
+        assertNull(registry.find("outbox.publish.latency").tag("outcome", "failure").timer(),
+                "发布成功时不应记 failure 耗时");
+    }
+
+    @Test
+    void refreshesPendingRetryGaugeEveryRound() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
+        when(outboxEventMapper.selectPending(100)).thenReturn(List.of());
+        when(outboxEventMapper.countPendingRetry()).thenReturn(2L, 7L);
+
+        OutboxRelay relay = relay(meterProvider(registry));
+        relay.relay();
+        assertEquals(2.0d, registry.get("outbox.pending.retry").gauge().value(), 0.001d);
+        relay.relay();
+        assertEquals(7.0d, registry.get("outbox.pending.retry").gauge().value(), 0.001d);
+    }
+
+    @Test
+    void recordsLockFailureWhenAnotherInstanceHoldsLock() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
+        var redis = mock(StringRedisTemplate.class);
+        @SuppressWarnings("unchecked")
+        var ops = (ValueOperations<String, String>) mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(ops);
+        when(ops.setIfAbsent(eq("outbox:relay:lock"), any(String.class), any(Duration.class))).thenReturn(false);
+        when(redisProvider.getIfAvailable()).thenReturn(redis);
+
+        relay(meterProvider(registry)).relay();
+
+        assertEquals(1.0d, registry.get("outbox.lock.failures").counter().count(), 0.001d);
+        assertNull(registry.find("outbox.lock.lost").counter(), "没拿到锁不应记锁丢失");
+        verify(outboxEventMapper, never()).selectPending(100);
+        verify(outboxEventMapper, never()).countPendingRetry();
+    }
+
+    @Test
+    void recordsLockLostWhenTokenChangedBeforeRelease() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
+        var redis = mock(StringRedisTemplate.class);
+        @SuppressWarnings("unchecked")
+        var ops = (ValueOperations<String, String>) mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(ops);
+        when(ops.setIfAbsent(eq("outbox:relay:lock"), any(String.class), any(Duration.class))).thenReturn(true);
+        when(ops.get("outbox:relay:lock")).thenReturn("another-instance-token");
+        when(outboxEventMapper.selectPending(100)).thenReturn(List.of());
+        when(redisProvider.getIfAvailable()).thenReturn(redis);
+
+        relay(meterProvider(registry)).relay();
+
+        assertEquals(1.0d, registry.get("outbox.lock.lost").counter().count(), 0.001d);
+        assertNull(registry.find("outbox.lock.failures").counter(), "拿到锁不应记抢锁失败");
+        verify(redis, never()).delete(anyString());
     }
 
     @Test
@@ -221,5 +315,6 @@ class OutboxRelayTest {
 
         verify(outboxEventMapper, never()).selectPending(anyInt());
         verify(outboxEventMapper, never()).countDue();
+        verify(outboxEventMapper, never()).countPendingRetry();
     }
 }

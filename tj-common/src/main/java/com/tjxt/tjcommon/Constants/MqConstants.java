@@ -10,7 +10,6 @@ public interface MqConstants {
      */
     interface Binding {
         /* 课程相关 */
-        String COURSE_NEW_OUT = "courseNew-out-0";
         String COURSE_UP_OUT = "courseUp-out-0";
         String COURSE_DOWN_OUT = "courseDown-out-0";
         String COURSE_EXPIRE_OUT = "courseExpire-out-0";
@@ -35,13 +34,6 @@ public interface MqConstants {
 
         /* 短信相关 */
         String SMS_OUT = "sms-out-0";
-
-        /*
-         * 异常消息：目前是「预留」状态——两个绑定都只在 MqConstants 与 yaml 里声明，
-         * 既没有发送方也没有消费端，tj-message 里也没有对应实体/表。启用前需先设计落地。
-         */
-        String ERROR_OUT = "error-out-0";
-        String ERROR_IN = "error-in-0";
 
         /* 支付相关 */
         String PAY_SUCCESS_OUT = "paySuccess-out-0";
@@ -75,8 +67,6 @@ public interface MqConstants {
         String LEARNING_EXCHANGE = "learning.topic";
         /* 信息中心短信相关的交换机 */
         String SMS_EXCHANGE = "sms.direct";
-        /* 异常信息的交换机 */
-        String ERROR_EXCHANGE = "error.topic";
         /* 支付有关的交换机 */
         String PAY_EXCHANGE = "pay.topic";
         /* 交易服务延迟任务交换机 */
@@ -95,7 +85,6 @@ public interface MqConstants {
         String ORDER_SERVICE_GROUP = "order-service-group";
         String LEARNING_SERVICE_GROUP = "learning-service-group";
         String SMS_SERVICE_GROUP = "sms-service-group";
-        String ERROR_SERVICE_GROUP = "error-service-group";
     }
 
     /**
@@ -110,7 +99,6 @@ public interface MqConstants {
      */
     interface Key {
         /* 课程有关的 RoutingKey */
-        String COURSE_NEW_KEY = "course.new";
         String COURSE_UP_KEY = "course.up";
         String COURSE_DOWN_KEY = "course.down";
         String COURSE_EXPIRE_KEY = "course.expire";
@@ -135,10 +123,6 @@ public interface MqConstants {
 
         /* 短信 */
         String SMS_MESSAGE = "sms.message";
-
-        /* 异常相关 */
-        String ERROR_KEY_PREFIX = "error.";
-        String DEFAULT_ERROR_KEY = "error.#";
 
         /* 支付相关 */
         String PAY_SUCCESS = "pay.success";

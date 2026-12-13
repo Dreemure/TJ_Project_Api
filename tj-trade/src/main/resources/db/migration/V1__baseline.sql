@@ -198,3 +198,4 @@ USE `tj_trade`;
 CREATE TABLE IF NOT EXISTS `tj_trade`.`outbox_event` LIKE `tj_pay`.`outbox_event`;
 CREATE TABLE IF NOT EXISTS `tj_trade`.`processed_event` LIKE `tj_pay`.`processed_event`;
 CREATE TABLE IF NOT EXISTS `tj_trade`.`outbox_dead_letter` LIKE `tj_pay`.`outbox_dead_letter`;
+CREATE TABLE IF NOT EXISTS `tj_trade`.`outbox_dead_letter_archive` LIKE `tj_pay`.`outbox_dead_letter_archive`;

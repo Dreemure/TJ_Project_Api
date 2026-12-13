@@ -76,6 +76,37 @@ class LessonChangeListenerTest {
         verifyNoInteractions(idempotentConsumer);
     }
 
+    @Test
+    void duplicateOrderRefundIsAckedWithoutBusinessCall() {
+        OrderBasicDTO order = order();
+        when(idempotentConsumer.tryConsume("learning", "order.refund", "56")).thenReturn(false);
+
+        listener.listenLessonRefund().accept(message(order, 56L));
+
+        verify(idempotentConsumer).tryConsume("learning", "order.refund", "56");
+        verify(lessonService, never()).deleteCourseFromLesson(anyLong(), anyLong(), anyString());
+    }
+
+    @Test
+    void firstOrderRefundDeletesCourse() {
+        OrderBasicDTO order = order();
+        when(idempotentConsumer.tryConsume("learning", "order.refund", "56")).thenReturn(true);
+
+        listener.listenLessonRefund().accept(message(order, 56L));
+
+        verify(lessonService).deleteCourseFromLesson(1L, 101L, "order.refund:7");
+    }
+
+    @Test
+    void orderRefundWithoutOutboxHeaderStillCallsBusiness() {
+        OrderBasicDTO order = order();
+
+        listener.listenLessonRefund().accept(MessageBuilder.withPayload(order).build());
+
+        verify(lessonService).deleteCourseFromLesson(1L, 101L, "order.refund:7");
+        verifyNoInteractions(idempotentConsumer);
+    }
+
     private static OrderBasicDTO order() {
         return OrderBasicDTO.builder()
                 .orderId(7L)

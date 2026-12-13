@@ -18,4 +18,7 @@ resources:
   - nacos.yaml
   # 日志栈（Loki + Fluent Bit + Grafana）；依赖 namespace.yaml 先创建 tj。
   - logging
+  # 死信归档 CronJob（每天 03:30 清理已处理且超过 30 天的 outbox 死信）。
+  # 依赖 databases.yaml 与 tj-runtime-secret；必须先执行各服务的 V3/V4 迁移。
+  - outbox
 

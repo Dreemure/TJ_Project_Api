@@ -26,16 +26,10 @@ spring:
         # 必须写在下面 spring.cloud.stream.rabbit.bindings 里。
         # 注意：生产者绑定 sms-out-0 不在这里声明 —— 它由 client 库 message-api 发送，
         # 已放到共享配置 shared-rabbitmq.yaml（这样每个依赖 message-api 的服务都能用）。
-        # error-out-0 目前是预留配置：没有发送方，也没有 error-in-0 消费端与错误表，详见 docs/data/mq.md
-        error-out-0: { destination: error.topic }
         # 异步短信消费端，绑定名 = <函数名>-in-0
         listenSmsMessage-in-0: { destination: sms.direct, group: sms.message }
       rabbit:
         bindings:
-          # 预留：设计意图是各服务按 error.<分类> 发、消费端用 error.# 全收（当前无人发送，也没消费端）
-          error-out-0:
-            producer:
-              routing-key-expression: "'error.#'"
           listenSmsMessage-in-0:
             consumer:
               # 与共享配置里 sms-out-0 的生产者声明保持一致（都是 direct）

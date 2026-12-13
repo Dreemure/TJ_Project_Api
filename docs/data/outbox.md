@@ -163,7 +163,7 @@ relay **不保证 exactly-once**，重复发布的来源有两个：
   tj_learning 由 `V2__processed_event.sql` 补建。`tj-common` 的 `IdempotentConsumer` 提供两种调用：
   `tryConsume(eventId)` 与 `tryConsume(service, eventType, eventId)`（内部拼成
   `<service>/<eventType>/<eventId>`）；insert 成功返回 true，`DuplicateKeyException` 返回 false。
-- 已接入：trade 的 `pay.success` / `pay.refund.success`、learning 的 `order.pay`、
+- 已接入：trade 的 `pay.success` / `pay.refund.success`、learning 的 `order.pay` / `order.refund`、
   promotion 的 `coupon.receive`，详见下节「消费端幂等」。
 - 仍未去重：tj-message `SmsMessageProcessor`（重复会重发短信）、tj-learning 的
   `LearningPointsConsumer` / `LikeTimesChangeListener`；tj-search 的 Redis 键只覆盖订单事件。
@@ -191,56 +191,103 @@ relay **不保证 exactly-once**，重复发布的来源有两个：
   | `trade` | `pay.success` | `PayMessageListener.listenPaySuccess` | 日志 + ACK，不再调 `handlePaySuccess` |
   | `trade` | `pay.refund.success` | `PayMessageListener.listenRefundResult` | 日志 + ACK，不再调 `handleRefundResult` |
   | `learning` | `order.pay` | `LessonChangeListener.listenLessonPay` | 日志 + ACK，不再调 `addUserLessons` |
+  | `learning` | `order.refund` | `LessonChangeListener.listenLessonRefund` | 日志 + ACK，不再调 `deleteCourseFromLesson` |
   | `promotion` | `coupon.receive` | `PromotionMqHandler.listenCouponReceive` | 日志 + ACK，不再调 `checkAndCreateUserCoupon` |
 
 - **行为**：header 存在且 `tryConsume` 返回 false → 记日志后正常返回（ACK，不重试），业务不再执行；
   首次则继续原业务。header 缺失 → 每个消费者实例只 WARN 一次，然后照常处理，**不写**
   `processed_event`，完全靠业务状态/唯一键兜底。
-- **ACK 语义风险**：`IdempotentConsumer.tryConsume` 在 trade/learning 是独立事务提交的；如果业务随后失败，
+- **ACK 语义风险**：`IdempotentConsumer.tryConsume` 在 trade 仍是独立事务提交的；如果业务随后失败，
   消息会被重投，但重投时已命中 `processed_event` 而直接 ACK，业务失败的那一次不会自动重试。
-  trade 靠订单/退款单状态迁移兜底，learning 靠 `mq_consume_record` 认领与 `uk_user_course` 唯一键兜底；
-  promotion 用 `TransactionTemplate` 把 `tryConsume` 和发券包在同一事务里，失败一起回滚。若某业务
-  失败必须自动重试，应按 promotion 的方式把标记与业务放进同一事务，而不是只调 `tryConsume`。
+  learning（pay 与 refund）、promotion 都用 `TransactionTemplate` 把 `tryConsume` 和业务写入包在
+  同一事务里，业务失败会一起回滚、消息可重投。trade 靠订单/退款单状态迁移兜底；若 trade 的业务
+  失败也必须自动重试，应按 learning/promotion 的方式把标记与业务放进同一事务。
 - **保留与清理**：`ProcessedEventCleaner` 按 `tj.outbox.processed-cleanup-cron`（默认
   `0 20 4 * * ?`，每天 04:20）启动，删除 `processed_at` 早于 `tj.outbox.processed-retention-days`
   （默认 7 天，0=关闭）的记录；单批 1000 条、单次最多 100 批。保留期必须大于最大重投窗口
   （relay 退避 + 人工处理死信的时间），否则超期事件会被当作新事件再消费一次。清理按库分别执行，
   每个库的 `processed_event` 结构相同。
 
-### 4. 已知告警缺口
+### 4. 告警现状（2026-12-13）
 
-1. **积压没有告警**：`outbox.pending.due`（Prometheus `outbox_pending_due`）已埋点，但
-   `OutboxRelay` 的 `BACKLOG_ALERT_THRESHOLD = 500` 只打 error 日志（每 5s 一轮，会刷屏），
-   没有对应告警规则。建议规则：`sum by (application) (outbox_pending_due) > 500 for 5m`。
-2. **死信告警依赖未部署的 Prometheus**：`alerts.yaml` 的 `tj-outbox-deadletter` 用
-   `outbox_deadletter_total`，而 `k8s/infra/logging` 只 provision 了 Loki 数据源，没有 Prometheus
-   与抓取配置，数据源 uid `prometheus` 是占位，接入前该规则会停在 Error。
-3. **Loki 死信日志没有告警规则**：Loki ruler 未配置，死信日志只能人工看；一旦
-   `outbox_deadletter` 计数器没被采集（服务没暴露 `/actuator/prometheus`、网络策略拦截、
-   抓取目标缺失），死信发生也完全无告警。
-4. **「退避中」不告警**：积压 gauge 只计 `next_attempt_at <= NOW()`，大量事件在 10s~30m 退避时
-   gauge 很低，掩盖故障；`attempts >= 5` 的准死信没有指标。现在的兜底只有巡检 SQL。
-5. **死信表没有独立告警**：`outbox_dead_letter` 近 24h 计数只出现在 Grafana 面板，没有
-   Grafana Alert rule（它需要 MySQL 数据源 + 服务端 alerting 评估，当前栈都没有）。
-6. **relay 自身不可观测**：锁在 Redis、抢锁失败/锁过期没有指标，Redis 抖动导致 relay 停摆时
-   只能靠积压增长间接发现，而积压没有告警。没有端到端延迟指标（`created_at` → `status=1`）。
-7. **无「已处理」标记**：死信只有 status=2，人工修复/放弃后无法与未处理区分，看板会持续计数；
-   目前靠 reason 追加备注的约定，不是结构化字段。
-8. **四库各算各的**：没有全局死信视图，巡检与面板都要逐库 UNION；新加带 outbox 的库时
-   巡检 SQL、看板 SQL、`schema` 都要同步。
-9. **死信表无归档/清理策略**：会持续增长，24h 面板与容量规划都受影响。
+原「已知告警缺口」9 条已按 [`§6.4`](#64-运维项o集群内落地) 收敛，当前生效的告警：
+
+| 告警 | 规则 | 部署位置 |
+|:--|:--|:--|
+| 积压 | `sum by (application) (outbox_pending_due) > 500`，持续 5m | Prometheus `OutboxPendingDueHigh` |
+| 准死信 | `sum by (application) (outbox_pending_retry) > 0`，持续 10m | Prometheus `OutboxPendingRetry` |
+| 死信 | `increase(outbox_deadletter_total[5m]) > 0` | Prometheus `OutboxDeadLetter` |
+| 锁失败 | `rate(outbox_lock_failures_total[5m]) > 0`，持续 5m | Prometheus `OutboxLockFailure` |
+| 抓取中断 | `up{job="tj-outbox"} == 0` | Prometheus `OutboxMetricsScrapeDown` |
+| 死信日志 | Loki `{namespace="tj"} \|= "outbox 事件进入死信"`，5m 内 >0 | Loki ruler `OutboxDeadLetterLog` |
+| 死信表直查 | 四库 `outbox_dead_letter` 近 15 分钟新增 >0 | Grafana `tj-outbox-mysql-deadletter` |
+
+监控栈：`k8s/infra/monitoring/`（Prometheus + Alertmanager + 规则）与
+`k8s/infra/logging/`（Grafana、Loki、Fluent Bit）；Grafana 的 `prometheus`、`loki`、
+`mysql-tj` 三个数据源都已 provision。Grafana 的死信表直查规则不依赖 Prometheus 抓取，
+即使镜像没带 micrometer 也能在 Grafana 告警页看到「Error」状态暴露问题。
 
 ### 5. 指标与数据源
 
 | 指标（MeterRegistry） | Prometheus 导出名 | 类型 | 含义 |
 | --- | --- | --- | --- |
 | `outbox.pending.due` | `outbox_pending_due` | Gauge | status=0 且 `next_attempt_at <= NOW()` 的条数，round 结束前更新 |
+| `outbox.pending.retry` | `outbox_pending_retry` | Gauge | status=0 且 `attempts >= 5` 的准死信条数 |
 | `outbox.deadletter` | `outbox_deadletter_total` | Counter | 转入死信的事件累计数 |
+| `outbox.publish.latency` | `outbox_publish_latency_seconds` | Timer | 发布耗时（tag `outcome=success/failure`），`created_at` → 当前 |
+| `outbox.lock.failures` | `outbox_lock_failures_total` | Counter | relay 抢占 Redis 锁失败次数 |
+| `outbox.lock.lost` | `outbox_lock_lost_total` | Counter | 释放时锁已过期/token 不匹配次数 |
 
 指标名直接取自 `OutboxRelay` 构造函数里的 `Gauge.builder` / `Counter.builder`；服务侧已引入
 `micrometer-registry-prometheus`，`management.endpoints.web.exposure.include` 含 `prometheus`，
 标签 `application` 来自 `management.metrics.tags.application`。
 
-看板里 `mysql-tj`（四库只读账号）和 `prometheus` 两个数据源 uid 都是**占位**：
-`k8s/infra/logging` 只 provision 了 Loki，部署这两个数据源之前相关面板显示 No data 属预期。
-死信日志面板用的是现有 Loki，今天就能看。
+`mysql-tj`（四库只读账号）与 `prometheus` 数据源已由 `k8s/infra/monitoring`、`k8s/infra/logging`
+provision，Grafana 里 health 为 OK；死信日志面板用 Loki，死信计数面板用 MySQL。
+
+## 6. 待办与缺陷标记（2026-12-13）
+
+分层：**H** 硬缺陷（事件会丢或无人知道）、**F** 功能缺口、**N** 噪音清理、**O** 运维项、**L** 已接受限制。
+P2 只做 H / F / N / O；L 不动。
+
+### 6.1 硬缺陷（H）
+
+| 编号 | 缺陷 | 证据 | 影响 |
+|:--|:--|:--|:--|
+| H1 | `order.refund` 仍是直发，未走 outbox | `RefundApplyServiceImpl.java:547`、`:565` 在退款状态落库后调 `sendRefundSuccessEvent`；发送失败无补偿，只有重复回调才偶发重投（`:546` 注释） | 退款成功但 learning 未退课、子订单未更新，事件丢 |
+| H2 | 死信与积压没有可用告警 | `alerts.yaml:107` 的 `prometheus` uid 是占位；`OutboxRelay` 积压只 `log.error`（每 5s 刷屏）；Loki ruler 未配置 | 死信/relay 停摆无人知道 |
+| H3 | 死信无「已处理」标记、无归档 | `outbox_dead_letter` 只有 `status=2`；表无清理策略 | 人工处理后无法与未处理区分，表无限增长 |
+
+状态（2026-12-13）：**H1** 已修复（`order.refund` 转 outbox，trade 29 个测试绿，待提交）；
+**H2** 已落地（§4 的告警与监控栈，四个 outbox 服务的抓取目标随新镜像滚动确认）；
+**H3** 已落地（`resolved_at`/`resolved_note` + 归档 CronJob，四库增量迁移 V3/V4）。
+
+### 6.2 功能缺口（F）
+
+- **F1** `trade.order.closed` / `trade.order.timeout` / `trade.pay.after_close` 无下游消费者。关闭流程已在 trade 内退券（`OrderServiceImpl.java:396`），事件是信息性的；需要 ES 下架、通知等联动时再补消费者。
+
+### 6.3 噪音清理（N）
+
+- **N1** `course.new`、`error.#` 只有常量与共享绑定，没有生产者/消费者（`MqConstants.java:13,43-44,113,140-141`；全仓无对应 `send` 调用）。**已清理**：删 8 个常量与 `course-service.yaml`/`message-service.yaml` 的两处绑定。
+
+### 6.4 运维项（O，集群内落地）
+
+- **O1** 部署 Prometheus，抓取 outbox 服务 `/actuator/prometheus`。**已部署**（`k8s/infra/monitoring`，抓取 job `tj-outbox`）；kind 中业务镜像滚动后确认 `up`。
+- **O2** Grafana 的 `prometheus`、`mysql-tj` 数据源 provision。**已完成**（两数据源 health OK）。
+- **O3** 告警规则：积压 >500 持续 5m、死信 5m 增量 >0。**已部署**（`OutboxPendingDueHigh`、`OutboxDeadLetter`、`OutboxMetricsScrapeDown`），并补齐准死信 `OutboxPendingRetry`、锁失败 `OutboxLockFailure` 与 Grafana MySQL 死信直查 `tj-outbox-mysql-deadletter`（见 §4）。
+- **O4** Loki ruler 死信日志告警。**已部署**（`OutboxDeadLetterLog`）。
+- **O5** 指标补齐：准死信、发布延迟、锁失败/锁丢失。**已完成**（`OutboxRelay`，common 116 测试绿）。
+- **O6** 四库统一死信视图与巡检脚本。**已完成**（`scripts/outbox-inspect.sql`，返回四库计数 + 每库最近 5 条）。
+
+### 6.5 已接受限制（L，不处理）
+
+- `notify_status=SUCCESS` 只表示「事件已写入 outbox」，不是 broker 确认（§2 已写明）。
+- 无 fencing token，租约边界理论重复投递（at-least-once，不丢）。
+- 手动回放不带 `outboxEventId` header 时不去重。
+
+### 6.6 P2 执行顺序
+
+1. **H1**（退款事件转 outbox）→ 2. **H2 + O1–O4**（集群内监控/告警闭环）→ 3. **H3 + O5/O6**（死信治理与指标）→ 4. **N1**（清噪音）→ **F1** 按业务需要再排。
+
+**进度（2026-12-13）**：H1、H3、O2、O3、O4、O5、O6、N1 已完成；H2/O1 已部署，待四个服务
+新镜像滚动后确认抓取与告警数字；剩余 F1（按业务需要再补消费者）。

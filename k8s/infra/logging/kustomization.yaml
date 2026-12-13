@@ -6,6 +6,7 @@ namespace: tj
 
 resources:
   - loki.yaml
+  - loki-rules.yaml
   - fluent-bit.yaml
   - grafana.yaml
   - alerts.yaml

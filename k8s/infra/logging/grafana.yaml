@@ -31,6 +31,35 @@ data:
           maxLines: 1000
           timeout: 60
 
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus.tj:9090
+        isDefault: false
+        editable: false
+        jsonData:
+          timeInterval: 30s
+          httpMethod: POST
+
+      # 只读账号由 k8s/infra/monitoring/mysql-readonly.yaml 的 Job 创建；
+      # 密码从 Secret 通过环境变量注入，避免把明文写进 provisioning ConfigMap。
+      - name: MySQL-TJ
+        uid: mysql-tj
+        type: mysql
+        access: proxy
+        url: tj-mysql.tj.svc.cluster.local:3306
+        database: tj_pay
+        user: tj_ro
+        isDefault: false
+        editable: false
+        secureJsonData:
+          password: $__env{TJ_MYSQL_RO_PASSWORD}
+        jsonData:
+          maxOpenConns: 5
+          maxIdleConns: 2
+          connMaxLifetime: 14400
+
   dashboards.yaml: |
     apiVersion: 1
 
@@ -104,6 +133,14 @@ spec:
                   optional: true
             - name: GF_USERS_ALLOW_SIGN_UP
               value: "false"
+            # mysql-tj 数据源密码；Secret 不存在时留空，数据源健康会报错，
+            # 但不影响 Grafana 启动。
+            - name: TJ_MYSQL_RO_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tj-grafana-mysql-ro
+                  key: password
+                  optional: true
             - name: GF_ANALYTICS_REPORTING_ENABLED
               value: "false"
             - name: GF_ANALYTICS_CHECK_FOR_UPDATES

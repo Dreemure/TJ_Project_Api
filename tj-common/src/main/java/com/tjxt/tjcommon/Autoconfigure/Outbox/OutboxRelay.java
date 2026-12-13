@@ -3,6 +3,7 @@ package com.tjxt.tjcommon.Autoconfigure.Outbox;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -20,6 +21,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>发送失败按指数退避重试（10s → 1m → 5m → 30m），第 {@value #MAX_ATTEMPTS} 次失败转入
  * outbox_dead_letter 并在原表标记 status = 2；业务事务已提交，不会丢事件。</p>
  * <p>每轮统计已到期的积压条数，超过 {@value #BACKLOG_ALERT_THRESHOLD} 打 error 日志（有 micrometer 时同时记 meter）。</p>
+ * <p>有 micrometer 时同时暴露：准死信条数 {@code outbox.pending.retry}、发布耗时
+ * {@code outbox.publish.latency}（tag outcome=success/failure）、抢锁失败
+ * {@code outbox.lock.failures}、锁校验失败 {@code outbox.lock.lost}。</p>
  * <p>多副本部署时用 Redis 抢占式锁保证同一时刻只有一个实例在发布，避免重复投递；
  * 没有 Redis 的服务退化为本地单实例模式。</p>
  */
@@ -56,8 +60,17 @@ public class OutboxRelay {
 
     /** 最近一轮统计到的到期待发布条数，仅用于 micrometer gauge。 */
     private final AtomicLong dueBacklog = new AtomicLong();
+
+    /** 最近一轮统计到的准死信条数（status=0 且 attempts>=5），仅用于 micrometer gauge。 */
+    private final AtomicLong pendingRetry = new AtomicLong();
+
     private volatile boolean backlogGaugeRegistered;
+    private volatile boolean pendingRetryGaugeRegistered;
     private volatile Counter deadLetterCounter;
+    private volatile Counter lockFailureCounter;
+    private volatile Counter lockLostCounter;
+    private volatile Timer successPublishTimer;
+    private volatile Timer failurePublishTimer;
 
     public OutboxRelay(OutboxEventMapper outboxEventMapper,
                        ObjectProvider<OutboxPublisher> publisherProvider,
@@ -94,6 +107,7 @@ public class OutboxRelay {
         if (redis != null) {
             Boolean acquired = redis.opsForValue().setIfAbsent(LOCK_KEY, lockToken, lockTtl);
             if (!Boolean.TRUE.equals(acquired)) {
+                recordLockFailure();
                 return;
             }
         }
@@ -106,13 +120,16 @@ public class OutboxRelay {
 
     private void relayPending(OutboxPublisher publisher) {
         reportBacklog(countDue());
+        recordPendingRetryGauge(countPendingRetry());
 
         List<OutboxEvent> pending = outboxEventMapper.selectPending(batchSize);
         for (OutboxEvent event : pending) {
             try {
                 publisher.publish(event.getId(), event.getEventType(), event.getPayload());
                 outboxEventMapper.markPublished(event.getId());
+                recordPublishLatency(event, true);
             } catch (Exception e) {
+                recordPublishLatency(event, false);
                 handleFailure(event, e);
             }
         }
@@ -190,6 +207,34 @@ public class OutboxRelay {
         }
     }
 
+    /** 统计准死信失败不影响发布主流程，按 0 处理。 */
+    private long countPendingRetry() {
+        try {
+            return outboxEventMapper.countPendingRetry();
+        } catch (Exception e) {
+            log.debug("outbox 准死信统计失败：{}", e.getMessage());
+            return 0L;
+        }
+    }
+
+    private void recordPendingRetryGauge(long retry) {
+        MeterRegistry registry = meterRegistry();
+        if (registry == null) {
+            return;
+        }
+        try {
+            pendingRetry.set(retry);
+            if (!pendingRetryGaugeRegistered) {
+                Gauge.builder("outbox.pending.retry", pendingRetry, AtomicLong::get)
+                        .description("outbox 准死信事件数（status=0 且已失败 5 次）")
+                        .register(registry);
+                pendingRetryGaugeRegistered = true;
+            }
+        } catch (Exception e) {
+            log.debug("记录 outbox 准死信 meter 失败：{}", e.getMessage());
+        }
+    }
+
     private void recordDeadLetter() {
         MeterRegistry registry = meterRegistry();
         if (registry == null) {
@@ -206,6 +251,76 @@ public class OutboxRelay {
             counter.increment();
         } catch (Exception e) {
             log.debug("记录 outbox 死信 meter 失败：{}", e.getMessage());
+        }
+    }
+
+    /** 抢锁失败：本轮已有其他实例在发布，本实例直接退出。 */
+    private void recordLockFailure() {
+        MeterRegistry registry = meterRegistry();
+        if (registry == null) {
+            return;
+        }
+        try {
+            Counter counter = lockFailureCounter;
+            if (counter == null) {
+                counter = Counter.builder("outbox.lock.failures")
+                        .description("outbox relay 抢占 Redis 锁失败次数")
+                        .register(registry);
+                lockFailureCounter = counter;
+            }
+            counter.increment();
+        } catch (Exception e) {
+            log.debug("记录 outbox 抢锁失败 meter 失败：{}", e.getMessage());
+        }
+    }
+
+    /** 锁丢失：释放前校验发现锁已过期或被其他实例持有。 */
+    private void recordLockLost() {
+        MeterRegistry registry = meterRegistry();
+        if (registry == null) {
+            return;
+        }
+        try {
+            Counter counter = lockLostCounter;
+            if (counter == null) {
+                counter = Counter.builder("outbox.lock.lost")
+                        .description("outbox relay 锁过期或被其他实例接管的次数")
+                        .register(registry);
+                lockLostCounter = counter;
+            }
+            counter.increment();
+        } catch (Exception e) {
+            log.debug("记录 outbox 锁丢失 meter 失败：{}", e.getMessage());
+        }
+    }
+
+    /** 发布耗时：created_at → 本次发布结束，成功/失败分别记 outcome 标签。 */
+    private void recordPublishLatency(OutboxEvent event, boolean success) {
+        MeterRegistry registry = meterRegistry();
+        if (registry == null) {
+            return;
+        }
+        LocalDateTime createdAt = event.getCreatedAt();
+        if (createdAt == null) {
+            return;
+        }
+        try {
+            Timer timer = success ? successPublishTimer : failurePublishTimer;
+            if (timer == null) {
+                timer = Timer.builder("outbox.publish.latency")
+                        .description("outbox 事件从落库到发布结束的耗时")
+                        .tag("outcome", success ? "success" : "failure")
+                        .register(registry);
+                if (success) {
+                    successPublishTimer = timer;
+                } else {
+                    failurePublishTimer = timer;
+                }
+            }
+            Duration latency = Duration.between(createdAt, LocalDateTime.now(clock));
+            timer.record(latency.isNegative() ? Duration.ZERO : latency);
+        } catch (Exception e) {
+            log.debug("记录 outbox 发布耗时 meter 失败：{}", e.getMessage());
         }
     }
 
@@ -227,8 +342,11 @@ public class OutboxRelay {
             return;
         }
         try {
-            if (lockToken.equals(redis.opsForValue().get(LOCK_KEY))) {
+            String currentToken = redis.opsForValue().get(LOCK_KEY);
+            if (lockToken.equals(currentToken)) {
                 redis.delete(LOCK_KEY);
+            } else {
+                recordLockLost();
             }
         } catch (Exception e) {
             log.debug("释放 outbox relay 锁失败：{}", e.getMessage());

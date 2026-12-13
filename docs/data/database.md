@@ -4,7 +4,7 @@
 > **最后核对**：2026-12-13
 > **适用**：业务库划分、库表关系与迁移纪律；表数以 `db/schema.sql` 与 `scripts/check-docs-drift.mjs` 的输出为准。
 
-> 14 个业务库维护 **78 张业务表（另有 9 张 LIKE 复制表）和 3 个报表视图**。Nacos 和 Seata 的 14 张基础设施表也收录在 ER 图中。
+> 14 个业务库维护 **79 张业务表（另有 12 张 LIKE 复制表）和 3 个报表视图**。Nacos 和 Seata 的 14 张基础设施表也收录在 ER 图中。
 > 这份文档说明"每个库存什么、表结构从哪来、搜索索引怎么同步"。
 >
 > 本地启动与重置数据库见 [`local-development.md`](../deployment/local-development.md) §4。
@@ -42,7 +42,7 @@
 
 | 文件 | 内容 |
 | :--- | :--- |
-| `db/schema.sql` | 14 个业务库的 78 张基础表、3 个报表视图与种子数据（含小程序 `mp_account`） |
+| `db/schema.sql` | 14 个业务库的 79 张基础表、3 个报表视图与种子数据（含小程序 `mp_account`） |
 | `db/migrations/` | 已删除：历史增量已并入 `db/schema.sql`；各服务的增量脚本在 `<service>/src/main/resources/db/migration/`（`V2__*` / `V3__*`），`V1__baseline.sql` 由 `scripts/generate-flyway-baselines.mjs` 从 schema.sql 生成 |
 | `TJ_Project_Mp_Api/db/migrations/001_mp_tables.sql` | 小程序 BFF 仓库的建表脚本（历史参考；新库以 `db/schema.sql` 为准） |
 | `db/nacos-seata.sql` | `nacos` 库（10 张表 + 默认管理员 `nacos/nacos`）与 `seata` 库（4 张事务表） |
@@ -79,7 +79,7 @@
 
 需要查看全部业务关系或编辑模型时，在 dbdiagram 打开 [DBML 文件](../../db/ER/tianji-xuetang-api-er.dbml)，可按账号鉴权、课程学习、交易支付、消息与助手、基础设施切换视图。实线对应数据库外键，虚线对应业务关联。 [dbdiagram](https://dbdiagram.io/)
 
-两份图都覆盖基础结构和迁移定义的 **87 张物理表**（78 张定义表 + 9 张 LIKE 复制表）。课程、考试、交易和优惠库的四张 `undo_log` 各自保留。`tj_data.today_metrics`、`tj_data.dashboard_daily`、`tj_data.dashboard_course_totals` 是报表视图。赛季积分榜 `points_board_<season>` 按部署数据生成，图中保留其模板 `points_board`。
+两份图都覆盖基础结构和迁移定义的 **91 张物理表**（79 张定义表 + 12 张 LIKE 复制表）。课程、考试、交易和优惠库的四张 `undo_log` 各自保留。`tj_data.today_metrics`、`tj_data.dashboard_daily`、`tj_data.dashboard_course_totals` 是报表视图。赛季积分榜 `points_board_<season>` 按部署数据生成，图中保留其模板 `points_board`。
 
 DrawDB 会提示六张表没有主键。四张 Seata `undo_log` 使用 `(xid, branch_id)` 复合唯一索引，`nacos.roles` 使用 `(username, role)`，`nacos.permissions` 使用 `(role, resource, action)`。图中按建表 SQL 保留这些索引。
 
@@ -179,8 +179,8 @@ DrawDB 会提示六张表没有主键。四张 Seata `undo_log` 使用 `(xid, br
   手工执行该服务的 `V2__*.sql` / `V3__*.sql`（同样先备份）。完成后确认 `flyway_schema_history` 中
   对应版本的 `success = 1`。
 - **验证**：MySQL 8.4 空库按依赖顺序执行 14 个 V1，再执行各 V2/V3，对象数应与 `db/schema.sql` 一致
-  （2026-12-13 为 87 个 CREATE TABLE + 3 个视图）；旧库副本执行 V2/V3 后抽查 `system:error:view`、outbox
-  列/死信表、`mp_account`、`client_error_log`、`course_evaluation_reply`，以及
+  （2026-12-13 为 91 个 CREATE TABLE + 3 个视图）；旧库副本执行 V2/V3/V4 后抽查 `system:error:view`、
+  outbox 列/死信表/死信归档表、`mp_account`、`client_error_log`、`course_evaluation_reply`，以及
   `user_coupon` 的唯一键 `uk_user_coupon_user_coupon (user_id, coupon_id)` 是否补齐。
 
 ### 6.1 增量脚本台账
@@ -189,6 +189,14 @@ DrawDB 会提示六张表没有主键。四张 Seata `undo_log` 使用 `(xid, br
 | :--- | :--- | :--- |
 | `tj_promotion` | `V2__upgrade_existing_db.sql` | outbox 重试/死信、`processed_event` 消费幂等表等既有增量（幂等，先查 `information_schema` 再 `ALTER`） |
 | `tj_promotion` | `V3__user_coupon_unique.sql` | 2026-12-13：`user_coupon` 增加唯一键 `uk_user_coupon_user_coupon (user_id, coupon_id)`，消费端重复投递的最终防线。先查 `information_schema.STATISTICS` 判断列集合恰好为 `(user_id, coupon_id)` 的唯一索引是否存在，再用 `PREPARE/EXECUTE` 条件执行 `ALTER`；新库（V1 已含该键）为 no-op，可重复执行。旧库若已有重复数据，`ADD UNIQUE KEY` 会失败（不隐式删券），需先按脚本头部 SQL 手工合并。 |
+| `tj_pay` | `V3__outbox_deadletter_resolved.sql` | 2026-12-13：`outbox_dead_letter` 增加 `resolved_at` / `resolved_note` 与 `idx_dead_letter_resolved_at`，并建 `outbox_dead_letter_archive`。先查 `information_schema.COLUMNS/STATISTICS` 再 `PREPARE/EXECUTE`，新库（V1 已含）为 no-op。 |
+| `tj_trade` | `V3__outbox_deadletter_resolved.sql` | 同上（`tj_trade` 库）。 |
+| `tj_promotion` | `V4__outbox_deadletter_resolved.sql` | 同上（`tj_promotion` 库；该服务 V3 已被 `user_coupon` 占用）。 |
+| `tj_user` | `V3__outbox_deadletter_resolved.sql` | 同上（`tj_user` 库）。 |
+
+死信迁移的发布顺序：四个服务先执行 V3/V4（启动时 Flyway 自动执行，或手工跑脚本，均先备份），
+确认死信表已有 `resolved_at`/`resolved_note`、归档表已建好，再启用归档 CronJob
+（`k8s/infra/outbox/archive-cronjob.yaml`）。死信保留与人工处理流程见该目录 README。
 
 发布顺序：先让目标库执行/应用 V3（启动服务时 Flyway 会自动执行），确认唯一键存在后再发布消费端代码。
 旧库存在重复记录时，V3 执行失败前不会加键，`saveUserCoupon` 的 `DuplicateKeyException` 兜底也不会触发；
