@@ -262,7 +262,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\docker\scripts\mvn-graalvm
 | 宿主 | 容器 | 用途 |
 | --- | --- | --- |
 | 仓库根目录 | `/workspace` | 源码 |
-| `D:\tjxj\.m2repo` | `/root/.m2/repository` | Maven 本地仓库（复用宿主缓存） |
+| `%USERPROFILE%\.m2repo` | `/root/.m2/repository` | Maven 本地仓库（复用宿主缓存） |
 | `docker/maven-settings-docker.xml` | `/root/.m2/settings.xml` | 容器内本地仓库路径 |
 | `~/.m2/wrapper/dists/apache-maven-*` 下的发行版 | `/opt/maven` | 直接用已下载的 Maven，避免容器内联网下载 |
 

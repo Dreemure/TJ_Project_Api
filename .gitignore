@@ -57,3 +57,13 @@ k8s/infra/generated-security-secret.yaml
 # CI 在打包阶段生成的 jar 清单（构建产物，不是源码）
 jar-manifest.md
 target-perm-migration.log
+
+# ---------- 开源发布补充 ----------
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.log
+node_modules/
+dist/

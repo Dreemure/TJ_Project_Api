@@ -99,6 +99,57 @@ Compose 用于构建镜像。部署脚本按基础设施、初始化 Job、应�
 
 ---
 
+## 目录结构
+
+```text
+.
+├── tj-common/              # 通用工具、异常、上下文
+├── tj-microservice-sdk/    # 微服务公共 SDK
+├── tj-gateway/             # 网关（端口 10010）
+├── tj-auth/                # 认证、JWT 签发与校验
+├── tj-user/  tj-course/  tj-data/  tj-exam/  tj-learning/
+├── tj-media/ tj-message/ tj-pay/   tj-trade/ tj-search/
+├── tj-remark/ tj-promotion/ tj-aigc/        # 业务服务
+├── docker/                 # 镜像构建、本地 Nacos/MySQL/Redis 等配置
+├── db/                     # 初始化 SQL 与迁移
+├── k8s/                    # Kubernetes 清单与部署脚本
+├── openapi/                # 导出的 OpenAPI 文档
+├── docs/                   # 架构、数据、部署、安全、运维文档
+└── scripts/                # 配置生成、漂移检查、密钥轮换
+```
+
+## 本地启动（IDE，可选）
+
+仓库默认的本地启动方式是上面的 Kubernetes 一键部署。若要在 IDE 里单服务调试：
+
+1. 先按 [`docs/deployment/local-development.md`](docs/deployment/local-development.md) 启动 K8s 开发环境（MySQL、Redis、RabbitMQ、Nacos 等）。
+2. 按下表设置环境变量（`local` profile 已带一套本地默认值）。
+3. 启动网关：`mvn -pl tj-gateway -am spring-boot:run`；业务服务把 `tj-gateway` 换成对应模块即可。
+
+## 环境变量
+
+只列变量名、默认值与用途，不包含任何真实密钥。
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `NACOS_SERVER` | `127.0.0.1:8848` | Nacos 地址 |
+| `NACOS_USERNAME` / `NACOS_PASSWORD` | `nacos` / `nacos` | 学习环境默认值，生产必须替换 |
+| `TJ_MYSQL_HOST` / `TJ_MYSQL_PORT` | `127.0.0.1` / `3306` | 本地数据库 |
+| `TJ_MYSQL_USERNAME` / `TJ_MYSQL_PASSWORD` | 各服务不同（如 `tj_user`）/ 空 | 按库授权，不要把生产口令写进仓库 |
+| `TJ_MYSQL_ROOT_PASSWORD` | 无默认，必填 | 仅建库/迁移使用 |
+| `TJ_REDIS_HOST` / `TJ_REDIS_PORT` | `127.0.0.1` / `6379` | Redis |
+| `TJ_RABBITMQ_HOST` / `TJ_RABBITMQ_PORT` | `127.0.0.1` / `5672` | RabbitMQ |
+| `TJ_RABBITMQ_USERNAME` / `TJ_RABBITMQ_PASSWORD` | `admin` / `admin123` | 学习环境默认值 |
+| `TJ_JWT_PRIVATE_KEY` / `TJ_JWT_PUBLIC_KEY` | 空；容器内默认 `file:/app/keys/*.pem` | 生产必须注入自己的密钥对，禁止使用仓库内开发密钥 |
+| `TJ_JWT_ALLOW_DEFAULT_KEY` | `false` | 仅本地 `local` profile 可设 `true` |
+| `TJ_ELASTICSEARCH_URIS` | `http://127.0.0.1:9200` | 搜索服务 |
+| `TJ_AI_API_KEY` | 空 | 不配置时 AIGC 相关功能不可用 |
+| `TJ_WX_APPID` / `TJ_WX_SECRET` | 空 | 不配置时微信登录不可用 |
+| `ALIYUN_SMS_ACCESS_KEY_ID` / `ALIYUN_SMS_ACCESS_KEY_SECRET` | 空 | 不配置时短信不可用 |
+| `ALIPAY_APP_ID` / `ALIPAY_MERCHANT_PRIVATE_KEY` | 空 | 不配置时支付不可用 |
+
+CI：GitHub Actions [`ci.yaml`](.github/workflows/ci.yaml) 在 push/PR 时执行构建与测试；本地直接用上面的 Maven 命令即可。
+
 ## 构建与测试
 
 ```bash
@@ -149,4 +200,12 @@ mvn -pl tj-search -am test -DexcludedGroups= -Dgroups=integration
 
 ## 许可
 
-本项目仅用于学习与技术研究，复刻自黑马程序员「天机学堂」课程项目。
+本项目采用 [MIT License](LICENSE) 开源。
+
+Copyright (c) 2026 TJ Project contributors
+
+本项目最初用于学习与技术研究，部分业务场景复刻自黑马程序员「天机学堂」课程项目；第三方依赖、课程素材与商标仍归各自权利人所有。
+
+## 安全
+
+漏洞报告方式与支持版本见 [SECURITY.md](SECURITY.md)。公开部署前请先完成 `docs/deployment/public-repository.md` 中的密钥轮换与历史清理。

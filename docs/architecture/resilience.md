@@ -179,7 +179,7 @@ Caused by: NoClassDefFoundError: com/alibaba/csp/sentinel/datasource/nacos/Nacos
 ```
 
 每轮**恰好放行 10 个**，与 `login-api` 的阈值（10 QPS / 客户端 IP）完全一致 ——
-说明"按客户端 IP 的热点参数限流"也真的在按 IP 计数（日志里能看到 `ParamFlowException: 172.18.0.1`）。
+说明"按客户端 IP 的热点参数限流"也真的在按 IP 计数（日志里能看到 `ParamFlowException: <docker-gateway-ip>`）。
 
 ### 7.4 验证环境与清理
 

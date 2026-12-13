@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     在 GraalVM JDK 25 容器里执行 Maven（不修改宿主 JDK）。
 
@@ -28,7 +28,7 @@ $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $settings = Join-Path $repo 'docker\maven-settings-docker.xml'
-$m2repo = 'D:\tjxj\.m2repo'
+$m2repo = Join-Path $env:USERPROFILE '.m2repo'
 $image = 'ghcr.io/graalvm/jdk-community:25'
 
 if (-not $Dist) {

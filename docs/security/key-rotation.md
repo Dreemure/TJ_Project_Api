@@ -338,15 +338,15 @@ curl.exe -s http://127.0.0.1:10011/v2/jwks
 | PowerShell | Windows PowerShell 5.1.26100.10248（主执行路径）；PowerShell 7.7.1（兼容性复测） |
 | Java | OpenJDK 25+36-LTS |
 | OpenSSL | OpenSSL 3.5.4（Git for Windows 自带） |
-| 临时目录 | `E:\data\Temp\jwt-rotation-drill-record`（演练后已删除，未进仓库） |
-| 仓库 | `D:\tjxj\TJ_Project_Api`，`master` |
+| 临时目录 | `<系统临时目录>\jwt-rotation-drill-record`（演练后已删除，未进仓库） |
+| 仓库 | `<仓库根目录>`，`master` |
 
 ### 8.2 生成命令
 
 Windows PowerShell 5.1 在本机直接执行 `& .\scripts\rotate-jwt-keys.ps1` 会被执行策略拒绝（见 §8.6 第 1 条），所以按下文方式执行；参数与 §3.2 相同，只是把 `-OutDir` 指向临时目录：
 
 ```powershell
-Set-Location D:\tjxj\TJ_Project_Api
+Set-Location <仓库根目录>
 $drill = Join-Path $env:TEMP 'jwt-rotation-drill-record'
 $run = { powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\rotate-jwt-keys.ps1 @args }
 
