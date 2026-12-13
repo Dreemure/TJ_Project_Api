@@ -3,6 +3,7 @@ package com.tjxt.tjcommon.Autoconfigure.Mvc;
 import com.alibaba.fastjson2.JSONWriter;
 import com.alibaba.fastjson2.support.config.FastJsonConfig;
 import com.alibaba.fastjson2.support.spring6.http.converter.FastJsonHttpMessageConverter;
+import com.tjxt.tjcommon.Autoconfigure.Mvc.Converter.TjFastJsonHttpMessageConverter;
 import com.tjxt.tjcommon.Utils.DateUtils;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -42,7 +43,10 @@ public class Fastjson2Config {
                 JSONWriter.Feature.BrowserCompatible
         );
         // 字符编码（可选）
-        var converter = new FastJsonHttpMessageConverter();
+        // 子类把 byte[] 响应直接写原始字节：Actuator /actuator/prometheus 的响应体是
+        // byte[]，若交给 fastjson 会被序列化成 [35, 32, ...]，Prometheus 抓取无法解析
+        // （曾用 outbox-metrics-relay 兼容层绕过，现改为根因修复）。
+        var converter = new TjFastJsonHttpMessageConverter();
         converter.setFastJsonConfig(config);
         converter.setDefaultCharset(UTF_8);
         return converter;

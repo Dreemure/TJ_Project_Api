@@ -12,5 +12,4 @@ resources:
   - prometheus-rules.yaml
   - prometheus.yaml
   - alertmanager.yaml
-  - outbox-metrics-relay.yaml
   - mysql-readonly.yaml

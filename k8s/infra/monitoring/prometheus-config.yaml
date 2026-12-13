@@ -1,7 +1,7 @@
 # 抓取方式：kubernetes_sd role=pod（namespace=tj），按 pod 标签
 # app.kubernetes.io/name 选中 4 个 outbox 服务，再按容器端口名 health 保留
-# 9001 管理端口；实际 HTTP 请求经 outbox-metrics-relay 转发，由 relay 把
-# Spring Boot 返回的 "[35,32,...]" 字节数组还原成 Prometheus 文本。
+# 9001 管理端口，直接抓 /actuator/prometheus（byte[] 已由 TjFastJsonHttpMessageConverter
+# 让给 ByteArrayHttpMessageConverter，返回正常 Prometheus 文本，不再需要 relay）。
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -34,7 +34,7 @@ data:
           - targets: ["localhost:9090"]
 
       - job_name: tj-outbox
-        metrics_path: /metrics
+        metrics_path: /actuator/prometheus
         honor_labels: true
         kubernetes_sd_configs:
           - role: pod
@@ -50,21 +50,6 @@ data:
           - source_labels: [__meta_kubernetes_pod_container_port_name]
             regex: health
             action: keep
-          # 真正的目标地址放进 URL 参数 target，__address__ 改成 relay。
-          - source_labels: [__address__]
-            target_label: __param_target
-          - source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_name]
-            target_label: application
-          - source_labels: [__meta_kubernetes_namespace]
-            target_label: namespace
-          - source_labels: [__meta_kubernetes_pod_name]
-            target_label: pod
-          - source_labels: [__meta_kubernetes_pod_name]
-            target_label: instance
-          - source_labels: [__meta_kubernetes_pod_node_name]
-            target_label: node
-          - target_label: __address__
-            replacement: outbox-metrics-relay.tj.svc.cluster.local:8080
           # 清掉巨型 meta 标签，避免时序标签膨胀。
           - action: labeldrop
             regex: __meta_kubernetes_pod_label_(.+)
