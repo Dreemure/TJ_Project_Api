@@ -7,6 +7,8 @@ import com.tjxt.tjauth.Model.Dto.ClientErrorReportDTO;
 import com.tjxt.tjauth.Model.Vo.ClientErrorLogVO;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
 
+import java.time.LocalDateTime;
+
 /**
  * 前端错误日志服务。
  */
@@ -30,4 +32,20 @@ public interface IClientErrorLogService extends IService<ClientErrorLog> {
      * @return 分页结果
      */
     PageDTO<ClientErrorLogVO> pageClientErrors(ClientErrorLogQuery query);
+
+    /**
+     * 分批删除指定时间之前的日志（保留期清理）。
+     *
+     * @param threshold 截止时间（不含）
+     * @param limit     单批最多删除条数
+     * @return 实际删除条数
+     */
+    int deleteBefore(LocalDateTime threshold, int limit);
+
+    /**
+     * 统计表总行数，用于表规模指标。
+     *
+     * @return 当前行数
+     */
+    long countAll();
 }

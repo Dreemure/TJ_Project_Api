@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.LocalDateTime;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -104,6 +106,35 @@ class ClientErrorLogServiceImplTest {
         when(mapper.insert(any(ClientErrorLog.class))).thenReturn(0);
 
         assertFalse(service.report(report("portal", "boom"), "10.1.2.3", "junit", 1L));
+    }
+
+    @Test
+    void deleteBeforeDelegatesThresholdAndLimitToMapper() {
+        LocalDateTime threshold = LocalDateTime.of(2026, 1, 1, 3, 45);
+        when(mapper.deleteBefore(threshold, 500)).thenReturn(12);
+
+        assertEquals(12, service.deleteBefore(threshold, 500));
+
+        verify(mapper).deleteBefore(threshold, 500);
+    }
+
+    @Test
+    void deleteBeforeClampsNonPositiveLimit() {
+        LocalDateTime threshold = LocalDateTime.of(2026, 1, 1, 3, 45);
+        when(mapper.deleteBefore(threshold, 1)).thenReturn(0);
+
+        assertEquals(0, service.deleteBefore(threshold, 0));
+
+        verify(mapper).deleteBefore(threshold, 1);
+    }
+
+    @Test
+    void countAllDelegatesToMapper() {
+        when(mapper.countAll()).thenReturn(321L);
+
+        assertEquals(321L, service.countAll());
+
+        verify(mapper).countAll();
     }
 
     private static ClientErrorReportDTO report(String app, String message) {

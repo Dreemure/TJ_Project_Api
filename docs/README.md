@@ -8,7 +8,7 @@
 | 学习助手 | [AIGC 接入与配置](aigc-integration.md) |
 | 通信与数据 | [gRPC](grpc.md)、[MQ](mq.md)、[缓存](cache.md)、[搜索](search.md)、[媒资](media.md) |
 | 登录与鉴权 | [认证](authentication.md)、[请求签名](request-signing.md)、[小程序登录](miniapp-login.md) |
-| 安全 | [加固与整体评价](security-hardening.md)、[安全基线审计](security-audit.md)、[Spring Security 实现](spring-security-impl.md)、[公网入口 TLS](ingress-tls.md)、[限流](sentinel-rate-limiting.md) |
+| 安全 | [加固与整体评价](security-hardening.md)、[安全基线审计](security-audit.md)、[前端错误上报](client-error.md)、[Spring Security 实现](spring-security-impl.md)、[公网入口 TLS](ingress-tls.md)、[限流](sentinel-rate-limiting.md) |
 | 当前状态 | [工作审计](work-audit.md)、[文档规范](documentation-standard.md)、[公开仓库前检查](public-repository.md) |
 | 性能 | [JVM](jvm-tuning.md)、[GraalVM](graalvm.md) |
 

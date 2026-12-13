@@ -112,6 +112,16 @@ public class ClientErrorLogServiceImpl
                 page.getRecords().stream().map(ClientErrorLogVO::new).toList());
     }
 
+    @Override
+    public int deleteBefore(LocalDateTime threshold, int limit) {
+        return baseMapper.deleteBefore(threshold, Math.max(1, limit));
+    }
+
+    @Override
+    public long countAll() {
+        return baseMapper.countAll();
+    }
+
     /**
      * 规范化来源应用：去空格、转小写，只允许 portal / admin。
      *
