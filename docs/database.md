@@ -143,3 +143,28 @@ DrawDB 会提示六张表没有主键。四张 Seata `undo_log` 使用 `(xid, br
 | 课程改名了但 ES 没更新 | Canal / canal-adapter 是否在跑、binlog 是否开启（compose 里 MySQL 已配 `binlog ROW`） |
 | 课程销量不对 | `sold` **不归 Canal 管**，由订单事件（`order.pay` / `order.refund`）自增自减，检查 `order.topic` 的消费端 |
 | 下架了但还能搜到 | `course.down` 的消费端（`listenCourseDown-in-0`）是否正常，见 `mq.md` |
+
+## 6. 迁移纪律
+
+各服务的迁移脚本在 `src/main/resources/db/migration/`，`V1__baseline.sql` 是
+`scripts/generate-flyway-baselines.mjs` 从 `db/schema.sql` 生成的基线。
+
+- **V1 冻结**：已执行过 V1 的环境（开发库、测试库、生产库）**不能改 V1**。Flyway 启动时校验
+  checksum，文件一变就报 `Validate failed`、服务起不来。不要手工编辑 V1，也不要为了同步新结构
+  重新生成 V1（会改 checksum）。
+- **变更只加 V2+**：任何表结构或种子数据的变更（新增列、新表、权限码等）都先写进
+  `db/schema.sql`，再新增一个 `V2__*.sql`（后续 `V3__*.sql`）。新脚本必须幂等：
+  `CREATE TABLE IF NOT EXISTS`、先查 `information_schema` 再 `ALTER`、`INSERT ... ON DUPLICATE KEY UPDATE`
+  或 `INSERT IGNORE`；重复执行不报错，也不重复插种子。
+- **新环境二选一**：要么导入 `db/schema.sql`（或由 `docker-entrypoint-initdb.d` 执行），要么建空库
+  让服务启动时 Flyway 依次执行 `V1`、`V2`……两者**不能混用**：schema.sql 已建表后不要再让 Flyway
+  从 V1 跑一遍（V1 含 `DROP TABLE`），反之亦然。走 Flyway 时空库要按依赖顺序启动服务：
+  `pay` 先于 `trade`/`promotion`/`user`（V1 的 outbox 表用 `LIKE tj_pay.outbox_event`），
+  `data` 最后（视图依赖其它库）；否则 V1 会因跨库对象不存在而失败。
+- **旧库升级**：已有库在 `flyway_schema_history` 里只有 baseline 记录，V1 不会重跑，需要 V2 补齐。
+  步骤：1）**先备份该库**；2）启动对应服务，Flyway 自动执行尚未应用的 V2；或 3）用 mysql 客户端
+  手工执行该服务的 `V2__*.sql`（同样先备份）。完成后确认 `flyway_schema_history` 中 V2 的
+  `success = 1`。
+- **验证**：MySQL 8.4 空库按依赖顺序执行 14 个 V1，再执行各 V2，对象数应与 `db/schema.sql` 一致
+  （2026-12-13 为 86 张表 + 3 个视图）；旧库副本执行 V2 后抽查 `system:error:view`、outbox
+  列/死信表、`mp_account`、`client_error_log`、`course_evaluation_reply` 是否补齐。
