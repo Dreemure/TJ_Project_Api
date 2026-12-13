@@ -83,9 +83,9 @@ data:
         Kube_Tag_Prefix     kube.var.log.containers.
         Merge_Log           Off
         Keep_Log            On
-        # 把命名空间与 Pod 名同时提升为顶层字段，方便 Loki 输出直接引用。
+        # Labels On 会把 Pod 标签提升为顶层字段，Loki 输出直接引用。
+        # 注意：Fluent Bit 4.1 的 kubernetes filter 没有 Label_Keys 选项，写了会启动失败。
         Labels              On
-        Label_Keys          $kubernetes['namespace_name'],$kubernetes['pod_name']
         K8S-Logging.Parser  Off
         K8S-Logging.Exclude Off
 
@@ -105,7 +105,7 @@ data:
         # app 取自 Pod 的 app.kubernetes.io/name 标签；缺失时该行只带 namespace/level。
         Labels      app=$kubernetes['labels']['app.kubernetes.io/name'],namespace=$kubernetes['namespace_name'],level=$level
         Line_Format json
-        Timeout     10
+        # 注意：Fluent Bit 4.1 的 loki 输出没有 Timeout 选项，写了会启动失败。
         Retry_Limit 5
 
   parsers.conf: |
@@ -123,7 +123,9 @@ data:
     [PARSER]
         Name        java_logback
         Format      regex
-        Regex       ^(?<time>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) \[(?<thread>[^\]]*)\] \[(?<traceId>[^\]]*)\] (?<level>[A-Z]+)\s+(?<logger>\S+)\s+-\s+(?<message>.*)$
+        # 真实 pattern 见 docker/nacos/shared-logs.yaml：[thread] [requestId] [traceId]，
+        # 老日志只有 [thread] [traceId] 两组，中间组设为可选以兼容两者。
+        Regex       ^(?<time>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) \[(?<thread>[^\]]*)\] (?:\[(?<requestId>[^\]]*)\] )?\[(?<traceId>[^\]]*)\] (?<level>[A-Z]+)\s+(?<logger>\S+)\s+-\s*(?<message>.*)$
 ---
 apiVersion: apps/v1
 kind: DaemonSet

@@ -1,6 +1,6 @@
 # 日志栈：Loki + Fluent Bit + Grafana
 
-状态：清单**已实现**，`kubectl kustomize` 与 `kubectl apply --dry-run=client` 通过，集群部署**未验证**；Grafana 管理员 Secret 与告警 webhook 为**待配置**。
+状态：清单**已实现**，静态校验通过；本机 Fluent Bit 4.1 实测发现并已修复三处启动/解析问题（`Label_Keys`、`Timeout`、logback 正则），修复后进程可启动；集群部署、Loki 实际写入、Grafana 数据源与告警通道均**未验证**。详见「验证状态」。
 
 ## 适用范围
 
@@ -14,6 +14,56 @@
 - 节点能从 Docker Hub 拉取 `grafana/loki:3.5`、`fluent/fluent-bit:4.1`、`grafana/grafana:12.2`。
 - 节点存在 `/var/log/containers`（kubelet 为 CRI 创建的容器日志符号链接目录）。
 - 选做：提前创建 Grafana 管理员 Secret（见「部署」），否则 Grafana 回落为 `admin/admin`。
+
+## 验证状态
+
+验证时间：2026-12-13 19:15（Windows 本机）。以下为静态检查与本机 Docker 试跑结果，**不代表集群内可用**；集群尚未部署。
+
+### 已通过
+
+- `kubectl kustomize k8s/infra/logging`：退出码 0，生成 14 个资源（2 ServiceAccount、1 ClusterRole、1 ClusterRoleBinding、5 ConfigMap、2 Service、1 Deployment、1 StatefulSet、1 DaemonSet）。`kubectl apply --dry-run=client --validate=false -k k8s/infra/logging` 同样通过（14 个对象 created (dry run)）。
+- YAML 语法：`alerts.yaml` 1 + `fluent-bit.yaml` 5 + `grafana.yaml` 4 + `kustomization.yaml` 1 + `loki.yaml` 3 = 14 个文档，PyYAML `safe_load_all` 全部通过。
+- `dashboards/*.json` 全部通过 `json.load`；`grafana-dashboards` ConfigMap 可正常生成。
+
+### Fluent Bit 4.1 本机试跑（已修复）
+
+用 `fluent/fluent-bit:4.1`（实际 4.1.2）加载从 `fluent-bit.yaml` 提取的真实配置，并挂载临时 `tail.db` 与日志目录：
+
+1. `[error] [config] kubernetes: unknown configuration property 'label_keys'.` → `filter initialization failed`，进程退出 255。`Label_Keys` 不是 4.1 kubernetes filter 的属性；`Labels On` 已把 Pod 标签放进 `kubernetes.labels`。
+2. 删除 `Label_Keys` 后继续启动，`[error] [config] loki: unknown configuration property 'timeout'.` → `output initialization failed`，退出 255。Loki 输出不支持 `Timeout`；删除后输出可初始化（`configured, hostname=loki.tj:3100`），进程保持运行。`Host`/`Port`/`Retry_Limit` 可接受。
+3. 对照：`fluent-bit --dry-run` 对同一份配置报 `configuration test is successful`，但它不校验插件属性，**dry-run 通过不等于能启动**。
+
+结论：已删除 `Label_Keys` 与 `Timeout`，修复后进程可启动（本机试跑只验证到「进程能起」，未验证 Loki 写入）。
+
+### 正则匹配（已修复）
+
+仓库中没有 `logback-spring.xml`；实际 console pattern 来自 Nacos 共享配置 `shared-logs.yaml`（由 `k8s/infra/nacos-config-source.yaml` 生成）：
+
+```text
+%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{requestId}] [%X{traceId}] %-5level %logger{36} - %msg%n
+```
+
+即每行是 `[线程] [requestId] [traceId]` 三组方括号。`fluent-bit.yaml` 中 `java_logback` 的当前 regex 只匹配两组，实测对实际格式整行不匹配，`time`、`thread`、`requestId`、`traceId`、`level`、`logger`、`message` 全部为空（Fluent Bit 侧保留原始 `log`，不产生解析字段）。只有旧的两组格式（`[线程] [] INFO ...`）能匹配，但此时 `traceId` 为空。
+
+已写入清单的 regex（兼容三组/两组，`requestId` 可选）：
+
+```text
+^(?<time>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) \[(?<thread>[^\]]*)\] (?:\[(?<requestId>[^\]]*)\] )?\[(?<traceId>[^\]]*)\] (?<level>[A-Z]+)\s+(?<logger>\S+)\s+-\s*(?<message>.*)$
+```
+
+已在 node 与 `fluent/fluent-bit:4.1` 验证：三组（MDC 有/无值）和旧两组都能解析出 `time`、`thread`、`requestId?`、`traceId`、`level`、`logger`、`message`；堆栈续行仍不匹配（预期）。
+
+### 未验证
+
+- Loki 实际写入、查询与 compactor 按 7 天删除；`filesystem` 存储在 kind PVC 上的表现。
+- Grafana 数据源连通、dashboard 渲染、provisioning 告警规则加载。
+- 告警 contact point 的 webhook 地址（当前为 `http://127.0.0.1:9093/...` 占位，Grafana Pod 内不可达）。
+- kind 节点拉取 `grafana/loki:3.5`、`fluent/fluent-bit:4.1`、`grafana/grafana:12.2` 镜像；集群 `apply` 与 rollout。
+- 多行堆栈合并；`app` 标签依赖 `app.kubernetes.io/name` 的约定。
+
+### 提醒
+
+logback pattern 与 parser regex 是两份独立配置。改 pattern（调整字段顺序、增删 `%X{...}`）不会让 YAML 校验或 Fluent Bit dry-run 报错，只会让解析字段静默变空；按 `level`、`traceId` 的查询和告警会随之漏数据。变更 pattern 时必须同步更新 `java_logback` regex，并用一条真实样例做匹配验证。
 
 ## 验证命令
 
@@ -33,7 +83,7 @@ curl.exe -s http://127.0.0.1:3100/ready
 curl.exe -s http://127.0.0.1:3100/loki/api/v1/labels
 ```
 
-`--validate=false` 只做客户端解析与对象构建，因为服务端 schema 校验需要 API Server；集群可达时可去掉该参数。
+`--validate=false` 只做客户端解析与对象构建，因为服务端 schema 校验需要 API Server；集群可达时可去掉该参数。注意这两条命令都不会加载 ConfigMap 内的 Fluent Bit 配置，`Label_Keys`/`Timeout` 这类插件属性错误只有实际启动才暴露（见「验证状态」）。
 
 ## 架构
 
@@ -44,7 +94,7 @@ curl.exe -s http://127.0.0.1:3100/loki/api/v1/labels
 Fluent Bit DaemonSet（每节点 1 个，namespace tj）
    INPUT  tail      Path=/var/log/containers/*_tj_*.log  Parser=cri  DB=/var/lib/fluent-bit/tail.db
    FILTER kubernetes 打命名空间/Pod 等元数据（Merge_Log Off，保留原始 log 字段）
-   FILTER parser   Parser=java_logback → time/thread/traceId/level/logger/message
+   FILTER parser   Parser=java_logback → time/thread/requestId?/traceId/level/logger/message
    OUTPUT loki     host=loki.tj:3100  labels=app,namespace,level  line_format=json
         │
         ▼
@@ -65,13 +115,13 @@ Grafana（Deployment，1 副本，Service grafana.tj:3000）
 - `INPUT tail` 只匹配 `*_tj_*.log`，即只采集 `tj` 命名空间；需要采集其他命名空间时把 `Path` 改成 `/var/log/containers/*.log`，查询侧用 `namespace` 标签过滤。
 - `Exclude_Path` 排除 Fluent Bit 自身的 stdout，避免错误日志自我放大。
 - `FILTER kubernetes` 使用 `Merge_Log Off`、`Keep_Log On`，因此原始一行日志保留在 `log` 字段，交给 `parser java_logback` 解析。
-- `FILTER parser` 的正则（`k8s/infra/logging/fluent-bit.yaml` 的 `parsers.conf`）：
+- `FILTER parser` 的字段解析：共享 logback pattern 是 `[线程] [requestId] [traceId]` 三组方括号；`fluent-bit.yaml` 当前 regex 只匹配两组，实测解析字段全空。建议改为（**尚未写入清单**，详见「验证状态」）：
 
   ```text
-  ^(?<time>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) \[(?<thread>[^\]]*)\] \[(?<traceId>[^\]]*)\] (?<level>[A-Z]+)\s+(?<logger>\S+)\s+-\s+(?<message>.*)$
+  ^(?<time>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) \[(?<thread>[^\]]*)\] (?:\[(?<requestId>[^\]]*)\] )?\[(?<traceId>[^\]]*)\] (?<level>[A-Z]+)\s+(?<logger>\S+)\s+-\s*(?<message>.*)$
   ```
 
-  示例行解析结果：`thread=main`、`traceId=''`、`level=INFO`、`logger=c.t.t.A.PowerJob.PowerJobConfig`、`message=>>>>>>>>>>> powerjob-worker config init.`。`traceId` 为空是正常情况（`[]`）。
+  三组样例 `2026-12-13 19:00:00.123 [nio-8080-exec-1] [req-1] [9f2c1a7be4d34e0f] INFO  c.t.t.controller.UserController - hello` 可解析为 `thread=nio-8080-exec-1`、`requestId=req-1`、`traceId=9f2c1a7be4d34e0f`、`level=INFO`、`logger=c.t.t.controller.UserController`、`message=hello`；MDC 为空时 `requestId`/`traceId` 为空是正常情况。旧的两组格式仍兼容。
 - `OUTPUT loki` 的标签取值：
 
   | 标签 | 取值来源 |
@@ -80,7 +130,7 @@ Grafana（Deployment，1 副本，Service grafana.tj:3000）
   | `namespace` | `$kubernetes['namespace_name']` |
   | `level` | 解析出的 `level`（INFO/WARN/ERROR…） |
 
-- `Line_Format json` 让 Loki 里每行是 JSON，包含 `time/thread/traceId/level/logger/message`、`kubernetes` 元数据和 `stream`。查询里可直接 `| json` 取字段。JSON 行比原始文本大，容量估算见「资源建议」。
+- `Line_Format json` 让 Loki 里每行是 JSON；解析成功后包含 `time/thread/requestId?/traceId/level/logger/message`、`kubernetes` 元数据和 `stream`。查询里可直接 `| json` 取字段。JSON 行比原始文本大，容量估算见「资源建议」。
 
 ## 部署
 
