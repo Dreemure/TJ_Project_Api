@@ -73,6 +73,8 @@ tj:
   #   pay.success        → pay.success        （paySuccess-out-0）
   #   pay.refund.success → refund.status.change（refundChange-out-0，沿用历史契约的字面量）
   outbox:
+    # 只有真正持有 outbox_event 表的服务才开 relay，避免其它服务每 5 秒查不存在的表
+    relay-enabled: true
     routes:
       pay.success: paySuccess-out-0
       # 退款状态变更（成功/失败/退款中都用这一个事件类型，状态由 RefundResultDTO.status 区分）

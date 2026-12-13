@@ -27,24 +27,28 @@ spring:
     password: ${TJ_ELASTICSEARCH_PASSWORD:}
 
   cloud:
+    function:
+      definition: 'listenCourseUp;listenCourseDown;listenCourseDelete;listenCourseExpire;listenOrderPay;listenOrderRefund'
     stream:
       # 参与绑定的函数（纯 Spring Cloud Stream 函数式）。函数名必须与各消费端的 @Bean 方法名一致，
       # 因为输入绑定名 = <函数名>-in-0：
-      #   CourseEventListener : listenCourseUp / listenCourseDown / listenCourseExpire
+      #   CourseEventListener : listenCourseUp / listenCourseDown / listenCourseDelete / listenCourseExpire
       #   OrderEventListener  : listenOrderPay / listenOrderRefund
       # 改方法名要同时改三处（function.definition、下面的 bindings、再下面的 rabbit.bindings），
       # 漏改任何一处都会导致「绑定没声明 → 消息静默丢弃」或「队列收全量 → 业务重复执行」。
       function:
-        definition: 'listenCourseUp;listenCourseDown;listenCourseExpire;listenOrderPay;listenOrderRefund'
+        definition: 'listenCourseUp;listenCourseDown;listenCourseDelete;listenCourseExpire;listenOrderPay;listenOrderRefund'
       bindings:
         # ==================== 消费者（本服务只消费、不生产） ====================
         # 这一层只写「绑定名 → 交换机 + 队列组」。group 决定队列名 = destination.group；
-        # 5 个消费者各关心一个 routingKey，必须用 5 个不同 group：
+        # 6 个消费者各关心一个 routingKey，必须用 6 个不同 group：
         # 共用 group 就是共用一条队列，消息会在处理器之间轮询、落到错误的处理器上。
         #
-        # 课程事件（生产端：tj-course 的 CourseDraftServiceImpl#up/down、CourseServiceImpl#expire）
+        # 课程事件（生产端：tj-course 的 CourseDraftServiceImpl#up/down、CourseServiceImpl#expire、
+        # CourseCommandServiceImpl#delete）
         listenCourseUp-in-0: { destination: course.topic, group: search.course.up }
         listenCourseDown-in-0: { destination: course.topic, group: search.course.down }
+        listenCourseDelete-in-0: { destination: course.topic, group: search.course.delete }
         listenCourseExpire-in-0: { destination: course.topic, group: search.course.expire }
         # 消费交易服务发送的支付成功和退款事件，更新课程索引。
         listenOrderPay-in-0: { destination: order.topic, group: search.order.pay }
@@ -56,6 +60,7 @@ spring:
           # 会被每条队列各收一份，索引会被反复写/删；order.topic 同理。
           listenCourseUp-in-0: { consumer: { binding-routing-key: 'course.up' } }
           listenCourseDown-in-0: { consumer: { binding-routing-key: 'course.down' } }
+          listenCourseDelete-in-0: { consumer: { binding-routing-key: 'course.delete' } }
           listenCourseExpire-in-0: { consumer: { binding-routing-key: 'course.expire' } }
           listenOrderPay-in-0: { consumer: { binding-routing-key: 'order.pay' } }
           listenOrderRefund-in-0: { consumer: { binding-routing-key: 'order.refund' } }
@@ -79,3 +84,9 @@ tj:
     hot-threshold: 500   # 「热」标阈值：销量 >= 500。用绝对销量而不是名次 ——
                          # 课程总数少时"前 3 名"可能一门都没人买，那时打标就是误导。
     new-within-days: 30  # 「新」标窗口：发布时间在 30 天内。<= 0 表示关闭该标记。
+
+# 临时诊断：排查消费者为什么没有建队列（问题定位后删）
+logging:
+  level:
+    org.springframework.cloud.stream: DEBUG
+    org.springframework.cloud.stream.binder: DEBUG

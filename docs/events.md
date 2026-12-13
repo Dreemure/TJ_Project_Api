@@ -5,6 +5,11 @@
 > 业务代码里直发（`StreamMqHelper.send`），见文末「已知缺口」。
 >
 > 绑定命名：`<语义>-out-0` / `<语义>-in-0`；一个绑定只对应一个 routing key。
+>
+> ⚠️ 消费者要生效，服务 yaml 必须**同时**写 `spring.cloud.function.definition`
+> 与 `spring.cloud.stream.function.definition`（两处函数名一致）。只写后者时
+> SCSt 5.x 不会创建绑定：队列不存在、消息进交换机后无人消费，且启动日志只有
+> 一条 "Multiple functional beans were found" 的 WARN，不报错。
 
 ## 1. 业务事件
 
@@ -18,6 +23,7 @@
 | `course.up` | `course.topic` | tj-course `courseUp-out-0`（直发） | tj-search `listenCourseUp-in-0` / `search.course.up` | ES upsert |
 | `course.down` | `course.topic` | tj-course `courseDown-out-0`（直发） | tj-search `listenCourseDown-in-0` / `search.course.down` | ES 下架 |
 | `course.expire` | `course.topic` | tj-course `courseExpire-out-0`（直发） | tj-search `listenCourseExpire-in-0` / `search.course.expire` | ES 过期 |
+| `course.delete` | `course.topic` | tj-course `courseDelete-out-0`（直发） | tj-search `listenCourseDelete-in-0` / `search.course.delete` | ES 删除文档，避免已删课程残留 |
 | `reply.new` | `learning.topic` | tj-learning `writeReply-out-0`（直发） | tj-learning `listenWriteReplyMessage-in-0` / `points.reply` | 积分 |
 | `sign.in` | `learning.topic` | tj-learning `signIn-out-0`（直发） | tj-learning `listenSignInMessage-in-0` / `points.sign-in` | 积分 |
 | `section.learned` | `learning.topic` | tj-learning `learnSection-out-0`（直发） | tj-learning `listenLearnSectionMessage-in-0` / `points.section` | 积分 |
@@ -50,7 +56,7 @@
 
 ## 3. 已知缺口
 
-- `course.new`、`course.delete`：有生产者绑定，**没有消费方**（search 只绑定 up/down/expire）。
+- `course.new`：只有 `COURSE_NEW_OUT` 常量，没有生产者调用，属于未使用绑定。
 - `trade.order.closed` / `trade.order.timeout` / `trade.pay.after_close`：已可投递，**没有消费方**（订单关闭/超时没有下游联动）。
 - `order.refund` 仍是交易服务直发，未走 outbox。
 - `error.#` 只有生产、没有消费者（预留告警通道，Prometheus 数据源目前是占位）。

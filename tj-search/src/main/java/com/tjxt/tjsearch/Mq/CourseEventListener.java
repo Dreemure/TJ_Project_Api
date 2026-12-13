@@ -52,6 +52,22 @@ public class CourseEventListener {
     }
 
     /**
+     * 课程删除：从 ES 索引删除，避免已删课程残留在搜索结果里。
+     * @return 消费者
+     */
+    @Bean
+    public Consumer<Long> listenCourseDelete() {
+        return courseId -> {
+            if (courseId == null) {
+                log.error("接收到MQ消息有误，课程id为空（course.delete）");
+                return;
+            }
+            log.debug("监听到课程{}删除", courseId);
+            courseService.handleCourseDelete(courseId);
+        };
+    }
+
+    /**
      * 课程完结：与下架同样处理（老代码就是复用 handleCourseDelete）。
      * @return 消费者
      */

@@ -147,7 +147,7 @@ function render() {
   );
 
   const out = [HEADER.trimEnd(), 'apiVersion: v1', 'kind: ConfigMap', 'metadata:',
-    '  name: nacos-config-source', '  labels:', '    app.kubernetes.io/part-of: tj', 'data:'];
+    '  name: nacos-config-source', '  namespace: tj', '  labels:', '    app.kubernetes.io/part-of: tj', 'data:'];
 
   const order = [...files].sort((a, b) => a.localeCompare(b));
   for (const name of order) {

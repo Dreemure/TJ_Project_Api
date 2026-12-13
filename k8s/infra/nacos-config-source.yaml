@@ -11,6 +11,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: nacos-config-source
+  namespace: tj
   labels:
     app.kubernetes.io/part-of: tj
 data:
@@ -1174,6 +1175,8 @@ data:
           port: ${TJ_GRPC_LEARNING_PORT:11016}
 
       cloud:
+        function:
+          definition: 'listenWriteReplyMessage;listenSignInMessage;listenLearnSectionMessage;listenWriteNodeMessage;listenNodeGatheredMessage;listenLessonPay;listenLessonRefund;listenReplyLikedTimesChange'
         stream:
           # ==================== 注册消费者函数 ====================
           # Spring 启动时，@Bean 方法会返回 Consumer 对象并存入 Spring 容器。
@@ -1557,6 +1560,8 @@ data:
       #   pay.success        → pay.success        （paySuccess-out-0）
       #   pay.refund.success → refund.status.change（refundChange-out-0，沿用历史契约的字面量）
       outbox:
+        # 只有真正持有 outbox_event 表的服务才开 relay，避免其它服务每 5 秒查不存在的表
+        relay-enabled: true
         routes:
           pay.success: paySuccess-out-0
           # 退款状态变更（成功/失败/退款中都用这一个事件类型，状态由 RefundResultDTO.status 区分）
@@ -1638,6 +1643,8 @@ data:
       # 找不到路由会抛异常（事件退避重试→死信），不会静默成功。
       # 新增事件类型必须同时补上面 spring.cloud.stream.bindings / rabbit.bindings 与本表。
       outbox:
+        # 只有真正持有 outbox_event 表的服务才开 relay，避免其它服务每 5 秒查不存在的表
+        relay-enabled: true
         routes:
           # 领券/兑换请求（UserCouponServiceImpl）→ couponReceive-out-0，
           # rabbit 生产者 routingKey 为 'coupon.receive'，消费端 listenCouponReceive-in-0 收同一 routingKey。
@@ -1726,24 +1733,28 @@ data:
         password: ${TJ_ELASTICSEARCH_PASSWORD:}
 
       cloud:
+        function:
+          definition: 'listenCourseUp;listenCourseDown;listenCourseDelete;listenCourseExpire;listenOrderPay;listenOrderRefund'
         stream:
           # 参与绑定的函数（纯 Spring Cloud Stream 函数式）。函数名必须与各消费端的 @Bean 方法名一致，
           # 因为输入绑定名 = <函数名>-in-0：
-          #   CourseEventListener : listenCourseUp / listenCourseDown / listenCourseExpire
+          #   CourseEventListener : listenCourseUp / listenCourseDown / listenCourseDelete / listenCourseExpire
           #   OrderEventListener  : listenOrderPay / listenOrderRefund
           # 改方法名要同时改三处（function.definition、下面的 bindings、再下面的 rabbit.bindings），
           # 漏改任何一处都会导致「绑定没声明 → 消息静默丢弃」或「队列收全量 → 业务重复执行」。
           function:
-            definition: 'listenCourseUp;listenCourseDown;listenCourseExpire;listenOrderPay;listenOrderRefund'
+            definition: 'listenCourseUp;listenCourseDown;listenCourseDelete;listenCourseExpire;listenOrderPay;listenOrderRefund'
           bindings:
             # ==================== 消费者（本服务只消费、不生产） ====================
             # 这一层只写「绑定名 → 交换机 + 队列组」。group 决定队列名 = destination.group；
-            # 5 个消费者各关心一个 routingKey，必须用 5 个不同 group：
+            # 6 个消费者各关心一个 routingKey，必须用 6 个不同 group：
             # 共用 group 就是共用一条队列，消息会在处理器之间轮询、落到错误的处理器上。
             #
-            # 课程事件（生产端：tj-course 的 CourseDraftServiceImpl#up/down、CourseServiceImpl#expire）
+            # 课程事件（生产端：tj-course 的 CourseDraftServiceImpl#up/down、CourseServiceImpl#expire、
+            # CourseCommandServiceImpl#delete）
             listenCourseUp-in-0: { destination: course.topic, group: search.course.up }
             listenCourseDown-in-0: { destination: course.topic, group: search.course.down }
+            listenCourseDelete-in-0: { destination: course.topic, group: search.course.delete }
             listenCourseExpire-in-0: { destination: course.topic, group: search.course.expire }
             # 消费交易服务发送的支付成功和退款事件，更新课程索引。
             listenOrderPay-in-0: { destination: order.topic, group: search.order.pay }
@@ -1755,6 +1766,7 @@ data:
               # 会被每条队列各收一份，索引会被反复写/删；order.topic 同理。
               listenCourseUp-in-0: { consumer: { binding-routing-key: 'course.up' } }
               listenCourseDown-in-0: { consumer: { binding-routing-key: 'course.down' } }
+              listenCourseDelete-in-0: { consumer: { binding-routing-key: 'course.delete' } }
               listenCourseExpire-in-0: { consumer: { binding-routing-key: 'course.expire' } }
               listenOrderPay-in-0: { consumer: { binding-routing-key: 'order.pay' } }
               listenOrderRefund-in-0: { consumer: { binding-routing-key: 'order.refund' } }
@@ -1778,6 +1790,12 @@ data:
         hot-threshold: 500   # 「热」标阈值：销量 >= 500。用绝对销量而不是名次 ——
                              # 课程总数少时"前 3 名"可能一门都没人买，那时打标就是误导。
         new-within-days: 30  # 「新」标窗口：发布时间在 30 天内。<= 0 表示关闭该标记。
+
+    # 临时诊断：排查消费者为什么没有建队列（问题定位后删）
+    logging:
+      level:
+        org.springframework.cloud.stream: DEBUG
+        org.springframework.cloud.stream.binder: DEBUG
   shared-logs.yaml: |
     logging:
       level:
@@ -2008,6 +2026,8 @@ data:
         username: ${TJ_MYSQL_USERNAME:tj_trade}
         password: ${TJ_MYSQL_PASSWORD:}
       cloud:
+        function:
+          definition: 'listenPaySuccess;listenRefundResult;listenOrderDelayQuery'
         stream:
           # 参与绑定的函数（纯 Stream 函数式）。函数名必须与各消费端的 @Bean 方法名一致，
           # 因为输入绑定名 = <函数名>-in-0（常量见 tj-trade 的 Constants/TradeMqConstants.Binding）：
@@ -2095,6 +2115,8 @@ data:
       # 找不到路由会抛异常（事件退避重试→死信），不会静默成功。
       # 新增事件类型必须同时补上面 spring.cloud.stream.bindings / rabbit.bindings 与本表。
       outbox:
+        # 只有真正持有 outbox_event 表的服务才开 relay，避免其它服务每 5 秒查不存在的表
+        relay-enabled: true
         routes:
           order.pay: orderPay-out-0
           trade.order.closed: orderClosed-out-0

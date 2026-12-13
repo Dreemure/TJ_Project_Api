@@ -17,6 +17,8 @@ spring:
       port: ${TJ_GRPC_LEARNING_PORT:11016}
 
   cloud:
+    function:
+      definition: 'listenWriteReplyMessage;listenSignInMessage;listenLearnSectionMessage;listenWriteNodeMessage;listenNodeGatheredMessage;listenLessonPay;listenLessonRefund;listenReplyLikedTimesChange'
     stream:
       # ==================== 注册消费者函数 ====================
       # Spring 启动时，@Bean 方法会返回 Consumer 对象并存入 Spring 容器。
