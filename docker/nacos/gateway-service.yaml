@@ -179,9 +179,9 @@ knife4j:
 #    （实测：高优先级 2 条 + 低优先级 4 条 → 绑定结果就是那 2 条）。
 #    所以两份不一样时不会报错，只会表现成"本地起网关 401 / 部署后正常"（或反过来）。
 #    **改任何一份都必须同步改另一份**；改完从两份 yaml 里各抽出 tj.auth.exclude-path 的条目 diff 一遍。
-#    （本文件此前就漏了 /auth/v2/accounts/wx/login，而 docs/miniapp-login.md 已写明网关白名单包含它 ——
+#    （本文件此前就漏了 /auth/v2/accounts/wx/login，而 docs/security/authentication.md 已写明网关白名单包含它 ——
 #      即"文档说的"和"Nacos 实际发布的"不一致。）
-# 详细说明（认证/鉴权流程、白名单与路由前缀、权限表匹配规则、排查手册）见 docs/authentication.md
+# 详细说明（认证/鉴权流程、白名单与路由前缀、权限表匹配规则、排查手册）见 docs/security/authentication.md
 tj:
   auth:
     # 免认证白名单，支持 /path 与 METHOD:/path 两种写法（ant 风格）。
@@ -460,7 +460,7 @@ tj:
           prefix: /aigc/usage/reports
           role-ids: [1, 4, 5, 6, 7]
   # ==================== 安全审计 ====================
-  # 网关无数据源，禁止事件通过 Redis Stream 发布给 auth 落库；说明见 docs/security-audit.md
+  # 网关无数据源，禁止事件通过 Redis Stream 发布给 auth 落库；说明见 docs/security/security-audit.md
   audit:
     redis:
       enabled: ${TJ_AUDIT_REDIS_ENABLED:true}

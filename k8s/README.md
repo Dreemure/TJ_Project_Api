@@ -1,6 +1,6 @@
 # Kubernetes 清单与学习指南
 
-从你写过的一个 Spring Boot 模块开始读。比如 `tj-course` 对应的资源名是 `course-service`，它的 **Deployment 和 Service 都在 `apps/backend-services.yaml`**。用编辑器搜索 `name: course-service`，再看它上面的 `kind`，就能区分这两段。每段资源用 `---` 分隔。只读清单无需启动集群，下面的观察命令需要已部署的环境。[课程服务清单](apps/backend-services.yaml) · [部署手册](../docs/kubernetes-deployment.md)
+从你写过的一个 Spring Boot 模块开始读。比如 `tj-course` 对应的资源名是 `course-service`，它的 **Deployment 和 Service 都在 `apps/backend-services.yaml`**。用编辑器搜索 `name: course-service`，再看它上面的 `kind`，就能区分这两段。每段资源用 `---` 分隔。只读清单无需启动集群，下面的观察命令需要已部署的环境。[课程服务清单](apps/backend-services.yaml) · [部署手册](../docs/deployment/kubernetes.md)
 
 - [按 Java 模块找清单](#按-java-模块找清单)
 - [从零编写的顺序](#从零编写的顺序)
@@ -66,7 +66,7 @@ kubectl -n tj describe pod -l app.kubernetes.io/name=course-service
 kubectl -n tj logs deployment/course-service --tail=80
 ~~~
 
-遇到 `Pending`，先看 Pod 的 Events，确认调度、挂载和镜像。看到 `Running` 但 `READY` 为 `0/1`，先看就绪探针、应用日志和 EndpointSlice 的 `conditions.ready`。Pod 已就绪时，从 Service 的标签和端口继续往上查网关与 Ingress 路由。[部署与排障](../docs/kubernetes-deployment.md#5-更新诊断与数据) · [部署后的学习练习](../docs/kubernetes-next-steps.md)
+遇到 `Pending`，先看 Pod 的 Events，确认调度、挂载和镜像。看到 `Running` 但 `READY` 为 `0/1`，先看就绪探针、应用日志和 EndpointSlice 的 `conditions.ready`。Pod 已就绪时，从 Service 的标签和端口继续往上查网关与 Ingress 路由。[部署与排障](../docs/deployment/kubernetes.md#5-更新诊断与数据) · [部署后的学习练习](../docs/deployment/kubernetes.md)
 
 ## 跟一次课程请求
 
@@ -150,7 +150,7 @@ api.localhost/course/v2/categorys/getAllOfOneLevel
 | [local-apps/kustomization.yaml](local-apps/kustomization.yaml) | 引用 `../apps`，按资源名覆盖用户服务的演示账号配置，并移除可选 Ingress |
 | [observability/kustomization.yaml](observability/kustomization.yaml) | 可选观测层入口。先定义 [PVC](observability/storage.yaml) 和 [Graylog Secret](observability/graylog-secret.yaml)，[观测工作负载](observability/workloads.yaml) 再按名引用 |
 
-**实际部署时**，先构建镜像并让集群节点可以获取它，再由脚本应用 `infra/`、提交并等待 `init/` 完成、发布 `apps/`，按需启用 Ingress。阶段间的等待由部署脚本执行。[deploy.ps1](deploy.ps1) · [部署手册](../docs/kubernetes-deployment.md)
+**实际部署时**，先构建镜像并让集群节点可以获取它，再由脚本应用 `infra/`、提交并等待 `init/` 完成、发布 `apps/`，按需启用 Ingress。阶段间的等待由部署脚本执行。[deploy.ps1](deploy.ps1) · [部署手册](../docs/deployment/kubernetes.md)
 
 ### 相关脚本
 
@@ -160,4 +160,4 @@ api.localhost/course/v2/categorys/getAllOfOneLevel
 | [generate-backend-services.ps1](generate-backend-services.ps1) / [generate-platform-config.ps1](generate-platform-config.ps1) | 从服务定义和仓库配置源生成 `apps/backend-services.yaml` 和 `infra/platform-config.yaml`（SQL / canal / seata 等） |
 | [../scripts/generate-nacos-configmap.mjs](../scripts/generate-nacos-configmap.mjs) | 从 `docker/nacos/` 生成 `infra/nacos-config-source.yaml`（Nacos 种子配置）；CI 用 `--check` 校验漂移 |
 
-部署命令与前置条件见[快速开始](../README.md#快速开始kubernetes)和[部署手册](../docs/kubernetes-deployment.md)。
+部署命令与前置条件见[快速开始](../README.md#快速开始kubernetes)和[部署手册](../docs/deployment/kubernetes.md)。

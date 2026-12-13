@@ -88,7 +88,7 @@ tj:
 
     # 公网入口（Ingress）证书的定时检查，默认关闭。
     # 入口证书在 Ingress 的 Secret 里，应用拿不到文件，只能连上去看**实际出示**的证书 ——
-    # 这同时能发现"Secret 换了但控制器没热加载"这类问题。详见 docs/ingress-tls.md。
+    # 这同时能发现"Secret 换了但控制器没热加载"这类问题。详见 docs/deployment/ingress-tls.md。
     # 端点格式 host:port（端口省略即 443）；需要覆盖 SNI 时写 host:port@sni-host。
     public-tls:
       enabled: ${TJ_PUBLIC_TLS_ENABLED:false}

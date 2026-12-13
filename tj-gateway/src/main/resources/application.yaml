@@ -80,7 +80,7 @@ spring:
 #    后果是"用户付了钱但订单一直待支付"（渠道回调被 401 挡掉）。
 #
 #    **改任何一份都必须同步改另一份**；改完从两份 yaml 里各抽出 tj.auth.exclude-path 的条目 diff 一遍。
-# 详细说明（认证/鉴权流程、白名单与路由前缀、权限表、排查手册）见 docs/authentication.md
+# 详细说明（认证/鉴权流程、白名单与路由前缀、权限表、排查手册）见 docs/security/authentication.md
 tj:
   auth:
     # 免认证白名单，支持两种写法（ant 风格）：
@@ -376,7 +376,7 @@ tj:
           role-ids: [1, 4, 5, 6, 7]
 
   # ==================== 安全审计 ====================
-  # 网关无数据源，禁止事件通过 Redis Stream 发布给 auth 落库；说明见 docs/security-audit.md
+  # 网关无数据源，禁止事件通过 Redis Stream 发布给 auth 落库；说明见 docs/security/security-audit.md
   audit:
     redis:
       enabled: ${TJ_AUDIT_REDIS_ENABLED:true}
@@ -384,7 +384,7 @@ tj:
       max-len: ${TJ_AUDIT_REDIS_MAX_LEN:10000}
       trim-every: ${TJ_AUDIT_REDIS_TRIM_EVERY:100}
 
-  # DPoP 请求校验（RFC 9449，协议见 docs/request-signing.md）：全局生效，无开关/白名单。
+  # DPoP 请求校验（RFC 9449，协议见 docs/security/request-signing.md）：全局生效，无开关/白名单。
   # 带 Authorization 令牌的请求必须带合法 DPoP proof；无令牌的匿名请求交给 Security 链处理。
   sign:
     # 时间戳允许偏差（秒）；设备时钟漂移是最常见的误拒原因

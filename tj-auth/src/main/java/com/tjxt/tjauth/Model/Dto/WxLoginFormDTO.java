@@ -4,7 +4,7 @@ import lombok.Data;
 
 /**
  * 微信登录表单：type=3 使用 code，type=4 使用 phoneCode。
- * <p>两个 code 来自不同授权接口，不能混用；Java 侧限制见 docs/miniapp-login.md。
+ * <p>两个 code 来自不同授权接口，不能混用；Java 侧限制见 docs/security/authentication.md。
  */
 @Data
 public class WxLoginFormDTO {

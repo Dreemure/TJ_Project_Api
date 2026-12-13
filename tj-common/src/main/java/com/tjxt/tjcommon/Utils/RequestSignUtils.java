@@ -10,7 +10,7 @@ import java.util.Map;
 /**
  * 请求签名的纯计算工具，不负责密钥查询或防重放存储。
  * <p>协议传输 P1363，调用 JDK 验签前转换为 DER；保留整数符号与前导零处理。
- * <p>协议详见 docs/request-signing.md。
+ * <p>协议详见 docs/security/request-signing.md。
  */
 public final class RequestSignUtils {
 

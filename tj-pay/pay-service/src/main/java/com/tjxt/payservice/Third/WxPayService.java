@@ -173,7 +173,7 @@ public class WxPayService implements IPayService {
         if (StringUtils.isBlank(openId)) {
             throw new CommonException(
                     "小程序支付需要 openid：请先完成微信登录（当前 user 表尚无 wx_openid 字段，"
-                            + "详见 docs/miniapp-login.md），再携带 openid 发起支付");
+                            + "详见 docs/security/authentication.md），再携带 openid 发起支付");
         }
 
         String notifyUrl = payProperties.getNotifyHost() + "/notify/" + PayConstants.WX_CHANNEL_CODE;

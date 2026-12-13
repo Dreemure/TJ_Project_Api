@@ -136,7 +136,7 @@ data:
             for: 0m
             annotations:
               summary: "outbox 有事件重试 6 次后进入死信，事件不会再自动重发"
-              description: '近 5 分钟死信增量 {{ $values.A.Value }}。先用 Loki 查 {namespace="tj"} |= "outbox 事件进入死信" 拿到事件 id，再按 docs/outbox.md 的「死信处理流程」修数据并重置 status/attempts。'
+              description: '近 5 分钟死信增量 {{ $values.A.Value }}。先用 Loki 查 {namespace="tj"} |= "outbox 事件进入死信" 拿到事件 id，再按 docs/data/outbox.md 的「死信处理流程」修数据并重置 status/attempts。'
             labels:
               severity: critical
               team: tj

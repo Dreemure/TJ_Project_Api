@@ -49,7 +49,7 @@ public class MiniAppPayFormDTO {
      * 用户在本小程序下的 openid。
      *
      * <p>微信 JSAPI 下单**必须**带它（否则统一下单直接失败），
-     * 它由微信登录的 {@code code2session} 得到 —— 见 {@code docs/miniapp-login.md}。
+     * 它由微信登录的 {@code code2session} 得到 —— 见 {@code docs/security/authentication.md}。
      */
     @Schema(description = "用户在本小程序下的 openid")
     @NotBlank(message = "openid 不能为空")

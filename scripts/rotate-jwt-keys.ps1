@@ -18,7 +18,7 @@
     currently active public key is first copied to jwt-public-old.pem (an
     already existing jwt-public-old.pem is archived with a timestamp suffix).
 
-    Run -DryRun first to review the plan. See docs/key-rotation.md for the full
+    Run -DryRun first to review the plan. See docs/security/key-rotation.md for the full
     drill, verification, rollback and cleanup procedure.
 
 .PARAMETER OutDir
@@ -39,7 +39,7 @@
     ./scripts/rotate-jwt-keys.ps1 -OutDir ./docker/keys -Force
 
 .NOTES
-    Companion document: docs/key-rotation.md
+    Companion document: docs/security/key-rotation.md
     Targets Windows PowerShell 5.1 and PowerShell 7+.
 #>
 [CmdletBinding()]
@@ -268,7 +268,7 @@ if ($DryRun) {
         }
     }
     Write-Host ''
-    Write-Host 'After a real run, follow docs/key-rotation.md:'
+    Write-Host 'After a real run, follow docs/security/key-rotation.md:'
     Write-Host '  - update the gateway-signing-key Secret with the new private/public key and previous_public_key.pem'
     Write-Host '  - sync gateway-jwt-*.pem before rerunning k8s/generate-security-secrets.ps1'
     Write-Host '  - unset/keep TJ_AUTH_JWT_PREVIOUS_PUBLIC_KEY_PATH during the dual-key window'
@@ -424,7 +424,7 @@ $relOld = Format-RepoPath $oldPublicPath
 $hasOld = Test-Path -LiteralPath $oldPublicPath
 
 Write-Host ''
-Write-Host 'Next steps (see docs/key-rotation.md for the full drill):'
+Write-Host 'Next steps (see docs/security/key-rotation.md for the full drill):'
 Write-Host ''
 Write-Host '  1) Update the signing Secret.'
 if ($hasOld) {

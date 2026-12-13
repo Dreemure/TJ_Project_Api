@@ -64,7 +64,7 @@ public interface MqConstants {
     /**
      * 目标交换机名称（对应 YAML 中的 destination）。
      * Spring Cloud Stream Binder 根据服务配置声明交换机。发送方、消费方和预留绑定见
-     * {@code docs/mq.md} 及各服务的 Nacos 配置。
+     * {@code docs/data/mq.md} 及各服务的 Nacos 配置。
      */
     interface Exchange {
         /* 课程有关的交换机 */

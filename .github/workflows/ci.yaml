@@ -69,16 +69,21 @@ jobs:
       # 数据模型对账：schema.sql 是表结构的唯一事实来源，db/ER/*.dbml 是照它维护的
       # ER 图。改了 schema 忘同步 DBML 不会让编译/测试失败，只会在评审或对外文档时
       # 暴露。--model-only 只读这两份文本，不扫 Controller、不读 openapi，所以可以
-      # 当硬门禁（diff 见 docs/database.md）。
+      # 当硬门禁（diff 见 docs/data/database.md）。
       - name: Check model drift (schema.sql vs DBML)
         run: node scripts/check-docs-drift.mjs --model-only
 
       # 接口对账：openapi/tj-api.openapi.json 是集群里 Springdoc 的导出快照，当前
-      # 还没重新导出、有已知漂移（见 docs/openapi.md），所以只报告不阻断。
+      # 还没重新导出、有已知漂移（见 docs/operations/openapi.md），所以只报告不阻断。
       # 重新导出后把这里换成 `node scripts/check-docs-drift.mjs`（去掉 --report-only）
       # 就能让接口漂移也变成门禁。
       - name: Check API drift (report-only)
         run: node scripts/check-docs-drift.mjs --report-only
+
+      # 文档链接：docs 按主题分目录后层级变深，相对链接和页内锚点容易写错。
+      # 只读 Markdown，不依赖集群，作为硬门禁。
+      - name: Check docs links
+        run: node scripts/check-docs-links.mjs
 
       - name: Compile (all modules)
         run: mvn $MAVEN_ARGS -DskipTests clean compile
@@ -107,7 +112,7 @@ jobs:
         run: node scripts/generate-nacos-configmap.mjs --check
 
       # application.yaml 的本地兜底值与 Nacos 下发的运行时值容易各改各的。
-      # 目前还有已知漂移（见 docs/configuration.md），所以先只报告、不阻断；
+      # 目前还有已知漂移（见 docs/deployment/configuration.md），所以先只报告、不阻断；
       # 修完后把 --strict 加上即可让 CI 卡漂移。
       - name: Check config drift (local application.yaml vs Nacos)
         run: node scripts/check-config-drift.mjs

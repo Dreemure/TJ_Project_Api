@@ -75,7 +75,7 @@ public class AccountController {
     /**
      * Java 侧微信登录入口，保留作学习参考。
      * <p>code 登录要求先绑定 openid，手机号登录由服务端获取 access_token 换取手机号；刷新令牌走 Cookie。
-     * <p>当前小程序登录使用 BFF，详见 docs/miniapp-login.md。
+     * <p>当前小程序登录使用 BFF，详见 docs/security/authentication.md。
      * @param form 提交的微信登录表单信息
      * @return 生成或查询得到的微信登录文本
      */

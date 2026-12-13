@@ -7,7 +7,7 @@ package com.tjxt.tjtrade.Constants;
  * 本次移植不改动其它模块（含 tj-common）。trading 侧新增的三个<b>消费者</b>绑定
  * 只被本服务使用，因此就近声明；等 tj-common 统一收录时再上移。</p>
  *
- * <p><b>硬规则（见 docs/mq.md 第 2 节）</b>：输入绑定名必须等于
+ * <p><b>硬规则（见 docs/data/mq.md 第 2 节）</b>：输入绑定名必须等于
  * {@code <@Bean 函数名>-in-0}，函数名、本接口常量、{@code spring.cloud.function.definition}
  * 与 {@code spring.cloud.stream.bindings} 四处必须同步修改，否则消息静默丢失。</p>
  */

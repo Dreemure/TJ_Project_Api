@@ -32,7 +32,7 @@ spring:
           # 绑定的是 QA.times.changed —— 即产出的消息永远进不了任何队列，被 broker 静默丢弃。
           # 现按「以消费方已实现的为准」改为 QA.times.changed。
           # 注意：SCSt 的一个绑定名只能对应一个 routingKey，所以生产者侧也无法同时发 NOTE；
-          # 恢复 NOTE 链路的前置条件见 docs/mq.md 的 5.4 与 tj-remark 的 LikedTimesCheckJob 类注释。
+          # 恢复 NOTE 链路的前置条件见 docs/data/mq.md 的 5.4 与 tj-remark 的 LikedTimesCheckJob 类注释。
           likeRecord-out-0:
             producer:
               routing-key-expression: "'QA.times.changed'"

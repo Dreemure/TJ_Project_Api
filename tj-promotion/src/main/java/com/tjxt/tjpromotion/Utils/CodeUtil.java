@@ -7,7 +7,7 @@ import com.tjxt.tjpromotion.Constants.PromotionErrorInfo;
 /**
  * 生成和校验 10 位 Base32 兑换码，编码包含序列号、新鲜值和校验码。
  * <p>字符表、加权表和异或表影响存量兑换码，不能随意改动。
- * <p>位布局与处理流程见 docs/promotion.md。
+ * <p>位布局见本类常量（序列号/新鲜值/校验码的偏移与掩码）与 encode/decode 实现。
  */
 public class CodeUtil {
 

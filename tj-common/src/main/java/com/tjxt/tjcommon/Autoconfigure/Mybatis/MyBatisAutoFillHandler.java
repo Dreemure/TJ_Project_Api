@@ -15,7 +15,7 @@ import static com.tjxt.tjcommon.Constants.Constant.DATA_FIELD_NAME_UPDATER;
  * 按当前用户填充创建人、更新人和时间字段，不覆盖已有值。
  * <p>需要自动填充的字段必须声明 @TableField(fill = ...)，包括时间字段。
  * <p>未传递用户上下文时无法填充操作人；数据库无默认值时可能拒绝 INSERT。
- * <p>机制和排查见 docs/architecture.md。
+ * <p>机制和排查见 docs/architecture/overview.md。
  */
 @Slf4j
 @Component

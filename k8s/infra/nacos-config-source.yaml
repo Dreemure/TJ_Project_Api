@@ -90,7 +90,7 @@ data:
         enabled: false
 
     tj:
-      # 认证/鉴权详细说明见 docs/authentication.md
+      # 认证/鉴权详细说明见 docs/security/authentication.md
       # 注意：下面的 exclude-path 是 auth 服务自身的白名单，写"后端路径"（不带网关的 /auth 前缀）
       auth:
         jwt: # 部署必须通过环境变量或挂载文件提供密钥
@@ -107,7 +107,7 @@ data:
           # true 强制加 Secure；false 时按请求是否为 HTTPS 自动判定
           cookie-secure: ${TJ_AUTH_COOKIE_SECURE:false}
           # 轮换过渡期：上一把公钥，旧令牌仍可验签（完成轮换后删除）
-          # 演练、验证与收尾见 docs/key-rotation.md；新密钥对用 scripts/rotate-jwt-keys.ps1 生成
+          # 演练、验证与收尾见 docs/security/key-rotation.md；新密钥对用 scripts/rotate-jwt-keys.ps1 生成
           # previous-public-key-path: ${TJ_AUTH_JWT_PREVIOUS_PUBLIC_KEY:}
         # DPoP（RFC 9449）令牌绑定：登录/刷新必须携带 DPoP proof，签发带 cnf.jkt 的令牌
         dpop:
@@ -165,7 +165,7 @@ data:
       #
       # 在 tj-auth Deployment 中将包含这两个文件的 Secret 挂载到 /app/keys。
       # ==================== 安全审计 ====================
-      # 落库、保留期与告警指标说明见 docs/security-audit.md
+      # 落库、保留期与告警指标说明见 docs/security/security-audit.md
       audit:
         retention:
           days: ${TJ_AUDIT_RETENTION_DAYS:30}
@@ -184,6 +184,14 @@ data:
           block-timeout-ms: ${TJ_AUDIT_REDIS_BLOCK_TIMEOUT_MS:200}
           poll-interval-ms: ${TJ_AUDIT_REDIS_POLL_INTERVAL_MS:1000}
           pending-idle-seconds: ${TJ_AUDIT_REDIS_PENDING_IDLE_SECONDS:120}
+      # ==================== 前端错误上报 ====================
+      # 匿名上报的保留期与清理节奏；保留期到点由 ClientErrorLogCleaner 分批删除。
+      client-error:
+        retention-days: ${TJ_CLIENT_ERROR_RETENTION_DAYS:30}
+        cleanup-cron: ${TJ_CLIENT_ERROR_CLEANUP_CRON:0 45 3 * * ?}
+        batch-size: ${TJ_CLIENT_ERROR_CLEANUP_BATCH_SIZE:1000}
+        max-batches-per-run: ${TJ_CLIENT_ERROR_CLEANUP_MAX_BATCHES_PER_RUN:100}
+        metrics-refresh-ms: ${TJ_CLIENT_ERROR_METRICS_REFRESH_MS:300000}
       # ==================== 微信小程序 ====================
       # appid / app-secret 只从环境变量注入；未配置时微信登录会返回明确错误，而不是空 appid 调微信
       wx:
@@ -698,9 +706,9 @@ data:
     #    （实测：高优先级 2 条 + 低优先级 4 条 → 绑定结果就是那 2 条）。
     #    所以两份不一样时不会报错，只会表现成"本地起网关 401 / 部署后正常"（或反过来）。
     #    **改任何一份都必须同步改另一份**；改完从两份 yaml 里各抽出 tj.auth.exclude-path 的条目 diff 一遍。
-    #    （本文件此前就漏了 /auth/v2/accounts/wx/login，而 docs/miniapp-login.md 已写明网关白名单包含它 ——
+    #    （本文件此前就漏了 /auth/v2/accounts/wx/login，而 docs/security/authentication.md 已写明网关白名单包含它 ——
     #      即"文档说的"和"Nacos 实际发布的"不一致。）
-    # 详细说明（认证/鉴权流程、白名单与路由前缀、权限表匹配规则、排查手册）见 docs/authentication.md
+    # 详细说明（认证/鉴权流程、白名单与路由前缀、权限表匹配规则、排查手册）见 docs/security/authentication.md
     tj:
       auth:
         # 免认证白名单，支持 /path 与 METHOD:/path 两种写法（ant 风格）。
@@ -979,7 +987,7 @@ data:
               prefix: /aigc/usage/reports
               role-ids: [1, 4, 5, 6, 7]
       # ==================== 安全审计 ====================
-      # 网关无数据源，禁止事件通过 Redis Stream 发布给 auth 落库；说明见 docs/security-audit.md
+      # 网关无数据源，禁止事件通过 Redis Stream 发布给 auth 落库；说明见 docs/security/security-audit.md
       audit:
         redis:
           enabled: ${TJ_AUDIT_REDIS_ENABLED:true}
@@ -1449,7 +1457,7 @@ data:
             # 必须写在下面 spring.cloud.stream.rabbit.bindings 里。
             # 注意：生产者绑定 sms-out-0 不在这里声明 —— 它由 client 库 message-api 发送，
             # 已放到共享配置 shared-rabbitmq.yaml（这样每个依赖 message-api 的服务都能用）。
-            # error-out-0 目前是预留配置：没有发送方，也没有 error-in-0 消费端与错误表，详见 docs/mq.md
+            # error-out-0 目前是预留配置：没有发送方，也没有 error-in-0 消费端与错误表，详见 docs/data/mq.md
             error-out-0: { destination: error.topic }
             # 异步短信消费端，绑定名 = <函数名>-in-0
             listenSmsMessage-in-0: { destination: sms.direct, group: sms.message }
@@ -1684,7 +1692,7 @@ data:
               # 绑定的是 QA.times.changed —— 即产出的消息永远进不了任何队列，被 broker 静默丢弃。
               # 现按「以消费方已实现的为准」改为 QA.times.changed。
               # 注意：SCSt 的一个绑定名只能对应一个 routingKey，所以生产者侧也无法同时发 NOTE；
-              # 恢复 NOTE 链路的前置条件见 docs/mq.md 的 5.4 与 tj-remark 的 LikedTimesCheckJob 类注释。
+              # 恢复 NOTE 链路的前置条件见 docs/data/mq.md 的 5.4 与 tj-remark 的 LikedTimesCheckJob 类注释。
               likeRecord-out-0:
                 producer:
                   routing-key-expression: "'QA.times.changed'"
@@ -1975,7 +1983,7 @@ data:
 
         # 公网入口（Ingress）证书的定时检查，默认关闭。
         # 入口证书在 Ingress 的 Secret 里，应用拿不到文件，只能连上去看**实际出示**的证书 ——
-        # 这同时能发现"Secret 换了但控制器没热加载"这类问题。详见 docs/ingress-tls.md。
+        # 这同时能发现"Secret 换了但控制器没热加载"这类问题。详见 docs/deployment/ingress-tls.md。
         # 端点格式 host:port（端口省略即 443）；需要覆盖 SNI 时写 host:port@sni-host。
         public-tls:
           enabled: ${TJ_PUBLIC_TLS_ENABLED:false}

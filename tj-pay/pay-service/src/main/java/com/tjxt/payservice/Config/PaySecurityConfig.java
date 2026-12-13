@@ -16,7 +16,7 @@ import org.springframework.security.web.SecurityFilterChain;
  * {@code ServletWebSecurityAutoConfiguration} 在检测不到 {@code SecurityFilterChain} Bean 时，
  * 会生成一条"所有请求都要认证"的默认链（formLogin + httpBasic），
  * 结果连 {@code /v2/pay-channels/list} 和支付回调都会先被拦成 401。
- * 明细与实测证据见 docs/spring-security-impl.md。</p>
+ * 明细与实测证据见 docs/security/spring-security-impl.md。</p>
  *
  * <p><b>为什么这里是 permitAll</b>：pay-service 不直连公网，只以 ClusterIP 形式
  * 被网关调用（网关侧已完成 JWT 校验，并只对

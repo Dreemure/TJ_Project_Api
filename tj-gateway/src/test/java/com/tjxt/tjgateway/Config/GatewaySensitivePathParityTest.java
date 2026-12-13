@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /**
  * 校验本地与 Nacos 两份网关的敏感路径规则一致，并钉住"权限码管理写接口"的兜底收紧范围。
  * <p>两份 yaml 是同一份配置的两个副本，集合属性不做跨来源合并：只改一份时另一份不生效，
- * 而且不会报错（详见 docs/authentication.md）。业务侧已把管理写接口切到权限码，
+ * 而且不会报错（详见 docs/security/authentication.md）。业务侧已把管理写接口切到权限码，
  * 种子把相关 code 授给角色 1/4/5/6/7，网关上必须同步收紧，否则"登录即可访问"。
  */
 class GatewaySensitivePathParityTest {

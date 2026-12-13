@@ -41,10 +41,10 @@ Compose 用于构建镜像。部署脚本按基础设施、初始化 Job、应�
 默认面向单节点学习集群，运行 14 个 Java 服务（含网关）、Portal、Admin、小程序 BFF
 及中间件。支付默认关闭，观测组件和 Ingress 可以按需开启。
 
-部署完成后，按手册的「从本机访问」开启端口转发。手册也包含手动部署命令和集群内 Service 地址。[Kubernetes 部署手册](docs/kubernetes-deployment.md)
-使用 IDE 或运行本地测试见 [开发说明](docs/local-development.md)。
+部署完成后，按手册的「从本机访问」开启端口转发。手册也包含手动部署命令和集群内 Service 地址。[Kubernetes 部署手册](docs/deployment/kubernetes.md)
+使用 IDE 或运行本地测试见 [开发说明](docs/deployment/local-development.md)。
 
-联调 Java 网关接口可导入 [OpenAPI 3.1 JSON](openapi/tj-api.openapi.json)。[接口文档与导出方式](docs/openapi.md)
+联调 Java 网关接口可导入 [OpenAPI 3.1 JSON](openapi/tj-api.openapi.json)。[接口文档与导出方式](docs/operations/openapi.md)
 
 ---
 
@@ -119,7 +119,7 @@ mvn -pl tj-search -am test -DexcludedGroups= -Dgroups=integration
 
 ## 学习助手
 
-`tj-aigc` 提供对话、课程推荐、预下单和知识库。前端入口与配置见 [接入说明](docs/aigc-integration.md)。
+`tj-aigc` 提供对话、课程推荐、预下单和知识库。前端入口与配置见 [接入说明](docs/services/aigc-integration.md)。
 
 ## 文档索引
 
@@ -127,25 +127,23 @@ mvn -pl tj-search -am test -DexcludedGroups= -Dgroups=integration
 
 | 文档 | 讲什么 |
 | :--- | :--- |
-| [`docs/architecture.md`](docs/architecture.md) | 整体架构：模块依赖关系、一次请求的完整链路、包结构与自动装配约定 |
-| [`docs/configuration.md`](docs/configuration.md) | **Nacos 配置体系**：18 个配置文件的分工、优先级、`shared-*` 该放什么 |
-| [`docs/cache.md`](docs/cache.md) | **Redis 缓存策略**：TTL 抖动、空值墓碑、并发重建、业务缓存与监控指标 |
-| [`docs/security-hardening.md`](docs/security-hardening.md) | **安全加固**：独立数据库账号、集群内网边界、安全响应头与字段加密 |
-| [`docs/local-development.md`](docs/local-development.md) | **Docker 本地依赖环境**：36 个服务、启动顺序、环境变量清单、重置数据库 |
-| [`docs/kubernetes-summary.md`](docs/kubernetes-summary.md) | **镜像构建与 Kubernetes 教学**：Dockerfile、镜像、容器、Pod 的关系 |
-| [`docs/github-actions-reference.md`](docs/github-actions-reference.md) | **GitHub Actions 与 Dependabot 字典**，包括 CI 作业、触发规则和依赖更新配置 |
-| [`docs/public-repository.md`](docs/public-repository.md) | **公开仓库前检查**：代码来源、许可证、密钥清理、历史检查和 GitHub 可见性修改步骤 |
-| [`docs/authentication.md`](docs/authentication.md) | **认证与鉴权**：职责分工、端到端流程、Token 设计、白名单与路由前缀、权限表、排查手册 |
-| [`docs/mq.md`](docs/mq.md) | **消息队列（RabbitMQ）**：接线模型、八条硬规则、全量绑定现状矩阵、排查手册、新增事件 checklist |
-| [`docs/search.md`](docs/search.md) | 搜索服务：ES 索引与查询、Canal 与 MQ 的分工、**首页热门搜索接口**、索引 mapping |
-| [`docs/grpc.md`](docs/grpc.md) | gRPC：Stub 选型与 checked 异常、双 `UserContext`、通道配置、当前实现进度 |
-| [`docs/database.md`](docs/database.md) | 数据库：14 个业务库的分工、表结构来源、Canal→ES 同步、ER 图 |
-| [`docs/media.md`](docs/media.md) | 媒资模块：OSS V2 + VOD V2 分工、**播放地址契约（前端必读）**、上传流程、配置 |
-| [`docs/crypto-algorithms.md`](docs/crypto-algorithms.md) | **密码学算法清单**：ES256（ECDSA P-256 + SHA-256）用在哪、RSA（RS256）用在哪、换算法的代价 |
-| [`docs/ingress-tls.md`](docs/ingress-tls.md) | **公网入口 TLS**：需要什么、三条证书路线（Let's Encrypt / 已有证书 / 自签）、启用与验证、常见坑、离线演练 |
-| [`docs/jvm-tuning.md`](docs/jvm-tuning.md) | **JVM 调优**：JDK 25 AOT cache、每服务内存预算、`MaxRAMPercentage` 与 cgroup 感知 |
-| [`docs/graalvm.md`](docs/graalvm.md) | **GraalVM**：JDK 25 AOT cache 与 native image 的区别、本项目的硬阻塞 |
-| [`docs/rollout.md`](docs/rollout.md) | 发布顺序：契约演进与滚动发布、回滚、检查清单 |
+| [`docs/architecture/overview.md`](docs/architecture/overview.md) | 整体架构：模块依赖关系、一次请求的完整链路、包结构与自动装配约定 |
+| [`docs/deployment/configuration.md`](docs/deployment/configuration.md) | **Nacos 配置体系**：18 个配置文件的分工、优先级、`shared-*` 该放什么 |
+| [`docs/data/cache.md`](docs/data/cache.md) | **Redis 缓存策略**：TTL 抖动、空值墓碑、并发重建、业务缓存与监控指标 |
+| [`docs/security/security-hardening.md`](docs/security/security-hardening.md) | **安全加固**：独立数据库账号、集群内网边界、安全响应头与字段加密 |
+| [`docs/deployment/local-development.md`](docs/deployment/local-development.md) | **Docker 本地依赖环境**：36 个服务、启动顺序、环境变量清单、重置数据库 |
+| [`docs/deployment/kubernetes.md`](docs/deployment/kubernetes.md) | **镜像构建、Kubernetes 教学与发布顺序**：Dockerfile、镜像、容器、Pod 的关系，滚动发布、回滚与迁移清单 |
+| [`docs/deployment/ci-cd.md`](docs/deployment/ci-cd.md) | **GitHub Actions 与 Dependabot 字典**，包括 CI 作业、构建产物、触发规则和依赖更新配置 |
+| [`docs/deployment/public-repository.md`](docs/deployment/public-repository.md) | **公开仓库前检查**：代码来源、许可证、密钥清理、历史检查和 GitHub 可见性修改步骤 |
+| [`docs/security/authentication.md`](docs/security/authentication.md) | **认证与鉴权**：职责分工、端到端流程、Token 设计、白名单与路由前缀、权限表、排查手册 |
+| [`docs/data/mq.md`](docs/data/mq.md) | **消息队列（RabbitMQ）**：接线模型、八条硬规则、全量绑定现状矩阵、排查手册、新增事件 checklist |
+| [`docs/services/search.md`](docs/services/search.md) | 搜索服务：ES 索引与查询、Canal 与 MQ 的分工、**首页热门搜索接口**、索引 mapping |
+| [`docs/architecture/grpc.md`](docs/architecture/grpc.md) | gRPC：Stub 选型与 checked 异常、双 `UserContext`、通道配置、当前实现进度 |
+| [`docs/data/database.md`](docs/data/database.md) | 数据库：14 个业务库的分工、表结构来源、Canal→ES 同步、ER 图 |
+| [`docs/services/media.md`](docs/services/media.md) | 媒资模块：OSS V2 + VOD V2 分工、**播放地址契约（前端必读）**、上传流程、配置 |
+| [`docs/security/crypto-algorithms.md`](docs/security/crypto-algorithms.md) | **密码学算法清单**：ES256（ECDSA P-256 + SHA-256）用在哪、RSA（RS256）用在哪、换算法的代价 |
+| [`docs/deployment/ingress-tls.md`](docs/deployment/ingress-tls.md) | **公网入口 TLS**：需要什么、三条证书路线（Let's Encrypt / 已有证书 / 自签）、启用与验证、常见坑、离线演练 |
+| [`docs/deployment/runtime-tuning.md`](docs/deployment/runtime-tuning.md) | **JVM 调优与 GraalVM**：JDK 25 AOT cache、每服务内存预算、`MaxRAMPercentage` 与 cgroup 感知、native image 的硬阻塞 |
 
 ---
 
