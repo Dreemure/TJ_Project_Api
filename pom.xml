@@ -68,7 +68,7 @@
 		<aliyun.oss.version>0.6.0</aliyun.oss.version>
         <aliyun.vod.version>2.0.24</aliyun.vod.version>
 		<aliyun.mns.version>1.4.0</aliyun.mns.version>
-		<aliyun.dysmsap-version>4.0.11</aliyun.dysmsap-version>
+		<aliyun.dysmsap-version>5.0.2</aliyun.dysmsap-version>
         <alibaba.cloud.ai-version>1.1.2.0</alibaba.cloud.ai-version>
 		<!-- 需要真实中间件（ES/MySQL/Nacos）的测试统一打 integration 标签，默认被 surefire 排除；
 		     需要时用 mvn test -DexcludedGroups= 覆盖本属性即可显式执行 -->
