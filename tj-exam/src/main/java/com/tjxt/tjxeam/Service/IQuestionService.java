@@ -81,12 +81,23 @@ public interface IQuestionService extends IService<Question> {
     List<QuestionDTO> queryQuestionByBizId(Long bizId);
 
     /**
-     * 检查名称有效。
+     * 检查名称是否有效（不存在返回 true，已存在返回 false）。
      *
      * @param name 传入的名称
      * @return 满足该校验条件时为 {@code true}
      */
-    Boolean checkNameValid(String name);
+    default Boolean checkNameValid(String name) {
+        return checkNameValid(name, null);
+    }
+
+    /**
+     * 检查名称是否有效，编辑场景可传 {@code excludeId} 排除自身。
+     *
+     * @param name      题目名称
+     * @param excludeId 可选，编辑时排除的题目 ID
+     * @return 名称可用返回 {@code true}，已存在返回 {@code false}
+     */
+    Boolean checkNameValid(String name, Long excludeId);
 
     /**
      * 查询问题分值。

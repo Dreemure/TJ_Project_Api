@@ -240,10 +240,11 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
     }
 
     @Override
-    public Boolean checkNameValid(String name) {
+    public Boolean checkNameValid(String name, Long excludeId) {
         return lambdaQuery()
                 .eq(Question::getName, name)
-                .count()<=0;
+                .ne(excludeId != null, Question::getId, excludeId)
+                .count() <= 0;
     }
 
     @Override

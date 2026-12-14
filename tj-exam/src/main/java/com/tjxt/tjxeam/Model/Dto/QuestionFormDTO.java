@@ -56,7 +56,7 @@ public class QuestionFormDTO implements Serializable {
     private String answer;
 
     @Schema(description = "答案解析")
-    @Size(max = 300, min = 5, message = "答案解析长度为5-300")
+    @Size(max = 1000, min = 5, message = "答案解析长度为5-1000")
     private String analysis;
 
 }

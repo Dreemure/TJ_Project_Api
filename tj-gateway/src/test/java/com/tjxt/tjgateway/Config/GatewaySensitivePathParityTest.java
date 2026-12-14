@@ -40,14 +40,15 @@ class GatewaySensitivePathParityTest {
      * pay/data/message/promotion/learning/aigc），逐条注释见 sensitive-paths 配置。
      */
     private static final List<String> REQUIRED_RULES = List.of(
-            // 课程管理写操作：员工 + 教师
-            "POST /course/v2/courses -> [1,3]",
-            "DELETE /course/v2/courses -> [1,3]",
+            // 课程管理写操作与统计：员工 + 教师（course:manage / course:view）
+            "POST /course/v2/courses -> [1,3,4,5,6,7]",
+            "DELETE /course/v2/courses -> [1,3,4,5,6,7]",
+            "GET /course/v2/courses/stats -> [1,3,4,5,6,7]",
             // 用户管理（含增改）：员工
             "ANY /user/v2/users -> [1,4,5,6,7]",
-            // 订单/退款管理端操作：员工
-            "GET /trade/v2/order-details -> [1]",
-            "PUT /trade/v2/refund-apply/approval -> [1]",
+            // 订单/退款管理端操作：超管/系管/财务/客服（order:view / refund:manage）
+            "GET /trade/v2/order-details -> [1,4,5,7]",
+            "PUT /trade/v2/refund-apply/approval -> [1,4,5,7]",
             // 角色、权限、菜单与会话管理：员工
             "ANY /auth/v2/roles -> [1]",
             "ANY /auth/v2/privileges -> [1]",
@@ -80,6 +81,8 @@ class GatewaySensitivePathParityTest {
             "POST /exam/v2/questions -> [1,4,5,6,7]",
             "PUT /exam/v2/questions -> [1,4,5,6,7]",
             "DELETE /exam/v2/questions -> [1,4,5,6,7]",
+            // exam:review —— 主观题人工批阅（超管/教师/课程管理员）
+            "ANY /exam/v2/exams/reviews -> [1,3,6]",
             // learning:manage —— 问答/回复/笔记隐藏
             "PUT /learning/v2/admin/questions -> [1,4,5,6,7]",
             "PUT /learning/v2/admin/replies -> [1,4,5,6,7]",
@@ -96,14 +99,14 @@ class GatewaySensitivePathParityTest {
             "POST /course/v2/categorys -> [1,4,5,6,7]",
             "PUT /course/v2/categorys -> [1,4,5,6,7]",
             "DELETE /course/v2/categorys -> [1,4,5,6,7]",
-            // 退款管理端查询：超级管理员（/detail/{id} 是学员本人，不收紧）
-            "GET /trade/v2/refund-apply/page -> [1]",
-            "GET /trade/v2/refund-apply/next -> [1]",
+            // 退款管理端查询：order:view / refund:manage 角色（/detail/{id} 是学员本人，不收紧）
+            "GET /trade/v2/refund-apply/page -> [1,4,5,7]",
+            "GET /trade/v2/refund-apply/next -> [1,4,5,7]",
             // trade-service 同时暴露在 /order/** 下，管理端路径同样收紧，避免换前缀绕过
-            "GET /order/v2/order-details -> [1]",
-            "PUT /order/v2/refund-apply/approval -> [1]",
-            "GET /order/v2/refund-apply/page -> [1]",
-            "GET /order/v2/refund-apply/next -> [1]",
+            "GET /order/v2/order-details -> [1,4,5,7]",
+            "PUT /order/v2/refund-apply/approval -> [1,4,5,7]",
+            "GET /order/v2/refund-apply/page -> [1,4,5,7]",
+            "GET /order/v2/refund-apply/next -> [1,4,5,7]",
             // 支付渠道查询（管理端）：超级管理员
             "GET /pay/v2/pay-channels -> [1]",
             // 数据看板查询（管理端首页）：员工

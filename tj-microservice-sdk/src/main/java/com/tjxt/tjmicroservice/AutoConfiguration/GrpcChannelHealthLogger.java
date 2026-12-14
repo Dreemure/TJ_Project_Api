@@ -1,5 +1,6 @@
 package com.tjxt.tjmicroservice.AutoConfiguration;
 
+import com.tjxt.tjmicroservice.proto.AigcServiceGrpc;
 import com.tjxt.tjmicroservice.proto.AuthServiceGrpc;
 import com.tjxt.tjmicroservice.proto.CourseServiceGrpc;
 import com.tjxt.tjmicroservice.proto.ExamServiceGrpc;
@@ -52,6 +53,7 @@ public class GrpcChannelHealthLogger implements ApplicationListener<ApplicationR
         CLIENT_CHANNELS.put("remark-service", RemarkServiceGrpc.RemarkServiceBlockingV2Stub.class);
         CLIENT_CHANNELS.put("search-service", SearchServiceGrpc.SearchServiceBlockingV2Stub.class);
         CLIENT_CHANNELS.put("trade-service", TradeServiceGrpc.TradeServiceBlockingV2Stub.class);
+        CLIENT_CHANNELS.put("aigc-service", AigcServiceGrpc.AigcServiceBlockingV2Stub.class);
     }
 
     private final ApplicationContext context;

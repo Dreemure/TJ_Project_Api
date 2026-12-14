@@ -783,23 +783,39 @@ data:
           # 业务侧已把管理写接口切到权限码（privilege.code），种子把 code 授给 1/4/5/6/7，这里同步收紧。
           # 注意：集合属性不做跨来源合并，本文件与 tj-gateway/src/main/resources/application.yaml 必须逐条一致。
           sensitive-paths:
-            # 课程管理写操作：员工 + 教师（教师归属由下游 CourseAccessGuard 再校验）
+            # 课程管理写操作与统计：员工 + 教师（course:manage / course:view；教师归属由下游 CourseAccessGuard 再校验）
             - method: POST
               prefix: /course/v2/courses
-              role-ids: [1, 3]
+              role-ids: [1, 3, 4, 5, 6, 7]
             - method: DELETE
               prefix: /course/v2/courses
-              role-ids: [1, 3]
+              role-ids: [1, 3, 4, 5, 6, 7]
+            - method: GET
+              prefix: /course/v2/courses/stats
+              role-ids: [1, 3, 4, 5, 6, 7]
+            # 当前登录用户自助接口（个人资料、换绑手机、绑定/解绑邮箱）：所有登录角色均可访问，须排在 /user/v2/users 之前
+            - method: GET
+              prefix: /user/v2/users/me
+              role-ids: [1, 2, 3, 4, 5, 6, 7]
+            - method: PUT
+              prefix: /user/v2/users/phone
+              role-ids: [1, 2, 3, 4, 5, 6, 7]
+            - method: PUT
+              prefix: /user/v2/users/email
+              role-ids: [1, 2, 3, 4, 5, 6, 7]
+            - method: DELETE
+              prefix: /user/v2/users/email
+              role-ids: [1, 2, 3, 4, 5, 6, 7]
             # 用户管理（查询与增改）：员工（user:view / user:manage 均只授员工类角色）
             - prefix: /user/v2/users
               role-ids: [1, 4, 5, 6, 7]
-            # 订单/退款管理端操作：员工（用户下单、申请退款不受影响）
+            # 订单/退款管理端操作：超级管理员/系统管理员/财务/客服（order:view / refund:manage；用户下单、申请退款不受影响）
             - method: GET
               prefix: /trade/v2/order-details
-              role-ids: [1]
+              role-ids: [1, 4, 5, 7]
             - method: PUT
               prefix: /trade/v2/refund-apply/approval
-              role-ids: [1]
+              role-ids: [1, 4, 5, 7]
             # 角色、权限、菜单与会话管理：员工
             - prefix: /auth/v2/roles
               role-ids: [1]
@@ -878,6 +894,9 @@ data:
             - method: DELETE
               prefix: /exam/v2/questions
               role-ids: [1, 4, 5, 6, 7]
+            # 主观题人工批阅（待批阅列表、批阅详情、提交批阅、AI 建议分）：超级管理员(1)、教师(3)、课程管理员(6)（exam:review）
+            - prefix: /exam/v2/exams/reviews
+              role-ids: [1, 3, 6]
             # 学习互动内容审核（问答/回复/笔记隐藏）：员工（learning:manage）
             - method: PUT
               prefix: /learning/v2/admin/questions
@@ -917,26 +936,26 @@ data:
             - method: DELETE
               prefix: /course/v2/categorys
               role-ids: [1, 4, 5, 6, 7]
-            # 退款管理端查询：超级管理员（/page、/next 为 ADMIN；/detail/{id} 是学员本人，不在此列）
+            # 退款管理端查询：order:view / refund:manage 角色（/detail/{id} 是学员本人，不在此列）
             - method: GET
               prefix: /trade/v2/refund-apply/page
-              role-ids: [1]
+              role-ids: [1, 4, 5, 7]
             - method: GET
               prefix: /trade/v2/refund-apply/next
-              role-ids: [1]
+              role-ids: [1, 4, 5, 7]
             # trade-service 还挂了 /order/** 路由（StripPrefix=1），管理端路径同样收紧，避免换前缀绕过
             - method: GET
               prefix: /order/v2/order-details
-              role-ids: [1]
+              role-ids: [1, 4, 5, 7]
             - method: PUT
               prefix: /order/v2/refund-apply/approval
-              role-ids: [1]
+              role-ids: [1, 4, 5, 7]
             - method: GET
               prefix: /order/v2/refund-apply/page
-              role-ids: [1]
+              role-ids: [1, 4, 5, 7]
             - method: GET
               prefix: /order/v2/refund-apply/next
-              role-ids: [1]
+              role-ids: [1, 4, 5, 7]
             # 支付渠道查询（管理端）：超级管理员（用户侧支付走 trade /v2/pay/channels，不直连 pay）
             - method: GET
               prefix: /pay/v2/pay-channels
@@ -1947,6 +1966,11 @@ data:
               target: ${TJ_GRPC_PAY_TARGET:static://127.0.0.1:11019}
               default:
                 deadline: ${TJ_GRPC_PAY_DEADLINE:15s}
+            # 学习助手服务：exam-service 的主观题 AI 建议分走这个通道（大模型推理耗时较长）
+            aigc-service:
+              target: ${TJ_GRPC_AIGC_TARGET:static://127.0.0.1:11024}
+              default:
+                deadline: ${TJ_GRPC_AIGC_DEADLINE:65s}
 
     server:
       shutdown: graceful

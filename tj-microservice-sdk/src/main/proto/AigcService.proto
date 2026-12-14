@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+option java_package = "com.tjxt.tjmicroservice.proto";
+option java_multiple_files = true;
+option java_outer_classname = "AigcProto";
+
+// ==================== 服务定义 ====================
+service AigcService {
+
+  // 为主观题生成 AI 建议分与参考评语（仅供教师参考，不直接修改考试成绩）
+  rpc GradeSubjectiveQuestions (SubjectiveGradeRequest) returns (SubjectiveGradeResponse);
+}
+
+// ==================== 业务消息 ====================
+message SubjectiveGradeRequest {
+  int64 reviewer_id = 1;
+  repeated SubjectiveGradeItemRequest items = 2;
+}
+
+message SubjectiveGradeItemRequest {
+  int64 detail_id = 1;
+  string question_name = 2;
+  string reference_answer = 3;
+  string analysis = 4;
+  string student_answer = 5;
+  int32 max_score = 6;
+}
+
+message SubjectiveGradeResponse {
+  repeated SubjectiveGradeItemResponse suggestions = 1;
+}
+
+message SubjectiveGradeItemResponse {
+  int64 detail_id = 1;
+  int32 suggested_score = 2;
+  string suggested_comment = 3;
+}

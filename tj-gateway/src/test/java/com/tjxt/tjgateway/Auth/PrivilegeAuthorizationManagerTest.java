@@ -39,6 +39,7 @@ class PrivilegeAuthorizationManagerTest {
         privilege.setSensitivePaths(List.of(
                 sensitive("POST", "/course/v2/courses", STAFF_ROLE, TEACHER_ROLE),
                 sensitive("DELETE", "/course/v2/courses", STAFF_ROLE, TEACHER_ROLE),
+                sensitive("DELETE", "/user/v2/users/email", STAFF_ROLE, STUDENT_ROLE, TEACHER_ROLE),
                 sensitive(null, "/user/v2/users", STAFF_ROLE),
                 sensitive(null, "/auth/v2/roles", STAFF_ROLE),
                 sensitive("DELETE", "/media/v2/files", STAFF_ROLE)));
@@ -60,6 +61,7 @@ class PrivilegeAuthorizationManagerTest {
     void staffCanQueryUsersButStudentCannot() {
         assertThat(authorize(HttpMethod.GET, "/user/v2/users/1", STAFF_ROLE)).isTrue();
         assertThat(authorize(HttpMethod.GET, "/user/v2/users/1", STUDENT_ROLE)).isFalse();
+        assertThat(authorize(HttpMethod.DELETE, "/user/v2/users/email", STUDENT_ROLE)).isTrue();
     }
 
     @Test

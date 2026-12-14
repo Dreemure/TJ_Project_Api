@@ -36,5 +36,11 @@ public class NoteAdminVO {
     @Schema(description = "笔记发布时间", example = "2022-7-18 19:52:36")
     private LocalDateTime createTime;
 
+    @Schema(description = "被采集（引用）次数")
+    private Integer usedTimes;
+
+    @Schema(description = "点赞次数")
+    private Integer likedTimes;
+
 }
 

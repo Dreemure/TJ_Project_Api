@@ -3,6 +3,7 @@ package com.tjxt.tjmedia.Service.Impl;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Exceptions.ForbiddenException;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
 import com.tjxt.tjcommon.Utils.AssertUtils;
@@ -232,9 +233,11 @@ public class MediaServiceImpl extends ServiceImpl<MediaMapper, Media> implements
         AssertUtils.isNotNull(media, MEDIA_NOT_EXISTS);
         // 2.校验归属：员工可删全部，其他人只能删自己的，无归属的仅员工可删
         fileAccessGuard.requireDelete(media.getUserId());
-        // 3.先删云端文件：失败会抛异常，本地记录保留，可重试
+        // 3.校验课程引用：已被课程引用的媒资拒绝删除（前后端双重兜底）
+        assertNotQuoted(List.of(mediaId));
+        // 4.先删云端文件：失败会抛异常，本地记录保留，可重试
         mediaStorage.deleteFile(media.getFileId());
-        // 4.删除本地记录
+        // 5.删除本地记录
         removeById(mediaId);
     }
 
@@ -251,13 +254,34 @@ public class MediaServiceImpl extends ServiceImpl<MediaMapper, Media> implements
         }
         // 2.逐条校验归属，任一越权直接拒绝，此时还没删云端
         mediaList.forEach(media -> fileAccessGuard.requireDelete(media.getUserId()));
-        // 3.批量删除云端文件（内部按点播单次 20 个的上限分批）
+        // 3.批量校验课程引用：任一被引用则整批拒绝，不删云端也不删库
+        List<Long> existingIds = mediaList.stream().map(Media::getId).toList();
+        assertNotQuoted(existingIds);
+        // 4.批量删除云端文件（内部按点播单次 20 个的上限分批）
         List<String> fileIds = mediaList.stream()
                 .map(Media::getFileId)
                 .filter(StringUtils::isNotBlank)
                 .toList();
         mediaStorage.deleteFiles(fileIds);
-        // 4.批量删除本地记录
-        removeByIds(mediaList.stream().map(Media::getId).toList());
+        // 5.批量删除本地记录
+        removeByIds(existingIds);
+    }
+
+    /**
+     * 校验待删除媒资是否仍被课程引用。
+     * <p>远程引用查询不可用时采用保守拒绝（不盲删），防止把在线课程正在使用的视频删掉。</p>
+     */
+    private void assertNotQuoted(List<Long> mediaIds) {
+        List<MediaQuoteDTO> quotes = courseClient.mediaUserInfo(mediaIds);
+        AssertUtils.isNotEmpty(quotes, FileErrorInfo.MEDIA_QUOTE_NOT_EXISTS);
+        long quotedCount = quotes.stream()
+                .filter(q -> q.getQuoteNum() != null && q.getQuoteNum() > 0)
+                .count();
+        if (quotedCount > 0) {
+            String message = mediaIds.size() == 1
+                    ? FileErrorInfo.MEDIA_IN_USE
+                    : "所选视频中有 " + quotedCount + " 个已被课程引用，不能删除";
+            throw new BadRequestException(message);
+        }
     }
 }

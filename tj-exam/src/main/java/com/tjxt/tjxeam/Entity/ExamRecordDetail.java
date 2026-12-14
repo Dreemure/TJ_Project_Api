@@ -96,12 +96,24 @@ public class ExamRecordDetail implements Serializable {
     private Integer score;
 
     /**
-     * 是否正确：0否，1是
+     * 本题满分快照（人工批阅时校验给分上限，避免题库事后改分影响历史试卷）
+     */
+    @TableField
+    private Integer maxScore;
+
+    /**
+     * 是否正确：0否，1是；null=主观题待人工批阅
      * <p>字段名 {@code isCorrect} 必须显式指定列名 {@code is_correct}：MyBatis-Plus 对
      * {@code isXxx} 形式的布尔属性有额外的命名处理，写死列名可以避免映射到别的列上。</p>
      */
     @TableField("is_correct")
     private Boolean isCorrect;
+
+    /**
+     * 批阅评语（仅主观题人工批阅时填写）
+     */
+    @TableField
+    private String reviewComment;
 
     /**
      * 创建时间

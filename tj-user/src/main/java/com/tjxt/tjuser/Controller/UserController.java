@@ -11,6 +11,8 @@ import com.tjxt.tjuser.Enums.UserStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import com.tjxt.tjuser.Model.Dto.UnbindEmailDTO;
+import com.tjxt.tjuser.Model.Dto.UpdateEmailDTO;
 import com.tjxt.tjuser.Model.Dto.UpdatePhoneDTO;
 import com.tjxt.tjuser.Model.Dto.UserFormDTO;
 import com.tjxt.tjuser.Model.Vo.UserDetailVO;
@@ -108,12 +110,54 @@ public class UserController {
      *
      * <p>此入口校验新手机号的格式和占用状态，尚未验证用户是否持有该号码。</p>
      *
+     * <p><b>【生产级换绑手机号完整流程（仅作注释，未改当前逻辑）】</b></p>
+     * <pre>
+     * Step 1：验证原手机号归属
+     *   - 调用 POST /v2/users/verify-code（scene=BIND_OLD_PHONE）向当前绑定手机号发码；
+     *   - 提交原号验证码核验通过后，服务端生成一次性短期凭证 ticket（Redis: phone:rebind:ticket:{userId}, TTL 10min）；
+     *   - 若原号码已停用，走人工申诉/实名验证通道，不能直接跳过原号校验。
+     * Step 2：验证新手机号归属并原子换绑
+     *   - 向新手机号发码（scene=BIND_NEW_PHONE，发送前检查新号未被其他账号占用）；
+     *   - PUT /v2/users/phone 携带 { ticket, cellPhone, code }；
+     *   - 服务端依次校验：ticket 有效且归属当前 userId → 新号验证码通过（一次性消费）→ 新号唯一性；
+     *   - 事务内更新手机号/盲索引，删除 ticket，吊销旧登录会话（revokeAccountSessions），
+     *     并向原号/新号发送"手机号已变更"安全提醒。
+     * </pre>
+     *
      * @param dto 只含新手机号（格式由 {@code @Pattern} 校验）
      */
     @Operation(summary = "修改当前登录用户的手机号")
     @PutMapping("/phone")
     public void updateCurrentUserPhone(@Valid @RequestBody UpdatePhoneDTO dto) {
         userService.updateCurrentUserPhone(dto.getCellPhone());
+    }
+
+    /**
+     * 绑定或修改当前登录用户的邮箱。
+     *
+     * <p>身份从 {@code UserContext} 取，不从路径/请求体传 id；当前仅校验邮箱格式，
+     * 生产环境应先向目标邮箱发验证码/确认链接，确认归属后再更新。</p>
+     *
+     * @param dto 含新的邮箱地址（格式由 {@code @Pattern} 校验）
+     */
+    @Operation(summary = "绑定或修改当前登录用户的邮箱")
+    @PutMapping("/email")
+    public void updateCurrentUserEmail(@Valid @RequestBody UpdateEmailDTO dto) {
+        userService.updateCurrentUserEmail(dto.getEmail());
+    }
+
+    /**
+     * 解绑当前登录用户的邮箱（幂等：未绑定时直接成功返回）。
+     *
+     * <p>身份从 {@code UserContext} 取；若请求体携带 {@code password} 则校验当前密码作为二次确认，
+     * 不传请求体也可直接解绑。生产环境建议强制要求密码或邮箱/短信验证码。</p>
+     *
+     * @param dto 可选的二次校验表单（含当前密码）
+     */
+    @Operation(summary = "解绑当前登录用户的邮箱")
+    @DeleteMapping("/email")
+    public void unbindCurrentUserEmail(@RequestBody(required = false) UnbindEmailDTO dto) {
+        userService.unbindCurrentUserEmail(dto == null ? null : dto.getPassword());
     }
 
     /**
@@ -292,9 +336,13 @@ public class UserController {
      * <p>老项目没有暴露这个入口（{@code ICodeService#sendVerifyCode} 全仓库无调用方），
      * 导致"验证码登录 / 手机号注册"两条路都拿不到验证码，属于功能缺口，这里补上。</p>
      *
-     * <p><b>为什么不需要额外做防刷</b>：{@code sendVerifyCode} 在 TTL（5 分钟）内已有验证码时
-     * 会复用旧码、不再重复发短信，天然按"手机号 + 5 分钟"限流。若要更严（例如按 IP 限流、
-     * 图形验证码），应在网关或本接口前置一层，而不是改 {@code ICodeService}。</p>
+     * <p><b>为什么当前未额外加防刷</b>：{@code sendVerifyCode} 在 TTL（5 分钟）内已有验证码时
+     * 会复用旧码、不再重复发短信，天然按"手机号 + 5 分钟"限流。若要上线生产，
+     * 应在网关或本接口前置以下流程（详见 {@code CodeServiceImpl} 类注释）：
+     * 1) 请求体改为传递 {@code phone + scene + captchaToken}，先核验图形/滑块验证码；
+     * 2) 按客户端 IP 与手机号分别做 60 秒冷却及日频控；
+     * 3) 按 {@code scene} 隔离 Redis key 与短信模板，校验侧同步做失败次数上限与 Lua 原子消费。</p>
+     *
      * @param phone 手机号
      */
     @Operation(summary = "发送短信验证码")

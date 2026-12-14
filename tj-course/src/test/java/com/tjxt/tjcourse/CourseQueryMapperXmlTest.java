@@ -36,5 +36,7 @@ class CourseQueryMapperXmlTest {
                 "缺少 selectDraftPage：草稿/下架课程分页会 500");
         assertTrue(configuration.hasStatement(NAMESPACE + ".countPublishedByName"),
                 "缺少 countPublishedByName：课程重名校验会失效");
+        assertTrue(configuration.hasStatement(NAMESPACE + ".selectCourseStats"),
+                "缺少 selectCourseStats：管理端课程统计卡片会 500");
     }
 }

@@ -1,5 +1,6 @@
 package com.tjxt.tjmicroservice.AutoConfiguration;
 
+import com.tjxt.tjmicroservice.Client.AigcGrpcClient;
 import com.tjxt.tjmicroservice.Client.AuthGrpcClient;
 import com.tjxt.tjmicroservice.Client.CourseGrpcClient;
 import com.tjxt.tjmicroservice.Client.ExamGrpcClient;
@@ -9,6 +10,7 @@ import com.tjxt.tjmicroservice.Client.RemarkGrpcClient;
 import com.tjxt.tjmicroservice.Client.SearchGrpcClient;
 import com.tjxt.tjmicroservice.Client.TradeGrpcClient;
 import com.tjxt.tjmicroservice.Client.UserGrpcClient;
+import com.tjxt.tjmicroservice.proto.AigcServiceGrpc;
 import com.tjxt.tjmicroservice.proto.AuthServiceGrpc;
 import com.tjxt.tjmicroservice.proto.CourseServiceGrpc;
 import com.tjxt.tjmicroservice.proto.ExamServiceGrpc;
@@ -175,5 +177,18 @@ public class GrpcClientAutoConfiguration {
     @ConditionalOnBean(TradeServiceGrpc.TradeServiceBlockingV2Stub.class)
     public TradeGrpcClient tradeGrpcClient(TradeServiceGrpc.TradeServiceBlockingV2Stub stub) {
         return new TradeGrpcClient(stub);
+    }
+
+    /**
+     * 学习助手（AIGC）服务客户端
+     *
+     * @param stub 服务调用桩，包含目标地址和调用设置
+     * @return AIGC gRPC客户端
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnBean(AigcServiceGrpc.AigcServiceBlockingV2Stub.class)
+    public AigcGrpcClient aigcGrpcClient(AigcServiceGrpc.AigcServiceBlockingV2Stub stub) {
+        return new AigcGrpcClient(stub);
     }
 }

@@ -73,6 +73,20 @@ public interface IUserService extends IService<User> {
      */
     void updateCurrentUserPhone(String cellPhone);
 
+    /**
+     * 绑定或修改<b>当前登录用户</b>的邮箱（身份从 {@code UserContext} 取，不接收外部传入 id）。
+     *
+     * @param email 新邮箱地址（格式已校验，内部按 AES-256-GCM 透明加密落库）
+     */
+    void updateCurrentUserEmail(String email);
+
+    /**
+     * 解绑<b>当前登录用户</b>的邮箱（幂等：当前未绑定邮箱时直接返回不报错）。
+     *
+     * @param password 可选的当前密码；非空时校验密码正确性作为二次确认
+     */
+    void unbindCurrentUserEmail(String password);
+
     // ==================== 当前登录用户 ====================
 
     /**

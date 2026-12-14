@@ -9,6 +9,7 @@ import com.tjxt.tjcourse.Mapper.CourseQueryMapper;
 import com.tjxt.tjcourse.Model.Dto.CoursePageQuery;
 import com.tjxt.tjcourse.Model.Query.CoursePageRow;
 import com.tjxt.tjcourse.Model.Vo.CoursePageVO;
+import com.tjxt.tjcourse.Model.Vo.CourseStatsVO;
 import com.tjxt.tjcourse.Model.Vo.NameExistVO;
 import com.tjxt.tjcourse.Service.CourseDraftQueryService;
 import com.tjxt.tjcourse.Service.CourseQueryService;
@@ -188,6 +189,25 @@ public class CourseQueryServiceImpl implements CourseQueryService {
             log.warn("调用 trade-service 统计报名人数失败，降级为 0：{}", e.toString());
             return new HashMap<>();
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CourseStatsVO queryStats() {
+        CourseStatsVO vo = queryMapper.selectCourseStats();
+        if (vo == null) {
+            vo = new CourseStatsVO();
+        }
+        long pending = vo.getPendingCount() == null ? 0L : vo.getPendingCount();
+        long onShelf = vo.getOnShelfCount() == null ? 0L : vo.getOnShelfCount();
+        long offShelf = vo.getOffShelfCount() == null ? 0L : vo.getOffShelfCount();
+        long finished = vo.getFinishedCount() == null ? 0L : vo.getFinishedCount();
+        vo.setPendingCount(pending);
+        vo.setOnShelfCount(onShelf);
+        vo.setOffShelfCount(offShelf);
+        vo.setFinishedCount(finished);
+        vo.setTotal(pending + onShelf + offShelf + finished);
+        return vo;
     }
 
     private String joinIds(List<Long> ids) {

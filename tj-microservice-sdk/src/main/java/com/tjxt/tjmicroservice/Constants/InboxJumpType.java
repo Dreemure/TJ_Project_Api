@@ -21,6 +21,11 @@ public final class InboxJumpType {
      */
     public static final String LEARNING = "LEARNING";
 
+    /**
+     * 考试批阅详情：跳到「我的考试」记录详情页（bizId = 考试记录 id，bizExt = 可选课程 id）。
+     */
+    public static final String EXAM = "EXAM";
+
     /** 工具类，禁止实例化 */
     private InboxJumpType() {
     }

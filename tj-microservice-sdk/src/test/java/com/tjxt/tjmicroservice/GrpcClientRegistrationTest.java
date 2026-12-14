@@ -2,8 +2,10 @@ package com.tjxt.tjmicroservice;
 
 import com.tjxt.tjmicroservice.AutoConfiguration.GrpcClientAutoConfiguration;
 import com.tjxt.tjmicroservice.AutoConfiguration.GrpcClientRegistrationAutoConfiguration;
+import com.tjxt.tjmicroservice.Client.AigcGrpcClient;
 import com.tjxt.tjmicroservice.Client.CourseGrpcClient;
 import com.tjxt.tjmicroservice.Client.UserGrpcClient;
+import com.tjxt.tjmicroservice.proto.AigcServiceGrpc;
 import com.tjxt.tjmicroservice.proto.CourseServiceGrpc;
 import com.tjxt.tjmicroservice.proto.UserServiceGrpc;
 import io.grpc.ManagedChannel;
@@ -29,7 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 @SpringBootTest(classes = GrpcClientRegistrationTest.App.class, properties = {
         "spring.autoconfigure.exclude=org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration",
         "spring.grpc.client.channel.user-service.target=static://127.0.0.1:11012",
-        "spring.grpc.client.channel.course-service.target=static://127.0.0.1:11013"
+        "spring.grpc.client.channel.course-service.target=static://127.0.0.1:11013",
+        "spring.grpc.client.channel.aigc-service.target=static://127.0.0.1:11024"
 })
 class GrpcClientRegistrationTest {
 
@@ -44,15 +47,20 @@ class GrpcClientRegistrationTest {
     @Autowired
     private CourseServiceGrpc.CourseServiceBlockingV2Stub courseStub;
     @Autowired
+    private AigcServiceGrpc.AigcServiceBlockingV2Stub aigcStub;
+    @Autowired
     private UserGrpcClient userGrpcClient;
     @Autowired
     private CourseGrpcClient courseGrpcClient;
+    @Autowired
+    private AigcGrpcClient aigcGrpcClient;
 
     @Test
     @DisplayName("每个下游服务使用自己通道配置的地址（不是默认 localhost:9090）")
     void eachClientUsesItsOwnChannelTarget() {
         assertEquals("127.0.0.1:11012", authority(userStub));
         assertEquals("127.0.0.1:11013", authority(courseStub));
+        assertEquals("127.0.0.1:11024", authority(aigcStub));
     }
 
     @Test
@@ -60,6 +68,7 @@ class GrpcClientRegistrationTest {
     void grpcClientWrappersAreRegistered() {
         assertNotNull(userGrpcClient);
         assertNotNull(courseGrpcClient);
+        assertNotNull(aigcGrpcClient);
     }
 
     private String authority(Object stub) {

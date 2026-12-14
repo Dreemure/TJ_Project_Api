@@ -54,7 +54,7 @@ public class RefundApplyController {
      */
     @Operation(summary = "审批退款申请")
     @PutMapping("/approval")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('refund:manage')")
     public void approveRefundApply(@Valid @RequestBody ApproveFormDTO approveDTO) {
         refundApplyService.approveRefundApply(approveDTO);
     }
@@ -78,7 +78,7 @@ public class RefundApplyController {
      */
     @Operation(summary = "分页查询退款申请")
     @GetMapping("/page")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('refund:manage')")
     public PageDTO<RefundApplyPageVO> queryRefundApplyByPage(RefundApplyPageQuery pageQuery) {
         return refundApplyService.queryRefundApplyByPage(pageQuery);
     }
@@ -91,7 +91,7 @@ public class RefundApplyController {
      */
     @Operation(summary = "根据id查询退款详情")
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('refund:manage')")
     public RefundApplyVO queryRefundDetailById(
             @Parameter(description = "退款id") @PathVariable("id") Long id) {
         return refundApplyService.queryRefundDetailById(id);
@@ -117,7 +117,7 @@ public class RefundApplyController {
      */
     @Operation(summary = "查询下一个待审批的退款申请")
     @GetMapping("/next")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('refund:manage')")
     public RefundApplyVO nextRefundApplyToApprove() {
         return refundApplyService.nextRefundApplyToApprove();
     }

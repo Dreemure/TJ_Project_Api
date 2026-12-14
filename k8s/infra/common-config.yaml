@@ -35,6 +35,7 @@ data:
   TJ_GRPC_SEARCH_TARGET: static://search-service:11021
   TJ_GRPC_REMARK_TARGET: static://remark-service:11022
   TJ_GRPC_PROMOTION_TARGET: static://promotion-service:11023
+  TJ_GRPC_AIGC_TARGET: static://aigc-service:11024
 
   JAVA_TOOL_OPTIONS: >-
     -XX:MaxRAMPercentage=60.0

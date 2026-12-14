@@ -33,6 +33,7 @@ import com.tjxt.tjtrade.Model.Query.OrderDetailPageQuery;
 import com.tjxt.tjtrade.Model.Dto.EnrollmentCountDTO;
 import com.tjxt.tjtrade.Model.Vo.OrderDetailAdminVO;
 import com.tjxt.tjtrade.Model.Vo.OrderDetailPageVO;
+import com.tjxt.tjtrade.Model.Vo.OrderDetailStatsVO;
 import com.tjxt.tjtrade.Model.Vo.OrderProgressNodeVO;
 import com.tjxt.tjtrade.Service.IOrderDetailService;
 import lombok.RequiredArgsConstructor;
@@ -105,6 +106,26 @@ public class OrderDetailServiceImpl extends ServiceImpl<OrderDetailMapper, Order
     @Override
     public List<OrderDetail> queryByOrderId(Long orderId) {
         return lambdaQuery().eq(OrderDetail::getOrderId, orderId).list();
+    }
+
+    @Override
+    public OrderDetailStatsVO queryOrderStats() {
+        OrderDetailStatsVO vo = baseMapper.selectOrderStats();
+        if (vo == null) {
+            vo = new OrderDetailStatsVO();
+        }
+        long count = vo.getTotalCount() == null ? 0L : vo.getTotalCount();
+        long unpaid = vo.getUnpaidAmount() == null ? 0L : vo.getUnpaidAmount();
+        long closed = vo.getClosedAmount() == null ? 0L : vo.getClosedAmount();
+        long refunded = vo.getRefundedAmount() == null ? 0L : vo.getRefundedAmount();
+        long paid = vo.getPaidAmount() == null ? 0L : vo.getPaidAmount();
+        vo.setTotalCount(count);
+        vo.setUnpaidAmount(unpaid);
+        vo.setClosedAmount(closed);
+        vo.setRefundedAmount(refunded);
+        vo.setPaidAmount(paid);
+        vo.setTotalAmount(unpaid + closed + refunded + paid);
+        return vo;
     }
 
     @Override

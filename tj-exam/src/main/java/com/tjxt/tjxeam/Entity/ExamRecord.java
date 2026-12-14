@@ -91,12 +91,30 @@ public class ExamRecord implements Serializable {
     private Integer totalScore;
 
     /**
-     * 是否通过：0否，1是（交卷时回填）
+     * 是否通过：0否，1是；null=含主观题待人工批阅，结果未定
      * <p>用包装类型 Boolean 而不是 tinyint：tinyint 与 Boolean 之间由 MyBatis 的
      * BooleanTypeHandler 用 getBoolean/setBoolean 转换，不受 JDBC 驱动 tinyInt1isBit 的影响。</p>
      */
     @TableField
     private Boolean passed;
+
+    /**
+     * 批阅状态：0作答中，1已出分（无需人工批阅），2待批阅，3已批阅
+     */
+    @TableField
+    private Integer status;
+
+    /**
+     * 批阅人id（只有经过人工批阅的记录才有）
+     */
+    @TableField
+    private Long reviewerId;
+
+    /**
+     * 批阅完成时间
+     */
+    @TableField
+    private LocalDateTime reviewTime;
 
     /**
      * 作答时长（秒）：记录创建（首次进入练习）到交卷

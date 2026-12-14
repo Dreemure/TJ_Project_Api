@@ -281,15 +281,49 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
         Map<Long, String> userMap = CollUtils.isEmpty(userInfos) ?
                 new HashMap<>() :
                 userInfos.stream().collect(Collectors.toMap(UserDTO::getId, UserDTO::getName));
+        // 6.4.批量统计每条笔记的被采集（引用）次数与点赞数
+        Set<Long> noteIds = records.stream().map(Note::getId).collect(Collectors.toSet());
+        Map<Long, Integer> usedTimesMap = countGatheredTimes(noteIds);
+        Map<Long, Integer> likedTimesMap = remarkClient.getLikedTimes(noteIds, LikeBizType.NOTE);
         for (Note r : records) {
             NoteAdminVO v = BeanUtils.toBean(r, NoteAdminVO.class);
             v.setAuthorName(userMap.get(r.getUserId()));
             v.setCourseName(courseMap.get(r.getCourseId()));
             v.setChapterName(csNameMap.get(r.getChapterId()));
             v.setSectionName(csNameMap.get(r.getSectionId()));
+            v.setUsedTimes(usedTimesMap.getOrDefault(r.getId(), 0));
+            v.setLikedTimes(likedTimesMap != null ? likedTimesMap.getOrDefault(r.getId(), 0) : 0);
             list.add(v);
         }
         return new PageDTO<>(page.getTotal(), page.getPages(), list);
+    }
+
+    /**
+     * 批量统计笔记被采集次数（按 gathered_note_id 分组聚合）。
+     */
+    private Map<Long, Integer> countGatheredTimes(Set<Long> noteIds) {
+        if (CollUtils.isEmpty(noteIds)) {
+            return Collections.emptyMap();
+        }
+        QueryWrapper<Note> gatherWrapper = new QueryWrapper<>();
+        gatherWrapper.select("gathered_note_id AS noteId", "COUNT(*) AS cnt")
+                .in("gathered_note_id", noteIds)
+                .groupBy("gathered_note_id");
+        List<Map<String, Object>> rows = baseMapper.selectMaps(gatherWrapper);
+        if (CollUtils.isEmpty(rows)) {
+            return Collections.emptyMap();
+        }
+        Map<Long, Integer> result = new HashMap<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            if (row == null) continue;
+            Object idVal = row.get("noteId");
+            if (idVal == null) idVal = row.get("noteid");
+            Object cntVal = row.get("cnt");
+            if (idVal instanceof Number idNum && cntVal instanceof Number cntNum) {
+                result.put(idNum.longValue(), cntNum.intValue());
+            }
+        }
+        return result;
     }
 
     @Override
@@ -327,7 +361,9 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
         }
         // 5.查询用户信息
         // 5.1.查询采集过当前笔记的用户
-        Set<Long> uIds = baseMapper.queryNoteGathers(id);
+        Set<Long> gatherUserIds = baseMapper.queryNoteGathers(id);
+        Set<Long> uIds = gatherUserIds == null ? new HashSet<>() : new HashSet<>(gatherUserIds);
+        vo.setUsedTimes(uIds.size());
         // 5.2.当前笔记作者
         Long authorId = note.getAuthorId();
         uIds.add(authorId);
@@ -373,9 +409,8 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
     /**
      * 把分页查出的笔记实体补齐为 VO（作者信息 + 点赞状态 + 点赞数）。
      *
-     * <p><b>只有本方法（即 {@code GET /v2/notes/page}）会去查点赞信息</b>，
-     * 管理端分页（{@code queryNotePageForAdmin}）与管理端详情刻意不查：
-     * 那是后台审核场景，不需要"当前审核员有没有点过赞"，多一次跨服务调用没有意义。</p>
+     * <p>用户端分页除了点赞总数还会查"当前登录用户是否点赞"（{@code isBizLiked}）；
+     * 管理端分页只需展示聚合指标，因此只查 {@code getLikedTimes}、不查个人点赞态。</p>
      */
     private PageDTO<NoteVO> parseNotePages(Page<Note> page) {
         // 1.非空判断

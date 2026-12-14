@@ -72,7 +72,7 @@ public class CategoryController {
      *
      * @param categoryAddDTO 调用方传入的分类add数据
      */
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasAuthority('course:manage') and hasRole('STAFF')")
     @PostMapping("add")
     @Operation(summary = "新增课程分类")
     public void add(@Valid @RequestBody CategoryAddDTO categoryAddDTO) {
@@ -84,7 +84,7 @@ public class CategoryController {
      *
      * @param id 分类id
      */
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasAuthority('course:manage') and hasRole('STAFF')")
     @DeleteMapping("{id}")
     @Operation(summary = "删除分类信息")
     public void delete(
@@ -104,7 +104,7 @@ public class CategoryController {
      *
      * @param categoryDisableOrEnableDTO 调用方传入的分类disableor启用数据
      */
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasAuthority('course:manage') and hasRole('STAFF')")
     @PutMapping("disableOrEnable")
     @Operation(summary = "课程分类停用或启用")
     public void disableOrEnable(
@@ -117,7 +117,7 @@ public class CategoryController {
      *
      * @param categoryUpdateDTO 调用方传入的分类update数据
      */
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasAuthority('course:manage') and hasRole('STAFF')")
     @PutMapping("update")
     @Operation(summary = "更新课程分类")
     public void updateCategory(

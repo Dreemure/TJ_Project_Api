@@ -99,6 +99,18 @@ public class ExchangeCodeServiceImpl extends ServiceImpl<ExchangeCodeMapper, Exc
         return PageDTO.of(page, c -> new ExchangeCodeVO(c.getId(), c.getCode()));
     }
 
+    private static final int MAX_EXPORT_ROWS = 100_000;
+
+    @Override
+    public List<ExchangeCode> listCodesForExport(Long couponId, Integer status) {
+        return lambdaQuery()
+                .eq(ExchangeCode::getExchangeTargetId, couponId)
+                .eq(status != null, ExchangeCode::getStatus, status)
+                .orderByAsc(ExchangeCode::getId)
+                .last("LIMIT " + MAX_EXPORT_ROWS)
+                .list();
+    }
+
     @Override
     public Long exchangeTargetId(long serialNum) {
         // 1.查询score值比当前序列号大的第一个优惠券

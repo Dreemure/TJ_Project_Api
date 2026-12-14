@@ -25,9 +25,18 @@ public class ExamResultVO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    @Schema(description = "本次得分（主观题不自动给分，见实现类注释）")
+    @Schema(description = "本次得分（含主观题时为客观题已得分，待批阅完成后重算）")
     private Integer score;
 
-    @Schema(description = "是否通过：得分率 >= 60% 且总分大于 0")
+    @Schema(description = "试卷总分")
+    private Integer totalScore;
+
+    @Schema(description = "是否通过：得分率 >= 60% 且总分大于 0；含主观题待批阅时为 null")
     private Boolean passed;
+
+    @Schema(description = "批阅状态：1已出分，2待批阅，3已批阅")
+    private Integer status;
+
+    @Schema(description = "待人工批阅的主观题数量（无主观题或已批阅时为 0）")
+    private Integer pendingSubjectiveCount;
 }

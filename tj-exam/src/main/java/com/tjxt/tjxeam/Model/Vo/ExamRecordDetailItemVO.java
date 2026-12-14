@@ -29,6 +29,9 @@ public class ExamRecordDetailItemVO implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
+    @Schema(description = "作答明细id（人工批阅提交时用作定位主键）")
+    private Long id;
+
     @Schema(description = "题目id")
     private Long questionId;
 
@@ -53,6 +56,12 @@ public class ExamRecordDetailItemVO implements Serializable {
     @Schema(description = "本题得分")
     private Integer score;
 
-    @Schema(description = "是否正确；主观题无标准答案，恒为 false")
+    @Schema(description = "本题满分快照")
+    private Integer maxScore;
+
+    @Schema(description = "是否正确；主观题待人工批阅时为 null，已批阅时以得分率 >= 60% 判定")
     private Boolean isCorrect;
+
+    @Schema(description = "老师批阅评语（仅主观题）")
+    private String reviewComment;
 }

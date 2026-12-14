@@ -60,8 +60,9 @@ import java.util.stream.Collectors;
 
 /**
  * 考试与练习记录的组卷、提交和判分。
- * <p>客观题全对得分，多选忽略顺序；判断题兼容 1/true，主观题自动计 0 分待人工批阅。
- * <p>总分包含主观题，零总分不通过；通过率按常量中的百分比计算。
+ * <p>客观题全对得分，多选忽略顺序；判断题兼容 1/true；主观题不自动给分，交卷后进入「待批阅」状态（{@code passed = null}），
+ * 由老师人工批阅后重算最终总分与是否通过。</p>
+ * <p>总分包含主观题，零总分不通过；通过率按常量中的百分比计算。</p>
  */
 @Slf4j
 @Service
@@ -161,6 +162,7 @@ public class ExamRecordServiceImpl extends ServiceImpl<ExamRecordMapper, ExamRec
         List<ExamRecordDetail> details = new ArrayList<>(questionIds.size());
         int score = 0;
         int totalScore = 0;
+        int subjectiveCount = 0;
         for (Long questionId : questionIds) {
             Question question = questionMap.get(questionId);
             QuestionDetail detail = detailMap.get(questionId);
@@ -172,8 +174,20 @@ public class ExamRecordServiceImpl extends ServiceImpl<ExamRecordMapper, ExamRec
             String userAnswer = answerMap.getOrDefault(questionId, "");
             // 题型取题库里的 question.type，不用前端回传的 questionType：
             // 判分依据一旦能被请求体影响，等于把判分权交给了客户端
-            boolean correct = isCorrect(QuestionType.of(question.getType()), userAnswer, detail.getAnswer());
-            int gotScore = correct ? questionScore : 0;
+            QuestionType questionType = QuestionType.of(question.getType());
+            boolean isSubjective = questionType == QuestionType.SUBJECTIVE;
+            Boolean isCorrect;
+            int gotScore;
+            if (isSubjective) {
+                // 主观题不自动判分，也不提前判错：isCorrect 置 null 表示待老师人工批阅，得分暂记 0
+                subjectiveCount++;
+                isCorrect = null;
+                gotScore = 0;
+            } else {
+                boolean correct = isCorrect(questionType, userAnswer, detail.getAnswer());
+                isCorrect = correct;
+                gotScore = correct ? questionScore : 0;
+            }
             score += gotScore;
             totalScore += questionScore;
             details.add(new ExamRecordDetail()
@@ -181,18 +195,25 @@ public class ExamRecordServiceImpl extends ServiceImpl<ExamRecordMapper, ExamRec
                     .setQuestionId(questionId)
                     .setQuestionName(question.getName())
                     .setQuestionType(question.getType())
-                    // 题干/选项/正确答案/解析全部存快照：题库事后被改被删，历史成绩单也不会跟着变
+                    // 题干/选项/正确答案/解析/满分全部存快照：题库事后被改被删，历史成绩单也不会跟着变
                     .setOptions(detail.getOptions())
                     .setAnswer(userAnswer)
                     .setCorrectAnswer(detail.getAnswer())
                     .setAnalysis(detail.getAnalysis())
                     .setScore(gotScore)
-                    .setIsCorrect(correct)
+                    .setMaxScore(questionScore)
+                    .setIsCorrect(isCorrect)
                     .setCreateTime(commitTime));
         }
 
         // 4.先抢占交卷资格。只有一方能更新未交卷记录，失败方不能删除或覆盖明细。
-        boolean passed = isPassed(score, totalScore);
+        //   含主观题时进入「待批阅」且 passed 置 null（未定），避免主观题占比高时学员被直接误判不及格；
+        //   纯客观题直接「已出分」并当场计算是否通过。
+        boolean hasSubjective = subjectiveCount > 0;
+        int recordStatus = hasSubjective
+                ? ExamConstants.RECORD_STATUS_PENDING_REVIEW
+                : ExamConstants.RECORD_STATUS_GRADED;
+        Boolean passed = hasSubjective ? null : isPassed(score, totalScore);
         boolean committed = lambdaUpdate()
                 .eq(ExamRecord::getId, record.getId())
                 .eq(ExamRecord::getUserId, userId)
@@ -200,6 +221,7 @@ public class ExamRecordServiceImpl extends ServiceImpl<ExamRecordMapper, ExamRec
                 .set(ExamRecord::getScore, score)
                 .set(ExamRecord::getTotalScore, totalScore)
                 .set(ExamRecord::getPassed, passed)
+                .set(ExamRecord::getStatus, recordStatus)
                 .set(ExamRecord::getDuration, calcDuration(record.getCreateTime(), commitTime))
                 .set(ExamRecord::getCommitTime, commitTime)
                 .set(ExamRecord::getUpdateTime, commitTime)
@@ -214,7 +236,12 @@ public class ExamRecordServiceImpl extends ServiceImpl<ExamRecordMapper, ExamRec
         if (CollUtils.isNotEmpty(details) && !recordDetailService.saveBatch(details)) {
             throw new DbException("保存考试作答明细失败");
         }
-        return new ExamResultVO().setScore(score).setPassed(passed);
+        return new ExamResultVO()
+                .setScore(score)
+                .setTotalScore(totalScore)
+                .setPassed(passed)
+                .setStatus(recordStatus)
+                .setPendingSubjectiveCount(subjectiveCount);
     }
 
     @Override
@@ -312,7 +339,8 @@ public class ExamRecordServiceImpl extends ServiceImpl<ExamRecordMapper, ExamRec
                 .setExamType(examType)
                 .setScore(0)
                 .setTotalScore(0)
-                .setPassed(false)
+                .setPassed(null)
+                .setStatus(ExamConstants.RECORD_STATUS_IN_PROGRESS)
                 .setDuration(0)
                 .setCreateTime(now)
                 .setUpdateTime(now);

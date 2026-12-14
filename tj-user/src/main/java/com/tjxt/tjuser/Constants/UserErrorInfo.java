@@ -38,5 +38,7 @@ public interface UserErrorInfo {
         String PHONE_ALREADY_BOUND = "该手机号已被其他账号绑定";
         /** 换绑手机号时填的还是当前号码 */
         String PHONE_SAME_AS_CURRENT = "新手机号与当前绑定的一致";
+        /** 绑定/修改邮箱时填的还是当前邮箱 */
+        String EMAIL_SAME_AS_CURRENT = "新邮箱与当前绑定的一致";
     }
 }

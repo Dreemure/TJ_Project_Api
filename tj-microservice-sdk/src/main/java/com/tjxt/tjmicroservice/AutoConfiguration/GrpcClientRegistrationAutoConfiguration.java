@@ -1,5 +1,6 @@
 package com.tjxt.tjmicroservice.AutoConfiguration;
 
+import com.tjxt.tjmicroservice.proto.AigcServiceGrpc;
 import com.tjxt.tjmicroservice.proto.AuthServiceGrpc;
 import com.tjxt.tjmicroservice.proto.CourseServiceGrpc;
 import com.tjxt.tjmicroservice.proto.ExamServiceGrpc;
@@ -71,5 +72,11 @@ public class GrpcClientRegistrationAutoConfiguration {
     @Configuration
     @ImportGrpcClients(target = "trade-service", types = TradeServiceGrpc.TradeServiceBlockingV2Stub.class)
     static class TradeClientConfig {
+    }
+
+    /** 学习助手（AIGC）服务 */
+    @Configuration
+    @ImportGrpcClients(target = "aigc-service", types = AigcServiceGrpc.AigcServiceBlockingV2Stub.class)
+    static class AigcClientConfig {
     }
 }

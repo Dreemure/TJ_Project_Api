@@ -240,7 +240,11 @@ INSERT INTO `privilege` (`id`, `menu_id`, `intro`, `method`, `uri`, `code`, `int
 	(1900000000000000010, 0, '权限码：数据维护', '', '', 'data:manage', 1, '2026-12-13 00:00:00', '2026-12-13 00:00:00', 1, 1, 0, 0),
 	(1900000000000000011, 0, '权限码：消息维护', '', '', 'message:manage', 1, '2026-12-13 00:00:00', '2026-12-13 00:00:00', 1, 1, 0, 0),
 	(1900000000000000012, 0, '权限码：营销维护', '', '', 'promotion:manage', 1, '2026-12-13 00:00:00', '2026-12-13 00:00:00', 1, 1, 0, 0),
-	(1900000000000000013, 0, '权限码：用户查看', '', '', 'user:view', 1, '2026-12-13 00:00:00', '2026-12-13 00:00:00', 1, 1, 0, 0);
+	(1900000000000000013, 0, '权限码：用户查看', '', '', 'user:view', 1, '2026-12-13 00:00:00', '2026-12-13 00:00:00', 1, 1, 0, 0),
+	(1900000000000000014, 0, '权限码：主观题批阅', '', '', 'exam:review', 1, '2026-12-14 00:00:00', '2026-12-14 00:00:00', 1, 1, 0, 0),
+	(1900000000000000015, 0, '权限码：课程维护', '', '', 'course:manage', 1, '2026-12-14 00:00:00', '2026-12-14 00:00:00', 1, 1, 0, 0),
+	(1900000000000000016, 0, '权限码：订单查看', '', '', 'order:view', 1, '2026-12-14 00:00:00', '2026-12-14 00:00:00', 1, 1, 0, 0),
+	(1900000000000000017, 0, '权限码：退款审批', '', '', 'refund:manage', 1, '2026-12-14 00:00:00', '2026-12-14 00:00:00', 1, 1, 0, 0);
 
 -- 表：role
 -- 结构：tj_auth.role
@@ -302,7 +306,7 @@ CREATE TABLE IF NOT EXISTS `role_privilege` (
   `role_id` bigint NOT NULL COMMENT '角色id',
   `privilege_id` bigint NOT NULL COMMENT '权限id',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE=InnoDB AUTO_INCREMENT=79 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='路径权限、角色关联表';
+) ENGINE=InnoDB AUTO_INCREMENT=102 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='路径权限、角色关联表';
 
 -- 初始化数据：tj_auth.role_privilege
 -- 只保留真实存在的 privilege 行：原先 24/27/30/35 指向的 privilege 已不在种子中，属历史残留
@@ -359,7 +363,34 @@ INSERT INTO `role_privilege` (`id`, `role_id`, `privilege_id`) VALUES
 	(76, 6, 1900000000000000013),
 	(77, 7, 1900000000000000013),
 	(78, 3, 1900000000000000008),
-	(79, 1, 1900000000000000007);
+	(79, 1, 1900000000000000007),
+	-- 主观题批阅 exam:review：超级管理员(1)、教师(3)、课程管理员(6)
+	(80, 1, 1900000000000000014),
+	(81, 3, 1900000000000000014),
+	(82, 6, 1900000000000000014),
+	-- 课程查看 course:view（除已有 role 1 外，补给教师(3)及员工类角色 4/5/6/7）
+	(83, 3, 1646407434288848898),
+	(84, 4, 1646407434288848898),
+	(85, 5, 1646407434288848898),
+	(86, 6, 1646407434288848898),
+	(87, 7, 1646407434288848898),
+	-- 课程维护 course:manage：员工类角色 1/4/5/6/7 + 教师(3)（教师归属由 CourseAccessGuard 二次校验，分类写接口另加 STAFF 角色限制）
+	(88, 1, 1900000000000000015),
+	(89, 3, 1900000000000000015),
+	(90, 4, 1900000000000000015),
+	(91, 5, 1900000000000000015),
+	(92, 6, 1900000000000000015),
+	(93, 7, 1900000000000000015),
+	-- 订单查看 order:view：超级管理员(1)、系统管理员(4)、财务专员(5)、客服专员(7)
+	(94, 1, 1900000000000000016),
+	(95, 4, 1900000000000000016),
+	(96, 5, 1900000000000000016),
+	(97, 7, 1900000000000000016),
+	-- 退款审批 refund:manage：超级管理员(1)、系统管理员(4)、财务专员(5)、客服专员(7)
+	(98, 1, 1900000000000000017),
+	(99, 4, 1900000000000000017),
+	(100, 5, 1900000000000000017),
+	(101, 7, 1900000000000000017);
 
 -- 表：security_audit_log
 -- 结构：tj_auth.security_audit_log
@@ -1877,7 +1908,7 @@ DROP TABLE IF EXISTS `question_detail`;
 CREATE TABLE IF NOT EXISTS `question_detail` (
   `id` bigint NOT NULL COMMENT '题目id',
   `options` json DEFAULT NULL COMMENT '选择题选项，json数组格式',
-  `answer` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '选择题正确答案1到10，如果有多个答案，中间使用逗号隔开，如果是判断题，1：代表正确，其他代表错误',
+  `answer` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '选择题正确答案1到10，如果有多个答案，中间使用逗号隔开，如果是判断题，1：代表正确，其他代表错误；主观题为参考答案',
   `analysis` varchar(1024) NOT NULL COMMENT '答案解析',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试题目映射表';
@@ -1907,7 +1938,10 @@ CREATE TABLE IF NOT EXISTS `exam_record` (
   `exam_type` tinyint NOT NULL DEFAULT '1' COMMENT '类型：1练习，2考试',
   `score` int NOT NULL DEFAULT '0' COMMENT '得分',
   `total_score` int NOT NULL DEFAULT '0' COMMENT '总分',
-  `passed` tinyint NOT NULL DEFAULT '0' COMMENT '是否通过：0否，1是',
+  `passed` tinyint DEFAULT '0' COMMENT '是否通过：0否，1是；NULL=含主观题待人工批阅，结果未定',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '批阅状态：0作答中，1已出分（无需人工批阅），2待批阅，3已批阅',
+  `reviewer_id` bigint DEFAULT NULL COMMENT '批阅人id（只有经过人工批阅的记录才有）',
+  `review_time` datetime DEFAULT NULL COMMENT '批阅完成时间',
   `duration` int NOT NULL DEFAULT '0' COMMENT '作答时长（秒）',
   `commit_time` datetime DEFAULT NULL COMMENT '交卷时间',
   `active_flag` bigint GENERATED ALWAYS AS (IF(`commit_time` IS NULL, 0, NULL)) STORED COMMENT '未交卷恒为0、已交卷为NULL：用于唯一约束「每人每小节每类型最多一条未交卷」（NULL 在唯一索引里互不相等，故已交卷的任意多条都不冲突）',
@@ -1916,7 +1950,8 @@ CREATE TABLE IF NOT EXISTS `exam_record` (
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE KEY `uk_active_record` (`user_id`,`section_id`,`exam_type`,`active_flag`) USING BTREE,
   KEY `idx_user_commit` (`user_id`,`commit_time`) USING BTREE,
-  KEY `idx_section` (`section_id`) USING BTREE
+  KEY `idx_section` (`section_id`) USING BTREE,
+  KEY `idx_status_commit` (`status`,`commit_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试/练习记录表';
 
 -- 表：exam_record_detail
@@ -1930,11 +1965,13 @@ CREATE TABLE IF NOT EXISTS `exam_record_detail` (
   `question_name` varchar(512) DEFAULT NULL COMMENT '题干（冗余，详情页直接展示）',
   `question_type` tinyint DEFAULT NULL COMMENT '题目类型，1单选 2多选 3不定向 4判断 5主观',
   `options` json DEFAULT NULL COMMENT '选项快照，json数组',
-  `answer` varchar(512) DEFAULT NULL COMMENT '用户答案，多选逗号分隔',
+  `answer` varchar(2000) DEFAULT NULL COMMENT '用户答案，多选逗号分隔；主观题为作答原文',
   `correct_answer` varchar(512) DEFAULT NULL COMMENT '正确答案，多选逗号分隔',
   `analysis` varchar(1024) DEFAULT NULL COMMENT '答案解析快照',
   `score` int NOT NULL DEFAULT '0' COMMENT '本题得分',
-  `is_correct` tinyint NOT NULL DEFAULT '0' COMMENT '是否正确：0否，1是',
+  `max_score` int NOT NULL DEFAULT '0' COMMENT '本题满分快照（人工批阅时校验给分上限）',
+  `is_correct` tinyint DEFAULT '0' COMMENT '是否正确：0否，1是；NULL=主观题待人工批阅',
+  `review_comment` varchar(500) DEFAULT NULL COMMENT '批阅评语（仅主观题）',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`id`) USING BTREE,
   KEY `idx_record` (`record_id`) USING BTREE

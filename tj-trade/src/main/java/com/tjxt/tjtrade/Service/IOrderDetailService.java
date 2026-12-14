@@ -9,6 +9,7 @@ import com.tjxt.tjtrade.Entity.RefundApply;
 import com.tjxt.tjtrade.Model.Query.OrderDetailPageQuery;
 import com.tjxt.tjtrade.Model.Vo.OrderDetailAdminVO;
 import com.tjxt.tjtrade.Model.Vo.OrderDetailPageVO;
+import com.tjxt.tjtrade.Model.Vo.OrderDetailStatsVO;
 import com.tjxt.tjtrade.Model.Vo.OrderProgressNodeVO;
 
 import java.time.LocalDateTime;
@@ -58,6 +59,13 @@ public interface IOrderDetailService extends IService<OrderDetail> {
      * @return 订单明细分页结果
      */
     PageDTO<OrderDetailPageVO> queryDetailForPage(OrderDetailPageQuery pageQuery);
+
+    /**
+     * 管理端查询订单明细汇总统计（各状态金额，单位：分）。
+     *
+     * @return 订单汇总统计
+     */
+    OrderDetailStatsVO queryOrderStats();
 
     /**
      * 管理端：按明细id查询订单进度详情

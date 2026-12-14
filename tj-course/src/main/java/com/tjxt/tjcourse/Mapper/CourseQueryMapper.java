@@ -3,6 +3,7 @@ package com.tjxt.tjcourse.Mapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.tjxt.tjcourse.Model.Dto.CoursePageQuery;
 import com.tjxt.tjcourse.Model.Query.CoursePageRow;
+import com.tjxt.tjcourse.Model.Vo.CourseStatsVO;
 import org.apache.ibatis.annotations.Param;
 
 /**
@@ -40,4 +41,11 @@ public interface CourseQueryMapper {
      */
     Page<CoursePageRow> selectDraftPage(Page<CoursePageRow> page,
                                         @Param("query") CoursePageQuery query);
+
+    /**
+     * 按课程四态聚合统计各状态数量（待上架/已下架读草稿表，已上架/已完结读正式表）。
+     *
+     * @return 课程各状态数量统计
+     */
+    CourseStatsVO selectCourseStats();
 }

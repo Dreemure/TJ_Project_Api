@@ -17,4 +17,20 @@ public interface ExamErrorInfo {
 
     String USER_NOT_LOGIN = "登录状态已失效，请重新登录";
 
+    String EXAM_RECORD_UNCOMMITTED = "该考试尚未交卷，无法批阅";
+
+    String EXAM_RECORD_NOT_PENDING_REVIEW = "该考试记录不是待批阅状态，可能已被批阅";
+
+    String NO_SUBJECTIVE_QUESTIONS = "该试卷不包含主观题，无需人工批阅";
+
+    String REVIEW_DETAILS_REQUIRED = "请提供所有主观题的批阅结果";
+
+    String REVIEW_DETAIL_NOT_SUBJECTIVE = "只能对本次考试中的主观题进行人工批阅";
+
+    String REVIEW_SCORE_OUT_OF_RANGE = "批阅得分必须在 0 到该题满分之间";
+
+    String REVIEW_INCOMPLETE = "存在未批阅的主观题，请全部打分后再提交";
+
+    String REVIEW_DUPLICATE_DETAIL = "同一主观题请勿重复提交打分";
+
 }

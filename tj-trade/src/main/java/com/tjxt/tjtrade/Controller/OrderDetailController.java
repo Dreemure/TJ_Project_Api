@@ -5,6 +5,7 @@ import com.tjxt.tjmicroservice.Model.Dto.Course.CoursePurchaseInfoDTO;
 import com.tjxt.tjtrade.Model.Query.OrderDetailPageQuery;
 import com.tjxt.tjtrade.Model.Vo.OrderDetailAdminVO;
 import com.tjxt.tjtrade.Model.Vo.OrderDetailPageVO;
+import com.tjxt.tjtrade.Model.Vo.OrderDetailStatsVO;
 import com.tjxt.tjtrade.Service.IOrderDetailService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -44,9 +45,21 @@ public class OrderDetailController {
      */
     @Operation(summary = "分页查询订单明细")
     @GetMapping("/page")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('order:view')")
     public PageDTO<OrderDetailPageVO> queryDetailForPage(OrderDetailPageQuery pageQuery) {
         return detailService.queryDetailForPage(pageQuery);
+    }
+
+    /**
+     * 管理端订单金额汇总统计（顶部统计卡片，单位：分）。
+     *
+     * @return 订单汇总统计
+     */
+    @Operation(summary = "订单金额汇总统计")
+    @GetMapping("/stats")
+    @PreAuthorize("hasAuthority('order:view')")
+    public OrderDetailStatsVO queryOrderStats() {
+        return detailService.queryOrderStats();
     }
 
     /**
@@ -57,7 +70,7 @@ public class OrderDetailController {
      */
     @Operation(summary = "根据订单明细id获取详细信息")
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('order:view')")
     public OrderDetailAdminVO queryOrdersDetailProgress(
             @Parameter(description = "订单明细id") @PathVariable("id") Long id) {
         return detailService.queryOrdersDetailProgress(id);

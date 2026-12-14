@@ -3,6 +3,7 @@ package com.tjxt.tjtrade.Mapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.tjxt.tjtrade.Entity.OrderDetail;
+import com.tjxt.tjtrade.Model.Vo.OrderDetailStatsVO;
 import com.tjxt.tjmicroservice.Model.Dto.IdAndNumDTO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -59,4 +60,11 @@ public interface OrderDetailMapper extends BaseMapper<OrderDetail> {
      */
     @Select("SELECT SUM(real_pay_amount) FROM order_detail WHERE course_id = #{courseId}")
     Integer countRealPayAmountByCourseId(@Param("courseId") Long courseId);
+
+    /**
+     * 汇总管理端订单明细金额与笔数（单位：分）。
+     *
+     * @return 订单金额汇总
+     */
+    OrderDetailStatsVO selectOrderStats();
 }

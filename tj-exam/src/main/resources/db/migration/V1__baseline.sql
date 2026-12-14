@@ -102,7 +102,7 @@ DROP TABLE IF EXISTS `question_detail`;
 CREATE TABLE IF NOT EXISTS `question_detail` (
   `id` bigint NOT NULL COMMENT '题目id',
   `options` json DEFAULT NULL COMMENT '选择题选项，json数组格式',
-  `answer` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '选择题正确答案1到10，如果有多个答案，中间使用逗号隔开，如果是判断题，1：代表正确，其他代表错误',
+  `answer` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '选择题正确答案1到10，如果有多个答案，中间使用逗号隔开，如果是判断题，1：代表正确，其他代表错误；主观题为参考答案',
   `analysis` varchar(1024) NOT NULL COMMENT '答案解析',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试题目映射表';
@@ -132,7 +132,10 @@ CREATE TABLE IF NOT EXISTS `exam_record` (
   `exam_type` tinyint NOT NULL DEFAULT '1' COMMENT '类型：1练习，2考试',
   `score` int NOT NULL DEFAULT '0' COMMENT '得分',
   `total_score` int NOT NULL DEFAULT '0' COMMENT '总分',
-  `passed` tinyint NOT NULL DEFAULT '0' COMMENT '是否通过：0否，1是',
+  `passed` tinyint DEFAULT '0' COMMENT '是否通过：0否，1是；NULL=含主观题待人工批阅，结果未定',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '批阅状态：0作答中，1已出分（无需人工批阅），2待批阅，3已批阅',
+  `reviewer_id` bigint DEFAULT NULL COMMENT '批阅人id（只有经过人工批阅的记录才有）',
+  `review_time` datetime DEFAULT NULL COMMENT '批阅完成时间',
   `duration` int NOT NULL DEFAULT '0' COMMENT '作答时长（秒）',
   `commit_time` datetime DEFAULT NULL COMMENT '交卷时间',
   `active_flag` bigint GENERATED ALWAYS AS (IF(`commit_time` IS NULL, 0, NULL)) STORED COMMENT '未交卷恒为0、已交卷为NULL：用于唯一约束「每人每小节每类型最多一条未交卷」（NULL 在唯一索引里互不相等，故已交卷的任意多条都不冲突）',
@@ -141,7 +144,8 @@ CREATE TABLE IF NOT EXISTS `exam_record` (
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE KEY `uk_active_record` (`user_id`,`section_id`,`exam_type`,`active_flag`) USING BTREE,
   KEY `idx_user_commit` (`user_id`,`commit_time`) USING BTREE,
-  KEY `idx_section` (`section_id`) USING BTREE
+  KEY `idx_section` (`section_id`) USING BTREE,
+  KEY `idx_status_commit` (`status`,`commit_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='考试/练习记录表';
 
 -- 表：exam_record_detail
@@ -155,11 +159,13 @@ CREATE TABLE IF NOT EXISTS `exam_record_detail` (
   `question_name` varchar(512) DEFAULT NULL COMMENT '题干（冗余，详情页直接展示）',
   `question_type` tinyint DEFAULT NULL COMMENT '题目类型，1单选 2多选 3不定向 4判断 5主观',
   `options` json DEFAULT NULL COMMENT '选项快照，json数组',
-  `answer` varchar(512) DEFAULT NULL COMMENT '用户答案，多选逗号分隔',
+  `answer` varchar(2000) DEFAULT NULL COMMENT '用户答案，多选逗号分隔；主观题为作答原文',
   `correct_answer` varchar(512) DEFAULT NULL COMMENT '正确答案，多选逗号分隔',
   `analysis` varchar(1024) DEFAULT NULL COMMENT '答案解析快照',
   `score` int NOT NULL DEFAULT '0' COMMENT '本题得分',
-  `is_correct` tinyint NOT NULL DEFAULT '0' COMMENT '是否正确：0否，1是',
+  `max_score` int NOT NULL DEFAULT '0' COMMENT '本题满分快照（人工批阅时校验给分上限）',
+  `is_correct` tinyint DEFAULT '0' COMMENT '是否正确：0否，1是；NULL=主观题待人工批阅',
+  `review_comment` varchar(500) DEFAULT NULL COMMENT '批阅评语（仅主观题）',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`id`) USING BTREE,
   KEY `idx_record` (`record_id`) USING BTREE

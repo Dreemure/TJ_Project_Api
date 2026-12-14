@@ -23,4 +23,24 @@ public interface ExamConstants {
      * 记录类型：2 考试
      */
     int EXAM_TYPE_EXAM = 2;
+
+    /**
+     * 批阅状态：0 作答中（尚未交卷）
+     */
+    int RECORD_STATUS_IN_PROGRESS = 0;
+
+    /**
+     * 批阅状态：1 已出分（纯客观题，交卷即出最终成绩）
+     */
+    int RECORD_STATUS_GRADED = 1;
+
+    /**
+     * 批阅状态：2 待批阅（含主观题，等待老师人工打分）
+     */
+    int RECORD_STATUS_PENDING_REVIEW = 2;
+
+    /**
+     * 批阅状态：3 已批阅（主观题已人工批阅并重算最终成绩）
+     */
+    int RECORD_STATUS_REVIEWED = 3;
 }

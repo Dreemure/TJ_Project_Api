@@ -51,6 +51,7 @@ import static com.tjxt.tjuser.Constants.UserConstants.STUDENT_ROLE_NAME;
 import static com.tjxt.tjuser.Constants.UserConstants.TEACHER_ROLE_ID;
 import static com.tjxt.tjuser.Constants.UserConstants.TEACHER_ROLE_NAME;
 import static com.tjxt.tjcommon.Constants.RegexConstants.PHONE_PATTERN;
+import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.EMAIL_SAME_AS_CURRENT;
 import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.ILLEGAL_LOGIN_TYPE;
 import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.INVALID_UN;
 import static com.tjxt.tjuser.Constants.UserErrorInfo.Msg.INVALID_UN_OR_PW;
@@ -488,6 +489,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
     @Override
     public void updateCurrentUserPhone(String cellPhone) {
+        // [生产流程参考见 UserController#updateCurrentUserPhone 注释]
+        // 生产换绑应分两步：先核验原手机号签发一次性 rebind ticket，再核验新手机号验证码后才执行换绑。
         // 使用微服务 SDK 的 UserContextFilter 解析身份，当前请求只能修改自己的手机号。
         Long userId = UserContext.getUser();
         if (userId == null) {
@@ -513,6 +516,62 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         }
         // 复用统一的手机号更新逻辑，同步登录名和盲索引，并撤销既有会话。
         updatePhoneById(userId, cellPhone);
+    }
+
+    @Override
+    @Transactional
+    public void updateCurrentUserEmail(String email) {
+        Long userId = UserContext.getUser();
+        if (userId == null) {
+            throw new BadRequestException("未登录");
+        }
+        String normalized = StringUtils.trimToEmpty(email);
+        if (StringUtils.isBlank(normalized)) {
+            throw new BadRequestException("邮箱不能为空");
+        }
+        UserDetail current = detailService.getById(userId);
+        if (current == null) {
+            throw new BadRequestException(USER_ID_NOT_EXISTS);
+        }
+        if (normalized.equalsIgnoreCase(StringUtils.trimToEmpty(current.getEmail()))) {
+            throw new BadRequestException(EMAIL_SAME_AS_CURRENT);
+        }
+        // email 列配置了 EncryptedStringTypeHandler，updateById 会自动按 AES-256-GCM 加密落库
+        UserDetail patch = new UserDetail();
+        patch.setId(userId);
+        patch.setEmail(normalized);
+        detailService.updateById(patch);
+        evictUserCache(userId);
+    }
+
+    @Override
+    @Transactional
+    public void unbindCurrentUserEmail(String password) {
+        Long userId = UserContext.getUser();
+        if (userId == null) {
+            throw new BadRequestException("未登录");
+        }
+        User user = getById(userId);
+        if (user == null) {
+            throw new BadRequestException(USER_ID_NOT_EXISTS);
+        }
+        // 传入当前密码时做二次确认（防止登录态泄露后直接解绑）；未传则兼容无 body 的 DELETE 请求
+        if (StringUtils.isNotBlank(password) && !passwordEncoder.matches(password, user.getPassword())) {
+            throw new BadRequestException(INVALID_UN_OR_PW);
+        }
+        UserDetail detail = detailService.getById(userId);
+        if (detail == null || StringUtils.isBlank(detail.getEmail())) {
+            // 幂等语义：当前未绑定邮箱时直接成功返回，但仍清一次缓存避免读到脏数据
+            evictUserCache(userId);
+            return;
+        }
+        // 不能用 updateById(email=null)：MyBatis-Plus 默认 NOT_NULL 策略会跳过 null 字段导致解绑不生效；
+        // 用 lambdaUpdate().set(email, null).update(new UserDetail()) 既显式写入 SQL NULL，又触发 updater 审计填充。
+        detailService.lambdaUpdate()
+                .eq(UserDetail::getId, userId)
+                .set(UserDetail::getEmail, null)
+                .update(new UserDetail());
+        evictUserCache(userId);
     }
 
     // ==================== gRPC 契约需要的查询 ====================

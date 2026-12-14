@@ -1,6 +1,7 @@
 package com.tjxt.tjmedia.Service.Impl;
 
 import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
+import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Exceptions.ForbiddenException;
 import com.tjxt.tjcommon.Utils.UserContext;
 import com.tjxt.tjmedia.Entity.Media;
@@ -11,6 +12,7 @@ import com.tjxt.tjmedia.Utils.FileAccessGuard;
 import com.tjxt.tjmicroservice.Client.CourseGrpcClient;
 import com.tjxt.tjmicroservice.Client.LearningGrpcClient;
 import com.tjxt.tjmicroservice.Client.UserGrpcClient;
+import com.tjxt.tjmicroservice.Model.Dto.Course.MediaQuoteDTO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -99,6 +101,7 @@ class MediaServiceImplTest {
     void ownerCanDeleteOwnMedia() {
         UserContext.setUser(7L);
         when(mediaMapper.selectById(1L)).thenReturn(new Media().setId(1L).setFileId("vid-1").setUserId(7L));
+        when(courseClient.mediaUserInfo(List.of(1L))).thenReturn(List.of(new MediaQuoteDTO(1L, 0)));
 
         service.deleteMedia(1L);
 
@@ -122,10 +125,57 @@ class MediaServiceImplTest {
     void staffCanDeleteOthersMedia() {
         login(1L, "ROLE_STAFF");
         when(mediaMapper.selectById(1L)).thenReturn(new Media().setId(1L).setFileId("vid-1").setUserId(7L));
+        when(courseClient.mediaUserInfo(List.of(1L))).thenReturn(List.of(new MediaQuoteDTO(1L, 0)));
 
         service.deleteMedia(1L);
 
         verify(mediaStorage).deleteFile("vid-1");
+    }
+
+    @Test
+    void quotedMediaCannotBeDeleted() {
+        login(1L, "ROLE_STAFF");
+        when(mediaMapper.selectById(1L)).thenReturn(new Media().setId(1L).setFileId("vid-1").setUserId(7L));
+        when(courseClient.mediaUserInfo(List.of(1L))).thenReturn(List.of(new MediaQuoteDTO(1L, 2)));
+
+        assertThatThrownBy(() -> service.deleteMedia(1L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("该视频已被课程引用，不能删除");
+        verify(mediaStorage, never()).deleteFile(anyString());
+        verify(mediaMapper, never()).deleteById(any(Serializable.class));
+    }
+
+    @Test
+    void batchDeleteRejectsWhenAnyMediaIsQuoted() {
+        login(1L, "ROLE_STAFF");
+        when(mediaMapper.selectByIds(List.of(1L, 2L))).thenReturn(List.of(
+                new Media().setId(1L).setFileId("vid-1").setUserId(1L),
+                new Media().setId(2L).setFileId("vid-2").setUserId(1L)));
+        when(courseClient.mediaUserInfo(List.of(1L, 2L))).thenReturn(List.of(
+                new MediaQuoteDTO(1L, 0),
+                new MediaQuoteDTO(2L, 1)));
+
+        assertThatThrownBy(() -> service.deleteMedias(List.of(1L, 2L)))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("所选视频中有 1 个已被课程引用，不能删除");
+        verify(mediaStorage, never()).deleteFiles(any());
+        verify(mediaMapper, never()).deleteByIds(any());
+    }
+
+    @Test
+    void batchDeleteDeletesUnquotedMedias() {
+        login(1L, "ROLE_STAFF");
+        when(mediaMapper.selectByIds(List.of(1L, 2L))).thenReturn(List.of(
+                new Media().setId(1L).setFileId("vid-1").setUserId(1L),
+                new Media().setId(2L).setFileId("vid-2").setUserId(1L)));
+        when(courseClient.mediaUserInfo(List.of(1L, 2L))).thenReturn(List.of(
+                new MediaQuoteDTO(1L, 0),
+                new MediaQuoteDTO(2L, 0)));
+
+        service.deleteMedias(List.of(1L, 2L));
+
+        verify(mediaStorage).deleteFiles(List.of("vid-1", "vid-2"));
+        verify(mediaMapper).deleteByIds(List.of(1L, 2L));
     }
 
     @Test

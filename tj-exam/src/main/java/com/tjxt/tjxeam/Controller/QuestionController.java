@@ -151,12 +151,14 @@ public class QuestionController {
      * 校验名称是否有效，存在则无效返回false，不存在返回true。
      *
      * @param name 题目名称
+     * @param id   可选，编辑场景排除当前题目自身
      * @return 满足该校验条件时为 {@code true}
      */
     @Operation(summary = "校验名称是否有效，存在则无效返回false，不存在返回true")
     @GetMapping("/checkName")
     public Boolean checkNameValid(
-            @Parameter(name = "name", description = "题目名称") @RequestParam("name") String name) {
-        return questionService.checkNameValid(name);
+            @Parameter(name = "name", description = "题目名称") @RequestParam("name") String name,
+            @Parameter(name = "id", description = "可选，编辑时排除的题目id") @RequestParam(value = "id", required = false) Long id) {
+        return questionService.checkNameValid(name, id);
     }
 }

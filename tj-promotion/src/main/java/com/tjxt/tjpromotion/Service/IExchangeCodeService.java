@@ -7,6 +7,8 @@ import com.tjxt.tjpromotion.Entity.ExchangeCode;
 import com.tjxt.tjpromotion.Model.Query.CodeQuery;
 import com.tjxt.tjpromotion.Model.Vo.ExchangeCodeVO;
 
+import java.util.List;
+
 /**
  * <p>
  * 兑换码 服务类
@@ -38,6 +40,15 @@ public interface IExchangeCodeService extends IService<ExchangeCode> {
      * @return 兑换编码的分页结果
      */
     PageDTO<ExchangeCodeVO> queryCodePage(CodeQuery query);
+
+    /**
+     * 查询待导出的兑换码列表（单次导出上限 100000 条，按序列号升序）。
+     *
+     * @param couponId 优惠券 ID
+     * @param status   可选，按状态筛选（1 待兑换 / 2 已兑换 / 3 已结束）；为空时导出全部状态
+     * @return 兑换码列表
+     */
+    List<ExchangeCode> listCodesForExport(Long couponId, Integer status);
 
     /**
      * 按序列号反查兑换目标（优惠券id）：取 score 大于等于该序列号的第一个券。

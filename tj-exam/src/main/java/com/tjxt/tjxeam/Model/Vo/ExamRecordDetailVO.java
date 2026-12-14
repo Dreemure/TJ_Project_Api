@@ -46,8 +46,14 @@ public class ExamRecordDetailVO implements Serializable {
     @Schema(description = "总分")
     private Integer totalScore;
 
-    @Schema(description = "是否通过")
+    @Schema(description = "是否通过；待人工批阅时为 null")
     private Boolean passed;
+
+    @Schema(description = "批阅状态：0作答中，1已出分，2待批阅，3已批阅")
+    private Integer status;
+
+    @Schema(description = "批阅完成时间（仅经过人工批阅的记录有值）")
+    private LocalDateTime reviewTime;
 
     @Schema(description = "作答时长（秒）")
     private Integer duration;
