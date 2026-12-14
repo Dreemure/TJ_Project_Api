@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Supplier;
 
 /**
  * 提交任务时捕获 MDC 和已注册的 ThreadLocal，在目标线程恢复并清理。
@@ -81,7 +82,9 @@ public final class ThreadContextSnapshot {
     }
 
     /**
-     * 包装 Runnable：在目标线程恢复提交时的上下文，执行完清理。
+     * 包装 Runnable：在目标线程恢复提交时的上下文，执行完恢复目标线程原有上下文。
+     * <p>新虚拟线程执行前无上下文，恢复后仍为空；同线程执行器（如 {@code Runnable::run}）
+     * 执行后则完整保留调用方线程的上下文，避免被意外清空。
      *
      * @param runnable 原始任务
      * @return 带上下文的任务
@@ -90,17 +93,18 @@ public final class ThreadContextSnapshot {
         Objects.requireNonNull(runnable, "runnable must not be null");
         ThreadContextSnapshot snapshot = capture();
         return () -> {
+            ThreadContextSnapshot previous = capture();
             snapshot.restore();
             try {
                 runnable.run();
             } finally {
-                snapshot.clear();
+                previous.restore();
             }
         };
     }
 
     /**
-     * 包装 Callable：在目标线程恢复提交时的上下文，执行完清理。
+     * 包装 Callable：在目标线程恢复提交时的上下文，执行完恢复目标线程原有上下文。
      *
      * @param callable 原始任务
      * @param <T>      返回值类型
@@ -110,11 +114,33 @@ public final class ThreadContextSnapshot {
         Objects.requireNonNull(callable, "callable must not be null");
         ThreadContextSnapshot snapshot = capture();
         return () -> {
+            ThreadContextSnapshot previous = capture();
             snapshot.restore();
             try {
                 return callable.call();
             } finally {
-                snapshot.clear();
+                previous.restore();
+            }
+        };
+    }
+
+    /**
+     * 包装 Supplier：在目标线程恢复提交时的上下文，执行完恢复目标线程原有上下文。
+     *
+     * @param supplier 原始任务
+     * @param <T>      返回值类型
+     * @return 带上下文的任务
+     */
+    public static <T> Supplier<T> wrap(Supplier<T> supplier) {
+        Objects.requireNonNull(supplier, "supplier must not be null");
+        ThreadContextSnapshot snapshot = capture();
+        return () -> {
+            ThreadContextSnapshot previous = capture();
+            snapshot.restore();
+            try {
+                return supplier.get();
+            } finally {
+                previous.restore();
             }
         };
     }

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
+import com.tjxt.tjcommon.Utils.AsyncTasks;
 import com.tjxt.tjcommon.Utils.BeanUtils;
 import com.tjxt.tjcommon.Utils.CollUtils;
 import com.tjxt.tjcommon.Utils.StringUtils;
@@ -27,12 +28,14 @@ import com.tjxt.tjmicroservice.Model.Dto.Course.CataSimpleInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseFullInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseSimpleInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.stream.Collectors;
 
 /**
@@ -41,15 +44,29 @@ import java.util.stream.Collectors;
  * </p>
  */
 @Service
-@RequiredArgsConstructor
 public class InteractionQuestionServiceImpl extends ServiceImpl<InteractionQuestionMapper, InteractionQuestion> implements IInteractionQuestionService {
 
     private final InteractionReplyMapper replyMapper;
     private final UserGrpcClient userClient;
     private final CourseGrpcClient courseClient;
     private final SearchGrpcClient searchClient;
-    private final CourseGrpcClient courseGrpcClient;
     private final CategoryCache categoryCache;
+    private final Executor virtualThreadExecutor;
+
+    public InteractionQuestionServiceImpl(
+            InteractionReplyMapper replyMapper,
+            UserGrpcClient userClient,
+            CourseGrpcClient courseClient,
+            SearchGrpcClient searchClient,
+            CategoryCache categoryCache,
+            @Qualifier("virtualThreadExecutor") Executor virtualThreadExecutor) {
+        this.replyMapper = replyMapper;
+        this.userClient = userClient;
+        this.courseClient = courseClient;
+        this.searchClient = searchClient;
+        this.categoryCache = categoryCache;
+        this.virtualThreadExecutor = virtualThreadExecutor;
+    }
 
     @Override
     public void saveQuestion(QuestionFormDTO questionDTO) {
@@ -198,37 +215,37 @@ public class InteractionQuestionServiceImpl extends ServiceImpl<InteractionQuest
         Set<Long> cataIds = new HashSet<>();
         // 3.1.获取各种数据的id集合
         for (InteractionQuestion q : records) {
-            userIds.add(q.getUserId());
-            cIds.add(q.getCourseId());
-            cataIds.add(q.getChapterId());
-            cataIds.add(q.getSectionId());
+            if (q.getUserId() != null) userIds.add(q.getUserId());
+            if (q.getCourseId() != null) cIds.add(q.getCourseId());
+            if (q.getChapterId() != null) cataIds.add(q.getChapterId());
+            if (q.getSectionId() != null) cataIds.add(q.getSectionId());
         }
-        // 3.2.根据id查询用户
-        List<UserDTO> users = userClient.queryUserByIds(userIds);
-        Map<Long, UserDTO> userMap = new HashMap<>(users.size());
-        if (CollUtils.isNotEmpty(users)) {
-            userMap = users.stream().collect(Collectors.toMap(UserDTO::getId, u -> u));
-        }
+        // 3.2~3.4.并行扇出查询用户、课程与章节（三路跨服务 RPC 互不依赖）
+        CompletableFuture<List<UserDTO>> userFuture = CollUtils.isEmpty(userIds)
+                ? CompletableFuture.completedFuture(Collections.emptyList())
+                : AsyncTasks.supplyAsync(() -> userClient.queryUserByIds(userIds), virtualThreadExecutor);
+        CompletableFuture<List<CourseSimpleInfoDTO>> courseFuture = CollUtils.isEmpty(cIds)
+                ? CompletableFuture.completedFuture(Collections.emptyList())
+                : AsyncTasks.supplyAsync(() -> courseClient.getSimpleInfoList(new ArrayList<>(cIds)), virtualThreadExecutor);
+        CompletableFuture<List<CataSimpleInfoDTO>> cataFuture = CollUtils.isEmpty(cataIds)
+                ? CompletableFuture.completedFuture(Collections.emptyList())
+                : AsyncTasks.supplyAsync(() -> courseClient.batchQueryCatalogue(new ArrayList<>(cataIds)), virtualThreadExecutor);
 
-        // 3.3.根据id查询课程（Set → List）
-        List<CourseSimpleInfoDTO> cInfos = courseClient.getSimpleInfoList(
-                new ArrayList<>(cIds));
+        AsyncTasks.awaitAll(userFuture, courseFuture, cataFuture);
+        List<UserDTO> users = AsyncTasks.await(userFuture);
+        Map<Long, UserDTO> userMap = CollUtils.isEmpty(users)
+                ? Collections.emptyMap()
+                : users.stream().collect(Collectors.toMap(UserDTO::getId, u -> u));
 
-        Map<Long, CourseSimpleInfoDTO> cInfoMap = new HashMap<>(cInfos.size());
-        if (CollUtils.isNotEmpty(cInfos)) {
-            cInfoMap = cInfos.stream()
-                    .collect(Collectors.toMap(CourseSimpleInfoDTO::getId, c -> c));
-        }
+        List<CourseSimpleInfoDTO> cInfos = AsyncTasks.await(courseFuture);
+        Map<Long, CourseSimpleInfoDTO> cInfoMap = CollUtils.isEmpty(cInfos)
+                ? Collections.emptyMap()
+                : cInfos.stream().collect(Collectors.toMap(CourseSimpleInfoDTO::getId, c -> c));
 
-        // 3.4.根据id查询章节（Set → List）
-        List<CataSimpleInfoDTO> catas = courseGrpcClient.batchQueryCatalogue(
-                new ArrayList<>(cataIds));
-
-        Map<Long, String> cataMap = new HashMap<>(catas.size());
-        if (CollUtils.isNotEmpty(catas)) {
-            cataMap = catas.stream()
-                    .collect(Collectors.toMap(CataSimpleInfoDTO::getId, CataSimpleInfoDTO::getName));
-        }
+        List<CataSimpleInfoDTO> catas = AsyncTasks.await(cataFuture);
+        Map<Long, String> cataMap = CollUtils.isEmpty(catas)
+                ? Collections.emptyMap()
+                : catas.stream().collect(Collectors.toMap(CataSimpleInfoDTO::getId, CataSimpleInfoDTO::getName));
 
 
         // 4.封装VO
@@ -287,7 +304,7 @@ public class InteractionQuestionServiceImpl extends ServiceImpl<InteractionQuest
             }
         }
         // 5.查询章节信息
-        List<CataSimpleInfoDTO> catas = courseGrpcClient.batchQueryCatalogue(
+        List<CataSimpleInfoDTO> catas = courseClient.batchQueryCatalogue(
                 List.of(question.getChapterId(), question.getSectionId()));
         Map<Long, String> cataMap = new HashMap<>(catas.size());
         if (CollUtils.isNotEmpty(catas)) {

@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.TypeReference;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
+import com.tjxt.tjcommon.Utils.AsyncTasks;
 import com.tjxt.tjcourse.Constants.CourseStatus;
 import com.tjxt.tjcourse.Mapper.CourseQueryMapper;
 import com.tjxt.tjcourse.Model.Dto.CoursePageQuery;
@@ -17,14 +18,18 @@ import com.tjxt.tjmicroservice.Client.TradeGrpcClient;
 import com.tjxt.tjmicroservice.Client.UserGrpcClient;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -57,26 +62,30 @@ public class CourseQueryServiceImpl implements CourseQueryService {
     private final TradeGrpcClient tradeClient;
     private final CourseDraftQueryService draftQueryService;
     private final RedisCacheHelper cacheHelper;
+    private final Executor virtualThreadExecutor;
 
     /**
      * 初始化课程查询所需的依赖与配置。
      *
-     * @param queryMapper 用于访问课程查询mapper的依赖
-     * @param userClient 用于访问用户gRPC的依赖
-     * @param tradeClient 用于访问交易gRPC的依赖
-     * @param draftQueryService 用于访问课程草稿查询service的依赖
-     * @param cacheHelper 用于访问Redis缓存helper的依赖
+     * @param queryMapper           用于访问课程查询mapper的依赖
+     * @param userClient            用于访问用户gRPC的依赖
+     * @param tradeClient           用于访问交易gRPC的依赖
+     * @param draftQueryService     用于访问课程草稿查询service的依赖
+     * @param cacheHelper           用于访问Redis缓存helper的依赖
+     * @param virtualThreadExecutor 用于分页跨服务并行扇出的虚拟线程执行器
      */
     public CourseQueryServiceImpl(CourseQueryMapper queryMapper,
                                   UserGrpcClient userClient,
                                   TradeGrpcClient tradeClient,
                                   CourseDraftQueryService draftQueryService,
-                                  RedisCacheHelper cacheHelper) {
+                                  RedisCacheHelper cacheHelper,
+                                  @Qualifier("virtualThreadExecutor") Executor virtualThreadExecutor) {
         this.queryMapper = queryMapper;
         this.userClient = userClient;
         this.tradeClient = tradeClient;
         this.draftQueryService = draftQueryService;
         this.cacheHelper = cacheHelper;
+        this.virtualThreadExecutor = virtualThreadExecutor;
     }
 
     @Override
@@ -98,12 +107,24 @@ public class CourseQueryServiceImpl implements CourseQueryService {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        Map<Long, String> updaterNames = loadUpdaterNames(updaterIds);
-
         List<Long> courseIds = page.getRecords().stream()
                 .map(CoursePageRow::getId)
+                .filter(Objects::nonNull)
                 .toList();
-        Map<Long, Integer> sold = loadEnrollCounts(courseIds);
+
+        // 并行扇出两路跨服务补充（更新人姓名 + 报名人数），各自内部带缓存与降级
+        CompletableFuture<Map<Long, String>> updaterNamesFuture = updaterIds.isEmpty()
+                ? CompletableFuture.completedFuture(Collections.emptyMap())
+                : AsyncTasks.supplyAsync(() -> loadUpdaterNames(updaterIds), virtualThreadExecutor);
+        CompletableFuture<Map<Long, Integer>> soldFuture = courseIds.isEmpty()
+                ? CompletableFuture.completedFuture(Collections.emptyMap())
+                : AsyncTasks.supplyAsync(() -> loadEnrollCounts(courseIds), virtualThreadExecutor);
+
+        AsyncTasks.awaitAll(updaterNamesFuture, soldFuture);
+        Map<Long, String> loadedUpdaterNames = AsyncTasks.await(updaterNamesFuture);
+        Map<Long, String> updaterNames = loadedUpdaterNames != null ? loadedUpdaterNames : Collections.emptyMap();
+        Map<Long, Integer> loadedSold = AsyncTasks.await(soldFuture);
+        Map<Long, Integer> sold = loadedSold != null ? loadedSold : Collections.emptyMap();
 
         Function<CoursePageRow, CoursePageVO> mapper = row -> {
             CoursePageVO vo = new CoursePageVO();

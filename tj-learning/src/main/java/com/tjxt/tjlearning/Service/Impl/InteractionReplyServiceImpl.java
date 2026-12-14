@@ -7,6 +7,7 @@ import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
 import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Model.Dto.PageDTO;
+import com.tjxt.tjcommon.Utils.AsyncTasks;
 import com.tjxt.tjcommon.Utils.BeanUtils;
 import com.tjxt.tjcommon.Utils.CollUtils;
 import com.tjxt.tjcommon.Utils.UserContext;
@@ -26,12 +27,16 @@ import com.tjxt.tjmicroservice.Constants.InboxNoticeType;
 import com.tjxt.tjmicroservice.Client.UserGrpcClient;
 import com.tjxt.tjmicroservice.Constants.LikeBizType;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -45,7 +50,6 @@ import static com.tjxt.tjcommon.Constants.Constant.DATA_FIELD_NAME_LIKED_TIME;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMapper, InteractionReply> implements IInteractionReplyService {
 
     private final IInteractionQuestionService questionService;
@@ -55,6 +59,24 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
 
     /** 投递站内通知（"有人回答了你的问题"），message-api 自动装配 */
     private final MessageGrpcClient messageClient;
+
+    /** 虚拟线程执行器：承载分页聚合时的多服务并发扇出 */
+    private final Executor virtualThreadExecutor;
+
+    public InteractionReplyServiceImpl(
+            IInteractionQuestionService questionService,
+            UserGrpcClient userClient,
+            RemarkGrpcClient remarkClient,
+            StreamMqHelper mqHelper,
+            MessageGrpcClient messageClient,
+            @Qualifier("virtualThreadExecutor") Executor virtualThreadExecutor) {
+        this.questionService = questionService;
+        this.userClient = userClient;
+        this.remarkClient = remarkClient;
+        this.mqHelper = mqHelper;
+        this.messageClient = messageClient;
+        this.virtualThreadExecutor = virtualThreadExecutor;
+    }
 
     @Override
     @Transactional
@@ -83,11 +105,14 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
                 .eq(InteractionQuestion::getId, replyDTO.getQuestionId())
                 .update();
 
-        // 4.★ 站内通知（best-effort）：把"有人回答了你的问题"投递给提问者。
-        //   只在"回答"时发：评论是回给某个回答的（answerId 不为空），不是回给问题，通知对象不对。
+        // 4.★ 站内通知（best-effort）：
+        //   - 回答（answerId == null）：通知提问者"收到新的回答"；
+        //   - 评论/回复（answerId != null）：若指定了有效的 targetUserId 且不是自己回复自己，通知被回复人"收到新的评论回复"。
         //   放在积分累加之前 —— 通知是附加动作，失败也不影响积分这条主链路（见方法注释）。
         if (isAnswer) {
             notifyQuestionOwner(replyDTO.getQuestionId(), userId);
+        } else {
+            notifyReplyTarget(replyDTO.getQuestionId(), replyDTO.getTargetUserId(), userId);
         }
         // 5.尝试累加积分
         if(replyDTO.getIsStudent()) {
@@ -122,19 +147,72 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
             if (ownerId == null || ownerId <= 0 || ownerId.equals(answererId)) {
                 return;
             }
-            messageClient.createInboxNotice(
-                    ownerId,
-                    // 分类与跳转目标解耦：分类决定消息归到前端哪个标签页，目标决定点进去去哪
-                    InboxNoticeType.QA,
-                    "收到新的回答",
-                    "有人回答了你的问题，点击查看",
-                    questionId,
-                    InboxJumpType.QA,
-                    // QA 落点只需要问题 id，不需要附加参数
-                    null);
+            runAfterCommit(() -> {
+                try {
+                    messageClient.createInboxNoticeAsync(
+                            ownerId,
+                            // 分类与跳转目标解耦：分类决定消息归到前端哪个标签页，目标决定点进去去哪
+                            InboxNoticeType.QA,
+                            "收到新的回答",
+                            "有人回答了你的问题，点击查看",
+                            questionId,
+                            InboxJumpType.QA,
+                            // QA 落点只需要问题 id，不需要附加参数
+                            null);
+                } catch (Exception e) {
+                    log.warn("投递回答站内通知失败（不影响回答本身）：questionId={}, answererId={}",
+                            questionId, answererId, e);
+                }
+            });
         } catch (Exception e) {
             log.warn("投递回答站内通知失败（不影响回答本身）：questionId={}, answererId={}",
                     questionId, answererId, e);
+        }
+    }
+
+    /**
+     * 通知被回复人"有人回复了你的内容"（best-effort）。
+     *
+     * <p>只在评论/回复（{@code answerId != null}）且指定了有效的 {@code targetUserId}（&gt; 0）
+     * 且不是自己回复自己时投递；事务提交后再触发异步 gRPC，任何异常仅记 warn 不影响主流程。</p>
+     */
+    private void notifyReplyTarget(Long questionId, Long targetUserId, Long replierId) {
+        try {
+            if (questionId == null || replierId == null || targetUserId == null
+                    || targetUserId <= 0 || targetUserId.equals(replierId)) {
+                return;
+            }
+            runAfterCommit(() -> {
+                try {
+                    messageClient.createInboxNoticeAsync(
+                            targetUserId,
+                            InboxNoticeType.QA,
+                            "收到新的评论回复",
+                            "有人回复了你的内容，点击查看",
+                            questionId,
+                            InboxJumpType.QA,
+                            null);
+                } catch (Exception e) {
+                    log.warn("投递评论回复站内通知失败（不影响评论本身）：questionId={}, targetUserId={}, replierId={}",
+                            questionId, targetUserId, replierId, e);
+                }
+            });
+        } catch (Exception e) {
+            log.warn("投递评论回复站内通知失败（不影响评论本身）：questionId={}, targetUserId={}, replierId={}",
+                    questionId, targetUserId, replierId, e);
+        }
+    }
+
+    private static void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
         }
     }
 
@@ -185,24 +263,37 @@ public class InteractionReplyServiceImpl extends ServiceImpl<InteractionReplyMap
                     .collect(Collectors.toSet());
             userIds.addAll(targetUserIds);
         }
-        // 3.3.查询用户
-        Map<Long, UserDTO> userMap = new HashMap<>(userIds.size());
-        if(  !userIds.isEmpty()) {
-            List<UserDTO> users = userClient.queryUserByIds(userIds);
-            userMap = users.stream().collect(Collectors.toMap(UserDTO::getId, u -> u));
-        }
-        // 3.4.查询用户点赞状态与点赞数
+        // 3.3~3.5.并行扇出查询用户、点赞状态与点赞数（三路跨服务 RPC 互不依赖）
         //    ★ 必须带 bizType=QA：回答/评论的赞在 remark 侧是**按类型隔离**存放的
         //    （likes:set:biz:type:{bizType}:{bizId}），且 bizType 是**必传**参数 ——
         //    缺了服务端会返回空结果（刻意不提供"不分类查"的语义，那会把不同类型的同号 id 混在一起判断）。
         //    用 SDK 的 LikeBizType 常量而不是裸字符串：该值必须与前端 POST /remark/v2/likes
         //    传的 bizType 逐字一致（唯一真相源，见 LikeBizType 的类注释）。
-        Set<Long> bizLiked = remarkClient.isBizLiked(answerIds, LikeBizType.QA);
-        // 3.5.点赞数：同样带 QA，与上面那次调用共用 answerIds（同一次批量流程里取回，
-        //    绝不放进下面的循环逐条查）。两个 RPC 无法合并成一个：一个是"我点过哪些"，
-        //    一个是与用户无关的"总数"，契约上就是两件事。
-        //    查不到的 id 不在 Map 里 —— 由 likedTimesOrZero 统一按 0 兜底。
-        Map<Long, Integer> likedTimesMap = remarkClient.getLikedTimes(answerIds, LikeBizType.QA);
+        userIds.remove(null);
+        answerIds.remove(null);
+        CompletableFuture<List<UserDTO>> userFuture = CollUtils.isEmpty(userIds)
+                ? CompletableFuture.completedFuture(Collections.emptyList())
+                : AsyncTasks.supplyAsync(() -> userClient.queryUserByIds(userIds), virtualThreadExecutor);
+        CompletableFuture<Set<Long>> likedFuture = CollUtils.isEmpty(answerIds)
+                ? CompletableFuture.completedFuture(Collections.emptySet())
+                : AsyncTasks.supplyAsync(() -> remarkClient.isBizLiked(answerIds, LikeBizType.QA), virtualThreadExecutor);
+        CompletableFuture<Map<Long, Integer>> likedTimesFuture = CollUtils.isEmpty(answerIds)
+                ? CompletableFuture.completedFuture(Collections.emptyMap())
+                : AsyncTasks.supplyAsync(() -> remarkClient.getLikedTimes(answerIds, LikeBizType.QA), virtualThreadExecutor);
+
+        AsyncTasks.awaitAll(userFuture, likedFuture, likedTimesFuture);
+        List<UserDTO> users = AsyncTasks.await(userFuture);
+        Map<Long, UserDTO> userMap = CollUtils.isEmpty(users)
+                ? Collections.emptyMap()
+                : users.stream().collect(Collectors.toMap(UserDTO::getId, u -> u));
+        Set<Long> bizLiked = AsyncTasks.await(likedFuture);
+        if (bizLiked == null) {
+            bizLiked = Collections.emptySet();
+        }
+        Map<Long, Integer> likedTimesMap = AsyncTasks.await(likedTimesFuture);
+        if (likedTimesMap == null) {
+            likedTimesMap = Collections.emptyMap();
+        }
         // 4.处理VO
         List<ReplyVO> list = new ArrayList<>(records.size());
         for (InteractionReply r : records) {

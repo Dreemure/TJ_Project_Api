@@ -40,6 +40,13 @@
             <artifactId>pay-api</artifactId>
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
+        <!-- 站内通知投递：支付成功与退款审批/到账后 best-effort 通知学员，
+             需要 message 的 gRPC 契约与客户端 MessageGrpcClient，与 tj-exam / tj-learning / tj-remark 保持一致。 -->
+        <dependency>
+            <groupId>com.tjxt</groupId>
+            <artifactId>message-api</artifactId>
+            <version>0.0.1-SNAPSHOT</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>

@@ -4,13 +4,18 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.tjxt.messageapi.Client.MessageGrpcClient;
 import com.tjxt.paydomain.Model.Dto.RefundResultDTO;
 import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
+import com.tjxt.tjcommon.Utils.UserContext;
+import com.tjxt.tjmicroservice.Constants.InboxJumpType;
+import com.tjxt.tjmicroservice.Constants.InboxNoticeType;
 import com.tjxt.tjtrade.Entity.OrderDetail;
 import com.tjxt.tjtrade.Entity.RefundApply;
 import com.tjxt.tjtrade.Enums.RefundStatus;
 import com.tjxt.tjtrade.Mapper.OrderMapper;
 import com.tjxt.tjtrade.Mapper.RefundApplyMapper;
+import com.tjxt.tjtrade.Model.Dto.ApproveFormDTO;
 import com.tjxt.tjtrade.Service.IOrderDetailService;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
@@ -18,9 +23,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Arrays;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -67,19 +76,24 @@ class RefundApplyServiceImplTest {
 
     private final RefundApplyMapper refundApplyMapper = mock(RefundApplyMapper.class);
     private final IOrderDetailService detailService = mock(IOrderDetailService.class);
+    private final ThreadPoolTaskExecutor refundExecutor = mock(ThreadPoolTaskExecutor.class);
     private final OutboxWriter outboxWriter = mock(OutboxWriter.class);
+    private final MessageGrpcClient messageClient = mock(MessageGrpcClient.class);
 
     private final RefundApplyServiceImpl refundApplyService = newServiceImpl();
 
     @AfterEach
     void tearDown() {
-        com.tjxt.tjcommon.Utils.UserContext.removeUser();
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+        UserContext.removeUser();
     }
 
     private RefundApplyServiceImpl newServiceImpl() {
-        // 其余依赖（gRPC 客户端 / 角色缓存 / 线程池）在退款结果处理链路上不会被用到
+        // 其余依赖（用户/支付 gRPC 客户端、角色缓存）在退款审批与退款结果处理链路上不会被用到
         RefundApplyServiceImpl service = new RefundApplyServiceImpl(
-                mock(OrderMapper.class), detailService, null, null, null, null, outboxWriter);
+                mock(OrderMapper.class), detailService, null, null, null, refundExecutor, outboxWriter, messageClient);
         ReflectionTestUtils.setField(service, "baseMapper", refundApplyMapper);
         return service;
     }
@@ -110,6 +124,16 @@ class RefundApplyServiceImplTest {
         inOrder.verify(detailService).updateRefundStatusById(DETAIL_ID, RefundStatus.SUCCESS.getValue());
         inOrder.verify(outboxWriter).append(eq("order"), eq(String.valueOf(ORDER_ID)),
                 eq("order.refund"), anyString());
+
+        // 退款到账站内通知
+        verify(messageClient).createInboxNoticeAsync(
+                eq(USER_ID),
+                eq(InboxNoticeType.SYSTEM),
+                eq("退款已到账"),
+                eq("你的订单退款已成功原路退回，点击查看详情"),
+                eq(ORDER_ID),
+                eq(InboxJumpType.ORDER),
+                eq(null));
     }
 
     @Test
@@ -129,8 +153,9 @@ class RefundApplyServiceImplTest {
                 payloadCaptor.capture());
         assertThat(JSON.parseObject(payloadCaptor.getValue()).getLongValue("orderId"))
                 .isEqualTo(ORDER_ID);
-        // 重复回调不得重复改明细状态
+        // 重复回调不得重复改明细状态，也不重复发送退款到账通知
         verify(detailService, never()).updateRefundStatusById(any(), anyInt());
+        verifyNoInteractions(messageClient);
     }
 
     @Test
@@ -152,6 +177,7 @@ class RefundApplyServiceImplTest {
 
         verifyNoInteractions(outboxWriter);
         verify(detailService).updateRefundStatusById(DETAIL_ID, RefundStatus.FAILED.getValue());
+        verifyNoInteractions(messageClient);
     }
 
     @Test
@@ -174,6 +200,66 @@ class RefundApplyServiceImplTest {
         refundApplyService.handleRefundResult(successResult());
 
         verifyNoInteractions(outboxWriter);
+        verifyNoInteractions(messageClient);
+    }
+
+    @Test
+    void approveAgreeNotifiesStudentAfterCommitAndTriggersAsyncRefund() {
+        UserContext.setUser(APPROVER_ID);
+        when(refundApplyMapper.selectById(REFUND_ID)).thenReturn(refundApply(RefundStatus.UN_APPROVE));
+        when(refundApplyMapper.updateById(any(RefundApply.class))).thenReturn(1);
+
+        ApproveFormDTO form = new ApproveFormDTO();
+        form.setId(REFUND_ID);
+        form.setApproveType(1);
+        form.setApproveOpinion("同意退款");
+
+        TransactionSynchronizationManager.initSynchronization();
+        refundApplyService.approveRefundApply(form);
+
+        verify(detailService).updateRefundStatusById(DETAIL_ID, RefundStatus.AGREE.getValue());
+        verify(refundExecutor).execute(any(Runnable.class));
+        // 事务未提交前不得提前发通知
+        verifyNoInteractions(messageClient);
+
+        List<TransactionSynchronization> synchronizations =
+                TransactionSynchronizationManager.getSynchronizations();
+        assertThat(synchronizations).hasSize(1);
+        synchronizations.forEach(TransactionSynchronization::afterCommit);
+
+        verify(messageClient).createInboxNoticeAsync(
+                eq(USER_ID),
+                eq(InboxNoticeType.SYSTEM),
+                eq("退款申请已通过审批"),
+                eq("你的退款申请已审批通过，正在处理原路退回"),
+                eq(ORDER_ID),
+                eq(InboxJumpType.ORDER),
+                eq(null));
+    }
+
+    @Test
+    void approveRejectNotifiesStudentAndSkipsAsyncRefund() {
+        UserContext.setUser(APPROVER_ID);
+        when(refundApplyMapper.selectById(REFUND_ID)).thenReturn(refundApply(RefundStatus.UN_APPROVE));
+        when(refundApplyMapper.updateById(any(RefundApply.class))).thenReturn(1);
+
+        ApproveFormDTO form = new ApproveFormDTO();
+        form.setId(REFUND_ID);
+        form.setApproveType(2);
+        form.setApproveOpinion("已超过退款期限");
+
+        refundApplyService.approveRefundApply(form);
+
+        verify(detailService).updateRefundStatusById(DETAIL_ID, RefundStatus.REJECT.getValue());
+        verifyNoInteractions(refundExecutor);
+        verify(messageClient).createInboxNoticeAsync(
+                eq(USER_ID),
+                eq(InboxNoticeType.SYSTEM),
+                eq("退款申请未通过审批"),
+                eq("你的退款申请未通过审批，请查看订单详情了解原因"),
+                eq(ORDER_ID),
+                eq(InboxJumpType.ORDER),
+                eq(null));
     }
 
     @Test

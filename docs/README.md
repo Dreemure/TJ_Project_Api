@@ -1,7 +1,7 @@
 # 后端文档
 
 > **状态**：现行
-> **最后核对**：2026-12-13
+> **最后核对**：2026-12-14
 > **适用**：Java 后端（TJ_Project_Api）的开发、部署、运维与安全审计入口。
 
 文档按类型分目录，每个目录都有自己的 `README.md` 索引。先在本页找主题，再进子目录；子目录索引里有每篇文档的状态和最后核对日期。
@@ -87,6 +87,7 @@
 | [spring-annotations.md](guides/spring-annotations.md) | Spring 注解速查 | 现行 |
 | [functional-programming.md](guides/functional-programming.md) | 函数式写法与边界 | 现行 |
 | [documentation.md](guides/documentation.md) | 文档规范：状态头、索引、命名 | 现行 |
+| [testing-and-mock.md](guides/testing-and-mock.md) | Mock 范式、测试分层、套件清单与校验命令 | 现行 |
 
 ### services/ — 业务服务专题
 

@@ -2,10 +2,13 @@ package com.tjxt.tjtrade.Service.Impl;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.tjxt.messageapi.Client.MessageGrpcClient;
 import com.tjxt.paydomain.Model.Dto.PayResultDTO;
 import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Exceptions.BizIllegalException;
 import com.tjxt.tjcommon.Utils.UserContext;
+import com.tjxt.tjmicroservice.Constants.InboxJumpType;
+import com.tjxt.tjmicroservice.Constants.InboxNoticeType;
 import com.tjxt.tjtrade.Config.TradeProperties;
 import com.tjxt.tjtrade.Entity.Order;
 import com.tjxt.tjtrade.Enums.OrderCancelReason;
@@ -17,6 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -31,6 +36,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -50,6 +56,7 @@ class OrderServiceImplPayCloseRaceTest {
     private final OrderMapper orderMapper = mock(OrderMapper.class);
     private final IOrderDetailService detailService = mock(IOrderDetailService.class);
     private final OutboxWriter outboxWriter = mock(OutboxWriter.class);
+    private final MessageGrpcClient messageClient = mock(MessageGrpcClient.class);
 
     private OrderServiceImpl orderService;
 
@@ -62,12 +69,16 @@ class OrderServiceImplPayCloseRaceTest {
                 null,
                 new TradeProperties(),
                 null,
-                outboxWriter);
+                outboxWriter,
+                messageClient);
         ReflectionTestUtils.setField(orderService, "baseMapper", orderMapper);
     }
 
     @AfterEach
     void tearDown() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
         UserContext.removeUser();
     }
 
@@ -90,6 +101,7 @@ class OrderServiceImplPayCloseRaceTest {
         verify(outboxWriter, never()).append(anyString(), anyString(), eq("order.pay"), anyString());
         // 取消与回调各尝试一次条件更新，回调那次没有改写任何行
         verify(orderMapper, times(2)).update(any(), any());
+        verifyNoInteractions(messageClient);
     }
 
     @Test
@@ -121,6 +133,14 @@ class OrderServiceImplPayCloseRaceTest {
         // 关单被拒，不会再追加 trade.order.timeout；整轮只有支付成功这一条事件
         verify(outboxWriter, times(1)).append(anyString(), anyString(), anyString(), anyString());
         verify(orderMapper, times(1)).update(any(), any());
+        verify(messageClient, times(1)).createInboxNoticeAsync(
+                eq(USER_ID),
+                eq(InboxNoticeType.SYSTEM),
+                eq("课程购买成功"),
+                eq("你购买的课程已开通，点击查看订单详情"),
+                eq(ORDER_ID),
+                eq(InboxJumpType.ORDER),
+                eq(null));
     }
 
     @Test
@@ -137,6 +157,43 @@ class OrderServiceImplPayCloseRaceTest {
         // 重复回调不再追加 order.pay，避免同一订单重复投递
         verify(outboxWriter, times(1)).append(
                 eq("order"), eq(String.valueOf(ORDER_ID)), eq("order.pay"), anyString());
+        // 重复回调同样不重复发送站内通知
+        verify(messageClient, times(1)).createInboxNoticeAsync(
+                eq(USER_ID),
+                eq(InboxNoticeType.SYSTEM),
+                eq("课程购买成功"),
+                eq("你购买的课程已开通，点击查看订单详情"),
+                eq(ORDER_ID),
+                eq(InboxJumpType.ORDER),
+                eq(null));
+    }
+
+    @Test
+    void paySuccessDefersInboxNoticeUntilAfterCommitWhenTransactionActive() {
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(pendingOrder());
+        when(orderMapper.update(any(), any())).thenReturn(1);
+        when(detailService.queryCourseIdsByOrderId(ORDER_ID)).thenReturn(List.of(COURSE_ID));
+
+        TransactionSynchronizationManager.initSynchronization();
+        orderService.handlePaySuccess(payResult());
+
+        // 事务未提交前不得提前发通知
+        verifyNoInteractions(messageClient);
+
+        // 触发事务 afterCommit 后再投递
+        List<TransactionSynchronization> synchronizations =
+                TransactionSynchronizationManager.getSynchronizations();
+        assertThat(synchronizations).hasSize(1);
+        synchronizations.forEach(TransactionSynchronization::afterCommit);
+
+        verify(messageClient, times(1)).createInboxNoticeAsync(
+                eq(USER_ID),
+                eq(InboxNoticeType.SYSTEM),
+                eq("课程购买成功"),
+                eq("你购买的课程已开通，点击查看订单详情"),
+                eq(ORDER_ID),
+                eq(InboxJumpType.ORDER),
+                eq(null));
     }
 
     @Test
@@ -153,6 +210,7 @@ class OrderServiceImplPayCloseRaceTest {
                 eq("order"), eq(String.valueOf(ORDER_ID)), eq("trade.pay.after_close"), anyString());
         // 钱到账但订单已关闭：只落补偿事件，不写 order.pay（否则学习服务会凭空开课）
         verify(outboxWriter, never()).append(anyString(), anyString(), eq("order.pay"), anyString());
+        verifyNoInteractions(messageClient);
     }
 
     private PayResultDTO payResult() {

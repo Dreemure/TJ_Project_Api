@@ -26,6 +26,11 @@ public final class InboxJumpType {
      */
     public static final String EXAM = "EXAM";
 
+    /**
+     * 订单详情：跳到「我的订单」详情页（bizId = 订单 id）。
+     */
+    public static final String ORDER = "ORDER";
+
     /** 工具类，禁止实例化 */
     private InboxJumpType() {
     }

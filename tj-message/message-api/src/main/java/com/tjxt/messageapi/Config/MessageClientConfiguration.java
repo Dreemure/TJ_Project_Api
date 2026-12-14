@@ -5,10 +5,14 @@ import com.tjxt.messageapi.Client.AsyncSmsClient;
 import com.tjxt.messageapi.Client.MessageGrpcClient;
 import com.tjxt.messageapi.Client.SyncSmsClient;
 import com.tjxt.tjcommon.Autoconfigure.Mq.StreamMqHelper;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import org.springframework.grpc.client.ImportGrpcClients;
+
+import java.util.concurrent.Executor;
 
 /**
  * 装配同步和异步短信客户端。
@@ -40,8 +44,10 @@ public class MessageClientConfiguration {
      * @return 消息gRPC客户端
      */
     @Bean
-    public MessageGrpcClient messageGrpcClient(MessageServiceGrpc.MessageServiceBlockingV2Stub stub) {
-        return new MessageGrpcClient(stub);
+    public MessageGrpcClient messageGrpcClient(
+            MessageServiceGrpc.MessageServiceBlockingV2Stub stub,
+            @Qualifier("virtualThreadExecutor") ObjectProvider<Executor> virtualThreadExecutor) {
+        return new MessageGrpcClient(stub, virtualThreadExecutor.getIfAvailable(() -> Runnable::run));
     }
 
     /**

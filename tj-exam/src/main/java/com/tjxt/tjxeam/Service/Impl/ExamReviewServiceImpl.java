@@ -374,7 +374,7 @@ public class ExamReviewServiceImpl implements IExamReviewService {
             String content = String.format("你的%s主观题已批阅完成，最终得分 %d/%d（%s），点击查看详情",
                     displayName, score, totalScore, passText);
             String bizExt = courseId != null && courseId > 0 ? String.valueOf(courseId) : null;
-            messageGrpcClient.createInboxNotice(
+            messageGrpcClient.createInboxNoticeAsync(
                     studentId,
                     InboxNoticeType.SYSTEM,
                     "主观题已批阅完成",

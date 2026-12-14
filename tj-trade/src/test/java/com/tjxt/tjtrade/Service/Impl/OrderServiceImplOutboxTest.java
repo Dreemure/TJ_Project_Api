@@ -2,6 +2,7 @@ package com.tjxt.tjtrade.Service.Impl;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.tjxt.messageapi.Client.MessageGrpcClient;
 import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Utils.UserContext;
@@ -53,6 +54,7 @@ class OrderServiceImplOutboxTest {
     private final CourseGrpcClient courseClient = mock(CourseGrpcClient.class);
     private final IOrderDetailService detailService = mock(IOrderDetailService.class);
     private final OutboxWriter outboxWriter = mock(OutboxWriter.class);
+    private final MessageGrpcClient messageClient = mock(MessageGrpcClient.class);
 
     private OrderServiceImpl orderService;
 
@@ -66,7 +68,8 @@ class OrderServiceImplOutboxTest {
                 null,
                 new TradeProperties(),
                 null,
-                outboxWriter);
+                outboxWriter,
+                messageClient);
         ReflectionTestUtils.setField(orderService, "baseMapper", orderMapper);
     }
 

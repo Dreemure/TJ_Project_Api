@@ -3,6 +3,7 @@ package com.tjxt.tjtrade.Service.Impl;
 import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.tjxt.messageapi.Client.MessageGrpcClient;
 import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Constants.Constant;
 import com.tjxt.tjcommon.Constants.ErrorInfo;
@@ -19,6 +20,8 @@ import com.tjxt.tjcommon.Utils.StringUtils;
 import com.tjxt.tjcommon.Utils.UserContext;
 import com.tjxt.tjmicroservice.Cache.RoleCache;
 import com.tjxt.tjmicroservice.Client.UserGrpcClient;
+import com.tjxt.tjmicroservice.Constants.InboxJumpType;
+import com.tjxt.tjmicroservice.Constants.InboxNoticeType;
 import com.tjxt.tjmicroservice.Model.Dto.Trade.OrderBasicDTO;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
 import com.tjxt.payapi.Client.PayGrpcClient;
@@ -43,11 +46,14 @@ import com.tjxt.tjtrade.Model.Vo.RefundApplyVO;
 import com.tjxt.tjtrade.Service.IOrderDetailService;
 import com.tjxt.tjtrade.Service.IRefundApplyService;
 import com.tjxt.tjtrade.Utils.OwnerGuard;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -75,7 +81,6 @@ import static com.tjxt.tjtrade.Enums.RefundStatus.REJECT;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class RefundApplyServiceImpl extends ServiceImpl<RefundApplyMapper, RefundApply> implements IRefundApplyService {
 
     private final OrderMapper orderMapper;
@@ -89,19 +94,47 @@ public class RefundApplyServiceImpl extends ServiceImpl<RefundApplyMapper, Refun
      */
     private final PayGrpcClient payClient;
     private final RoleCache roleCache;
-    /**
-     * 退款专用线程池。
-     * <p>字段名与 {@code ThreadPoolConfig#sendRefundRequestExecutor} 的 Bean 名一致：
-     * 类型匹配到多个候选时 Spring 会退化为按参数名匹配（编译已开启 {@code -parameters}）。
-     * 这里不用 {@code @Qualifier} 是因为 Lombok 的 {@code @RequiredArgsConstructor}
-     * 未必会把该注解复制到构造参数上，靠字段名更稳。</p>
-     */
+    /** 退款专用线程池（对应 {@code ThreadPoolConfig#sendRefundRequestExecutor}） */
     private final ThreadPoolTaskExecutor sendRefundRequestExecutor;
     /**
      * outbox 写入端：退款成功事件与退款状态迁移同事务落库，提交后由 tj-common 的
      * {@code OutboxRelay} 异步投递（本服务不再直接发 MQ）。
      */
     private final OutboxWriter outboxWriter;
+    /** 站内通知 gRPC 客户端（message-api 自动装配；兼容测试构造器可为空） */
+    private final MessageGrpcClient messageClient;
+
+    @Autowired
+    public RefundApplyServiceImpl(
+            OrderMapper orderMapper,
+            IOrderDetailService detailService,
+            UserGrpcClient userClient,
+            PayGrpcClient payClient,
+            RoleCache roleCache,
+            @Qualifier("sendRefundRequestExecutor") ThreadPoolTaskExecutor sendRefundRequestExecutor,
+            OutboxWriter outboxWriter,
+            @Autowired(required = false) MessageGrpcClient messageClient) {
+        this.orderMapper = orderMapper;
+        this.detailService = detailService;
+        this.userClient = userClient;
+        this.payClient = payClient;
+        this.roleCache = roleCache;
+        this.sendRefundRequestExecutor = sendRefundRequestExecutor;
+        this.outboxWriter = outboxWriter;
+        this.messageClient = messageClient;
+    }
+
+    /** 兼容旧 7 参构造调用（如仅测 outbox 的单元测试） */
+    public RefundApplyServiceImpl(
+            OrderMapper orderMapper,
+            IOrderDetailService detailService,
+            UserGrpcClient userClient,
+            PayGrpcClient payClient,
+            RoleCache roleCache,
+            ThreadPoolTaskExecutor sendRefundRequestExecutor,
+            OutboxWriter outboxWriter) {
+        this(orderMapper, detailService, userClient, payClient, roleCache, sendRefundRequestExecutor, outboxWriter, null);
+    }
 
     @Override
     public List<RefundApply> queryByDetailId(Long id) {
@@ -405,6 +438,19 @@ public class RefundApplyServiceImpl extends ServiceImpl<RefundApplyMapper, Refun
         if (agree) {
             sendRefundRequestAsync(apply);
         }
+
+        // 6.站内通知（best-effort）：事务提交后通知学员审批结果
+        if (agree) {
+            notifyRefundNotice(
+                    apply,
+                    "退款申请已通过审批",
+                    "你的退款申请已审批通过，正在处理原路退回");
+        } else {
+            notifyRefundNotice(
+                    apply,
+                    "退款申请未通过审批",
+                    "你的退款申请未通过审批，请查看订单详情了解原因");
+        }
     }
 
     @Override
@@ -572,6 +618,11 @@ public class RefundApplyServiceImpl extends ServiceImpl<RefundApplyMapper, Refun
             // 4.2.写入 outbox 事件（事件类型 order.refund → order.topic / order.refund，
             //     由 tj-learning 消费退课），与上面的退款状态迁移同事务落库
             sendRefundSuccessEvent(refundApply);
+            // 4.3.站内通知（best-effort）：事务提交后通知学员退款已到账
+            notifyRefundNotice(
+                    refundApply,
+                    "退款已到账",
+                    "你的订单退款已成功原路退回，点击查看详情");
         }
     }
 
@@ -628,6 +679,55 @@ public class RefundApplyServiceImpl extends ServiceImpl<RefundApplyMapper, Refun
     /** 用专用线程池异步发起退款（老项目为 ThreadPoolTaskExecutor，配置见 ThreadPoolConfig） */
     private void sendRefundRequestAsync(RefundApply refundApply) {
         sendRefundRequestExecutor.execute(() -> this.sendRefundRequest(refundApply));
+    }
+
+    /**
+     * 退款审批/到账后向学员投递站内通知（best-effort）。
+     * <p>事务提交后通过 {@code messageClient.createInboxNoticeAsync} 异步投递，
+     * 任何异常仅记录 warn 日志，绝不影响退款主流程。</p>
+     */
+    private void notifyRefundNotice(RefundApply apply, String title, String content) {
+        try {
+            if (messageClient == null || apply == null) {
+                return;
+            }
+            Long userId = apply.getUserId();
+            Long orderId = apply.getOrderId();
+            if (userId == null || userId <= 0 || orderId == null) {
+                return;
+            }
+            runAfterCommit(() -> {
+                try {
+                    messageClient.createInboxNoticeAsync(
+                            userId,
+                            InboxNoticeType.SYSTEM,
+                            title,
+                            content,
+                            orderId,
+                            InboxJumpType.ORDER,
+                            null);
+                } catch (Exception e) {
+                    log.warn("投递退款站内通知失败（不影响退款主流程）：refundId={}, orderId={}, userId={}, title={}",
+                            apply.getId(), orderId, userId, title, e);
+                }
+            });
+        } catch (Exception e) {
+            log.warn("投递退款站内通知失败（不影响退款主流程）：refundId={}, title={}",
+                    apply == null ? null : apply.getId(), title, e);
+        }
+    }
+
+    private static void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     /**

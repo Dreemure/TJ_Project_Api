@@ -34,13 +34,17 @@ import com.tjxt.tjmicroservice.Model.Dto.Course.CataSimpleInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseFullInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseSimpleInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.User.UserDTO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.stream.Collectors;
 
 /**
@@ -50,7 +54,6 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements INoteService {
 
     private final CourseGrpcClient courseClient;
@@ -63,6 +66,28 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
     /** 投递站内通知（"有人采集了你的笔记"），message-api 自动装配 */
     private final MessageGrpcClient messageClient;
     private final CategoryCache categoryCache;
+
+    /** 虚拟线程执行器：承载分页聚合时的多服务并发扇出 */
+    private final Executor virtualThreadExecutor;
+
+    public NoteServiceImpl(
+            CourseGrpcClient courseClient,
+            SearchGrpcClient searchClient,
+            UserGrpcClient userClient,
+            RemarkGrpcClient remarkClient,
+            StreamMqHelper mqHelper,
+            MessageGrpcClient messageClient,
+            CategoryCache categoryCache,
+            @Qualifier("virtualThreadExecutor") Executor virtualThreadExecutor) {
+        this.courseClient = courseClient;
+        this.searchClient = searchClient;
+        this.userClient = userClient;
+        this.remarkClient = remarkClient;
+        this.mqHelper = mqHelper;
+        this.messageClient = messageClient;
+        this.categoryCache = categoryCache;
+        this.virtualThreadExecutor = virtualThreadExecutor;
+    }
 
     @Override
     @Transactional
@@ -136,17 +161,40 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
                 targetType = InboxJumpType.LEARNING;
                 targetExt = sectionId != null && sectionId > 0 ? String.valueOf(sectionId) : null;
             }
-            messageClient.createInboxNotice(
-                    originAuthorId,
-                    InboxNoticeType.NOTE,
-                    "收到新的笔记采集",
-                    "有人采集了你的笔记，点击查看",
-                    targetId,
-                    targetType,
-                    targetExt);
+            final Long finalTargetId = targetId;
+            final String finalTargetType = targetType;
+            final String finalTargetExt = targetExt;
+            runAfterCommit(() -> {
+                try {
+                    messageClient.createInboxNoticeAsync(
+                            originAuthorId,
+                            InboxNoticeType.NOTE,
+                            "收到新的笔记采集",
+                            "有人采集了你的笔记，点击查看",
+                            finalTargetId,
+                            finalTargetType,
+                            finalTargetExt);
+                } catch (Exception e) {
+                    log.warn("投递采集站内通知失败（不影响采集本身）：originAuthorId={}, gathererId={}",
+                            originAuthorId, gathererId, e);
+                }
+            });
         } catch (Exception e) {
             log.warn("投递采集站内通知失败（不影响采集本身）：originAuthorId={}, gathererId={}",
                     originAuthorId, gathererId, e);
+        }
+    }
+
+    private static void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
         }
     }
 
@@ -253,38 +301,50 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
         }
         // 6.数据处理
         List<NoteAdminVO> list = new ArrayList<>(records.size());
-        // 6.1.获取问题关联的id信息
-        // 课程id
+        // 6.1.获取笔记关联的id信息
         Set<Long> courseIds = new HashSet<>();
-        // 章节id
         Set<Long> csIds = new HashSet<>();
-        // 用户id
         Set<Long> uIds = new HashSet<>();
+        Set<Long> noteIds = new HashSet<>();
         for (Note r : records) {
-            courseIds.add(r.getCourseId());
+            if (r.getCourseId() != null) courseIds.add(r.getCourseId());
             if (r.getChapterId() != null) csIds.add(r.getChapterId());
             if (r.getSectionId() != null) csIds.add(r.getSectionId());
-            uIds.add(r.getUserId());
+            if (r.getUserId() != null) uIds.add(r.getUserId());
+            if (r.getId() != null) noteIds.add(r.getId());
         }
-        // 6.1.获取课程信息
-        List<CourseSimpleInfoDTO> courseInfos = courseClient.getSimpleInfoList(new ArrayList<>(courseIds));
+        // 6.2.并行扇出 4 路跨服务 RPC（课程、章节、用户、点赞数）
+        CompletableFuture<List<CourseSimpleInfoDTO>> courseFuture = CollUtils.isEmpty(courseIds)
+                ? CompletableFuture.completedFuture(Collections.emptyList())
+                : AsyncTasks.supplyAsync(() -> courseClient.getSimpleInfoList(new ArrayList<>(courseIds)), virtualThreadExecutor);
+        CompletableFuture<List<CataSimpleInfoDTO>> cataFuture = CollUtils.isEmpty(csIds)
+                ? CompletableFuture.completedFuture(Collections.emptyList())
+                : AsyncTasks.supplyAsync(() -> courseClient.batchQueryCatalogue(new ArrayList<>(csIds)), virtualThreadExecutor);
+        CompletableFuture<List<UserDTO>> userFuture = CollUtils.isEmpty(uIds)
+                ? CompletableFuture.completedFuture(Collections.emptyList())
+                : AsyncTasks.supplyAsync(() -> userClient.queryUserByIds(uIds), virtualThreadExecutor);
+        CompletableFuture<Map<Long, Integer>> likedFuture = CollUtils.isEmpty(noteIds)
+                ? CompletableFuture.completedFuture(Collections.emptyMap())
+                : AsyncTasks.supplyAsync(() -> remarkClient.getLikedTimes(noteIds, LikeBizType.NOTE), virtualThreadExecutor);
+
+        // 6.3.本地 DB 统计每条笔记的被采集（引用）次数，留在当前线程与 4 路 RPC 重叠执行
+        Map<Long, Integer> usedTimesMap = countGatheredTimes(noteIds);
+
+        // 6.4.汇合 4 个 Future
+        AsyncTasks.awaitAll(courseFuture, cataFuture, userFuture, likedFuture);
+        List<CourseSimpleInfoDTO> courseInfos = AsyncTasks.await(courseFuture);
         Map<Long, String> courseMap = CollUtils.isEmpty(courseInfos) ?
                 new HashMap<>() :
                 courseInfos.stream().collect(Collectors.toMap(CourseSimpleInfoDTO::getId, CourseSimpleInfoDTO::getName));
-        // 6.2.获取章节信息
-        List<CataSimpleInfoDTO> csInfos = courseClient.batchQueryCatalogue(new ArrayList<>(csIds));
+        List<CataSimpleInfoDTO> csInfos = AsyncTasks.await(cataFuture);
         Map<Long, String> csNameMap = CollUtils.isEmpty(csInfos) ?
                 new HashMap<>() :
                 csInfos.stream().collect(Collectors.toMap(CataSimpleInfoDTO::getId, CataSimpleInfoDTO::getName));
-        // 6.3.获取用户信息
-        List<UserDTO> userInfos = userClient.queryUserByIds(uIds);
+        List<UserDTO> userInfos = AsyncTasks.await(userFuture);
         Map<Long, String> userMap = CollUtils.isEmpty(userInfos) ?
                 new HashMap<>() :
                 userInfos.stream().collect(Collectors.toMap(UserDTO::getId, UserDTO::getName));
-        // 6.4.批量统计每条笔记的被采集（引用）次数与点赞数
-        Set<Long> noteIds = records.stream().map(Note::getId).collect(Collectors.toSet());
-        Map<Long, Integer> usedTimesMap = countGatheredTimes(noteIds);
-        Map<Long, Integer> likedTimesMap = remarkClient.getLikedTimes(noteIds, LikeBizType.NOTE);
+        Map<Long, Integer> likedTimesMap = AsyncTasks.await(likedFuture);
         for (Note r : records) {
             NoteAdminVO v = BeanUtils.toBean(r, NoteAdminVO.class);
             v.setAuthorName(userMap.get(r.getUserId()));
@@ -418,33 +478,42 @@ public class NoteServiceImpl extends ServiceImpl<NoteMapper, Note> implements IN
         if (CollUtils.isEmpty(records)) {
             return PageDTO.empty(page);
         }
-        // 2.查询笔记作者
-        Set<Long> userIds = records.stream().map(Note::getAuthorId).collect(Collectors.toSet());
-        List<UserDTO> stuInfos = userClient.queryUserByIds(userIds);
+        // 2.收集作者id与笔记id，并行扇出 3 路跨服务 RPC（作者信息、点赞状态、点赞数）
+        //   ★ 必须带上 bizType=NOTE：remark 侧的点赞集合是按类型隔离的
+        //   （likes:set:biz:type:{bizType}:{bizId}，点赞态与点赞数 SCARD 都查它），
+        //   且 AsyncTasks 会自动透传 UserContext，保证 UserRelayClientInterceptor 能向 remark 透传当前用户身份。
+        Set<Long> userIds = records.stream()
+                .map(Note::getAuthorId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> noteIds = records.stream()
+                .map(Note::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        CompletableFuture<List<UserDTO>> userFuture = CollUtils.isEmpty(userIds)
+                ? CompletableFuture.completedFuture(Collections.emptyList())
+                : AsyncTasks.supplyAsync(() -> userClient.queryUserByIds(userIds), virtualThreadExecutor);
+        CompletableFuture<Set<Long>> likedFuture = CollUtils.isEmpty(noteIds)
+                ? CompletableFuture.completedFuture(Collections.emptySet())
+                : AsyncTasks.supplyAsync(() -> remarkClient.isBizLiked(noteIds, LikeBizType.NOTE), virtualThreadExecutor);
+        CompletableFuture<Map<Long, Integer>> likedTimesFuture = CollUtils.isEmpty(noteIds)
+                ? CompletableFuture.completedFuture(Collections.emptyMap())
+                : AsyncTasks.supplyAsync(() -> remarkClient.getLikedTimes(noteIds, LikeBizType.NOTE), virtualThreadExecutor);
+
+        AsyncTasks.awaitAll(userFuture, likedFuture, likedTimesFuture);
+        List<UserDTO> stuInfos = AsyncTasks.await(userFuture);
         Map<Long, UserDTO> sMap = CollUtils.isEmpty(stuInfos) ?
                 new HashMap<>() :
                 stuInfos.stream().collect(Collectors.toMap(UserDTO::getId, s -> s));
-        // 3.查询当前登录用户对这些笔记的点赞状态 与 这些笔记的点赞数
-        //   走 remark 的 gRPC（RemarkService.IsBizLiked / GetLikedTimes）：笔记的点赞记录由 remark
-        //   统一维护，本服务不重复实现点赞接口。用户身份不用传 —— SDK 的 UserRelayClientInterceptor
-        //   会把 UserContext 里的 userId 通过 gRPC Metadata 透传到 remark，remark 侧读的就是同一个用户。
-        //   ★ 必须带上 bizType=NOTE：remark 侧的点赞集合是按类型隔离的
-        //   （likes:set:biz:type:{bizType}:{bizId}，点赞态与点赞数 SCARD 都查它），
-        //   不传类型服务端只能降级读旧的不分类 key，而写入只写新 key ——
-        //   那正是"新点的赞在笔记列表里不亮"这个回归的成因。
-        //   bizType 用 SDK 的 LikeBizType 常量而不是裸字符串：它要与前端
-        //   src/api/classDetails.ts 的 LIKE_BIZ_TYPE 逐字一致（唯一真相源，见 LikeBizType 的类注释）。
-        //   客户端内部已做降级：remark 不可用时返回空 Set / 空 Map，页面照常展示
-        //   （只是所有 liked 都是 false、likedTimes 都是 0）。
-        Set<Long> noteIds = records.stream().map(Note::getId).collect(Collectors.toSet());
-        // 3.1.点赞状态（"我点过哪些"）
-        Set<Long> likedNoteIds = remarkClient.isBizLiked(noteIds, LikeBizType.NOTE);
-        // 3.2.点赞数（"总共多少人赞过"）
-        //     ★ 与上面那次调用紧挨着、共用同一个 noteIds：两次 RPC 无法合并成一个
-        //     （一个是按用户的点赞状态、一个是与用户无关的总数，契约上就是两个 RPC），
-        //     但必须保证"一次批量查询里把两者都取回来"，绝不能放进下面的循环里逐条查
-        //     （那是一屏几十次 RPC）。查不到的 id 不在 Map 里 → 下面按 0 兜底。
-        Map<Long, Integer> likedTimesMap = remarkClient.getLikedTimes(noteIds, LikeBizType.NOTE);
+        Set<Long> likedNoteIds = AsyncTasks.await(likedFuture);
+        if (likedNoteIds == null) {
+            likedNoteIds = Collections.emptySet();
+        }
+        Map<Long, Integer> likedTimesMap = AsyncTasks.await(likedTimesFuture);
+        if (likedTimesMap == null) {
+            likedTimesMap = Collections.emptyMap();
+        }
 
         // 4.处理VO
         List<NoteVO> list = new ArrayList<>(records.size());

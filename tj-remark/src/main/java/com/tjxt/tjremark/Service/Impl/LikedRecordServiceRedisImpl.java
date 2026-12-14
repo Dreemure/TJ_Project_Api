@@ -3,6 +3,7 @@ package com.tjxt.tjremark.Service.Impl;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.tjxt.tjcommon.Constants.MqConstants;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
+import com.tjxt.tjcommon.Utils.AsyncTasks;
 import com.tjxt.tjcommon.Utils.CollUtils;
 import com.tjxt.tjcommon.Utils.RequestIdUtil;
 import com.tjxt.tjcommon.Utils.UserContext;
@@ -18,10 +19,10 @@ import com.tjxt.tjmicroservice.Constants.InboxNoticeType;
 import com.tjxt.tjmicroservice.Constants.LikeBizType;
 import com.tjxt.tjmicroservice.Model.Dto.Learning.BizOwnerDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Remark.LikedTimesDTO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.support.AmqpHeaders;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cloud.stream.function.StreamBridge;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -41,6 +42,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -54,7 +56,6 @@ import static com.tjxt.tjcommon.Constants.Constant.REQUEST_ID_HEADER;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, LikedRecord>
         implements ILikedRecordService {
 
@@ -105,6 +106,22 @@ public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, 
     /** 投递站内通知（含跳转目标 bizId/bizType），让前端点消息能跳过去（message-api 自动装配） */
     private final MessageGrpcClient messageClient;
 
+    /** 虚拟线程执行器：承载点赞旁路通知（查归属 + 发站内信），避免同步 RPC 阻塞点赞热路径 */
+    private final Executor virtualThreadExecutor;
+
+    public LikedRecordServiceRedisImpl(
+            StreamBridge streamBridge,
+            StringRedisTemplate redisTemplate,
+            LearningGrpcClient learningClient,
+            MessageGrpcClient messageClient,
+            @Qualifier("virtualThreadExecutor") Executor virtualThreadExecutor) {
+        this.streamBridge = streamBridge;
+        this.redisTemplate = redisTemplate;
+        this.learningClient = learningClient;
+        this.messageClient = messageClient;
+        this.virtualThreadExecutor = virtualThreadExecutor;
+    }
+
     @Override
     public void addLikeRecord(LikeRecordFormDTO recordDTO) {
         if (recordDTO.getBizType() == null || !LikeBizType.ALL.contains(recordDTO.getBizType().trim())) {
@@ -118,12 +135,22 @@ public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, 
         if (!success) {
             return;
         }
-        // 3.★ 站内通知（best-effort）：把"有人赞了你的内容"投递给内容作者。
+        // 3.★ 站内通知（best-effort）：把"有人赞了你的内容"异步投递给内容作者。
         //   ⚠️ 必须放在下面那个 early return **之前**：那个 return 的语义是"跳过写待通知队列"，
         //   而 NOTE 恰好是被跳过的那一类 —— 偏偏"笔记被赞"正是最需要通知的场景。
-        //   放到 return 之后，等于这个功能对笔记永远不生效。
+        //   先校验基础参数，再把"查内容归属 + 发站内信"整段丢给虚拟线程执行，让点赞热路径零同步 RPC 阻塞。
         if (Boolean.TRUE.equals(recordDTO.getLiked())) {
-            notifyContentOwner(recordDTO);
+            Long likerId = UserContext.getUser();
+            Long bizId = recordDTO.getBizId();
+            String bizType = recordDTO.getBizType();
+            if (likerId != null && bizId != null && bizId > 0 && bizType != null && !bizType.isBlank()) {
+                try {
+                    AsyncTasks.runAsync(() -> notifyContentOwner(likerId, bizId, bizType), virtualThreadExecutor);
+                } catch (Throwable t) {
+                    log.warn("提交点赞站内通知异步任务失败（不影响点赞本身）：bizType={}, bizId={}",
+                            bizType, bizId, t);
+                }
+            }
         }
     }
 
@@ -131,15 +158,8 @@ public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, 
      * 查询内容归属后发送站内点赞通知，跳过本人点赞及无效作者。
      * <p>NOTE 使用课程学习落点；通知失败记录日志，不回滚已完成的点赞。
      */
-    private void notifyContentOwner(LikeRecordFormDTO recordDTO) {
+    private void notifyContentOwner(Long likerId, Long bizId, String bizType) {
         try {
-            Long likerId = UserContext.getUser();
-            Long bizId = recordDTO.getBizId();
-            String bizType = recordDTO.getBizType();
-            // 参数不全会让下游只能返回 0 / 空，先拦掉，省一次注定无效的往返
-            if (likerId == null || bizId == null || bizId <= 0 || bizType == null || bizType.isBlank()) {
-                return;
-            }
             // 客户端契约：查不到/失败都返回 userId=0、courseId=0 的空对象，不会返回 null
             BizOwnerDTO owner = learningClient.getBizOwner(bizId, bizType);
             Long ownerId = owner == null ? null : owner.getUserId();
@@ -186,10 +206,10 @@ public class LikedRecordServiceRedisImpl extends ServiceImpl<LikedRecordMapper, 
                     targetBizId,
                     targetBizType,
                     targetBizExt);
-        } catch (Exception e) {
+        } catch (Throwable e) {
             // 绝不外抛：见方法注释"为什么整段 try/catch"
             log.warn("投递点赞站内通知失败（不影响点赞本身）：bizType={}, bizId={}",
-                    recordDTO.getBizType(), recordDTO.getBizId(), e);
+                    bizType, bizId, e);
         }
     }
 

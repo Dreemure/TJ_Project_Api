@@ -1,7 +1,7 @@
 # gRPC 通信
 
 > **状态**：现行
-> **最后核对**：2026-12-13
+> **最后核对**：2026-12-14
 > **适用**：新增或排查服务间调用的后端开发读者；覆盖契约、端口、客户端 Stub、超时与身份透传。
 
 > 本项目**服务之间不走 HTTP**，统一 gRPC（HTTP/2 + protobuf）。
@@ -13,8 +13,8 @@
 
 ## 1. 契约与端口
 
-- **9 个 `.proto`**：`AuthService` / `UserService` / `CourseService` / `LearningService` /
-  `ExamService` / `PromotionService` / `RemarkService` / `SearchService` / `TradeService`。
+- **10 个 `.proto`**：`AuthService` / `UserService` / `CourseService` / `LearningService` /
+  `ExamService` / `PromotionService` / `RemarkService` / `SearchService` / `TradeService` / `AigcService`。
 - **端口约定：gRPC 端口 = HTTP 端口 + 1000**（避免同机多服务抢默认 9090）。
 
 | 服务 | HTTP | gRPC | 服务 | HTTP | gRPC |
@@ -26,6 +26,7 @@
 | data | 10014 | 不启动 gRPC 服务端 | remark | 10022 | 11022 |
 | exam | 10015 | 11015 | promotion | 10023 | 11023 |
 | learning | 10016 | 11016 | media | 10017 | 11017 |
+| aigc | 10024 | 11024 | — | — | — |
 
 端口由各服务自己的 `*-service.yaml` 配置（`spring.grpc.server.port`）。
 
@@ -70,7 +71,7 @@ Spring gRPC 会用预注册的 `BlockingV2StubFactory` 自动匹配，**不用�
 
 ### 2.2 通道地址
 
-统一在 `shared-spring.yaml` 配置，共 **11 个通道**：
+统一在 `shared-spring.yaml` 配置，共 **12 个通道**：
 
 ```yaml
 spring:
@@ -92,8 +93,9 @@ spring:
 | `remark-service` | 点赞数（`GetLikedTimes`，见 [`mq.md`](../data/mq.md) §6.2） |
 | `search-service` | 课程搜索数据（上架时取 `CourseSearchDTO`） |
 | `trade-service` | 订单 |
-| `message-service` | `message-api` 的**同步**短信客户端 `SyncSmsClient`（异步短信走 MQ） |
+| `message-service` | `message-api` 的同步短信 `SyncSmsClient` 与站内信 `MessageGrpcClient`（含异步投递 `createInboxNoticeAsync`） |
 | `pay-service` | `pay-api` 的 `PayGrpcClient`（trade 下单/退款会调它） |
+| `aigc-service` | `exam-service` 主观题 AI 建议分（`AigcGrpcClient`，含内容审核与用量记账） |
 
 **启动自检**：`GrpcChannelHealthLogger` 会打印 gRPC 服务端端口与每个通道解析到的地址；
 若某通道没配地址（退回默认 `static://localhost:9090`）会打 **WARN** 并给出配置样例。
@@ -105,13 +107,26 @@ spring:
 
 保留 `BlockingV2Stub`。目前的 RPC 都是一次请求、一次响应，调用方通常要拿到结果才能继续。订单扣券和课程发布中的题库更新也在现有的 Seata 全局事务内，调用结果和异常会影响后续步骤及回滚。同步调用沿用这些控制流。即使调用方运行在虚拟线程上，也需要 deadline 来限制等下游响应的时间。
 
-在 [`shared-spring.yaml`](../../docker/nacos/shared-spring.yaml) 给 11 个命名通道分别配置 `spring.grpc.client.channel.<通道名>.default.deadline`。通道名取自 `@ImportGrpcClients` 的 `target`。Spring Boot 按命名通道读取配置，每个通道的 `default.deadline` 都需要填写。
+在 [`shared-spring.yaml`](../../docker/nacos/shared-spring.yaml) 给 12 个命名通道分别配置 `spring.grpc.client.channel.<通道名>.default.deadline`。通道名取自 `@ImportGrpcClients` 的 `target`。Spring Boot 按命名通道读取配置，每个通道的 `default.deadline` 都需要填写。
 
 | 通道 | 默认超时 | 调整变量 |
 | :--- | :--- | :--- |
 | 9 个内部通道（见 §2.2） | `5s` | `TJ_GRPC_DEFAULT_DEADLINE` |
 | `message-service` | `15s` | `TJ_GRPC_MESSAGE_DEADLINE` |
 | `pay-service` | `15s` | `TJ_GRPC_PAY_DEADLINE` |
+| `aigc-service` | `65s` | `TJ_GRPC_AIGC_DEADLINE` |
+
+### 2.4 虚拟线程异步通知与多 RPC 并行扇出
+
+全服务跑在 JDK 25 虚拟线程（`spring.threads.virtual.enabled: true`）上，因此客户端统一保留 `BlockingV2Stub`，不额外引入 `AsyncStub` / `FutureStub` 两套编程模型；对真正受益于异步或并发的场景，统一使用 `tj-common` 的 `AsyncTasks` + `ThreadContextSnapshot` + `virtualThreadExecutor`（自动透传 `UserContext` 与 `MDC`，且在同线程兜底执行器下安全恢复旧上下文）：
+
+- **站内信旁路通知异步化**：
+  - `MessageGrpcClient#createInboxNoticeAsync` 在虚拟线程中 best-effort 投递并消化异常；
+  - `tj-remark` 点赞热路径（`LikedRecordServiceRedisImpl`）将 `getBizOwner` + `createInboxNotice` 整段丢入后台虚拟线程，保证点赞接口零同步 RPC 阻塞；
+  - `tj-learning`（回答/采集笔记）与 `tj-exam`（主观题批阅）均在事务 `afterCommit` 后异步投递。
+- **多服务聚合分页并行扇出**：
+  - `tj-learning` 的管理端/学员端笔记分页、管理端问答分页、回复分页（3–4 路独立 RPC 并行）；
+  - `tj-course` 的管理端课程分页（更新人姓名 + 报名人数 2 路并行）。
 
 支付和同步短信可能等待第三方响应，因此给这两个通道更长的预算。以上数值用于起步，部署时可根据调用链预算和压测延迟调整。已有的预下单调用显式设置了 `withDeadlineAfter(15, SECONDS)`，这次调用优先使用自己的 15 秒。
 

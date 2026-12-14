@@ -1,7 +1,7 @@
 # 开发约定
 
 > **状态**：现行
-> **最后核对**：2026-12-13
+> **最后核对**：2026-12-14
 > **适用**：`docs/guides/` 的文档索引、状态标注与维护约定。
 
 `docs/guides/` 给的是“写代码时怎么落地”的约定：Lombok 注解怎么选、Spring 注解读到时怎么理解、函数式写法用到什么程度，以及 JavaDoc、TypeScript 注释和 Markdown 文档怎么写。规则只描述仓库当前做法，示例都指向真实代码入口，不替代框架官方文档；架构层面的约束见 `../architecture/`。
@@ -14,6 +14,7 @@
 | [spring-annotations.md](spring-annotations.md) | 按场景速查 Spring Boot、Framework、Security、MQ、gRPC 与 JSpecify 注解 | 现行 | 2026-12-13 |
 | [functional-programming.md](functional-programming.md) | 纯函数边界：哪些校验 / 转换该抽、哪些位置保持原样 | 现行 | 2026-12-13 |
 | [documentation.md](documentation.md) | JavaDoc、TypeScript 注释、Markdown 文档规范与状态头约定 | 现行 | 2026-12-13 |
+| [testing-and-mock.md](testing-and-mock.md) | 全仓测试分层、后端 Mock 范式与踩坑、测试套件清单与执行命令 | 现行 | 2026-12-14 |
 
 ## 维护约定
 

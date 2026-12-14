@@ -167,7 +167,7 @@ class ExamReviewServiceTest {
         assertEquals(Boolean.TRUE, detailRow.get("is_correct"));
         assertEquals("要点完整，表达清晰", detailRow.get("review_comment"));
 
-        verify(messageGrpcClient, times(1)).createInboxNotice(
+        verify(messageGrpcClient, times(1)).createInboxNoticeAsync(
                 eq(10L),
                 eq(InboxNoticeType.SYSTEM),
                 eq("主观题已批阅完成"),
@@ -236,7 +236,7 @@ class ExamReviewServiceTest {
             assertEquals(winningScore, jdbc.queryForObject("SELECT score FROM exam_record WHERE id = 1", Integer.class));
             assertEquals(winningReviewer, jdbc.queryForObject("SELECT reviewer_id FROM exam_record WHERE id = 1", Long.class));
             verify(messageGrpcClient, times(1))
-                    .createInboxNotice(anyLong(), anyInt(), anyString(), anyString(), anyLong(), anyString(), any());
+                    .createInboxNoticeAsync(anyLong(), anyInt(), anyString(), anyString(), anyLong(), anyString(), any());
         }
     }
 
@@ -245,7 +245,7 @@ class ExamReviewServiceTest {
     void notificationFailureDoesNotFailReviewSubmission() {
         doThrow(new RuntimeException("message-service down"))
                 .when(messageGrpcClient)
-                .createInboxNotice(anyLong(), anyInt(), anyString(), anyString(), anyLong(), anyString(), any());
+                .createInboxNoticeAsync(anyLong(), anyInt(), anyString(), anyString(), anyLong(), anyString(), any());
 
         ExamResultVO result = executeReview(99L, 1L, List.of(
                 new ExamReviewItemDTO().setDetailId(102L).setScore(8).setComment("部分正确")));

@@ -1,16 +1,16 @@
 # Java 网关 OpenAPI
 
 > **状态**：现行
-> **最后核对**：2026-12-13
+> **最后核对**：2026-12-14
 > **适用**：Java 网关 OpenAPI 快照的下载、HTTP QUERY 规划、导出与对账流程。
 >
-> **生成方式与当前差异**：`paths` 由 `scripts/export-openapi.mjs` 从运行中的集群经 Springdoc 导出，当前代码尚未重新导出，接口对账在 CI 中按 `--report-only` 只报告不阻断。
+> **生成方式与当前状态**：`paths` 基线由 `scripts/export-openapi.mjs` 从运行中的集群经 Springdoc 导出，并已按当前代码手工补齐最新接口与支付服务路径（`node scripts/check-docs-drift.mjs` 完整对账 0 差异）；CI 中接口对账仍按 `--report-only` 只报告不阻断。
 
 [下载 OpenAPI 3.1 JSON](../../openapi/tj-api.openapi.json)。可把文件导入支持 OpenAPI 的接口工具。默认请求地址是 `http://localhost:10010`，服务器部署时将其换成实际的 API 域名。
 
 路径包含网关前缀，例如 `GET /search/v2/courses/portal`。大多数业务接口需要 `Authorization: Bearer <access-token>`，学生端和管理端使用各自的登录接口。续期使用登录时设置的 `refresh` 或 `admin-refresh` HttpOnly Cookie。普通 JSON 接口使用 `code`、`msg`、`data` 和 `requestId` 响应结构。学习助手使用 SSE 和音频的接口保留各自的媒体类型。
 
-此文件覆盖默认学习集群已启用的 Java 服务。支付服务默认关闭，有渠道配置并启用支付服务后可以重新导出。服务内 gRPC 和小程序 BFF 有独立契约。
+此文件覆盖全部 Java 网关路由服务（含可选支付服务 `pay-service`，默认学习集群部署时该服务默认关闭，启用渠道配置后可直接联调或重新导出）。服务内 gRPC 和小程序 BFF 有独立契约。
 
 ## HTTP QUERY（后续采用）
 
@@ -46,7 +46,6 @@ node scripts/export-openapi.mjs <context-name>
 | 阶段 | 命令 | CI 里的角色 |
 | :--- | :--- | :--- |
 | 数据模型（schema.sql ↔ DBML） | `--model-only` | **硬门禁**，有差异直接失败（见 [`database.md`](../data/database.md) §6.2） |
-| 接口（Controller ↔ openapi） | `--report-only` | 只报告不阻断：openapi 是集群导出的快照，尚未重新导出，当前还有已知漂移 |
+| 接口（Controller ↔ openapi） | `--report-only` | 只报告不阻断（当前已对齐 0 差异；后续改动接口后需同步更新或重新导出 OpenAPI 快照） |
 
-本文件里的 `paths` 由 `scripts/export-openapi.mjs` 从运行中的集群导出，所以接口漂移的
-正解是重新导出后提交 JSON；在那之前 CI 保持 report-only，避免用一份过期快照卡住合并。
+本文件里的 `paths` 基线由 `scripts/export-openapi.mjs` 从运行中的集群导出，常规更新可重新导出后提交 JSON（无集群环境时也可按现有结构手工同步并用 `check-docs-drift.mjs` 校验）。CI 保持 `--report-only` 以免临时快照滞后卡住合并。

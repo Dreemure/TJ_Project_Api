@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.tjxt.messageapi.Client.MessageGrpcClient;
 import com.tjxt.paydomain.Model.Dto.PayResultDTO;
 import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
@@ -16,6 +17,8 @@ import com.tjxt.tjcommon.Utils.UserContext;
 import com.tjxt.tjmicroservice.Client.CourseGrpcClient;
 import com.tjxt.tjmicroservice.Client.PromotionGrpcClient;
 import com.tjxt.tjmicroservice.Constants.CourseStatus;
+import com.tjxt.tjmicroservice.Constants.InboxJumpType;
+import com.tjxt.tjmicroservice.Constants.InboxNoticeType;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseSimpleInfoDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Promotion.CouponDiscountDTO;
 import com.tjxt.tjmicroservice.Model.Dto.Promotion.OrderCourseDTO;
@@ -40,11 +43,13 @@ import com.tjxt.tjtrade.Model.Vo.PlaceOrderResultVO;
 import com.tjxt.tjtrade.Service.ICartService;
 import com.tjxt.tjtrade.Service.IOrderDetailService;
 import com.tjxt.tjtrade.Service.IOrderService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.seata.spring.annotation.GlobalTransactional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -68,7 +73,6 @@ import static com.tjxt.tjtrade.Constants.TradeErrorInfo.PLACE_ORDER_FAILED;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements IOrderService {
 
     private final CourseGrpcClient courseClient;
@@ -78,6 +82,37 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
     private final PromotionGrpcClient promotionClient;
     /** outbox 写入端：订单支付/关闭/超时事件与订单状态更新同事务落库（本服务不再直接发 MQ） */
     private final OutboxWriter outboxWriter;
+    /** 站内通知 gRPC 客户端（message-api 自动装配；兼容测试构造器可为空） */
+    private final MessageGrpcClient messageClient;
+
+    @Autowired
+    public OrderServiceImpl(
+            CourseGrpcClient courseClient,
+            IOrderDetailService detailService,
+            ICartService cartService,
+            TradeProperties tradeProperties,
+            PromotionGrpcClient promotionClient,
+            OutboxWriter outboxWriter,
+            @Autowired(required = false) MessageGrpcClient messageClient) {
+        this.courseClient = courseClient;
+        this.detailService = detailService;
+        this.cartService = cartService;
+        this.tradeProperties = tradeProperties;
+        this.promotionClient = promotionClient;
+        this.outboxWriter = outboxWriter;
+        this.messageClient = messageClient;
+    }
+
+    /** 兼容旧 6 参构造调用（如仅测 outbox / 并发关单的单元测试） */
+    public OrderServiceImpl(
+            CourseGrpcClient courseClient,
+            IOrderDetailService detailService,
+            ICartService cartService,
+            TradeProperties tradeProperties,
+            PromotionGrpcClient promotionClient,
+            OutboxWriter outboxWriter) {
+        this(courseClient, detailService, cartService, tradeProperties, promotionClient, outboxWriter, null);
+    }
 
     @Override
     @GlobalTransactional(timeoutMills = 60000, rollbackFor = Exception.class)
@@ -567,6 +602,57 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         // 5.【outbox】订单支付事件与上面的状态更新同事务落库（tj-learning 的 listenLessonPay-in-0
         //    与 tj-search 的 listenOrderPay 正在等这条 order.pay），不再直接发 MQ
         sendPaySuccessEvent(order, cIds, o.getPayTime());
+        // 6.站内通知（best-effort）：事务提交后异步通知下单学员课程购买成功
+        notifyPaySuccess(order);
+    }
+
+    /**
+     * 支付成功后通知下单学员（best-effort）。
+     * <p>事务提交后通过 {@code messageClient.createInboxNoticeAsync} 异步投递，
+     * 任何异常仅记录 warn 日志，绝不影响支付回调主流程。</p>
+     */
+    private void notifyPaySuccess(Order order) {
+        try {
+            if (messageClient == null || order == null) {
+                return;
+            }
+            Long userId = order.getUserId();
+            Long orderId = order.getId();
+            if (userId == null || userId <= 0 || orderId == null) {
+                return;
+            }
+            runAfterCommit(() -> {
+                try {
+                    messageClient.createInboxNoticeAsync(
+                            userId,
+                            InboxNoticeType.SYSTEM,
+                            "课程购买成功",
+                            "你购买的课程已开通，点击查看订单详情",
+                            orderId,
+                            InboxJumpType.ORDER,
+                            null);
+                } catch (Exception e) {
+                    log.warn("投递支付成功站内通知失败（不影响支付回调主流程）：orderId={}, userId={}",
+                            orderId, userId, e);
+                }
+            });
+        } catch (Exception e) {
+            log.warn("投递支付成功站内通知失败（不影响支付回调主流程）：orderId={}",
+                    order == null ? null : order.getId(), e);
+        }
+    }
+
+    private static void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     /**

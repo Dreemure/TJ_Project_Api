@@ -3,7 +3,7 @@
   "info": {
     "title": "天机学堂 Java 网关 API",
     "version": "2.0.0",
-    "description": "从服务的 Springdoc 导出，路径已添加网关前缀。权限仍由网关与业务服务校验。超过 JavaScript 安全整数范围的 Long 可能以十进制字符串返回。 可选的支付服务在默认集群停用，开启后重新导出即可纳入支付接口。"
+    "description": "从服务的 Springdoc 导出，路径已添加网关前缀。权限仍由网关与业务服务校验。超过 JavaScript 安全整数范围的 Long 可能以十进制字符串返回。"
   },
   "servers": [
     {
@@ -56,6 +56,10 @@
     {
       "name": "learning",
       "description": "learning-service"
+    },
+    {
+      "name": "pay",
+      "description": "pay-service"
     },
     {
       "name": "trade",
@@ -6888,6 +6892,120 @@
         }
       }
     },
+    "/user/v2/users/email": {
+      "put": {
+        "tags": [
+          "user"
+        ],
+        "summary": "绑定或修改当前登录用户的邮箱",
+        "operationId": "user_UserController_updateCurrentUserEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/user_UpdateEmailDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "user"
+        ],
+        "summary": "解绑当前登录用户的邮箱",
+        "operationId": "user_UserController_unbindCurrentUserEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/user_UnbindEmailDTO"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/course/v2/categorys/update": {
       "put": {
         "tags": [
@@ -9728,6 +9846,54 @@
         }
       }
     },
+    "/course/v2/courses/stats": {
+      "get": {
+        "tags": [
+          "course"
+        ],
+        "summary": "管理端课程状态统计",
+        "operationId": "course_CourseController_queryStats",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/course_CourseStatsVO"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/order/v2/refund-apply/cancel": {
       "put": {
         "tags": [
@@ -11282,6 +11448,54 @@
                       "properties": {
                         "data": {
                           "type": "null"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/order/v2/order-details/stats": {
+      "get": {
+        "tags": [
+          "order"
+        ],
+        "summary": "订单金额汇总统计",
+        "operationId": "order_OrderDetailController_queryOrderStats",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/order_OrderDetailStatsVO"
                         }
                       }
                     }
@@ -14050,6 +14264,491 @@
         }
       }
     },
+    "/pay/v2/pay-channels": {
+      "post": {
+        "tags": [
+          "pay"
+        ],
+        "summary": "添加支付渠道",
+        "operationId": "pay_PayChannelController_addPayChannel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/pay_PayChannelDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "oneOf": [
+                            {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^-?[0-9]+$"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pay/v2/pay-channels/list": {
+      "get": {
+        "tags": [
+          "pay"
+        ],
+        "summary": "查询支付渠道列表",
+        "operationId": "pay_PayChannelController_listAllPayChannels",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/pay_PayChannelDTO"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pay/v2/pay-channels/{id}": {
+      "put": {
+        "tags": [
+          "pay"
+        ],
+        "summary": "修改支付渠道",
+        "operationId": "pay_PayChannelController_updatePayChannel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "支付渠道id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/pay_PayChannelDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pay/v2/pay-orders": {
+      "post": {
+        "tags": [
+          "pay"
+        ],
+        "summary": "扫码支付申请支付单，返回支付url地址，用于生产二维码",
+        "operationId": "pay_PayOrderController_applyPayOrder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/pay_PayApplyFormDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pay/v2/pay-orders/mini-app": {
+      "post": {
+        "tags": [
+          "pay"
+        ],
+        "summary": "小程序支付：申请支付单，返回调起支付所需参数",
+        "operationId": "pay_PayOrderController_applyMiniAppPayOrder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/pay_MiniAppPayFormDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/pay_PrepayResponse"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pay/v2/pay-orders/{bizOrderId}/status": {
+      "get": {
+        "tags": [
+          "pay"
+        ],
+        "summary": "根据业务端订单id查询支付结果",
+        "operationId": "pay_PayOrderController_queryPayResult",
+        "parameters": [
+          {
+            "name": "bizOrderId",
+            "in": "path",
+            "description": "业务订单id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/pay_PayResultDTO"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pay/v2/refund-orders": {
+      "post": {
+        "tags": [
+          "pay"
+        ],
+        "summary": "申请退款接口",
+        "operationId": "pay_RefundOrderController_applyRefund",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/pay_RefundApplyFormDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/pay_RefundResultDTO"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pay/v2/refund-orders/{bizRefundOrderId}/status": {
+      "get": {
+        "tags": [
+          "pay"
+        ],
+        "summary": "查询退款结果",
+        "operationId": "pay_RefundOrderController_queryRefundResult",
+        "parameters": [
+          {
+            "name": "bizRefundOrderId",
+            "in": "path",
+            "description": "业务端退款的子订单id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/pay_RefundResultDTO"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/trade/v2/refund-apply/cancel": {
       "put": {
         "tags": [
@@ -15631,6 +16330,54 @@
         }
       }
     },
+    "/trade/v2/order-details/stats": {
+      "get": {
+        "tags": [
+          "trade"
+        ],
+        "summary": "订单金额汇总统计",
+        "operationId": "trade_OrderDetailController_queryOrderStats",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/trade_OrderDetailStatsVO"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/exam/v2/questions/{id}": {
       "get": {
         "tags": [
@@ -16447,6 +17194,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "description": "可选，编辑时排除的题目id",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         ],
         "responses": {
@@ -16716,6 +17473,255 @@
                       "properties": {
                         "data": {
                           "$ref": "#/components/schemas/exam_PageDTOExamRecordVO"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exam/v2/exams/reviews/page": {
+      "get": {
+        "tags": [
+          "exam"
+        ],
+        "summary": "分页查询主观题批阅列表",
+        "operationId": "exam_ExamReviewController_queryReviewPage",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/exam_ExamReviewPageQuery"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/exam_PageDTOExamReviewRecordVO"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exam/v2/exams/reviews/{recordId}": {
+      "get": {
+        "tags": [
+          "exam"
+        ],
+        "summary": "查询试卷批阅详情",
+        "operationId": "exam_ExamReviewController_queryReviewDetail",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "考试记录id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/exam_ExamReviewDetailVO"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "exam"
+        ],
+        "summary": "提交主观题批阅结果",
+        "operationId": "exam_ExamReviewController_submitReview",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "考试记录id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/exam_ExamReviewSubmitDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/exam_ExamResultVO"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exam/v2/exams/reviews/{recordId}/ai-suggest": {
+      "post": {
+        "tags": [
+          "exam"
+        ],
+        "summary": "生成主观题 AI 建议分与评语",
+        "operationId": "exam_ExamReviewController_suggestSubjectiveGrades",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "考试记录id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/GatewayResult"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/exam_ExamAiSuggestionVO"
+                          }
                         }
                       }
                     }
@@ -18009,6 +19015,75 @@
                       }
                     }
                   ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/GatewayUnauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/GatewayForbidden"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/promotion/v2/codes/export": {
+      "get": {
+        "tags": [
+          "promotion"
+        ],
+        "summary": "导出优惠券兑换码（CSV）",
+        "operationId": "promotion_ExchangeCodeController_exportCodes",
+        "parameters": [
+          {
+            "name": "couponId",
+            "in": "query",
+            "description": "优惠券id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "可选，兑换码状态（1 待兑换 / 2 已兑换 / 3 已结束）",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "Content-Disposition": {
+                "description": "附件下载头（例如 attachment; filename=\"exchange-codes-{couponId}.csv\"）",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary",
+                  "description": "UTF-8（带 BOM）编码的 CSV 文件，表头：序号,兑换码,状态,过期时间"
                 }
               }
             }
@@ -21240,6 +22315,34 @@
           }
         }
       },
+      "user_UpdateEmailDTO": {
+        "type": "object",
+        "description": "绑定或修改邮箱的表单实体",
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "新的邮箱地址",
+            "example": "student@example.com",
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_-]+@[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)+$"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "user_UnbindEmailDTO": {
+        "type": "object",
+        "description": "解绑邮箱的表单实体（可选）",
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "当前登录密码（传入时做二次身份校验；不传则跳过）",
+            "example": "123321"
+          }
+        }
+      },
       "course_CategoryUpdateDTO": {
         "type": "object",
         "description": "分类信息更新模型",
@@ -23769,6 +24872,77 @@
           }
         }
       },
+      "course_CourseStatsVO": {
+        "type": "object",
+        "description": "管理端课程状态统计",
+        "properties": {
+          "total": {
+            "description": "课程总数量（四类状态之和）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "pendingCount": {
+            "description": "待上架课程数（status=1）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "onShelfCount": {
+            "description": "已上架课程数（status=2）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "offShelfCount": {
+            "description": "已下架课程数（status=3）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "finishedCount": {
+            "description": "已完结课程数（status=4）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          }
+        }
+      },
       "order_RefundCancelDTO": {
         "type": "object",
         "description": "退款取消",
@@ -25234,6 +26408,90 @@
           "expired": {
             "type": "boolean",
             "description": "课程是否已经过期"
+          }
+        }
+      },
+      "order_OrderDetailStatsVO": {
+        "type": "object",
+        "description": "管理端订单金额汇总（单位：分）",
+        "properties": {
+          "totalCount": {
+            "description": "累计子订单数",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "totalAmount": {
+            "description": "累计订单金额（分）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "unpaidAmount": {
+            "description": "待支付金额（分）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "closedAmount": {
+            "description": "已关闭金额（分）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "refundedAmount": {
+            "description": "已退款金额（分）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "paidAmount": {
+            "description": "实收金额（分）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
           }
         }
       },
@@ -27177,6 +28435,16 @@
             "format": "date-time",
             "description": "笔记发布时间",
             "example": "2022-7-18 19:52:36"
+          },
+          "usedTimes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "被采集（引用）次数"
+          },
+          "likedTimes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "点赞次数"
           }
         }
       },
@@ -27216,6 +28484,394 @@
             "items": {
               "$ref": "#/components/schemas/learning_NoteAdminVO"
             }
+          }
+        }
+      },
+      "pay_PayChannelDTO": {
+        "type": "object",
+        "description": "支付渠道信息",
+        "properties": {
+          "id": {
+            "description": "支付渠道id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "支付渠道名称",
+            "maxLength": 50,
+            "minLength": 1
+          },
+          "channelCode": {
+            "type": "string",
+            "description": "支付渠道编码，唯一标示",
+            "pattern": "\\w{1,30}"
+          },
+          "channelPriority": {
+            "type": "integer",
+            "format": "int32",
+            "description": "渠道优先级，数字越小优先级越高"
+          },
+          "channelIcon": {
+            "type": "string",
+            "description": "渠道图标",
+            "maxLength": 255,
+            "minLength": 1
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "支付渠道状态，1：使用中，2：停用。新增时默认为1"
+          }
+        },
+        "required": [
+          "channelCode",
+          "channelIcon",
+          "channelPriority",
+          "name"
+        ]
+      },
+      "pay_PayApplyFormDTO": {
+        "type": "object",
+        "description": "支付申请参数（HTTP 表单）",
+        "properties": {
+          "bizOrderNo": {
+            "description": "业务订单号",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "bizUserId": {
+            "description": "下单用户id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "支付金额，以分为单位",
+            "minimum": 1
+          },
+          "payChannelCode": {
+            "type": "string",
+            "description": "支付渠道编码，例如：aliPay"
+          },
+          "payType": {
+            "type": "integer",
+            "format": "int32",
+            "description": "支付方式: 1-h5；2-小程序；3-公众号；4-扫码"
+          },
+          "orderInfo": {
+            "type": "string",
+            "description": "订单中的商品信息"
+          }
+        },
+        "required": [
+          "bizOrderNo",
+          "bizUserId",
+          "orderInfo",
+          "payChannelCode",
+          "payType"
+        ]
+      },
+      "pay_MiniAppPayFormDTO": {
+        "type": "object",
+        "description": "小程序支付申请参数（HTTP 表单）",
+        "properties": {
+          "bizOrderNo": {
+            "description": "业务订单号",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "bizUserId": {
+            "description": "下单用户id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "支付金额，以分为单位",
+            "minimum": 1
+          },
+          "payChannelCode": {
+            "type": "string",
+            "description": "支付渠道编码，小程序支付固定为 wxPay"
+          },
+          "payType": {
+            "type": "integer",
+            "format": "int32",
+            "description": "支付方式: 1-h5；2-小程序；3-公众号；4-扫码"
+          },
+          "orderInfo": {
+            "type": "string",
+            "description": "订单中的商品信息"
+          },
+          "openId": {
+            "type": "string",
+            "description": "用户在本小程序下的 openid",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "bizOrderNo",
+          "bizUserId",
+          "openId",
+          "orderInfo",
+          "payChannelCode",
+          "payType"
+        ]
+      },
+      "pay_PrepayResponse": {
+        "type": "object",
+        "description": "预支付下单的响应结果",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "是否成功"
+          },
+          "payUrl": {
+            "type": "string",
+            "description": "支付链接，用于生成二维码（仅扫码支付有值）"
+          },
+          "prepayId": {
+            "type": "string",
+            "description": "预支付交易会话标识（小程序支付）"
+          },
+          "nonceStr": {
+            "type": "string",
+            "description": "随机串"
+          },
+          "timeStamp": {
+            "type": "string",
+            "description": "时间戳（秒）"
+          },
+          "signType": {
+            "type": "string",
+            "description": "签名方式（V2 为 MD5，V3 为 RSA）"
+          },
+          "paySign": {
+            "type": "string",
+            "description": "签名"
+          },
+          "code": {
+            "type": "string",
+            "description": "渠道返回的状态码"
+          },
+          "msg": {
+            "type": "string",
+            "description": "渠道返回的消息"
+          },
+          "detail": {
+            "type": "string",
+            "description": "渠道返回的细节说明"
+          }
+        }
+      },
+      "pay_PayResultDTO": {
+        "type": "object",
+        "description": "支付结果",
+        "properties": {
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "支付结果，1：支付中，2：支付失败，3：支付成功"
+          },
+          "msg": {
+            "type": "string",
+            "description": "支付失败原因"
+          },
+          "bizOrderId": {
+            "description": "业务订单号",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "payOrderNo": {
+            "description": "业务订单号",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "payChannel": {
+            "type": "string",
+            "description": "支付渠道"
+          },
+          "successTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "支付成功时间"
+          }
+        }
+      },
+      "pay_RefundApplyFormDTO": {
+        "type": "object",
+        "description": "退款请求参数（HTTP 表单）",
+        "properties": {
+          "bizOrderNo": {
+            "description": "支付时传入的业务订单id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "bizRefundOrderNo": {
+            "description": "本次要退款的业务订单id，因为有拆单，这里是子订单id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "refundAmount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "子订单的退款金额,单位为分",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "bizOrderNo",
+          "bizRefundOrderNo",
+          "refundAmount"
+        ]
+      },
+      "pay_RefundResultDTO": {
+        "type": "object",
+        "description": "支付结果",
+        "properties": {
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "退款状态，1：退款中，2：退款失败，3：退款成功"
+          },
+          "msg": {
+            "type": "string",
+            "description": "支付失败原因"
+          },
+          "bizPayOrderId": {
+            "description": "业务端支付订单号",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "bizRefundOrderId": {
+            "description": "业务端退款订单号",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "payOrderNo": {
+            "description": "支付流水交易单号",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "refundOrderNo": {
+            "description": "退款交易单号",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "payChannel": {
+            "type": "string",
+            "description": "支付渠道"
+          },
+          "refundChannel": {
+            "type": "string",
+            "description": "退款渠道"
           }
         }
       },
@@ -28687,6 +30343,90 @@
           }
         }
       },
+      "trade_OrderDetailStatsVO": {
+        "type": "object",
+        "description": "管理端订单金额汇总（单位：分）",
+        "properties": {
+          "totalCount": {
+            "description": "累计子订单数",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "totalAmount": {
+            "description": "累计订单金额（分）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "unpaidAmount": {
+            "description": "待支付金额（分）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "closedAmount": {
+            "description": "已关闭金额（分）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "refundedAmount": {
+            "description": "已退款金额（分）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "paidAmount": {
+            "description": "实收金额（分）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          }
+        }
+      },
       "exam_QuestionFormDTO": {
         "type": "object",
         "description": "考试题目表单实体",
@@ -28753,7 +30493,7 @@
           "analysis": {
             "type": "string",
             "description": "答案解析",
-            "maxLength": 300,
+            "maxLength": 1000,
             "minLength": 5
           }
         },
@@ -28985,11 +30725,26 @@
           "score": {
             "type": "integer",
             "format": "int32",
-            "description": "本次得分（主观题不自动给分，见实现类注释）"
+            "description": "本次得分（含主观题时为客观题已得分，待批阅完成后重算）"
+          },
+          "totalScore": {
+            "type": "integer",
+            "format": "int32",
+            "description": "试卷总分"
           },
           "passed": {
             "type": "boolean",
-            "description": "是否通过：得分率 >= 60% 且总分大于 0"
+            "description": "是否通过：得分率 >= 60% 且总分大于 0；含主观题待批阅时为 null"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "批阅状态：1已出分，2待批阅，3已批阅"
+          },
+          "pendingSubjectiveCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "待人工批阅的主观题数量（无主观题或已批阅时为 0）"
           }
         }
       },
@@ -29418,7 +31173,17 @@
           },
           "passed": {
             "type": "boolean",
-            "description": "是否通过"
+            "description": "是否通过；待人工批阅时为 null"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "批阅状态：1已出分，2待批阅，3已批阅"
+          },
+          "reviewTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "批阅完成时间（仅经过人工批阅的记录有值）"
           },
           "duration": {
             "type": "integer",
@@ -29480,6 +31245,19 @@
         "type": "object",
         "description": "批阅详情中的单题结果",
         "properties": {
+          "id": {
+            "description": "作答明细id（人工批阅提交时用作定位主键）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
           "questionId": {
             "description": "题目id",
             "oneOf": [
@@ -29526,9 +31304,18 @@
             "format": "int32",
             "description": "本题得分"
           },
+          "maxScore": {
+            "type": "integer",
+            "format": "int32",
+            "description": "本题满分快照"
+          },
           "isCorrect": {
             "type": "boolean",
-            "description": "是否正确；主观题无标准答案，恒为 false"
+            "description": "是否正确；主观题待人工批阅时为 null，已批阅时以得分率 >= 60% 判定"
+          },
+          "reviewComment": {
+            "type": "string",
+            "description": "老师批阅评语（仅主观题）"
           }
         }
       },
@@ -29573,7 +31360,17 @@
           },
           "passed": {
             "type": "boolean",
-            "description": "是否通过"
+            "description": "是否通过；待人工批阅时为 null"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "批阅状态：0作答中，1已出分，2待批阅，3已批阅"
+          },
+          "reviewTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "批阅完成时间（仅经过人工批阅的记录有值）"
           },
           "duration": {
             "type": "integer",
@@ -29591,6 +31388,462 @@
             "items": {
               "$ref": "#/components/schemas/exam_ExamRecordDetailItemVO"
             }
+          }
+        }
+      },
+      "exam_ExamReviewPageQuery": {
+        "type": "object",
+        "description": "主观题批阅列表分页查询条件",
+        "properties": {
+          "pageNo": {
+            "type": "integer",
+            "format": "int32",
+            "description": "页码",
+            "example": 1,
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32",
+            "description": "每页大小",
+            "example": 5,
+            "minimum": 1
+          },
+          "isAsc": {
+            "type": "boolean",
+            "description": "是否升序",
+            "example": true
+          },
+          "sortBy": {
+            "type": "string",
+            "description": "排序字段",
+            "example": "id"
+          },
+          "courseId": {
+            "description": "课程id（可选）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "sectionId": {
+            "description": "小节id（可选）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "批阅状态筛选：2待批阅，3已批阅；不传则查全部需人工批阅的记录（2和3）"
+          }
+        }
+      },
+      "exam_ExamReviewItemDTO": {
+        "type": "object",
+        "description": "单道主观题批阅表单",
+        "properties": {
+          "detailId": {
+            "description": "考试作答明细id（exam_record_detail.id）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "description": "老师给分（0 ~ 本题满分）",
+            "minimum": 0
+          },
+          "comment": {
+            "type": "string",
+            "description": "批阅评语（可选，最多 500 字）",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "detailId",
+          "score"
+        ]
+      },
+      "exam_ExamReviewSubmitDTO": {
+        "type": "object",
+        "description": "提交主观题批阅结果表单",
+        "properties": {
+          "items": {
+            "type": "array",
+            "description": "本次考试所有主观题的批阅明细",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/exam_ExamReviewItemDTO"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "exam_ExamReviewRecordVO": {
+        "type": "object",
+        "description": "主观题批阅列表项",
+        "properties": {
+          "id": {
+            "description": "考试记录id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "userId": {
+            "description": "学员id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "userName": {
+            "type": "string",
+            "description": "学员姓名（用户服务不可用时为 null）"
+          },
+          "courseId": {
+            "description": "课程id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "courseName": {
+            "type": "string",
+            "description": "课程名称"
+          },
+          "sectionId": {
+            "description": "小节id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "sectionName": {
+            "type": "string",
+            "description": "小节名称"
+          },
+          "examName": {
+            "type": "string",
+            "description": "考试/测试名称"
+          },
+          "examType": {
+            "type": "integer",
+            "format": "int32",
+            "description": "类型：1练习，2考试"
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "description": "当前得分（待批阅时为客观题得分，已批阅时为最终总分）"
+          },
+          "totalScore": {
+            "type": "integer",
+            "format": "int32",
+            "description": "试卷总分"
+          },
+          "passed": {
+            "type": "boolean",
+            "description": "是否通过；待批阅时为 null"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "批阅状态：2待批阅，3已批阅"
+          },
+          "subjectiveCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "本卷主观题数量"
+          },
+          "commitTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "交卷时间"
+          },
+          "reviewerId": {
+            "description": "批阅人id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "reviewTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "批阅完成时间"
+          }
+        }
+      },
+      "exam_PageDTOExamReviewRecordVO": {
+        "type": "object",
+        "description": "分页结果",
+        "properties": {
+          "total": {
+            "description": "总条数",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "pages": {
+            "description": "总页码数",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "list": {
+            "type": "array",
+            "description": "当前页数据",
+            "items": {
+              "$ref": "#/components/schemas/exam_ExamReviewRecordVO"
+            }
+          }
+        }
+      },
+      "exam_ExamReviewDetailVO": {
+        "type": "object",
+        "description": "教师端试卷批阅详情",
+        "properties": {
+          "id": {
+            "description": "考试记录id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "userId": {
+            "description": "学员id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "userName": {
+            "type": "string",
+            "description": "学员姓名（用户服务不可用时为 null）"
+          },
+          "courseId": {
+            "description": "课程id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "courseName": {
+            "type": "string",
+            "description": "课程名称"
+          },
+          "sectionId": {
+            "description": "小节id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "sectionName": {
+            "type": "string",
+            "description": "小节名称"
+          },
+          "examName": {
+            "type": "string",
+            "description": "考试/测试名称"
+          },
+          "examType": {
+            "type": "integer",
+            "format": "int32",
+            "description": "类型：1练习，2考试"
+          },
+          "score": {
+            "type": "integer",
+            "format": "int32",
+            "description": "当前得分"
+          },
+          "totalScore": {
+            "type": "integer",
+            "format": "int32",
+            "description": "试卷总分"
+          },
+          "passed": {
+            "type": "boolean",
+            "description": "是否通过；待批阅时为 null"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "批阅状态：1已出分，2待批阅，3已批阅"
+          },
+          "duration": {
+            "type": "integer",
+            "format": "int32",
+            "description": "作答时长（秒）"
+          },
+          "commitTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "交卷时间"
+          },
+          "reviewerId": {
+            "description": "批阅人id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "reviewTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "批阅完成时间"
+          },
+          "details": {
+            "type": "array",
+            "description": "逐题明细（含客观题与主观题，主观题可通过 detailId 进行打分）",
+            "items": {
+              "$ref": "#/components/schemas/exam_ExamRecordDetailItemVO"
+            }
+          }
+        }
+      },
+      "exam_ExamAiSuggestionVO": {
+        "type": "object",
+        "description": "主观题 AI 辅助批阅建议",
+        "properties": {
+          "detailId": {
+            "description": "作答明细id（exam_record_detail.id）",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "questionId": {
+            "description": "题目id",
+            "oneOf": [
+              {
+                "type": "integer",
+                "format": "int64"
+              },
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+$"
+              }
+            ]
+          },
+          "maxScore": {
+            "type": "integer",
+            "format": "int32",
+            "description": "本题满分"
+          },
+          "suggestedScore": {
+            "type": "integer",
+            "format": "int32",
+            "description": "AI 建议得分（已限制在 0 ~ maxScore）"
+          },
+          "suggestedComment": {
+            "type": "string",
+            "description": "AI 参考评语"
           }
         }
       },
@@ -30628,8 +32881,5 @@
         }
       }
     }
-  },
-  "x-disabled-services": [
-    "pay-service"
-  ]
+  }
 }
