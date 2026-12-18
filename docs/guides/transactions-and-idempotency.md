@@ -91,7 +91,7 @@
 
 不需要：只读查询；天然幂等（按主键 delete、`SET 固定值`）；无副作用。
 
-> ⚠️ 已知缺口：**下单这类 HTTP 写接口没有独立的请求幂等键**，前端防连点只能缓解；要补就加「客户端请求号 + 唯一索引」。领券 / 兑换由 `(user_id, coupon_id)` 唯一键兜底。
+> **已补上（2026-12-18）**：下单接口 `POST /trade/v2/orders/placeOrder` 增加了客户端幂等键 `requestId`（`PlaceOrderDTO.requestId`，≤ 64 字符）：`tj_trade.order` 新列 `request_id` + 唯一索引 `uk_order_user_request(user_id, request_id)`（NULL 可重复），旧客户端不传时退回按预下单 `orderId` 主键幂等。先查后返；并发撞唯一键 → 捕获 `DuplicateKeyException` → `selectByRequestIdForUpdate` 当前读回先到的那一单；他人订单号按「订单不存在」拒绝。前端 Protal 在 `utils/order-request-id.ts` 按「排序后的课程 id」在 sessionStorage 固定请求号，成功才清。领券 / 兑换仍由 `(user_id, coupon_id)` 唯一键兜底。
 
 ### 四件武器（从最可靠开始）
 
@@ -107,6 +107,7 @@
 | 支付成功 → 订单已支付 | `outboxEventId` | `processed_event`（trade / pay.success）+ 状态判重 | `PayMessageListener:74-80`、`OrderServiceImpl.handlePaySuccess:549` |
 | 支付成功 → 加课 | `outboxEventId` | `tryConsume("learning","order.pay",id)` + `user_course` 唯一键 | `LessonChangeListener:81-88` |
 | 领券 | `outboxEventId` + `(user_id, coupon_id)` | `tryConsume("promotion","coupon.receive",id)` + 唯一键 + DuplicateKey 视为已发 | `PromotionMqHandler:77-85` |
+| 下单（HTTP 写接口） | 客户端 `requestId`（+ 预下单 `orderId`） | `order.request_id` 唯一索引 `uk_order_user_request`；同请求号重试返回原单不写库；撞键回读先到的那一单 | `OrderServiceImpl.placeOrder`、`OrderMapper.selectByRequestId` |
 | 退款 → 退课 | `outboxEventId` | `tryConsume("learning","order.refund",id)` | `LessonChangeListener` 的退款消费者 |
 | 支付 / 退款对账 | 支付单状态 | `updateCurrentPayAttempt` 条件更新；成功才 append outbox | `PayOrderServiceImpl:433-447` |
 

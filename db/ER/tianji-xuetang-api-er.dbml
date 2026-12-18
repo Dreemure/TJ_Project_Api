@@ -883,6 +883,7 @@ Table "tj_trade"."order" [headercolor: #8A5D3D] {
   "discount_amount" int [not null, default: 0, note: '优惠金额，单位分']
   "pay_channel" varchar(20) [default: '', note: '支付渠道']
   "coupon_ids" json [note: '优惠券id']
+  "request_id" varchar(64) [note: '下单请求号（客户端幂等键；同一次下单的重试传同一个值）']
   "create_time" datetime [not null, default: `CURRENT_TIMESTAMP`, note: '创建订单时间']
   "pay_time" datetime [note: '支付时间']
   "close_time" datetime [note: '订单关闭时间']

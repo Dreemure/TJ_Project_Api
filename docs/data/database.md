@@ -194,6 +194,7 @@ DrawDB 会提示六张表没有主键。四张 Seata `undo_log` 使用 `(xid, br
 | `tj_trade` | `V3__outbox_deadletter_resolved.sql` | 同上（`tj_trade` 库）。 |
 | `tj_promotion` | `V4__outbox_deadletter_resolved.sql` | 同上（`tj_promotion` 库；该服务 V3 已被 `user_coupon` 占用）。 |
 | `tj_user` | `V3__outbox_deadletter_resolved.sql` | 同上（`tj_user` 库）。 |
+| `tj_trade` | `V4__order_request_id.sql` | 2026-12-18：`order` 增加 `request_id`（客户端下单幂等键）与唯一索引 `uk_order_user_request (user_id, request_id)`；先查 `information_schema.COLUMNS/STATISTICS` 再 `PREPARE/EXECUTE`，可重跑。新库（V1 已含）为 no-op；逻辑删除的订单仍占用该键（同请求号回放返回原单）。 |
 
 死信迁移的发布顺序：四个服务先执行 V3/V4（启动时 Flyway 自动执行，或手工跑脚本，均先备份），
 确认死信表已有 `resolved_at`/`resolved_note`、归档表已建好，再启用归档 CronJob

@@ -25118,6 +25118,11 @@
                 "pattern": "^-?[0-9]+$"
               }
             ]
+          },
+          "requestId": {
+            "type": "string",
+            "description": "下单请求号（客户端幂等键，重试时保持不变；为空时按 orderId 幂等）",
+            "maxLength": 64
           }
         },
         "required": [

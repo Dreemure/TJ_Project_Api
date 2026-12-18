@@ -76,6 +76,14 @@ public class Order implements Serializable {
     @TableField(typeHandler = JacksonTypeHandler.class)
     private List<Long> couponIds;
 
+    /**
+     * 下单请求号（客户端幂等键）：同一次下单的多次提交传同一个值。
+     * <p>与 {@code user_id} 组成唯一索引 {@code uk_order_user_request}；
+     * 未传时为 NULL（唯一索引允许多个 NULL）。见 {@code db/migration/V4__order_request_id.sql}。</p>
+     */
+    @TableField
+    private String requestId;
+
     /** 创建订单时间（自动填充） */
     @TableField
     private LocalDateTime createTime;

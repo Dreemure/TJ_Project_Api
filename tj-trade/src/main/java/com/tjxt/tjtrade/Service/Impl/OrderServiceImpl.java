@@ -46,6 +46,7 @@ import com.tjxt.tjtrade.Service.IOrderService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.seata.spring.annotation.GlobalTransactional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -119,6 +120,13 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
     @Transactional
     public PlaceOrderResultVO placeOrder(PlaceOrderDTO placeOrderDTO) {
         Long userId = UserContext.getUser();
+        String requestId = normalizeRequestId(placeOrderDTO.getRequestId());
+        // 0.幂等：同一个请求号（或同一个预下单 orderId）的重试——双击、网络超时后重发、刷新后重提——
+        //   直接返回已落库的那张订单，不再重复写订单 / 删购物车 / 核销优惠券
+        PlaceOrderResultVO replayed = findReplayOrder(placeOrderDTO.getOrderId(), userId, requestId);
+        if (replayed != null) {
+            return replayed;
+        }
         // 1.查询课程费用信息，如果不可购买，这里直接报错
         List<CourseSimpleInfoDTO> courseInfos = getOnShelfCourse(placeOrderDTO.getCourseIds());
         // 2.封装订单信息
@@ -153,6 +161,8 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         // 2.4.订单id（预下单接口已经生成，这里直接沿用）
         Long orderId = placeOrderDTO.getOrderId();
         order.setId(orderId);
+        // 2.5.下单请求号（客户端幂等键，可空）
+        order.setRequestId(requestId);
 
         // 3.封装订单详情
         List<OrderDetail> orderDetails = new ArrayList<>(courseInfos.size());
@@ -162,7 +172,17 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         }
 
         // 4.写入数据库
-        saveOrderAndDetails(order, orderDetails);
+        try {
+            saveOrderAndDetails(order, orderDetails);
+        } catch (DuplicateKeyException e) {
+            // 并发重试：两个请求同时通过了第 0 步的前置检查，另一个先落了库。
+            // 以数据库唯一键为准，当前读回先到的那张订单并当作成功返回；读不到说明冲突另有原因，原样抛出。
+            PlaceOrderResultVO winner = findReplayOrderAfterConflict(orderId, userId, requestId);
+            if (winner != null) {
+                return winner;
+            }
+            throw e;
+        }
 
         // 5.删除购物车数据
         cartService.deleteCartByUserAndCourseIds(userId, placeOrderDTO.getCourseIds());
@@ -173,11 +193,74 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         }
 
         // 7.构建下单结果
+        return buildPlaceOrderResult(order);
+    }
+
+    /** 下单请求号归一化：去首尾空白，空串视为未传（null 才能落库为 SQL NULL，不占唯一索引） */
+    private String normalizeRequestId(String requestId) {
+        if (requestId == null) {
+            return null;
+        }
+        String trimmed = requestId.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /**
+     * 幂等回放（快路径）：按请求号查（含逻辑删除的原单），查不到再按预下单 orderId 查。
+     * <p>orderId 由 {@code prePlaceOrder} 生成、下单时原样回传，所以同一张结算页的重试即使
+     * 是旧客户端（不传 requestId）也落在同一张订单上。</p>
+     *
+     * @return 已存在订单对应的下单结果；不存在返回 null
+     */
+    private PlaceOrderResultVO findReplayOrder(Long orderId, Long userId, String requestId) {
+        Order existing = null;
+        if (requestId != null) {
+            existing = baseMapper.selectByRequestId(userId, requestId);
+        }
+        if (existing == null && orderId != null) {
+            existing = baseMapper.getById(orderId);
+        }
+        return toReplayResult(existing, userId, requestId);
+    }
+
+    /**
+     * 并发撞唯一键后的回放：用当前读（FOR UPDATE）取最新已提交的那张订单，
+     * 避免可重复读快照看不到并发事务刚提交的行。
+     */
+    private PlaceOrderResultVO findReplayOrderAfterConflict(Long orderId, Long userId, String requestId) {
+        Order existing = null;
+        if (requestId != null) {
+            existing = baseMapper.selectByRequestIdForUpdate(userId, requestId);
+        }
+        if (existing == null && orderId != null) {
+            existing = baseMapper.selectByIdForUpdate(orderId);
+        }
+        return toReplayResult(existing, userId, requestId);
+    }
+
+    /** 已有订单 → 下单结果；订单属于别人时按「订单不存在」处理，不暴露他人订单的存在性 */
+    private PlaceOrderResultVO toReplayResult(Order existing, Long userId, String requestId) {
+        if (existing == null) {
+            return null;
+        }
+        if (!Objects.equals(existing.getUserId(), userId)) {
+            throw new BizIllegalException(ORDER_NOT_EXISTS);
+        }
+        log.info("[下单幂等] 命中已存在订单，直接返回原单: orderId={}, requestId={}", existing.getId(), requestId);
+        return buildPlaceOrderResult(existing);
+    }
+
+    /**
+     * 订单 → 下单结果。超时时间 = 创建时间 + 支付 TTL（与 {@code queryOrderStatus} 的口径一致）；
+     * 首次下单时实体上的 createTime 还是空的，回落到「现在 + TTL」，与改动前返回值相同。
+     */
+    private PlaceOrderResultVO buildPlaceOrderResult(Order order) {
+        LocalDateTime baseTime = order.getCreateTime() == null ? LocalDateTime.now() : order.getCreateTime();
         return PlaceOrderResultVO.builder()
-                .orderId(orderId)
-                .payAmount(realAmount)
+                .orderId(order.getId())
+                .payAmount(order.getRealAmount())
                 .status(order.getStatus())
-                .payOutTime(LocalDateTime.now().plusMinutes(tradeProperties.getPayOrderTTLMinutes()))
+                .payOutTime(baseTime.plusMinutes(tradeProperties.getPayOrderTTLMinutes()))
                 .build();
     }
 

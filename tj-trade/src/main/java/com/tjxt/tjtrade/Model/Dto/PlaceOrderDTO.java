@@ -27,4 +27,13 @@ public class PlaceOrderDTO {
     @Schema(description = "订单id（预下单接口生成的订单id）")
     @NotNull(message = "订单id不能为空")
     private Long orderId;
+
+    /**
+     * 下单请求号（客户端幂等键）：同一个结算页生成的请求号，在拿到下单结果前所有重试都传同一个值。
+     * <p>服务端按 (user_id, request_id) 唯一索引去重：同一个请求号再次提交直接返回已落库的订单，
+     * 不再重复下单 / 核销优惠券。可选：为空时退化为按 orderId 幂等。</p>
+     */
+    @Schema(description = "下单请求号（客户端幂等键，重试时保持不变；为空时按 orderId 幂等）")
+    @Size(max = 64, message = "下单请求号不能超过64个字符")
+    private String requestId;
 }

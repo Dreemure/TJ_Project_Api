@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS `order` (
   `discount_amount` int NOT NULL DEFAULT '0' COMMENT '优惠金额，单位分',
   `pay_channel` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '' COMMENT '支付渠道',
   `coupon_ids` json DEFAULT NULL COMMENT '优惠券id',
+  `request_id` varchar(64) DEFAULT NULL COMMENT '下单请求号（客户端幂等键；同一次下单的重试传同一个值）',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建订单时间',
   `pay_time` datetime DEFAULT NULL COMMENT '支付时间',
   `close_time` datetime DEFAULT NULL COMMENT '订单关闭时间',
@@ -64,7 +65,8 @@ CREATE TABLE IF NOT EXISTS `order` (
   `creater` bigint NOT NULL COMMENT '创建人',
   `updater` bigint NOT NULL COMMENT '更新人',
   `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_user_request` (`user_id`,`request_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单';
 
 -- 初始化数据：tj_trade.order
