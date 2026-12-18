@@ -2,6 +2,8 @@ package com.tjxt.tjtrade.Service.Impl;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.tjxt.messageapi.Client.MessageGrpcClient;
 import com.tjxt.paydomain.Model.Dto.PayResultDTO;
 import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
@@ -15,7 +17,9 @@ import com.tjxt.tjtrade.Enums.OrderCancelReason;
 import com.tjxt.tjtrade.Enums.OrderStatus;
 import com.tjxt.tjtrade.Mapper.OrderMapper;
 import com.tjxt.tjtrade.Service.IOrderDetailService;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -46,6 +50,20 @@ import static org.mockito.Mockito.when;
  * outbox 追加（不再直接发 MQ）后的 payload 与幂等语义。</p>
  */
 class OrderServiceImplPayCloseRaceTest {
+
+    /**
+     * MyBatis-Plus 的 lambda 列缓存由 {@code TableInfoHelper.initTableInfo} 初始化；单跑本测试类时
+     * 没有 MyBatis 上下文，需显式初始化 Order 的元数据，不能依赖别的测试类先跑（CI 的测试类
+     * 执行顺序与本地不同，曾出现 can not find lambda cache for this entity [Order]）。
+     * 初始化方式与 {@code RefundApplyServiceImplTest} / {@code MyBatisAutoFillRegistrationTest} 一致。
+     */
+    private static final MapperBuilderAssistant ASSISTANT =
+            new MapperBuilderAssistant(new MybatisConfiguration(), "");
+
+    @BeforeAll
+    static void initTableInfo() {
+        TableInfoHelper.initTableInfo(ASSISTANT, Order.class);
+    }
 
     private static final long ORDER_ID = 9001L;
     private static final long USER_ID = 1001L;
