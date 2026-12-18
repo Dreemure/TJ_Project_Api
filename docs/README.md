@@ -88,6 +88,8 @@
 | [functional-programming.md](guides/functional-programming.md) | 函数式写法与边界 | 现行 |
 | [documentation.md](guides/documentation.md) | 文档规范：状态头、索引、命名 | 现行 |
 | [testing-and-mock.md](guides/testing-and-mock.md) | Mock 范式、测试分层、套件清单与校验命令 | 现行 |
+| [layering-and-models.md](guides/layering-and-models.md) | PO/DAO/BO/DTO/VO 在本项目的落点，BO 职责在 Service | 现行 |
+| [transactions-and-idempotency.md](guides/transactions-and-idempotency.md) | 何时要事务、手动事务与幂等：判据 + 项目实例 | 现行 |
 
 ### services/ — 业务服务专题
 

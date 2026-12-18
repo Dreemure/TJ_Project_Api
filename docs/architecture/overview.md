@@ -166,6 +166,9 @@ com.tjxt.tjtrade/
 并加 Spring 的 `@Service`，被组件扫描到即自动绑定到 gRPC 服务端。
 可照抄的参考实现：`tj-learning/.../Grpc/LearningGrpcService.java`。
 
+这些包分别对应 PO / DAO / BO / DTO / VO 里的哪个角色（本项目没有 BO 类，职责在 `Service`），以及写代码时「什么时候要事务、手动事务、幂等」，见
+[layering-and-models.md](../guides/layering-and-models.md) 与 [transactions-and-idempotency.md](../guides/transactions-and-idempotency.md)。
+
 ---
 
 ## 7. 全局约定（都是踩过的坑）

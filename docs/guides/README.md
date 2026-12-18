@@ -15,6 +15,8 @@
 | [functional-programming.md](functional-programming.md) | 纯函数边界：哪些校验 / 转换该抽、哪些位置保持原样 | 现行 | 2026-12-13 |
 | [documentation.md](documentation.md) | JavaDoc、TypeScript 注释、Markdown 文档规范与状态头约定 | 现行 | 2026-12-13 |
 | [testing-and-mock.md](testing-and-mock.md) | 全仓测试分层、后端 Mock 范式与踩坑、测试套件清单与执行命令 | 现行 | 2026-12-14 |
+| [layering-and-models.md](layering-and-models.md) | PO / DAO / BO / DTO / VO 在本项目的落点（BO 无独立类、职责在 Service）与「新代码放哪」 | 现行 | 2026-12-18 |
+| [transactions-and-idempotency.md](transactions-and-idempotency.md) | 什么业务要事务、回滚、手动事务（TransactionTemplate）与幂等：判据、项目实例与速查数字 | 现行 | 2026-12-18 |
 
 ## 维护约定
 
