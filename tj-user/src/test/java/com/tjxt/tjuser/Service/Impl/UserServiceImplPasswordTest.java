@@ -1,5 +1,7 @@
 package com.tjxt.tjuser.Service.Impl;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.tjxt.tjcommon.Cache.RedisCacheHelper;
 import com.tjxt.tjcommon.Constants.AuthConstants;
 import com.tjxt.tjcommon.Security.SensitiveFieldCrypto;
@@ -13,7 +15,9 @@ import com.tjxt.tjuser.Mapper.UserMapper;
 import com.tjxt.tjuser.Model.Dto.UserFormDTO;
 import com.tjxt.tjuser.Service.ICodeService;
 import com.tjxt.tjuser.Service.IUserDetailService;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -35,6 +39,16 @@ import static org.mockito.Mockito.when;
  * 校验 tj-user 各密码写路径的存储格式，以及历史裸 BCrypt 数据在改密时的可读性。
  */
 class UserServiceImplPasswordTest {
+
+    /**
+     * MyBatis-Plus 的 lambda 列缓存由 {@code TableInfoHelper.initTableInfo} 初始化；单跑本测试类时
+     * 没有 MyBatis 上下文，需显式初始化 User 的元数据，不能依赖别的测试类先跑（CI 的测试类
+     * 执行顺序与本地不同，曾出现 can not find lambda cache for this entity [User]）。
+     */
+    @BeforeAll
+    static void initTableInfo() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), User.class);
+    }
 
     private UserMapper userMapper;
     private RedisCacheHelper cacheHelper;
