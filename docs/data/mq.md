@@ -4,7 +4,7 @@
 > **最后核对**：2026-12-13
 > **适用**：RabbitMQ 推拉模式、项目交换机与队列绑定、消费幂等、死信与排障。
 
-本文以学习服务的回复积分和课表为例，说明 Spring Cloud Stream 如何把 Java 消费者接到 RabbitMQ。第 15 节介绍项目的死信配置和实际幂等边界。轮询 Outbox、CDC 和 Redis Stream 的代码与命令为教学示例。
+本文以学习服务的回复积分和课表为例，说明 Spring Cloud Stream 如何把 Java 消费者接到 RabbitMQ。第 15 节介绍项目的死信配置和实际幂等边界。轮询、CDC 和 Redis Stream 的示例用于学习，支付、交易和促销服务的实际轮询发布器见 [Outbox 发布确认](outbox.md#发布确认与-correlationdata)。
 
 ## 1. 先记住整个通信流程
 
@@ -451,7 +451,7 @@ public void writeReply(Reply reply) {
 }
 ```
 
-这里的 Repository 和 OutboxEvent 都是教学示意，并不是项目中已经存在的类。生产环境还应携带 replyId 或其他稳定的业务事件标识。
+这里的 Repository 和 `OutboxEvent` 构造方式用于教学。项目里的支付、交易和促销服务通过 `OutboxWriter.append` 追加待发布事件。回复事件若采用 Outbox，应携带 `replyId` 或其他稳定的业务标识。
 
 ```text
 MySQL 本地事务
@@ -465,7 +465,7 @@ MySQL 本地事务
 
 ## 13. Outbox 实现方案一：轮询发布器（拉模式）
 
-项目已有 PowerJob 配置，因此可以考虑复用现有调度基础设施，而不必为了 Outbox 单独引入新调度框架。也可以用 Spring `@Scheduled`。以下均为建议方案，不表示项目已实现 Outbox。
+项目里的 `OutboxRelay` 用 Spring `@Scheduled` 扫描 MySQL 表，发布确认和失败后重试见 [Outbox 文档](outbox.md)。下面的表结构和逐行领取机制是轮询发布器的通用示例。
 
 ### 13.1 表结构示例
 
@@ -518,13 +518,9 @@ for (OutboxEvent event : claimDueEvents(100)) {
 
 多个 Pod 并发调度时，MySQL 8 可考虑短事务中通过 `SELECT ... FOR UPDATE SKIP LOCKED` 领取任务，或用条件更新实现原子抢占；租约到期后重新领取，令牌防止旧 worker 覆盖新 worker 的状态。不能简单地让每个实例 `SELECT PENDING` 后直接发送，否则多个实例可能同时处理同一记录。
 
-### 13.3 此处特别容易误解 ACK
+### 13.3 发布确认与消费 ACK
 
-`StreamBridge.send()` 返回 true，只说明消息发送调用在框架层面被接受，不能单独作为 Broker 已可靠接管消息的依据。
-
-Outbox 发布器需要按实际 Rabbit Binder 版本接入发布确认，并处理不可路由消息（如开启 mandatory returns 并关联事件）。Broker 对不可路由消息也可能发出正向 confirm，所以单独看到 ACK 也不能证明目标队列收到消息。确认和返回都应与 eventId 关联，避免提前标记 SENT。
-
-同时，发布成功后、标记 SENT 前宕机，重新扫描仍然可能再次发布。因此 Outbox 一般按至少一次投递设计，不能代替消费幂等。
+`StreamBridge.send()` 返回 `true` 后，Outbox 发布器用 `CorrelationData` 等待 RabbitMQ 回执。收到发布 ACK 且消息未被退回后，Relay 才把状态改为已发布。消费 ACK 是消费端处理消息后的确认。若在发布确认后、回写状态前宕机，Relay 会带原事件 ID 重发，消费者按该 ID 去重。两个编号及失败分支见 [发布确认与 CorrelationData](outbox.md#发布确认与-correlationdata)。
 
 ### 13.4 优缺点
 

@@ -16,16 +16,31 @@ spring:
     url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_pay?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: ${TJ_MYSQL_USERNAME:tj_pay}
     password: ${TJ_MYSQL_PASSWORD:}
+  rabbitmq:
+    # Outbox 从每次发送的关联数据读取确认和退回结果。
+    publisher-confirm-type: correlated
+    publisher-returns: true
   cloud:
     stream:
       bindings:
         # 这一层只写「绑定名 → 交换机」；routingKey 是 Rabbit binder 专有属性，写在下面。
-        paySuccess-out-0: { destination: pay.topic }
-        refundChange-out-0: { destination: pay.topic }
+        # 预建交易服务的队列，交易服务尚未启动时也能收消息。
+        paySuccess-out-0: { destination: pay.topic, producer: { required-groups: [trade.pay.success] } }
+        refundChange-out-0: { destination: pay.topic, producer: { required-groups: [trade.refund.result] } }
       rabbit:
         bindings:
-          paySuccess-out-0: { producer: { routing-key-expression: "'pay.success'" } }
-          refundChange-out-0: { producer: { routing-key-expression: "'refund.status.change'" } }
+          paySuccess-out-0:
+            producer:
+              routing-key-expression: "'pay.success'"
+              binding-routing-key: pay.success
+              auto-bind-dlq: true
+              use-confirm-header: true
+          refundChange-out-0:
+            producer:
+              routing-key-expression: "'refund.status.change'"
+              binding-routing-key: refund.status.change
+              auto-bind-dlq: true
+              use-confirm-header: true
 
 tj:
   auth:

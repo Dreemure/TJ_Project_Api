@@ -14,7 +14,7 @@ import java.util.List;
  */
 public interface OutboxEventMapper extends BaseMapper<OutboxEvent> {
 
-    /** 取一批已到期的待发布事件（按 id 升序，保证同一聚合的先后顺序）。 */
+    /** 按 id 升序读取一批已到期的待发布事件。退避中的事件会等到下一次到期再读。 */
     @Select("""
             SELECT id, aggregate_type, aggregate_id, event_type, payload, status, attempts, next_attempt_at, created_at, updated_at
             FROM outbox_event

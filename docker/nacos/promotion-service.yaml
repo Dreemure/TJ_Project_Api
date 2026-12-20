@@ -16,6 +16,10 @@ spring:
     server:
       port: ${TJ_GRPC_PROMOTION_PORT:11023}
 
+  rabbitmq:
+    publisher-confirm-type: correlated
+    publisher-returns: true
+
   cloud:
     stream:
       # 消费端函数名（领券/兑换后落库 user_coupon，对应老项目的 PromotionMqHandler）。
@@ -24,12 +28,17 @@ spring:
         definition: listenCouponReceive
       bindings:
         # 这一层只写「绑定名 → 交换机」；routingKey 是 Rabbit binder 专有属性，写在下面。
-        couponReceive-out-0: { destination: promotion.topic }
+        couponReceive-out-0: { destination: promotion.topic, producer: { required-groups: [promotion-service-group] } }
         # 消费端用独立 group（队列名 = destination.group），避免与其它服务共用队列抢消息
         listenCouponReceive-in-0: { destination: promotion.topic, group: promotion-service-group }
       rabbit:
         bindings:
-          couponReceive-out-0: { producer: { routing-key-expression: "'coupon.receive'" } }
+          couponReceive-out-0:
+            producer:
+              routing-key-expression: "'coupon.receive'"
+              binding-routing-key: coupon.receive
+              auto-bind-dlq: true
+              use-confirm-header: true
           # 消费端必须收敛 routingKey，否则会把 promotion.topic 上的全量消息都收进来
           listenCouponReceive-in-0: { consumer: { binding-routing-key: 'coupon.receive' } }
 

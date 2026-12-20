@@ -1522,16 +1522,31 @@ data:
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_pay?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_pay}
         password: ${TJ_MYSQL_PASSWORD:}
+      rabbitmq:
+        # Outbox 从每次发送的关联数据读取确认和退回结果。
+        publisher-confirm-type: correlated
+        publisher-returns: true
       cloud:
         stream:
           bindings:
             # 这一层只写「绑定名 → 交换机」；routingKey 是 Rabbit binder 专有属性，写在下面。
-            paySuccess-out-0: { destination: pay.topic }
-            refundChange-out-0: { destination: pay.topic }
+            # 预建交易服务的队列，交易服务尚未启动时也能收消息。
+            paySuccess-out-0: { destination: pay.topic, producer: { required-groups: [trade.pay.success] } }
+            refundChange-out-0: { destination: pay.topic, producer: { required-groups: [trade.refund.result] } }
           rabbit:
             bindings:
-              paySuccess-out-0: { producer: { routing-key-expression: "'pay.success'" } }
-              refundChange-out-0: { producer: { routing-key-expression: "'refund.status.change'" } }
+              paySuccess-out-0:
+                producer:
+                  routing-key-expression: "'pay.success'"
+                  binding-routing-key: pay.success
+                  auto-bind-dlq: true
+                  use-confirm-header: true
+              refundChange-out-0:
+                producer:
+                  routing-key-expression: "'refund.status.change'"
+                  binding-routing-key: refund.status.change
+                  auto-bind-dlq: true
+                  use-confirm-header: true
 
     tj:
       auth:
@@ -1611,6 +1626,10 @@ data:
         server:
           port: ${TJ_GRPC_PROMOTION_PORT:11023}
 
+      rabbitmq:
+        publisher-confirm-type: correlated
+        publisher-returns: true
+
       cloud:
         stream:
           # 消费端函数名（领券/兑换后落库 user_coupon，对应老项目的 PromotionMqHandler）。
@@ -1619,12 +1638,17 @@ data:
             definition: listenCouponReceive
           bindings:
             # 这一层只写「绑定名 → 交换机」；routingKey 是 Rabbit binder 专有属性，写在下面。
-            couponReceive-out-0: { destination: promotion.topic }
+            couponReceive-out-0: { destination: promotion.topic, producer: { required-groups: [promotion-service-group] } }
             # 消费端用独立 group（队列名 = destination.group），避免与其它服务共用队列抢消息
             listenCouponReceive-in-0: { destination: promotion.topic, group: promotion-service-group }
           rabbit:
             bindings:
-              couponReceive-out-0: { producer: { routing-key-expression: "'coupon.receive'" } }
+              couponReceive-out-0:
+                producer:
+                  routing-key-expression: "'coupon.receive'"
+                  binding-routing-key: coupon.receive
+                  auto-bind-dlq: true
+                  use-confirm-header: true
               # 消费端必须收敛 routingKey，否则会把 promotion.topic 上的全量消息都收进来
               listenCouponReceive-in-0: { consumer: { binding-routing-key: 'coupon.receive' } }
 
@@ -2049,6 +2073,9 @@ data:
         url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_trade?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
         username: ${TJ_MYSQL_USERNAME:tj_trade}
         password: ${TJ_MYSQL_PASSWORD:}
+      rabbitmq:
+        publisher-confirm-type: correlated
+        publisher-returns: true
       cloud:
         function:
           definition: 'listenPaySuccess;listenRefundResult;listenOrderDelayQuery'
@@ -2063,18 +2090,21 @@ data:
             # 这一层只写「绑定名 → 交换机」；routingKey / exchangeType / delayedExchange 是
             # Rabbit binder 专有属性，必须写在下面 spring.cloud.stream.rabbit.bindings 里。
             # ==================== 生产者 ====================
-            orderPay-out-0: { destination: order.topic }
-            # 退款成功：order.topic / order.refund。退款事件已改走事务性 outbox，
-            # 本绑定由 OutboxRelay 复用（路由见下面 tj.outbox.routes.order.refund）。
-            orderRefund-out-0: { destination: order.topic }
+            # 预建学习和搜索各自的队列，两边独立接收订单事件。
+            orderPay-out-0:
+              destination: order.topic
+              producer: { required-groups: [learning.lesson.pay, search.order.pay] }
+            orderRefund-out-0:
+              destination: order.topic
+              producer: { required-groups: [learning.lesson.refund, search.order.refund] }
             orderDelay-out-0: { destination: trade.delay.topic }
-            # ==================== 生产者（outbox 事件）====================
-            # 订单关闭 / 超时 / 支付后补偿：暂时没有消费者，但必须先有绑定，OutboxRelay 才能把
-            # outbox_event 投出去（routing key 见下面 rabbit.bindings）。一个 binding 只能配一个
-            # routing-key-expression，所以同一交换机上的不同 routing key 必须各占一个绑定名。
+            # 已停止写入的关单事件保留历史路由。没有匹配队列时，退回结果由 Outbox 记录。
             orderClosed-out-0: { destination: order.topic }
             orderTimeout-out-0: { destination: order.topic }
-            payAfterClose-out-0: { destination: order.topic }
+            # 关单后到账的事件进入持久队列，由交易运营人工核对和处理。
+            payAfterClose-out-0:
+              destination: order.topic
+              producer: { required-groups: [trade.pay.after_close.ops] }
             # ==================== 消费者 ====================
             # group 决定队列名 = destination.group。三个消费者关心同一/不同交换机上的不同 routingKey，
             # 必须用三个不同 group：共用 group 就是共用一条队列，消息会在处理器之间轮询、落到错误的处理器上。
@@ -2086,13 +2116,25 @@ data:
           rabbit:
             bindings:
               # ==================== 生产者 routingKey ====================
-              orderPay-out-0: { producer: { routing-key-expression: "'order.pay'" } }
-              orderRefund-out-0: { producer: { routing-key-expression: "'order.refund'" } }
-              # outbox 事件：交换机和消费者仍走 order.topic，只是 routing key 按事件类型区分，
-              # 与 outbox_event.event_type 完全一致（缺一条就等于该事件不可投递）。
-              orderClosed-out-0: { producer: { routing-key-expression: "'trade.order.closed'" } }
-              orderTimeout-out-0: { producer: { routing-key-expression: "'trade.order.timeout'" } }
-              payAfterClose-out-0: { producer: { routing-key-expression: "'trade.pay.after_close'" } }
+              orderPay-out-0:
+                producer:
+                  routing-key-expression: "'order.pay'"
+                  binding-routing-key: order.pay
+                  auto-bind-dlq: true
+                  use-confirm-header: true
+              orderRefund-out-0:
+                producer:
+                  routing-key-expression: "'order.refund'"
+                  binding-routing-key: order.refund
+                  auto-bind-dlq: true
+                  use-confirm-header: true
+              orderClosed-out-0: { producer: { routing-key-expression: "'trade.order.closed'", use-confirm-header: true } }
+              orderTimeout-out-0: { producer: { routing-key-expression: "'trade.order.timeout'", use-confirm-header: true } }
+              payAfterClose-out-0:
+                producer:
+                  routing-key-expression: "'trade.pay.after_close'"
+                  binding-routing-key: trade.pay.after_close
+                  use-confirm-header: true
               # 延迟消息：延迟时长由消息头 x-delay 承载（用 mqHelper.sendDelayMessage 发送），
               # 交换机要声明成 delayed 类型，需要 broker 安装 rabbitmq_delayed_message_exchange 插件。
               orderDelay-out-0:

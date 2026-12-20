@@ -449,17 +449,11 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         Long userId = UserContext.getUser();
         // 1.查询订单
         Order order = getById(orderId);
-        // 归属校验：只对用户主动取消校验归属。超时取消由延迟队列在 MQ 消费线程触发，
-        // 该线程没有登录态（UserContext 为空），按用户归属校验会被误判成"他人订单"，
-        // 导致超时订单永远关不掉、也发不出 trade.order.timeout 事件。
+        // 只校验用户主动取消时的订单归属。超时取消由延迟消息触发，消费线程没有登录态。
         if (order == null
                 || (OrderCancelReason.USER_CANCEL == cancelReason && !Objects.equals(userId, order.getUserId()))) {
             throw new BadRequestException(ORDER_NOT_EXISTS);
         }
-        // 原逻辑（超时取消在 MQ 线程 UserContext 为空时会被拒绝）：
-        // if (order == null || !Objects.equals(userId, order.getUserId())) {
-        //     throw new BadRequestException(ORDER_NOT_EXISTS);
-        // }
         // 2.判断订单状态是否已经取消，幂等判断
         if (OrderStatus.CLOSED.equalsValue(order.getStatus())) {
             // 订单已经取消，无需重复操作
@@ -469,14 +463,11 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         if (!OrderStatus.NO_PAY.equalsValue(order.getStatus())) {
             throw new BizIllegalException(ORDER_ALREADY_FINISH);
         }
-        // 4.可以更新订单状态为取消了（带上原状态条件，并发下只有一个能成功）
-        //    同一时间戳同时用于 close_time 与 outbox payload，避免两处取 now() 出现毫秒级偏差
-        LocalDateTime closeTime = LocalDateTime.now();
+        // 4.关闭订单并记录原因和时间。并发更新时只有一个操作能命中原状态。
         boolean success = lambdaUpdate()
                 .set(Order::getStatus, OrderStatus.CLOSED.getValue())
                 .set(Order::getMessage, cancelReason.getMsg())
-                .set(Order::getCloseTime, closeTime)
-                // 原逻辑：.set(Order::getCloseTime, LocalDateTime.now())
+                .set(Order::getCloseTime, LocalDateTime.now())
                 .eq(Order::getStatus, OrderStatus.NO_PAY.getValue())
                 .eq(Order::getId, orderId)
                 .update();
@@ -486,30 +477,7 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         // 5.更新订单条目的状态
         detailService.updateStatusByOrderId(orderId, OrderStatus.CLOSED.getValue());
 
-        // 6.【outbox】订单关闭/超时事件与上面的状态更新同事务落库：
-        //    事务回滚则事件一起回滚，提交后由 tj-common 的 OutboxRelay 异步投递到 MQ
-        //    （routing key = eventType）。事件类型区分：用户取消/后台关闭 → trade.order.closed；
-        //    延迟查单档位耗尽 → trade.order.timeout。
-        String eventType = OrderCancelReason.TIME_OUT == cancelReason
-                ? TradeMqConstants.Event.ORDER_TIMEOUT
-                : TradeMqConstants.Event.ORDER_CLOSED;
-        outboxWriter.append(
-                TradeMqConstants.Event.AGGREGATE_ORDER,
-                String.valueOf(orderId),
-                eventType,
-                JSON.toJSONString(Map.of(
-                        "orderId", orderId,
-                        "bizOrderNo", String.valueOf(orderId),
-                        "userId", order.getUserId(),
-                        "finalAmount", order.getRealAmount() == null ? 0 : order.getRealAmount(),
-                        "totalAmount", order.getTotalAmount() == null ? 0 : order.getTotalAmount(),
-                        "discountAmount", order.getDiscountAmount() == null ? 0 : order.getDiscountAmount(),
-                        "cancelReason", cancelReason.name(),
-                        "closeTime", closeTime.toString()
-                ))
-        );
-
-        // 7.退还优惠券（无券不发请求）
+        // 6.退还订单使用的优惠券。
         if (CollUtils.isNotEmpty(order.getCouponIds())) {
             promotionClient.refundCoupon(order.getCouponIds());
         }
@@ -664,7 +632,7 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
                 // 若担心首次投递丢失，用对账/补偿工具补发，而不是依赖回调重复触发。
                 log.info("支付成功消息重复消费，订单已是已支付状态，忽略重发，orderId={}", order.getId());
             } else if (OrderStatus.CLOSED.equalsValue(order.getStatus())) {
-                // 订单已关闭但收到支付成功：钱已到账，落一条补偿事件供人工/补偿流程处理
+                // 订单已关闭但收到支付成功：写入补偿事件，由值班人员核对渠道到账和退款状态。
                 log.error("已关闭订单收到支付成功，记录补偿事件，orderId={}, payOrderNo={}",
                         order.getId(), payResult.getPayOrderNo());
                 outboxWriter.append(TradeMqConstants.Event.AGGREGATE_ORDER, String.valueOf(order.getId()),

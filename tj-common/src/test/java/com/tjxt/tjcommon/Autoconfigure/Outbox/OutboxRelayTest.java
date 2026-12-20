@@ -19,6 +19,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.RedisScript;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -27,6 +28,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,15 +40,19 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class OutboxRelayTest {
 
+    private static final String LOCK_KEY = "outbox:relay:lock:pay-service";
+    private static final Duration ROUND_BUDGET = Duration.ofSeconds(20);
     /** 固定时钟，退避时间可精确断言。 */
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
 
@@ -80,13 +87,16 @@ class OutboxRelayTest {
     }
 
     private OutboxRelay relay() {
-        return new OutboxRelay(outboxEventMapper, publisherProvider, redisProvider,
-                null, 100, Duration.ofSeconds(30), FIXED_CLOCK);
+        return relay(null);
     }
 
     private OutboxRelay relay(ObjectProvider<MeterRegistry> meterProvider) {
+        return relay(meterProvider, System::nanoTime);
+    }
+
+    private OutboxRelay relay(ObjectProvider<MeterRegistry> meterProvider, LongSupplier nanoTime) {
         return new OutboxRelay(outboxEventMapper, publisherProvider, redisProvider,
-                meterProvider, 100, Duration.ofSeconds(30), FIXED_CLOCK);
+                meterProvider, "pay-service", ROUND_BUDGET, FIXED_CLOCK, nanoTime);
     }
 
     @SuppressWarnings("unchecked")
@@ -123,7 +133,7 @@ class OutboxRelayTest {
         var ops = (org.springframework.data.redis.core.ValueOperations<String, String>)
                 mock(org.springframework.data.redis.core.ValueOperations.class);
         when(redis.opsForValue()).thenReturn(ops);
-        when(ops.setIfAbsent(eq("outbox:relay:lock"), any(String.class), any(Duration.class))).thenReturn(false);
+        when(ops.setIfAbsent(eq(LOCK_KEY), any(String.class), eq(OutboxRelay.LOCK_TTL))).thenReturn(false);
         when(redisProvider.getIfAvailable()).thenReturn(redis);
 
         relay().relay();
@@ -159,8 +169,42 @@ class OutboxRelayTest {
 
         // 第 1 次失败：attempts 由 SQL +1，下次投递时间 = now + 10s
         verify(outboxEventMapper).markFailed(1L, NOW.plusSeconds(10));
+        verify(outboxEventMapper, never()).markPublished(anyLong());
         verify(outboxEventMapper, never()).insertDeadLetter(anyLong(), any());
         verify(outboxEventMapper, never()).markDead(anyLong());
+    }
+
+    @Test
+    void republishesConfirmedEventAfterDatabaseWriteFails() {
+        when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
+        when(outboxEventMapper.selectPending(100)).thenReturn(List.of(event(1L, 0)));
+        when(outboxEventMapper.markPublished(1L)).thenThrow(new IllegalStateException("db down")).thenReturn(1);
+        OutboxRelay relay = relay();
+
+        relay.relay();
+        relay.relay();
+
+        verify(outboxPublisher, times(2)).publish(1L, "pay.success", "{}");
+        verify(outboxEventMapper, times(2)).markPublished(1L);
+        verify(outboxEventMapper, never()).markFailed(anyLong(), any());
+    }
+
+    @Test
+    void leavesUnsentEventsPendingWhenRoundBudgetRunsOut() {
+        AtomicLong elapsedNanos = new AtomicLong();
+        when(publisherProvider.getIfAvailable()).thenReturn(outboxPublisher);
+        when(outboxEventMapper.selectPending(100)).thenReturn(List.of(event(1L, 0), event(2L, 0)));
+        doAnswer(call -> {
+            elapsedNanos.set(ROUND_BUDGET.toNanos());
+            return null;
+        }).when(outboxPublisher).publish(1L, "pay.success", "{}");
+
+        relay(null, elapsedNanos::get).relay();
+
+        verify(outboxEventMapper).markPublished(1L);
+        verify(outboxPublisher, never()).publish(2L, "pay.success", "{}");
+        verify(outboxEventMapper, never()).markPublished(2L);
+        verify(outboxEventMapper, never()).markFailed(anyLong(), any());
     }
 
     @ParameterizedTest(name = "已失败 {0} 次 → 下次退避 {1}s")
@@ -276,7 +320,7 @@ class OutboxRelayTest {
         @SuppressWarnings("unchecked")
         var ops = (ValueOperations<String, String>) mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(ops);
-        when(ops.setIfAbsent(eq("outbox:relay:lock"), any(String.class), any(Duration.class))).thenReturn(false);
+        when(ops.setIfAbsent(eq(LOCK_KEY), any(String.class), eq(OutboxRelay.LOCK_TTL))).thenReturn(false);
         when(redisProvider.getIfAvailable()).thenReturn(redis);
 
         relay(meterProvider(registry)).relay();
@@ -295,8 +339,9 @@ class OutboxRelayTest {
         @SuppressWarnings("unchecked")
         var ops = (ValueOperations<String, String>) mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(ops);
-        when(ops.setIfAbsent(eq("outbox:relay:lock"), any(String.class), any(Duration.class))).thenReturn(true);
-        when(ops.get("outbox:relay:lock")).thenReturn("another-instance-token");
+        when(ops.setIfAbsent(eq(LOCK_KEY), any(String.class), eq(OutboxRelay.LOCK_TTL))).thenReturn(true);
+        when(redis.execute(org.mockito.ArgumentMatchers.<RedisScript<Long>>any(), eq(List.of(LOCK_KEY)), anyString()))
+                .thenReturn(0L);
         when(outboxEventMapper.selectPending(100)).thenReturn(List.of());
         when(redisProvider.getIfAvailable()).thenReturn(redis);
 

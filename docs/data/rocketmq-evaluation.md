@@ -3,14 +3,15 @@
 > **状态**：历史记录（评估结论：暂不迁移，保留为决策留痕）
 > **最后核对**：2026-12-13
 > **适用**：RocketMQ 与 RabbitMQ 的收益/成本对比、迁移路线和当时结论；当前决策是暂不迁移，正文仅作留痕。
+> **现行实现**：项目继续使用 Spring Cloud Stream、RabbitMQ 和 MySQL Outbox。发布确认、订单延迟查单与渠道对账的分工见 [Outbox 文档](outbox.md#mq-与定时任务的分工)。
 
 > 定位：评估文档，不是迁移方案。结论先行——**收益集中在顺序消息、延迟消息、事务消息、堆积能力和排障**；成本中等，适合渐进替换，不建议一次性全量迁移。
 >
-> 现状基线：Spring Cloud Stream + RabbitMQ 3.12（`spring-cloud-starter-stream-rabbit`）、自研 outbox（`tj-common/Autoconfigure/Outbox`，relay 定时扫表后 `RabbitTemplate` 发送）、审计走 Redis Stream（`audit:events` + 消费组）、搜索同步走 canal-adapter → Elasticsearch、定时任务走 PowerJob。
+> 评估涉及：Spring Cloud Stream + RabbitMQ 3.12、轮询 Outbox、Redis Stream 审计、Canal 同步 Elasticsearch，以及 PowerJob 定时任务。现行 Relay 使用 `StreamBridge` 发布。
 
-## 1. 现在的 MQ 用法盘点
+## 1. 评估时的 MQ 用法盘点
 
-| 场景 | 当前实现 | 现有约束 |
+| 场景 | 评估时的实现 | 当时的约束 |
 |:--|:--|:--|
 | 支付/退款成功 | outbox → RabbitMQ（`pay.success`、`pay.refund.success`） | 事件无顺序保证；失败靠 relay 重试 |
 | 订单关闭/超时 | outbox（`trade.order.closed`/`trade.order.timeout`） | 超时依赖扫描/定时任务，精度取决于调度 |
@@ -19,7 +20,7 @@
 | 搜索同步 | canal → ES | 与 MQ 无关，迁移不影响 |
 | 定时任务 | PowerJob | 与 MQ 无关 |
 
-一句话：**现在 MQ 只承担“异步投递”，没有用上顺序、延迟、事务、轨迹这些能力**；很多本该由 MQ 解决的问题，被 outbox 扫表、PowerJob 定时、手写重试各自分担了。
+当时评估的重点是 MQ 能否承担更多的延迟触发、消费重试和排查工作。数据库事务负责确保业务状态和 Outbox 事件一起提交，渠道对账负责查询支付平台的真实结果，这两类职责独立于 MQ 选型。
 
 ## 2. RocketMQ 能带来的具体提升
 

@@ -9,6 +9,7 @@ import com.tjxt.tjcommon.Autoconfigure.Outbox.OutboxWriter;
 import com.tjxt.tjcommon.Exceptions.BadRequestException;
 import com.tjxt.tjcommon.Utils.UserContext;
 import com.tjxt.tjmicroservice.Client.CourseGrpcClient;
+import com.tjxt.tjmicroservice.Client.PromotionGrpcClient;
 import com.tjxt.tjmicroservice.Constants.CourseStatus;
 import com.tjxt.tjmicroservice.Model.Dto.Course.CourseSimpleInfoDTO;
 import com.tjxt.tjtrade.Config.TradeProperties;
@@ -43,10 +44,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * 订单状态迁移后写 outbox 的单元测试。
- * <p>只 mock 数据库与 outbox 写入端，不连 MQ/DB；验证事件类型、聚合 id、payload 关键字段，
- * 以及"先更新状态、后写事件"的顺序。支付成功 / 免费报名这两条 order.pay 事件同样走 outbox，
- * 类里已不存在任何 StreamMqHelper 依赖（直接发 MQ 的入口被移除）。</p>
+ * 验证订单关闭的本地状态更新、退券和免费报名产生的 Outbox 事件。
  */
 class OrderServiceImplOutboxTest {
 
@@ -70,6 +68,7 @@ class OrderServiceImplOutboxTest {
 
     private final OrderMapper orderMapper = mock(OrderMapper.class);
     private final CourseGrpcClient courseClient = mock(CourseGrpcClient.class);
+    private final PromotionGrpcClient promotionClient = mock(PromotionGrpcClient.class);
     private final IOrderDetailService detailService = mock(IOrderDetailService.class);
     private final OutboxWriter outboxWriter = mock(OutboxWriter.class);
     private final MessageGrpcClient messageClient = mock(MessageGrpcClient.class);
@@ -79,13 +78,12 @@ class OrderServiceImplOutboxTest {
     @BeforeEach
     void setUp() {
         UserContext.removeUser();
-        // 只关心落库与 outbox：购物车/促销客户端在 cancelOrder、enrolledFreeCourse 中不会被用到
         orderService = new OrderServiceImpl(
                 courseClient,
                 detailService,
                 null,
                 new TradeProperties(),
-                null,
+                promotionClient,
                 outboxWriter,
                 messageClient);
         ReflectionTestUtils.setField(orderService, "baseMapper", orderMapper);
@@ -97,39 +95,25 @@ class OrderServiceImplOutboxTest {
     }
 
     @Test
-    void userCancelAppendsClosedEventAfterStatusUpdate() {
+    void userCancelClosesOrderAndReturnsCouponWithoutPublishing() {
         UserContext.setUser(USER_ID);
-        when(orderMapper.selectById(ORDER_ID)).thenReturn(pendingOrder());
+        List<Long> couponIds = List.of(7001L);
+        Order order = pendingOrder();
+        order.setCouponIds(couponIds);
+        when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
         when(orderMapper.update(any(), any())).thenReturn(1);
 
         orderService.cancelOrder(ORDER_ID, OrderCancelReason.USER_CANCEL);
 
-        ArgumentCaptor<String> payloadCaptor = ArgumentCaptor.forClass(String.class);
-        verify(outboxWriter).append(
-                eq("order"),
-                eq(String.valueOf(ORDER_ID)),
-                eq("trade.order.closed"),
-                payloadCaptor.capture());
-
-        JSONObject payload = JSON.parseObject(payloadCaptor.getValue());
-        assertThat(payload.getLongValue("orderId")).isEqualTo(ORDER_ID);
-        assertThat(payload.getString("bizOrderNo")).isEqualTo(String.valueOf(ORDER_ID));
-        assertThat(payload.getLongValue("userId")).isEqualTo(USER_ID);
-        assertThat(payload.getIntValue("finalAmount")).isEqualTo(9000);
-        assertThat(payload.getIntValue("totalAmount")).isEqualTo(10000);
-        assertThat(payload.getIntValue("discountAmount")).isEqualTo(1000);
-        assertThat(payload.getString("cancelReason")).isEqualTo("USER_CANCEL");
-        assertThat(payload.getString("closeTime")).isNotBlank();
-
-        // 事件必须在状态（订单 + 明细）更新之后才写，避免"状态没落库却先发事件"
-        InOrder inOrder = inOrder(detailService, outboxWriter);
+        InOrder inOrder = inOrder(orderMapper, detailService, promotionClient);
+        inOrder.verify(orderMapper).update(any(), any());
         inOrder.verify(detailService).updateStatusByOrderId(ORDER_ID, OrderStatus.CLOSED.getValue());
-        inOrder.verify(outboxWriter).append(eq("order"), eq(String.valueOf(ORDER_ID)),
-                eq("trade.order.closed"), anyString());
+        inOrder.verify(promotionClient).refundCoupon(couponIds);
+        verifyNoInteractions(outboxWriter);
     }
 
     @Test
-    void timeoutCancelAppendsTimeoutEventEvenWithoutLoginContext() {
+    void timeoutCancelClosesOrderEvenWithoutLoginContext() {
         // 延迟队列在 MQ 消费线程触发超时取消，该线程没有登录态
         UserContext.removeUser();
         when(orderMapper.selectById(ORDER_ID)).thenReturn(pendingOrder());
@@ -137,23 +121,13 @@ class OrderServiceImplOutboxTest {
 
         orderService.cancelOrder(ORDER_ID, OrderCancelReason.TIME_OUT);
 
-        ArgumentCaptor<String> payloadCaptor = ArgumentCaptor.forClass(String.class);
-        verify(outboxWriter).append(
-                eq("order"),
-                eq(String.valueOf(ORDER_ID)),
-                eq("trade.order.timeout"),
-                payloadCaptor.capture());
-
-        JSONObject payload = JSON.parseObject(payloadCaptor.getValue());
-        assertThat(payload.getLongValue("orderId")).isEqualTo(ORDER_ID);
-        assertThat(payload.getString("bizOrderNo")).isEqualTo(String.valueOf(ORDER_ID));
-        assertThat(payload.getLongValue("userId")).isEqualTo(USER_ID);
-        assertThat(payload.getIntValue("finalAmount")).isEqualTo(9000);
-        assertThat(payload.getString("cancelReason")).isEqualTo("TIME_OUT");
+        verify(orderMapper).update(any(), any());
+        verify(detailService).updateStatusByOrderId(ORDER_ID, OrderStatus.CLOSED.getValue());
+        verifyNoInteractions(promotionClient, outboxWriter);
     }
 
     @Test
-    void alreadyClosedOrderDoesNotAppendDuplicateEvent() {
+    void alreadyClosedOrderSkipsUpdates() {
         UserContext.setUser(USER_ID);
         Order order = pendingOrder();
         order.setStatus(OrderStatus.CLOSED.getValue());
@@ -161,11 +135,12 @@ class OrderServiceImplOutboxTest {
 
         orderService.cancelOrder(ORDER_ID, OrderCancelReason.USER_CANCEL);
 
-        verifyNoInteractions(outboxWriter);
+        verify(orderMapper, never()).update(any(), any());
+        verifyNoInteractions(detailService, promotionClient, outboxWriter);
     }
 
     @Test
-    void concurrentCloseLosingRaceDoesNotAppendEvent() {
+    void concurrentCloseLosingRaceLeavesDetailsAndCouponsAlone() {
         UserContext.setUser(USER_ID);
         when(orderMapper.selectById(ORDER_ID)).thenReturn(pendingOrder());
         // 带 status=待支付 条件的更新没抢到，说明并发下已被别的线程关闭
@@ -173,18 +148,19 @@ class OrderServiceImplOutboxTest {
 
         orderService.cancelOrder(ORDER_ID, OrderCancelReason.USER_CANCEL);
 
-        verifyNoInteractions(outboxWriter);
+        verifyNoInteractions(detailService, promotionClient, outboxWriter);
     }
 
     @Test
-    void userCancelByAnotherUserIsRejectedAndAppendsNothing() {
+    void userCancelByAnotherUserIsRejected() {
         UserContext.setUser(2002L);
         when(orderMapper.selectById(ORDER_ID)).thenReturn(pendingOrder());
 
         assertThatThrownBy(() -> orderService.cancelOrder(ORDER_ID, OrderCancelReason.USER_CANCEL))
                 .isInstanceOf(BadRequestException.class);
 
-        verify(outboxWriter, never()).append(anyString(), anyString(), anyString(), anyString());
+        verify(orderMapper, never()).update(any(), any());
+        verifyNoInteractions(detailService, promotionClient, outboxWriter);
     }
 
     @Test

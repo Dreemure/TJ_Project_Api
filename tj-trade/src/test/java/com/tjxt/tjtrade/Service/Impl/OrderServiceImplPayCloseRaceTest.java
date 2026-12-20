@@ -41,6 +41,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -101,7 +102,7 @@ class OrderServiceImplPayCloseRaceTest {
     }
 
     @Test
-    void timeoutCloseThenPayCallbackKeepsClosedAndWritesSingleCloseEvent() {
+    void timeoutCloseThenPayCallbackKeepsClosedAndWritesOnlyCompensationEvent() {
         // 关单先抢到（更新 1 行）；随后回调的条件更新碰到已关闭状态，更新 0 行
         when(orderMapper.selectById(ORDER_ID)).thenReturn(pendingOrder(), closedOrder());
         when(orderMapper.update(any(), any())).thenReturn(1, 0);
@@ -109,14 +110,12 @@ class OrderServiceImplPayCloseRaceTest {
         orderService.cancelOrder(ORDER_ID, OrderCancelReason.TIME_OUT);
         orderService.handlePaySuccess(payResult());
 
-        verify(outboxWriter, times(1)).append(eq("order"), eq(String.valueOf(ORDER_ID)),
-                eq("trade.order.timeout"), anyString());
+        verify(outboxWriter).append(eq("order"), eq(String.valueOf(ORDER_ID)),
+                eq("trade.pay.after_close"), anyString());
         verify(detailService).updateStatusByOrderId(ORDER_ID, OrderStatus.CLOSED.getValue());
         verify(detailService, never()).markDetailSuccessByOrderId(any(), anyString(), any());
         verify(detailService, never()).queryCourseIdsByOrderId(any());
-        // 关闭链路只落两条 outbox：timeout + 支付后补偿（after_close），绝不写 order.pay
-        verify(outboxWriter, times(2)).append(anyString(), anyString(), anyString(), anyString());
-        verify(outboxWriter, never()).append(anyString(), anyString(), eq("order.pay"), anyString());
+        verifyNoMoreInteractions(outboxWriter);
         // 取消与回调各尝试一次条件更新，回调那次没有改写任何行
         verify(orderMapper, times(2)).update(any(), any());
         verifyNoInteractions(messageClient);
@@ -148,7 +147,7 @@ class OrderServiceImplPayCloseRaceTest {
                 .hasMessage(ORDER_ALREADY_FINISH);
 
         verify(detailService, never()).updateStatusByOrderId(any(), any());
-        // 关单被拒，不会再追加 trade.order.timeout；整轮只有支付成功这一条事件
+        // 已支付的订单仍保留首次写入的支付成功事件。
         verify(outboxWriter, times(1)).append(anyString(), anyString(), anyString(), anyString());
         verify(orderMapper, times(1)).update(any(), any());
         verify(messageClient, times(1)).createInboxNoticeAsync(

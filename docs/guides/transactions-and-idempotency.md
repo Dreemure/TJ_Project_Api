@@ -26,7 +26,7 @@
 | 场景 | 本项目实例 | 为什么 |
 | --- | --- | --- |
 | 多表写入 | `OrderServiceImpl.placeOrder`（:120）写 `order` + `order_detail`，并发优惠券核销 | 订单和明细必须同时存在，否则是残缺订单 |
-| 状态迁移 + 流水/事件 | 取消/超时关单：改状态 + 写 outbox（`OrderServiceImpl:413`）；支付成功 `handlePaySuccess`（:549）更新订单/明细 + outbox | 状态变了事件没写（或反过来）就对不上账 |
+| 状态迁移 + 流水/事件 | `OrderServiceImpl.handlePaySuccess` 同时更新支付成功的订单、明细和 Outbox 事件 | 状态和事件需要一起提交，避免下游漏掉变更 |
 | 条件更新 + 成功事件 | `PayOrderServiceImpl.updatePayStatus2DB`（:433）：条件更新支付单 + 成功事件在同一个 `transactionTemplate.execute` 里 | 不能出现「支付单成功但事件丢了」 |
 | 扣减 / 占用类 | 领券、核销（`issue_num`）、名额类更新 | 带条件 UPDATE + 唯一键，防超发也防重复 |
 | 写库和「发事件」要一致 | `outboxWriter.append(...)` 与业务写在同一个事务（`OutboxWriter.append` 就是一条 insert，`OutboxWriter.java:25`） | 回滚则事件一起回滚；提交后 `OutboxRelay` 才投递。**不要直接发 MQ** |
@@ -115,9 +115,9 @@
 
 ### 锁与重试（别把锁当幂等）
 
-- `OutboxRelay` 用 Redis 租约 `outbox:relay:lock`（`setIfAbsent` + token，30s）避免多实例同时跑；**租约过期没有 fencing**，旧实例可能还在投 → 仍会重复投递 → 消费端必须幂等。
+- `OutboxRelay` 按服务名使用 Redis 租约协调扫描，租约到期或发布确认后回写失败时仍可能重发。消费端用 `outboxEventId` 去重。 [Outbox 运维说明](../data/outbox.md#2-死信处理流程)
 - 领券等用 Redis Lua 做预校验，最终以数据库唯一键为准。
-- 失败重试：`OutboxRelay` 退避 10s → 1m → 5m → 30m → 30m，第 6 次失败进 `outbox_dead_letter` 并置 `status=2`（`OutboxRelay.java:36-45`、`:145-148`）。业务事务已经提交，事件不会因为 MQ 抖动而丢；**重试本身就是重复投递**。
+- 失败重试：`OutboxRelay` 退避 10s → 1m → 5m → 30m → 30m，第 6 次失败写入 `outbox_dead_letter` 并置 `status=2`。等待确认超时时，RabbitMQ 有可能已经收到消息。用原事件 ID 重发，消费者的去重记录仍然有效。
 
 ## 5. 写新功能前的 6 个问题
 
