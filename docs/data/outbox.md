@@ -11,14 +11,16 @@
 
 ## 发布确认与 CorrelationData
 
-`CorrelationData` 是发送端用来跟踪一次发送的对象。发送时把它放进
-`AmqpHeaders.PUBLISH_CONFIRM_CORRELATION` 消息头，Rabbit Binder 会用它匹配这次发送的确认和退回。
-发布器通过 `getFuture()` 在设定时间内等 RabbitMQ 回复，再通过 `getReturned()` 检查这条消息有没有因无法路由被退回。
+`CorrelationData` 是生产者进程内跟踪本次发送的 Java 对象。发布器把它放进 Spring 消息头
+`AmqpHeaders.PUBLISH_CONFIRM_CORRELATION`，由 Rabbit Binder 取出并交给 Spring AMQP。
+Spring AMQP 在本地按 AMQP 通道的发布序号登记这个对象。收到 ACK 或 NACK 后，按序号找到原对象并完成其
+`Future`。收到退回时，按退回消息的关联 ID 把结果写入同一对象的 `returned` 字段。
+发布器先用 `getFuture()` 等待确认，再用 `getReturned()` 检查是否发生退回。
 [Spring Cloud Stream 发布确认](https://docs.spring.io/spring-cloud-stream/reference/5.0/rabbit/rabbit_overview/publisher-confirms.html)
 
 | 编号 | 标识什么 | 重试时怎么用 |
 | --- | --- | --- |
-| `CorrelationData.id` | 一次发送尝试。发送端用随机 UUID 匹配这次的回执。 | 每次发送都创建新对象和新 UUID，迟到的回执仍归原尝试。 |
+| `CorrelationData.id` | 一次发送尝试。Spring AMQP 使用该 UUID 关联退回的消息。 | 每次发送都创建新对象和新 UUID，回执归属于各自的尝试。 |
 | `outboxEventId` | 一条 Outbox 事件。取自 `outbox_event.id`，随业务消息发给消费者。 | 同一条事件重发时沿用原 ID，消费端据此去重。 |
 
 比如 `pay.success` 的事件 ID 是 `9001`，首次发送用确认编号 A，超时后重发用确认编号 B。
@@ -41,16 +43,16 @@
 Outbox 输出绑定启用 `use-confirm-header: true`，Rabbit Binder 对这些发布使用 mandatory。缺少目标交换机或确认配置时，
 发布器按失败处理。Docker 的 Nacos 配置和 K8s 的 Nacos 配置源同步维护这些设置。
 
-验证时，用真实 RabbitMQ 检查正常路由、没有匹配队列、确认超时和确认成功后 MySQL 回写失败。
-正常发布才写 `1`，其他情况保留原事件 ID 并走重试。旧版本的 `status=1` 仅记录当时发送调用成功，
-如发现下游结果缺失，先按业务单号核对，再决定是否用原事件 ID 补发。
+部署验证覆盖正常路由、无法路由、确认超时和确认后 MySQL 回写失败四种情况。
+旧版本遗留的 `status=1` 记录仅表明当时的发送调用成功。发现下游结果缺失时，先按业务单号核对，
+再决定是否用原事件 ID 补发。
 
 ## MQ 与定时任务的分工
 
 | 要解决的问题 | 由谁负责 |
 | --- | --- |
 | 业务变化后必须有事件可发 | MySQL 本地事务同时提交业务更新和 `outbox_event`。 |
-| 事件还没成功发进 RabbitMQ | `OutboxRelay` 扫描到期记录，沿用事件 ID 重试。耗尽次数后查 MySQL 的 `outbox_dead_letter`。 |
+| 事件还没成功发进 RabbitMQ | 服务内的 `OutboxRelay` 由 Spring `@Scheduled` 触发，扫描到期记录并沿用事件 ID 重试。耗尽次数后查 MySQL 的 `outbox_dead_letter`。 |
 | 消息已入队，业务处理报错 | SCSt 对消费异常做有限次数重试。用项目共享的死信配置时，最终失败的消息进入 RabbitMQ 死信队列。消费端用 `processed_event` 和业务状态去重。 |
 | 到期再查订单支付结果 | 交易服务通过 `delay.order.query` 延迟查单，根据支付状态决定再次查询或超时关单。延迟交换机需要 Broker 安装并启用对应插件。 |
 | 支付渠道漏回调或结果未知 | PowerJob 支付、退款对账任务主动查询渠道。已落在 Outbox 的事件由 Relay 接着发送。 |
@@ -83,24 +85,19 @@ Outbox 输出绑定启用 `use-confirm-header: true`，Rabbit Binder 对这些�
 普通退款接口只接受可退款状态的订单，已关单补偿需要按实际渠道结果处理。
 重复消息可按同一 `outboxEventId` 查处置记录，避免对同一笔支付重复退款。
 
-### 投递语义（at-least-once）
-
-- Relay 有可能重复投递。例如 RabbitMQ 已确认成功，MySQL 回写状态前进程就退出了。消费端用
-  `outboxEventId` 去重，trade 另外按订单或支付状态判断，promotion 用 `user_coupon (user_id, coupon_id)` 唯一键兜底。
-- `notify_status=SUCCESS` 表示业务已把事件交给 Outbox。RabbitMQ 的确认结果看 `outbox_event.status`，消费结果看下游业务状态和消费记录。
-
-`outbox_event`、`outbox_dead_letter` 只建在 **tj_pay / tj_trade / tj_promotion / tj_user** 四个库，
-每个库各一套，没有全局视图。看板 `k8s/infra/logging/dashboards/outbox-ops.json`（uid `tj-outbox-ops`），
-告警规则在 `k8s/infra/logging/alerts.yaml` 的 `tj-outbox` 组。
+`notify_status=SUCCESS` 表示业务已把事件交给 Outbox。发布结果看 `outbox_event.status`，消费结果看下游业务状态和消费记录。
 
 ## 运维与风险
 
 ### 1. 死信巡检 SQL
 
-按时间倒序看最近死信（逐库执行，把 `tj_pay` 换成其他库）：
+`tj_pay`、`tj_trade`、`tj_promotion` 和 `tj_user` 各有自己的 `outbox_event` 和 `outbox_dead_letter` 表。
+以下单库示例使用 `tj_pay`。需要汇总四库时，使用 [Outbox 巡检脚本](../../scripts/outbox-inspect.sql)。
+
+按失败时间倒序查最近死信，同时查看处理时间和处理备注。
 
 ```sql
-SELECT id, trade_no, event_type, attempts, reason, failed_at
+SELECT id, trade_no, event_type, attempts, reason, failed_at, resolved_at, resolved_note
 FROM tj_pay.outbox_dead_letter
 ORDER BY failed_at DESC
 LIMIT 50;
@@ -119,16 +116,7 @@ ORDER BY cnt DESC, last_failed DESC
 LIMIT 50;
 ```
 
-四库合并（Grafana 的 `mysql-tj` 或运维机上执行）：
-
-```sql
-SELECT 'tj_pay' AS db_name, id, trade_no, event_type, attempts, reason, failed_at
-FROM tj_pay.outbox_dead_letter ORDER BY failed_at DESC LIMIT 50;
--- 同上四条 UNION ALL，或分别执行后汇总
-```
-
-积压与「准死信」——退避中的事件不算积压指标（`outbox.pending.due` 只计 `next_attempt_at <= NOW()`），
-所以单独查：
+到期积压包含待发布且已到重试时间的事件，也包含首次待发布的事件。退避中的事件可以单独查询。
 
 ```sql
 -- 已到期、relay 应该马上发的
@@ -150,8 +138,8 @@ WHERE d.failed_at >= NOW() - INTERVAL 24 HOUR
 ORDER BY d.failed_at DESC;
 ```
 
-`failed_at`、`next_attempt_at` 都是 MySQL `DATETIME`（无时区），与服务器时区一致，比时间前先 `SELECT NOW()` 对齐。
-巡检 SQL 走只读账号；改库前先备份单行（`SELECT ... FOR UPDATE` 放在事务里）。
+`failed_at`、`next_attempt_at` 都是 MySQL `DATETIME`。比较时间时，先用 `SELECT NOW()` 核对数据库当前时间。
+巡检使用只读账号。需要改库时先留存原记录，并在事务里用 `SELECT ... FOR UPDATE` 锁定要改的行。
 
 ### 2. 死信处理流程
 
@@ -170,39 +158,36 @@ relay 的语义是：失败第 1~5 次写入 `next_attempt_at`（退避 10s / 1m
    ```
 
    确认 `status = 2`、`attempts = 6`、`payload` 内容与业务数据是否仍然一致。
-4. **修数据**：MQ 侧问题先恢复 MQ / 补 exchange 绑定；`payload` 不合法时先改正确：
+4. **修复原因**。RabbitMQ 不可用时先恢复服务，路由问题先补齐绑定。需要修正 `payload` 时，按业务数据核对后只更新对应死信事件。
 
    ```sql
-   UPDATE tj_pay.outbox_event SET payload = '{...修正后的 JSON...}', updated_at = NOW() WHERE id = ?;
+   UPDATE tj_pay.outbox_event
+   SET payload = '{...修正后的 JSON...}', updated_at = NOW()
+   WHERE id = ? AND status = 2;
    ```
 
-   业务上已经不该再发（如订单已关闭、下游已自行修正）就**不要重置**，保持 status=2，
-   在死信 reason 末尾追加处理备注（例如 `[人工关闭 2026-12-13 已对账]`），避免被误重发。
-5. **重置**（单条、带 `status = 2` 乐观条件，防止误改已发布事件）：
+5. **重发或关闭**。确认业务仍需要补发时，把原事件改回待发布。若下游已修正或业务已关闭，保留 `status=2` 并登记处置结论。
 
    ```sql
-   START TRANSACTION;
    UPDATE tj_pay.outbox_event
    SET status = 0, attempts = 0, next_attempt_at = NOW(), updated_at = NOW()
    WHERE id = ? AND status = 2;
-   DELETE FROM tj_pay.outbox_dead_letter WHERE id = ?;  -- 或保留，见第 6 步
-   COMMIT;
    ```
 
-   `DELETE` 掉死信行，看板「近 24h 新增」才会回落；保留则它会持续计入 24h 窗口。二选一，
-   但**保留更利于审计**（建议只在确认重发成功后清，或干脆不删、接受看板计数）。
-6. **重发**：Relay 一轮结束后按 `tj.outbox.relay-interval-ms` 等待，默认 5000 毫秒。下一轮会检查 `status=0`
-   且 `next_attempt_at` 为空或已到期的记录。确认重发结果可以看下列三项。
-   - `outbox_event.status` 变 1、`next_attempt_at` 为空；
-   - Loki 不再出现该 id 的失败日志；
-   - 下游消费侧确实处理了（幂等要求见第 3 节）。
-7. **批量处理**：一次最多重置几十条（建议 ≤50）并同时盯积压，避免把 relay 刚恢复的实例再打满；
-   单条失败不影响其他条目。
-8. **租约与并发**：同一服务的 Relay 实例共用 Redis 锁 `outbox:relay:lock:<spring.application.name>`，
-   默认租约 30 秒。`tj.outbox.relay-round-budget-ms` 默认 20000，Relay 开始下一条前检查本轮剩余时间，
-   未处理的事件留到下一轮。`tj.outbox.publish-confirm-timeout-ms` 默认 5000，单独限制等待发布确认的时间。
-   单轮预算与确认超时相加必须小于租约，实际耗时仍受已经开始的网络或数据库操作影响。
-   释放锁时用 Lua 一次完成 token 校验和删除，避免误删其他实例后来拿到的锁。
+6. **核对结果**。Relay 一轮结束后默认等待 5 秒，再查到期的待发布记录。`outbox_event.status=1`
+   表示已收到发布确认。用原事件 ID 查下游业务结果和消费记录，发布再次失败时用同一 ID 查最新的 Relay 日志。
+   批量恢复时先分小批重置并观察积压。
+7. **记录处置结论**。确认补发完成或人工关闭后，在 `outbox_dead_letter` 写入 `resolved_at` 和 `resolved_note`，
+   保留原始 `reason`。归档任务搬移已处理超过 30 天的记录，未处理的记录留在死信表。
+   [死信归档说明](../../k8s/infra/outbox/README.md)
+
+#### Relay 的轮询与租约
+
+配置了 Redis 时，同服务实例通过 `outbox:relay:lock:<spring.application.name>` 协调扫描，默认租约 30 秒。
+`tj.outbox.relay-round-budget-ms` 默认 20 秒，Relay 每次开始发送前检查本轮时间预算，剩余事件留到下一轮。
+`tj.outbox.publish-confirm-timeout-ms` 默认 5 秒，单独限制等待一条发布确认的时间。配置要求两者之和小于租约。
+释放租约时用 Lua 原子校验 token 并删除锁。
+[Relay 实现](../../tj-common/src/main/java/com/tjxt/tjcommon/Autoconfigure/Outbox/OutboxRelay.java) · [配置校验](../../tj-common/src/main/java/com/tjxt/tjcommon/Autoconfigure/Outbox/OutboxAutoConfiguration.java)
 
 ### 3. 语义：at-least-once，消费者必须幂等
 
@@ -264,10 +249,10 @@ relay **不保证 exactly-once**，重复发布的来源有两个：
   （relay 退避 + 人工处理死信的时间），否则超期事件会被当作新事件再消费一次。清理按库分别执行，
   每个库的 `processed_event` 结构相同。
 
-### 4. 告警现状（2026-12-13）
+### 4. 告警与通知
 
-原「已知告警缺口」9 条已按 [`§6.4`](#64-运维项o集群内落地) 收敛，当前已加载、可触发的告警
-（「生效」只指规则加载与评估，**不代表能送达**，送达见本节末）：
+仓库已提供下列告警规则。业务服务更新镜像后，仍需在目标集群核对 Prometheus 抓取状态和告警是否按预期触发。
+Grafana 的 MySQL 死信直查规则可单独检查死信表。
 
 | 告警 | 规则 | 部署位置 |
 |:--|:--|:--|
@@ -279,41 +264,13 @@ relay **不保证 exactly-once**，重复发布的来源有两个：
 | 死信日志 | Loki `{namespace="tj"} \|= "outbox 事件进入死信"`，5m 内 >0 | Loki ruler `OutboxDeadLetterLog` |
 | 死信表直查 | 四库 `outbox_dead_letter` 近 15 分钟新增 >0 | Grafana `tj-outbox-mysql-deadletter` |
 
-监控栈：`k8s/infra/monitoring/`（Prometheus + Alertmanager + 规则）与
-`k8s/infra/logging/`（Grafana、Loki、Fluent Bit）；Grafana 的 `prometheus`、`loki`、
-`mysql-tj` 三个数据源都已 provision。Grafana 的死信表直查规则不依赖 Prometheus 抓取，
-即使镜像没带 micrometer 也能在 Grafana 告警页看到「Error」状态暴露问题。
+[Prometheus 规则](../../k8s/infra/monitoring/prometheus-rules.yaml) · [Loki 规则](../../k8s/infra/logging/loki-rules.yaml) · [Grafana 规则](../../k8s/infra/logging/alerts.yaml)
 
-#### 告警送达（2026-12-13：未配置，占位）
+#### 告警送达待配置
 
-规则能加载、能触发（规则随监控栈部署；集群内抓取与告警数字待新镜像滚动确认），但**「送达」未验证、未配置**——告警只落在
-Alertmanager 的 API/状态页和 Grafana 告警页，不会发出邮件或 webhook 请求：
-
-- **Alertmanager**：`k8s/infra/monitoring/alertmanager.yaml` 的 `receivers` 只有 `tj-default`，
-  且是**空 receiver**（无 `webhook_configs`、无 `email_configs`）。Prometheus 的
-  `alerting.alertmanagers` 已指向 `alertmanager.tj.svc.cluster.local:9093`，告警能送到
-  Alertmanager 并在 `:9093` API 查看，但不会外发。
-- **Grafana contact point**：`k8s/infra/logging/alerts.yaml` 的
-  `contactPoints[].receivers[].settings.url` 是占位 `http://127.0.0.1:9093/tj-grafana-webhook`，
-  Grafana Pod 内不可达，属于**占位 URL**，不是可用的通知通道。
-- 结论：**receiver 未配置（无 email / webhook）；规则加载与触发可验证，「送达」未验证。**
-
-将来接入（只登记位置和需要哪类凭据，具体值不进仓库）：
-
-1. **Alertmanager**：在 `k8s/infra/monitoring/alertmanager.yaml` 的 `receivers`（ConfigMap
-   `alertmanager-config` 的 `alertmanager.yml`）新增 receiver，二选一：
-   - `webhook_configs: [{ url: <告警网关地址>, send_resolved: true }]`；
-   - `email_configs: [{ to: <收件地址>, from: <发件地址>, smarthost: <SMTP 地址:端口>,
-     auth_username: <账号>, auth_password_file: <挂载的密码文件路径> }]`。
-   新增后把 `route.receiver` 指向它，`kubectl apply -k k8s/infra/monitoring` 并重启
-   `deployment/alertmanager`。
-2. **Grafana**：改 `k8s/infra/logging/alerts.yaml`（ConfigMap `grafana-alerting`）里
-   `contactPoints[].receivers[].settings.url`，换成真实告警网关/IM 机器人适配器地址；需要鉴权时
-   加 `authorization` 或 `httpHeader`。Grafana 12.2 OSS 不支持 `type: alertmanager`，仍走 webhook；
-   改完 `kubectl apply -k k8s/infra/logging` 并重启 `deployment/grafana`。
-3. **凭据**：新建 Secret（名称接入时定），存放 webhook URL/鉴权 header 或 SMTP 账号密码
-   （`auth_password_file` 以文件挂载，或经 `secretKeyRef` 注入 env）；**具体值由运维填写，不提交**。
-   送达验证前，文档统一用「占位」「未验证」，不要写「已配置」「已送达」。
+Prometheus 和 Loki 的告警可以在 Alertmanager 查看，Grafana 的规则在 Grafana 告警页查看。仓库里的 Alertmanager 接收器
+`tj-default` 为空，Grafana 联系点的 webhook 是占位地址。**邮件或 webhook 通知待配置，端到端送达待验证。**
+[告警接收器与凭据配置](../operations/logging.md#告警送达2026-12-13未配置占位)
 
 ### 5. 指标与数据源
 
@@ -326,58 +283,6 @@ Alertmanager 的 API/状态页和 Grafana 告警页，不会发出邮件或 webh
 | `outbox.lock.failures` | `outbox_lock_failures_total` | Counter | relay 抢占 Redis 锁失败次数 |
 | `outbox.lock.lost` | `outbox_lock_lost_total` | Counter | 释放时锁已过期/token 不匹配次数 |
 
-指标名直接取自 `OutboxRelay` 构造函数里的 `Gauge.builder` / `Counter.builder`；服务侧已引入
-`micrometer-registry-prometheus`，`management.endpoints.web.exposure.include` 含 `prometheus`，
-标签 `application` 来自 `management.metrics.tags.application`。
-
-`mysql-tj`（四库只读账号）与 `prometheus` 数据源已由 `k8s/infra/monitoring`、`k8s/infra/logging`
-provision，Grafana 里 health 为 OK；死信日志面板用 Loki，死信计数面板用 MySQL。
-
-## 6. 待办与缺陷标记（2026-12-13）
-
-分层：**H** 硬缺陷（事件会丢或无人知道）、**F** 功能缺口、**N** 噪音清理、**O** 运维项、**L** 已接受限制。
-P2 只做 H / F / N / O；L 不动。
-
-### 6.1 硬缺陷（H）
-
-| 编号 | 缺陷 | 证据 | 影响 |
-|:--|:--|:--|:--|
-| H1 | `order.refund` 仍是直发，未走 outbox | `RefundApplyServiceImpl.java:547`、`:565` 在退款状态落库后调 `sendRefundSuccessEvent`；发送失败无补偿，只有重复回调才偶发重投（`:546` 注释） | 退款成功但 learning 未退课、子订单未更新，事件丢 |
-| H2 | 死信与积压没有可用告警 | `alerts.yaml:107` 的 `prometheus` uid 是占位；`OutboxRelay` 积压只 `log.error`（每 5s 刷屏）；Loki ruler 未配置 | 死信/relay 停摆无人知道 |
-| H3 | 死信无「已处理」标记、无归档 | `outbox_dead_letter` 只有 `status=2`；表无清理策略 | 人工处理后无法与未处理区分，表无限增长 |
-| H4 | 告警**送达**未配置，只有占位 | `k8s/infra/monitoring/alertmanager.yaml:23-25` 的 receiver 为空（无 email/webhook）；`k8s/infra/logging/alerts.yaml:25` 的 webhook 是 `127.0.0.1:9093` 占位 URL | 规则能加载、能触发，但不外发，非工作时间死信/积压仍无人被通知 |
-
-状态（2026-12-13）：**H1** 已修复（`order.refund` 改由 Outbox 发布）；
-**H2** 已落地（§4 的告警与监控栈，四个 outbox 服务的抓取目标随新镜像滚动确认；**送达仍未配置**）；
-**H3** 已落地（`resolved_at`/`resolved_note` + 归档 CronJob，四库增量迁移 V3/V4）；
-**H4** 未配置（占位）：无 email/webhook，规则能加载/触发，「送达」未验证，见 §4「告警送达」。
-
-### 6.2 功能缺口（F）
-
-- **F1** `trade.order.closed` 和 `trade.order.timeout` 已停止追加。`trade.pay.after_close` 进入[已关单支付补偿队列](#已关单后收到支付成功)，目前由运维处理。
-
-### 6.3 噪音清理（N）
-
-- **N1** `course.new`、`error.#` 只有常量与共享绑定，没有生产者/消费者（`MqConstants.java:13,43-44,113,140-141`；全仓无对应 `send` 调用）。**已清理**：删 8 个常量与 `course-service.yaml`/`message-service.yaml` 的两处绑定。
-
-### 6.4 运维项（O，集群内落地）
-
-- **O1** 部署 Prometheus，抓取 outbox 服务 `/actuator/prometheus`。**已部署**（`k8s/infra/monitoring`，抓取 job `tj-outbox`）；kind 中业务镜像滚动后确认 `up`。
-- **O2** Grafana 的 `prometheus`、`mysql-tj` 数据源 provision。**已完成**（两数据源 health OK）。
-- **O3** 告警规则：积压 >500 持续 5m、死信 5m 增量 >0。**已部署**（`OutboxPendingDueHigh`、`OutboxDeadLetter`、`OutboxMetricsScrapeDown`），并补齐准死信 `OutboxPendingRetry`、锁失败 `OutboxLockFailure` 与 Grafana MySQL 死信直查 `tj-outbox-mysql-deadletter`（见 §4）。
-- **O4** Loki ruler 死信日志告警。**已部署**（`OutboxDeadLetterLog`）。
-- **O5** 指标补齐：准死信、发布延迟、锁失败/锁丢失。**已完成**（`OutboxRelay`，common 116 测试绿）。
-- **O6** 四库统一死信视图与巡检脚本。**已完成**（`scripts/outbox-inspect.sql`，返回四库计数 + 每库最近 5 条）。
-
-### 6.5 已接受限制（L，不处理）
-
-- `notify_status=SUCCESS` 表示「事件已写入 Outbox」。下游是否处理成功以消费结果为准。
-- 发送确认、MySQL 回写和消费是独立操作。发送确认后回写失败时，依靠重发和消费端幂等恢复。
-- 手动回放不带 `outboxEventId` header 时不去重。
-
-### 6.6 P2 执行顺序
-
-1. **H1**（退款事件转 outbox）→ 2. **H2 + O1–O4**（集群内监控与告警）→ 3. **H3 + O5/O6**（死信处理与指标）→ 4. **N1**（清理闲置路由）→ **F1**（清理关单事件与落地补偿队列）。
-
-**进度（2026-12-13）**：H1、H3、O2、O3、O4、O5、O6、N1 已完成；H2/O1 已部署，待四个服务
-新镜像滚动后确认抓取与告警数字。**H4（告警送达）未配置，见 §4「告警送达」与 §6.1**。
+Prometheus 的 `tj-outbox` 抓取任务读取各服务的 `/actuator/prometheus`。Grafana 的 Outbox 看板用 Prometheus
+展示积压和发布指标，用 Loki 查看失败日志，并通过 MySQL 只读数据源查询四库死信。
+[Prometheus 抓取配置](../../k8s/infra/monitoring/prometheus-config.yaml) · [Outbox 看板](../../k8s/infra/logging/dashboards/outbox-ops.json)
