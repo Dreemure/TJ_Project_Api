@@ -116,15 +116,15 @@ spring:
 | `pay-service` | `15s` | `TJ_GRPC_PAY_DEADLINE` |
 | `aigc-service` | `65s` | `TJ_GRPC_AIGC_DEADLINE` |
 
-### 2.4 虚拟线程异步通知与多 RPC 并行扇出
+### 2.4 用虚拟线程异步发通知和并发调用多个服务
 
-全服务跑在 JDK 25 虚拟线程（`spring.threads.virtual.enabled: true`）上，因此客户端统一保留 `BlockingV2Stub`，不额外引入 `AsyncStub` / `FutureStub` 两套编程模型；对真正受益于异步或并发的场景，统一使用 `tj-common` 的 `AsyncTasks` + `ThreadContextSnapshot` + `virtualThreadExecutor`（自动透传 `UserContext` 与 `MDC`，且在同线程兜底执行器下安全恢复旧上下文）：
+各服务在 JDK 25 中启用虚拟线程（`spring.threads.virtual.enabled: true`），gRPC 客户端统一使用 `BlockingV2Stub`。下面的场景通过 `tj-common` 的 `AsyncTasks`、`ThreadContextSnapshot` 和 `virtualThreadExecutor` 执行异步或并行任务。提交任务时会记录 `UserContext` 与 `MDC`，执行时自动传给任务。任务结束后恢复执行线程原有的上下文，在调用线程直接执行时也一样。
 
-- **站内信旁路通知异步化**：
-  - `MessageGrpcClient#createInboxNoticeAsync` 在虚拟线程中 best-effort 投递并消化异常；
-  - `tj-remark` 点赞热路径（`LikedRecordServiceRedisImpl`）将 `getBizOwner` + `createInboxNotice` 整段丢入后台虚拟线程，保证点赞接口零同步 RPC 阻塞；
-  - `tj-learning`（回答/采集笔记）与 `tj-exam`（主观题批阅）均在事务 `afterCommit` 后异步投递。
-- **多服务聚合分页并行扇出**：
+- **异步发送站内信通知**：
+  - `MessageGrpcClient#createInboxNoticeAsync` 在虚拟线程中尝试发送通知，发送失败由任务内部处理。
+  - `tj-remark` 的 `LikedRecordServiceRedisImpl` 在后台虚拟线程中调用 `getBizOwner` 和 `createInboxNotice`，点赞接口无需等待这两次调用。
+  - `tj-learning`（回答和采集笔记）与 `tj-exam`（主观题批阅）通过 `afterCommit` 在事务提交后异步发送通知。
+- **并行查询多个服务后汇总分页结果**：
   - `tj-learning` 的管理端/学员端笔记分页、管理端问答分页、回复分页（3–4 路独立 RPC 并行）；
   - `tj-course` 的管理端课程分页（更新人姓名 + 报名人数 2 路并行）。
 

@@ -15,7 +15,7 @@ Spring Cloud Gateway 自带 `RequestRateLimiter`（基于 Redis），但它：
 - 只能"按 key 限流"，做不了"按调用来源/热点参数"这类维度。
 
 Sentinel 有 Dashboard、规则可持久化到 Nacos 动态生效、支持热点参数与熔断降级。
-对**学习项目**来说，后者的心智模型（限流算法、熔断、规则持久化）更值得过一遍。
+对**学习项目**来说，后者可以用来学习限流算法、熔断和规则持久化。
 
 ## 二、当前状态（本次已完成的接入）
 
@@ -157,7 +157,7 @@ Caused by: NoClassDefFoundError: com/alibaba/csp/sentinel/datasource/nacos/Nacos
 限流确实生效了（每轮恰好放行阈值个数），但被拦的请求返回 **HTTP 500「服务器内部错误」**。
 
 根因：Sentinel 抛的是 `ParamFlowException`（`BlockException` 子类），
-而网关的全局异常处理器 `GatewayExceptionHandler` **不认识它**，落到了"未知异常 → 500"的兜底分支。
+网关的全局异常处理器 `GatewayExceptionHandler` 把这种异常按未知异常处理，返回 HTTP 500。
 
 **这不只是状态码难看**：
 

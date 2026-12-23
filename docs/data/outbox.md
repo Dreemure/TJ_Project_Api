@@ -215,7 +215,7 @@ relay **不保证 exactly-once**，重复发布的来源有两个：
   `LearningLessonServiceImpl` 对 `learning.lesson.pay`、`learning.lesson.refund` 调 `tryClaim`；
   tj-search 仍用 Redis 键 `search:order-event:<type>:<orderId>:<courseIds>`（TTL 30 天）。
 - 接新消费者前，先明确它重复收到同一条事件会发生什么：优先按 outboxEventId 调 `tryConsume`，
-  再叠加业务状态/唯一键兜底。
+  再根据业务状态或唯一键防止重复写入。
 
 ### 消费端幂等（outboxEventId）
 
@@ -240,7 +240,7 @@ relay **不保证 exactly-once**，重复发布的来源有两个：
 
 - **行为**：header 存在且 `tryConsume` 返回 false → 记日志后正常返回（ACK，不重试），业务不再执行；
   首次则继续原业务。header 缺失 → 每个消费者实例只 WARN 一次，然后照常处理，**不写**
-  `processed_event`，完全靠业务状态/唯一键兜底。
+  `processed_event`，由业务状态或唯一键识别重复处理。
 - **去重记录与业务同一事务**：trade、learning 和 promotion 的上述消费者用 `TransactionTemplate` 把
   `tryConsume` 和业务写入一起提交。业务失败会回滚本次去重记录，同一条消息重投时仍可再次处理。
 - **保留与清理**：`ProcessedEventCleaner` 按 `tj.outbox.processed-cleanup-cron`（默认

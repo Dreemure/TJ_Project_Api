@@ -45,7 +45,7 @@ node scripts/export-openapi.mjs <context-name>
 
 | 阶段 | 命令 | CI 里的角色 |
 | :--- | :--- | :--- |
-| 数据模型（schema.sql ↔ DBML） | `--model-only` | **硬门禁**，有差异直接失败（见 [`database.md`](../data/database.md) §6.2） |
+| 数据模型（schema.sql ↔ DBML） | `--model-only` | 有差异时 CI 构建失败（见 [`database.md`](../data/database.md) §6.2） |
 | 接口（Controller ↔ openapi） | `--report-only` | 只报告不阻断（当前已对齐 0 差异；后续改动接口后需同步更新或重新导出 OpenAPI 快照） |
 
 本文件里的 `paths` 基线由 `scripts/export-openapi.mjs` 从运行中的集群导出，常规更新可重新导出后提交 JSON（无集群环境时也可按现有结构手工同步并用 `check-docs-drift.mjs` 校验）。CI 保持 `--report-only` 以免临时快照滞后卡住合并。

@@ -18,14 +18,14 @@
 | --- | --- | --- |
 | 网关 access token 验签 | RS256；校验 issuer/audience/type；公钥按 `kid` 匹配，支持当前 + 上一把并行；本地 PEM 优先，否则拉 `/v2/jwks`（10 分钟定时、失败 30 秒节流重试、验签失败立即刷新一次） | `JwtTokenVerifier.java:78-107`；`JwksPublicKeyProvider.java:111-140,154-201,258-296`；`tj-gateway/src/main/resources/application.yaml:140-160` |
 | 网关 DPoP | 全局 `WebFilter`；proof + jti 必填；校验 htm/htu/iat（300 秒）/ath；`jkt` 与 token `cnf.jkt` 双保险；Redis `SETNX` 防重放，TTL 取 token 剩余时间 | `DpopFilter.java:60-142`；`tj-gateway/src/main/java/com/tjxt/tjgateway/Filter/JwtAuthenticationFilter.java:95-101` |
-| auth 登录 | `AuthenticationManager`（`ProviderManager` + `DaoAuthenticationProvider`）→ `PhoneUserDetailsService` 走 gRPC 取用户，密码/验证码由 user 服务校验；成功后建 Web 会话、签发 access + refresh；`LegacyPasswordEncoder` 匹配 `{bcrypt}` 与裸 bcrypt，登录成功且散列为旧格式时由 tj-user 回写 `{bcrypt}` | `AuthenticationConfig.java`；`PhoneUserDetailsService.java`；`AccountServiceImpl.java:82-114,313-318`；`UserServiceImpl.java:180,191-206` |
+| auth 登录 | `AuthenticationManager`（`ProviderManager` + `DaoAuthenticationProvider`）→ `PhoneUserDetailsService` 走 gRPC 取用户，密码/验证码由 user 服务校验；成功后建 Web 会话、签发 access + refresh；`LegacyPasswordEncoder` 匹配 `{bcrypt}` 与无算法前缀的 bcrypt 散列，登录成功且散列为旧格式时由 tj-user 回写 `{bcrypt}` | `AuthenticationConfig.java`；`PhoneUserDetailsService.java`；`AccountServiceImpl.java:82-114,313-318`；`UserServiceImpl.java:180,191-206` |
 | 下游用户上下文 | SDK 解 Base64 `user-info`，写入 `SecurityContext`（`ROLE_*` + `perm` 权限码 authority）与 `UserContext`，`finally` 清理 | `UserContextFilter.java:40-75`（authority :52-63） |
 
 ### 1.2 授权
 
 | 层 | 当前做法 | 证据 |
 | --- | --- | --- |
-| 网关路径级 | 权限表（20 秒刷新、3 秒超时、故障用旧快照）按 `roleId` 匹配；**没有规则** = 登录即可，**规则存在但角色集为空** = 拒绝；`sensitive-paths` 兜底，不满足写 `forbidden` 审计 | `PrivilegeAuthorizationManager.java:49-93`；`tj-gateway/src/main/resources/application.yaml:164-211`；[security-audit.md](security-audit.md) §4 |
+| 网关路径级 | 权限表（20 秒刷新、3 秒超时、故障用旧快照）按 `roleId` 匹配；**没有规则** = 登录即可，**规则存在但角色集为空** = 拒绝；权限表缺少规则时按 `sensitive-paths` 检查角色，拒绝时写 `forbidden` 审计 | `PrivilegeAuthorizationManager.java:49-93`；`tj-gateway/src/main/resources/application.yaml:164-211`；[security-audit.md](security-audit.md) §4 |
 | 服务方法级 | 65 处 `@PreAuthorize`，覆盖 10 个模块（auth 24、message 8、user 7、trade 6、course/promotion 各 4，media/data/exam/learning 各 3）；48 处 `hasAuthority` 生效，13 处仍是 `hasRole`（STAFF 6：tj-course 分类 4、tj-user 重置密码/改状态 2；ADMIN 7：trade 6、auth 审计 1），4 处 `isAuthenticated`（菜单查询、媒资删除） | 见 §2.2；`UserContextAutoConfiguration.java:71-108` |
 | 权限码 | `privilege.code`（`资源:动作`）按 `roleId` 查出，登录时写入 token `perm`；网关原样透传，SDK 注入 `SimpleGrantedAuthority`。共 12 个内部码：role/menu/privilege 的 view/manage 绑角色 1；`exam:manage`、`learning:manage`、`data:manage`、`message:manage`、`promotion:manage`、`user:view` 绑员工角色 1/4/5/6/7（教师 3 不授 `exam:manage`） | `PrivilegeMapper.selectCodesByRoleId`；`AccountServiceImpl.java:327-330`；`JwtIssuer.java:157`；`JwtTokenVerifier.java:189`；`UserContextFilter.java:52-63`；`db/schema.sql:255-266`、`:347-383` |
 | 对象级 | `OwnerGuard`（trade 订单归属）、`CourseAccessGuard`（课程/章节/课时，区分草稿/发布态）；learning、exam 为内联 `userId` 校验 | `OwnerGuard.java:28-42`；`CourseAccessGuard.java:63-157` |
@@ -56,9 +56,9 @@
 | 项 | 证据 | 说明 |
 | --- | --- | --- |
 | 网关 JWT 验签与双钥并行 | `JwtTokenVerifier.java:78-107`；`JwksPublicKeyProvider.java:258-296` | 换钥期间新旧 token 都能过 |
-| DPoP 全局强制 | `DpopFilter.java:60-142` | 在网关统一拒绝，业务无感 |
+| DPoP 全局强制 | `DpopFilter.java:60-142` | 网关拒绝未通过校验的请求，业务服务接收通过校验的请求 |
 | 白名单枚举 | `ExcludePathMatcher.java:50-69`；`GatewaySecurityConfig.java:83-89` | 默认拒绝，白名单显式列出 |
-| 路径级鉴权 + 敏感路径兜底 | `PrivilegeAuthorizationManager.java:70-93` | 权限表缺失时敏感路径仍要求角色 |
+| 路径权限与敏感路径默认规则 | `PrivilegeAuthorizationManager.java:70-93` | 权限表缺失时敏感路径仍要求角色 |
 | refresh 轮换、重放撤销、宽限复用 | `JwtIssuer.java:314-348`；`AccountServiceImpl.java:237-258` | 重放会踢掉当前会话（另一会话仍有效） |
 | AuthenticationManager 登录链 | `AuthenticationConfig.java`；`AccountServiceImpl.java:82-114` | 认证事件经 `AuthenticationEventPublisher` 输出审计 |
 | 登录/刷新限流与失败锁定 | `LoginRateLimitFilter.java:63-91`；`LoginAttemptGuard.java:52-66` | Redis 异常时放行，属可用性取舍 |
@@ -76,7 +76,7 @@
 | 对象级 | trade/course 有 Guard，其余内联校验 | 无统一抽象，覆盖靠人 |
 | 服务端会话 | 管理端与门户 Web 登录都有 7 天固定会话 | 小程序委托凭证仍无服务端会话 |
 | 审计 | 8 类事件齐全，已落库 + 指标 + 30 天清理 | 无外部告警通道（告警规则本轮在补） |
-| 密码 | `DelegatingPasswordEncoder`（tj-user）+ `LegacyPasswordEncoder`（auth）；登录成功 rehash 回写 | 存量裸 bcrypt 只在登录时逐个升级，无批量迁移 |
+| 密码 | `DelegatingPasswordEncoder`（tj-user）+ `LegacyPasswordEncoder`（auth）；登录成功 rehash 回写 | 存量无算法前缀的 bcrypt 散列 只在登录时逐个升级，无批量迁移 |
 | 权限模型 | `ROLE_*` + `roleId` 规则；`perm` 权限码已在 9 个模块的管理端生效 | 仍用 `ROLE_*` 的 13 处：trade 6（ADMIN）、tj-course 分类 4、tj-user 重置密码/改状态 2、auth 审计查询 1（ADMIN）；网关路径规则仍按 `roleId`；权限码不含资源实例 |
 
 ### 2.3 未到位
@@ -87,7 +87,7 @@
 
 **② 密码编码器兼容（已完成，`395d072` + `1473c86`）**
 
-auth 的 `LegacyPasswordEncoder` 先按 `{bcrypt}` 委托、裸 bcrypt 回退；tj-user 用 `DelegatingPasswordEncoder`（默认匹配 BCrypt，新密码写 `{bcrypt}`）。登录成功且库中散列没有 `{` 前缀时，`UserServiceImpl.upgradeLegacyPassword()` 用本次明文重新编码并回写，失败只打 WARN，不影响登录（`UserServiceImpl.java:180,191-206`）。存量裸散列仍是登录时逐个升级，没有批量迁移脚本。→ 已关闭。
+auth 的 `LegacyPasswordEncoder` 先按 `{bcrypt}` 委托、无算法前缀的 bcrypt 散列 回退；tj-user 用 `DelegatingPasswordEncoder`（默认匹配 BCrypt，新密码写 `{bcrypt}`）。登录成功且库中散列没有 `{` 前缀时，`UserServiceImpl.upgradeLegacyPassword()` 用本次明文重新编码并回写，失败只打 WARN，不影响登录（`UserServiceImpl.java:180,191-206`）。存量无算法前缀的散列仍是登录时逐个升级，没有批量迁移脚本。→ 已关闭。
 
 **③ AuthenticationEventPublisher 审计（已完成，`395d072` + 2026-12-12 23:51 补充）**
 
@@ -113,7 +113,7 @@ auth 的 `LegacyPasswordEncoder` 先按 `{bcrypt}` 委托、裸 bcrypt 回退；
 
 落库链路（`7a53de1`）：auth 进程内 `SecurityAuditLogWriter` 用容量 2000 的有界队列、批 200 / 2 秒刷盘，队列满丢事件并计 `security.audit.events.dropped`，写库失败计 `security.audit.persist.failures`；网关无数据源，事件经 Redis Stream `audit:events`（消费者组 `audit-writers`）由 auth 消费落库；`SecurityAuditSanitizer` 写库前脱敏；`SecurityAuditLogCleaner` 每天 03:30 清理 30 天前数据（批 1000、最多 100 批）；`SecurityAuditMetrics` 暴露 `security.audit.events`（按事件类型）。查询 `GET /v2/audit-logs`（网关 `/auth/v2/audit-logs`，`hasRole('ADMIN')`）。
 
-告警：截至本口径（HEAD `272560a`）尚无告警规则与外部通道；P2 正在补 `login_failed` 突增（默认 300 秒窗口 10 次、冷却 60 秒）、`refresh_reused`、`forbidden`，相关实现仍在工作区（未提交，不纳入本节结论），也未做告警演练。→ 落库 P1 已关闭，告警 P2 部分完成。
+告警：按提交 `272560a` 核对时尚无告警规则与外部通道；P2 正在补 `login_failed` 突增（默认 300 秒窗口 10 次、冷却 60 秒）、`refresh_reused`、`forbidden`，相关实现仍在工作区（未提交，不纳入本节结论），也未做告警演练。→ 落库 P1 已关闭，告警 P2 部分完成。
 
 ### 2.4 已完成并提交（395d072，2026-12-12）
 
@@ -122,7 +122,7 @@ auth 的 `LegacyPasswordEncoder` 先按 `{bcrypt}` 委托、裸 bcrypt 回退；
 | 新增/改动 | 作用 |
 | --- | --- |
 | `tj-auth/src/main/java/com/tjxt/tjauth/Config/AuthenticationConfig.java`（新增） | 定义 `PasswordEncoder`（`LegacyPasswordEncoder`）、`DaoAuthenticationProvider`（`TjDaoAuthenticationProvider`）、`DefaultAuthenticationEventPublisher`、`ProviderManager` 形式的 `AuthenticationManager` |
-| `tj-auth/src/main/java/com/tjxt/tjauth/Security/`（新增） | `LoginUserDetails`、`PhoneUserDetailsService`（按手机号/用户名走 gRPC 取用户，密码与验证码由 user 服务校验）、`LoginCredentialContext`（ThreadLocal 传表单，try-with-resources 清理）、`TjDaoAuthenticationProvider`（远程已校验且无散列时跳过本地匹配）、`AuthenticationEventListener`（成功/失败事件 → `SecurityAudit`）、`LegacyPasswordEncoder`（`{bcrypt}` 委托匹配，裸 bcrypt 回退） |
+| `tj-auth/src/main/java/com/tjxt/tjauth/Security/`（新增） | `LoginUserDetails`、`PhoneUserDetailsService`（按手机号/用户名走 gRPC 取用户，密码与验证码由 user 服务校验）、`LoginCredentialContext`（ThreadLocal 传表单，try-with-resources 清理）、`TjDaoAuthenticationProvider`（远程已校验且无散列时跳过本地匹配）、`AuthenticationEventListener`（成功/失败事件 → `SecurityAudit`）、`LegacyPasswordEncoder`（`{bcrypt}` 委托匹配，无算法前缀的 bcrypt 散列 回退） |
 | `AccountServiceImpl.java`（修改） | 登录改为 `authenticationManager.authenticate()`，失败统一 `BadRequestException("登录信息有误")`；成功不再手工写 `loginSucceeded` |
 | `LoginAttemptGuard.java`（修改） | 移除手工 `loginFailed`，失败审计交给事件监听器；`login_locked` 仍在此处 |
 | `tj-user/src/main/java/com/tjxt/tjuser/Config/UserConfig.java`（修改） | `DelegatingPasswordEncoder` + `setDefaultPasswordEncoderForMatches(new BCryptPasswordEncoder())`，新密码写 `{bcrypt}` |
@@ -150,7 +150,7 @@ auth 的 `LegacyPasswordEncoder` 先按 `{bcrypt}` 委托、裸 bcrypt 回退；
 ### P0（阻塞上线）
 
 - [x] **pay-service 安全链定性**（2026-12-12 已实测）：Boot 4.1.3 默认链拦截全部请求（API 请求匿名 401 + `WWW-Authenticate: Basic realm="Realm"`，浏览器请求 302 到 `/login`，并生成随机密码 `Using generated security password: ...`）；已改为显式 `permitAll` 链并加探针测试（见 §2.3⑤）。网关写路径的剩余边界转入 P1。
-- [ ] **生产密钥与证书复核**（2026-12-13 完成配置复核）：Secret 由 `k8s/generate-security-secrets.ps1` 从 `docker/keys`（已 gitignore）生成，仓库里只有 tj-auth 的开发兜底 PEM，`allow-default-key=false` 生效；门户/管理端入口的证书链需上线时用真实域名验证，本地无法验证线上链，标记**待上线验证**（小程序入口同理）。
+- [ ] **生产密钥与证书复核**（2026-12-13 完成配置复核）：Secret 由 `k8s/generate-security-secrets.ps1` 从 `docker/keys`（已 gitignore）生成，仓库里只有 tj-auth 供本地开发使用的默认 PEM，`allow-default-key=false` 生效；门户/管理端入口的证书链需上线时用真实域名验证，本地无法验证线上链，标记**待上线验证**（小程序入口同理）。
 - [x] **真实 Redis 联调**（2026-12-12 完成）：在 kind 的真实 Redis（`tj-redis`，非 mock）按 §1.3/§1.4 验过 8 项：refresh 正常轮换、旧 refresh 重放撤销当前会话、30 秒宽限复用、超宽限拒绝但不撤销、连续 5 次密码错锁 5 分钟、登录/刷新限流均返回 429；明细见 [security-audit.md](security-audit.md) §1。
 
 ### P1（上线前尽量完成）
@@ -159,7 +159,7 @@ auth 的 `LegacyPasswordEncoder` 先按 `{bcrypt}` 委托、裸 bcrypt 回退；
 - [x] 完成密码编码器兼容：**已提交 `395d072`**（`LegacyPasswordEncoder` + tj-user 的 `DelegatingPasswordEncoder`，见 §2.4）；登录成功 rehash 由 `1473c86` 补齐（`UserServiceImpl.java:180,191-206`，旧散列无 `{` 前缀时回写，失败只 WARN）。
 - [x] 完成 `AuthenticationEventPublisher` 审计对齐：`login_locked` 仅 `LoginAttemptGuard` 输出，`login_failed` 仅 `AuthenticationEventListener` 输出；`rate_limited`/`refresh_*` 已由过滤器/服务调用 `SecurityAudit` 进入事件总线（监听器侧覆盖 rate_limited / refresh_rejected 突增告警）；gRPC 包装异常通过 `AuthenticationConfig` 的异常映射进入监听器（2026-12-12，`AuthenticationAuditAlignmentTest` 7 例）。
 - [x] **权限码模型（部分完成）**：已完成 `privilege.code`、12 个内部码（auth 三资源 6 个绑角色 1；exam/learning/data/message/promotion/manage 与 user:view 绑员工角色 1/4/5/6/7）、登录写 `perm`、SDK 注入 authority、9 个模块 48 处 `hasAuthority` 生效。剩余边界：13 处仍是 `ROLE_*`——trade 6（ADMIN）、auth 审计 1（ADMIN）、tj-course 分类 4、tj-user 重置密码/改状态 2（STAFF）；网关路径规则仍按 `roleId`；权限码不含资源实例；角色-权限变更后需重新登录才更新 token 快照。CI 已加存在性检查（scripts/check-permission-codes.mjs）。
-- [x] **网关写路径覆盖（部分完成）**：管理侧已收紧 `GET /trade/v2/order-details`、`PUT /trade/v2/refund-apply/approval`（`af0d8ed`）和 `/pay/v2/pay-channels` 的 `POST/PUT`（仓库 `tj-gateway/src/main/resources/application.yaml:171-211`）。用户侧 `/v2/orders`、`/v2/refund-apply` 不按角色收窄：trade 已按 `userId` 做归属校验（退款申请校验明细归属、取消按 `userId` 过滤、订单取消/删除走 `OwnerGuard.requireOwner`），收紧到员工会挡住学员/教师。管理写接口已收紧（message/promotion/data/exam/learning 写 + pay-channels + media DELETE + auth 管理端，两份 yaml 各 33 条，`GatewaySensitivePathParityTest` 钉住一致）。剩余口径差异：`UserController` 的 reset-password / updateUserStatus 仍用 `hasRole('STAFF')`，与网关 `[1,4,5,6,7]` 等价但未换码；pay-service 本身无方法级安全，写接口仍靠登录。
+- [x] **网关写路径覆盖（部分完成）**：管理侧已收紧 `GET /trade/v2/order-details`、`PUT /trade/v2/refund-apply/approval`（`af0d8ed`）和 `/pay/v2/pay-channels` 的 `POST/PUT`（仓库 `tj-gateway/src/main/resources/application.yaml:171-211`）。用户侧 `/v2/orders`、`/v2/refund-apply` 不按角色收窄：trade 已按 `userId` 做归属校验（退款申请校验明细归属、取消按 `userId` 过滤、订单取消/删除走 `OwnerGuard.requireOwner`），收紧到员工会挡住学员/教师。管理写接口已收紧（message/promotion/data/exam/learning 写 + pay-channels + media DELETE + auth 管理端，两份 yaml 各 33 条，`GatewaySensitivePathParityTest` 检查两份配置一致）。仍有差异的权限写法：`UserController` 的 reset-password / updateUserStatus 仍用 `hasRole('STAFF')`，与网关 `[1,4,5,6,7]` 等价但未换码；pay-service 本身无方法级安全，写接口仍靠登录。
 - [x] 审计落库：`login_failed`、`login_locked`、`rate_limited`、`login_succeeded`、`refresh_rejected`、`refresh_reused`、`refresh_replay_grace`、`forbidden` 已入 `security_audit_log`（2026-12-13：有界队列 + 批写 + Redis Stream 消费 + 30 天清理 + 字段脱敏 + 指标）。
 
 ### P2（可排期）

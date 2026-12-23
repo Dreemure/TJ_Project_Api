@@ -230,7 +230,7 @@ console.log(`kid=${header.kid} keys=${jwks.keys.length} signatureValid=${valid}`
 if (!valid) process.exit(1);
 ```
 
-> 为什么不用 `curl -H "Authorization: Bearer <旧 token>"` 直接打网关？网关的 `DpopFilter` 要求 access token 附带 DPoP proof（校验 `htm`/`htu`/`ath`/`cnf.jkt`），裸 curl 没有 proof，会先被 401 拦下，这不是轮换失败。要么用已登录的前端，要么用上面的离线验签。
+> 为什么不用 `curl -H "Authorization: Bearer <旧 token>"` 直接打网关？网关的 `DpopFilter` 要求 access token 附带 DPoP proof（校验 `htm`/`htu`/`ath`/`cnf.jkt`），只带 token 的 curl 请求缺少 proof，会先被 401 拦下，这不是轮换失败。要么用已登录的前端，要么用上面的离线验签。
 
 #### 3.5.3 网关切到新 key
 
@@ -314,7 +314,7 @@ curl.exe -s http://127.0.0.1:10011/v2/jwks
 | auth Pod `CrashLoopBackOff`，日志提示密钥文件不存在 | Secret 里有没有 `previous_public_key.pem`；env 路径拼写；挂载目录 | 先补 Secret key，再滚动；auth 对缺文件是 fail-fast |
 | JWKS 只有 1 把 key | env 是否真的注入；Nacos 占位符是否仍注释；Pod 是否已重启 | `kubectl -n tj exec deploy/auth-service -- env | Select-String PREVIOUS`；确认 rollout 完成 |
 | 新 token 在网关 401 | 网关 JWKS 缓存未刷新；网关静态公钥没配 previous | 等 ≤10 分钟；看网关日志；临时重启网关可加速 |
-| 旧 token 在窗口内 401 | 旧 access token 已过期（>30m）；旧 refresh 已过期；裸 curl 缺 DPoP proof | 用浏览器验证；确认不是 DPoP 的 401 |
+| 旧 token 在窗口内 401 | 旧 access token 已过期（>30m）；旧 refresh 已过期；curl 请求只带了 token，缺少 DPoP proof | 用浏览器验证；确认不是 DPoP 的 401 |
 | auth 启动报“公钥与私钥不匹配” | Secret 里私钥和公钥不是一对；三份文件混用 | 用 `rotate-jwt-keys.ps1` 重新生成一对，或从备份恢复整套 |
 | `kubectl set env` 后没有滚动 | Deployment 没有实际变化 | `kubectl rollout restart deployment/auth-service` |
 | 多副本只更新了一部分 | 滚动未完成 | `kubectl rollout status`；确认所有 Pod Ready 且 image 一致 |

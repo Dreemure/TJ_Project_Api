@@ -14,7 +14,7 @@
 | [key-rotation.md](key-rotation.md) | auth-service RS256 密钥的手工轮换演练、双钥窗口、回滚与检查清单 | 现行 | 2026-12-13 |
 | [spring-security-impl.md](spring-security-impl.md) | Spring Security 实现现状、三档结论、上线前 checklist | 现行 | 2026-12-13 |
 | [security-hardening.md](security-hardening.md) | 现行加固清单：数据库最小权限、字段加密、安全响应头、ES 基础认证、整体评价 | 现行 | 2026-12-13 |
-| [security-audit.md](security-audit.md) | 安全基线审计留痕、平台硬限制、对象级授权复审、审计落库现状 | 历史记录（审计基线，只读） | 2026-12-13 |
+| [security-audit.md](security-audit.md) | 历史安全基线审计记录、平台硬限制、对象级授权复审、审计落库现状 | 历史记录（审计基线，只读） | 2026-12-13 |
 
 ## 维护约定
 
@@ -35,7 +35,7 @@
 ### 更新规则
 
 - 修改代码、配置或清单后，同步更新对应文档的「最后核对」日期与状态；跨目录的结论只在对应主题文档里写，不在多处复制。
-- 同一事实只在一处展开：算法与命名在 `crypto-algorithms.md`，轮换操作在 `key-rotation.md`，实现现状在 `spring-security-impl.md`，加固清单在 `security-hardening.md`，审计留痕在 `security-audit.md`，其余用链接。
+- 同一事实只在一处展开：算法与命名在 `crypto-algorithms.md`，轮换操作在 `key-rotation.md`，实现现状在 `spring-security-impl.md`，加固清单在 `security-hardening.md`，历史审计记录在 `security-audit.md`，其余用链接。
 - 事实、命令、URL、阈值以仓库实际文件为准；未经验证的内容不要写成已验证。
 - 相对链接按当前文件位置书写；删除或移动文档时全仓搜索引用（含代码注释、Nacos 配置注释），把旧路径改为新路径或锚点，不留死链。
 - 「历史记录」文档只做归档，不再新增事项；新的安全事项写入对应的现行文档。

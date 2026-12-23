@@ -117,7 +117,7 @@ md5hash = MD5(URI-timestamp-rand-uid-PrivateKey-previewTime)
 **必须注意的点**：
 
 1. **点播存储桶只支持 V1 签名**，上传时必须显式指定 `SignerV1`，否则一定 403
-2. VOD V2 只有**异步客户端**，服务端在业务线程上用带超时的 `get()` 收敛
+2. VOD V2 只有**异步客户端**，服务端在业务线程上用带超时的 `get()` 等待结果
 3. `DeleteVideo` 的 `VideoIds` **单次最多 20 个**，`deleteFiles` 已按 20 分批
 
 ---

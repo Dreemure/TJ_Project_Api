@@ -55,15 +55,15 @@ Relay 在发送后、标记前宕机或租约丢失可能重投。trade 的 `pay
 learning 的 `order.pay` / `order.refund` 和 promotion 的 `coupon.receive` 都用消息头 `outboxEventId` 登记
 `processed_event` 去重。
 
-## 3. 收口状态与剩余缺口
+## 3. 已完成的变更与人工处理事项
 
-**已收口（2026-12-13）**
+**已完成的变更（2026-12-13）**
 
 - `order.refund` 在 trade 与退款状态迁移同事务写入 Outbox。learning 在退课事务里加入 `processed_event` 去重。
 - `trade.order.closed` 和 `trade.order.timeout` 停止追加新事件，输出绑定仍可处理旧的待发记录。
 - `course.new` / `error.#`：常量与绑定已删除（N1），不再出现在事件表中。
 
-**剩余**
+**人工处理与保留规则**
 
 - `trade.pay.after_close` 由运维核对渠道到账和退款结果，见 [已关单后收到支付成功](outbox.md#已关单后收到支付成功)。
 - 消费端 `processed_event` 默认保留 7 天，每天 04:20 清理，见 [消费端幂等](outbox.md#消费端幂等outboxeventid)。

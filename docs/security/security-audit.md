@@ -2,7 +2,7 @@
 
 > **状态**：历史记录（审计基线，只读）
 > **最后核对**：2026-12-13
-> **适用**：安全基线审计留痕、平台硬限制与 2026-12 对象级授权复审；现行实现以 [spring-security-impl.md](spring-security-impl.md) 与 [security-hardening.md](security-hardening.md) 为准。
+> **适用**：历史安全基线审计记录、平台硬限制与 2026-12 对象级授权复审；现行实现以 [spring-security-impl.md](spring-security-impl.md) 与 [security-hardening.md](security-hardening.md) 为准。
 
 > 本审计原先针对内部 PKI + mTLS，那套机制已于 2026-11 整体移除，相关章节随之折叠，
 > 历史在 git 提交里。
@@ -98,7 +98,7 @@ tj-user 与 tj-media 增加了"注解护栏"测试（反射断言 `@PreAuthorize
 
 网关是 WebFlux 且没有数据源，`forbidden` 不能直接写库：发布到 Redis Stream（`XADD`），auth 侧用消费组 `audit-writers` 消费（`XREADGROUP`），**DB 写入成功后才 `XACK`**；写失败的消息留在 pending，超过 `pending-idle-seconds` 由同组消费者 `XCLAIM` 重试。Stream 由网关在发布时按 `max-len` / `trim-every` 用 `XTRIM MAXLEN ~ N` 粗粒度裁剪，避免无限增长。
 
-写入路径是旁路：`SecurityAudit` 发布事件时逐个 try/catch，监听器异常只打 `WARN`，不影响登录/刷新/鉴权主流程；writer 队列满时丢弃并累加 `security.audit.events.dropped`，DB 批量写失败只记 `ERROR` + `security.audit.persist.failures`，请求照常返回。
+审计事件由独立队列写入。`SecurityAudit` 发布事件时逐个 try/catch，监听器异常只打 `WARN`，不影响登录/刷新/鉴权主流程；writer 队列满时丢弃并累加 `security.audit.events.dropped`，DB 批量写失败只记 `ERROR` + `security.audit.persist.failures`，请求照常返回。
 
 ### 5.2 表结构
 
@@ -186,4 +186,4 @@ Redis 不可用时：auth 的登录类事件走本地队列仍可落库；网关
 
 - `detail` 脱敏是**键名黑名单**（password/token/authorization/cookie/secret 等），调用方新拼的私有字段若含敏感值需同步补充规则；不要往 detail 里塞整个请求体。
 - 同一消费组内按 consumer 名分实例；实例长期下线后其 pending 消息会由其他实例 `XCLAIM`（`pending-idle-seconds` 之后），不会永久卡住。
-- 审计写入是旁路，**不提供事务一致性**：DB 故障期间的事件会丢，只保证主流程可用与失败可见（counter + 日志）。
+- 审计写入使用独立队列。MySQL 故障期间的审计事件可能丢失，认证请求仍可处理，写入失败通过指标和日志记录。

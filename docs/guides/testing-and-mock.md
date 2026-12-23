@@ -7,7 +7,7 @@
 本文整理全仓现有的测试分层、后端高频 Mock 范式与踩坑点、各模块测试套件清单以及日常执行命令。所有示例与类名均来自仓库当前真实代码，不替代 JUnit / Mockito / Vitest / Playwright 官方文档。
 
 - **前置条件**：后端需 JDK 25 与 Maven 3.9+（见根 [`pom.xml`](../../pom.xml)）；CI 脚本与前端需 Node 22.18+ / 24.12+ 与 `pnpm`。
-- **最快验证**：后端 `mvn test`、CI 静态门禁 `node scripts/check-docs-links.mjs`、前端 `pnpm test:unit -- --run`、小程序 `pnpm run check:request`。
+- **最快验证**：后端 `mvn test`、文档链接检查 `node scripts/check-docs-links.mjs`、前端 `pnpm test:unit -- --run`、小程序 `pnpm run check:request`。
 
 ## 目录
 
@@ -45,9 +45,9 @@
 | --- | --- | --- |
 | [`CqrsConventionTest`](../../tj-course/src/test/java/com/tjxt/tjcourse/CqrsConventionTest.java) | `tj-course` | 反射扫描 `com.tjxt.tjcourse.Service`：`*CommandService` / `*QueryService` 必须继承对应标记接口；`*QueryServiceImpl` 必须带 `@Transactional(readOnly = true)`，且字段与构造器均不得依赖 `CommandService` |
 | [`CourseQueryMapperXmlTest`](../../tj-course/src/test/java/com/tjxt/tjcourse/CourseQueryMapperXmlTest.java) | `tj-course` | 无数据库用 `XMLMapperBuilder` 解析 `mapper/CourseQueryMapper.xml`，断言 `selectPublishedPage`、`selectDraftPage`、`countPublishedByName`、`selectCourseStats` 与 `CourseQueryMapper` 命名空间完全匹配 |
-| [`GatewaySensitivePathParityTest`](../../tj-gateway/src/test/java/com/tjxt/tjgateway/Config/GatewaySensitivePathParityTest.java) | `tj-gateway` | 用运行时 `YamlPropertySourceLoader` + `Binder` 校验 `application.yaml` 与 `docker/nacos/gateway-service.yaml` 的 `tj.auth.privilege.sensitive-paths` 逐条（含顺序）一致、无重复，并包含全部必需管理端兜底规则 |
+| [`GatewaySensitivePathParityTest`](../../tj-gateway/src/test/java/com/tjxt/tjgateway/Config/GatewaySensitivePathParityTest.java) | `tj-gateway` | 用运行时 `YamlPropertySourceLoader` + `Binder` 校验 `application.yaml` 与 `docker/nacos/gateway-service.yaml` 的 `tj.auth.privilege.sensitive-paths` 逐条（含顺序）一致、无重复，并包含权限表缺少规则时仍应保护的管理端路径 |
 | [`GatewayWhitelistParityTest`](../../tj-gateway/src/test/java/com/tjxt/tjgateway/Config/GatewayWhitelistParityTest.java) | `tj-gateway` | 校验双端 `tj.auth.exclude-path` 逐条一致，并反向锁死登录、注册、公开推荐、支付回调等必须公开的路径，防止误删白名单 |
-| `MyBatisAutoFillRegistrationTest`（共 9 份） | `tj-auth` / `tj-course` / `tj-exam` / `tj-media` / `tj-message` / `tj-pay` / `tj-promotion` / `tj-trade` / `tj-user` | 通过 `TableInfoHelper.initTableInfo` 验证实体 `creater`（仅 `INSERT`）与 `updater`（`INSERT_UPDATE`）正确注册 `FieldFill`，防止出现 MySQL 1364 报错或审计列静默落 0；真实 INSERT 往返由 `tj-common` 的 [`MyBatisAutoFillInsertRoundTripTest`](../../tj-common/src/test/java/com/tjxt/tjcommon/Autoconfigure/Mybatis/MyBatisAutoFillInsertRoundTripTest.java) 兜底 |
+| `MyBatisAutoFillRegistrationTest`（共 9 份） | `tj-auth` / `tj-course` / `tj-exam` / `tj-media` / `tj-message` / `tj-pay` / `tj-promotion` / `tj-trade` / `tj-user` | 通过 `TableInfoHelper.initTableInfo` 验证实体 `creater`（仅 `INSERT`）与 `updater`（`INSERT_UPDATE`）正确注册 `FieldFill`，防止 MySQL 报 1364 错误或将审计列写成 0。实际插入和读回数据由 `tj-common` 的 [`MyBatisAutoFillInsertRoundTripTest`](../../tj-common/src/test/java/com/tjxt/tjcommon/Autoconfigure/Mybatis/MyBatisAutoFillInsertRoundTripTest.java) 验证 |
 | [`LikeBizTypeContractTest`](../../tj-remark/src/test/java/com/tjxt/tjremark/Constants/LikeBizTypeContractTest.java) | `tj-remark` | 锁死跨端字面值 `QA` / `NOTE` / `COURSE`、`NOTIFIABLE`（仅 `QA`）与 `ALL` 的边界，以及不可变集合 `contains(null)` 抛 NPE 的判空防线 |
 | Outbox 结构守卫（位于 `UserCouponServiceImplTest` / `CouponServiceImplTest`） | `tj-promotion` | 通过反射断言核心写服务字段与构造器中均不包含 `StreamMqHelper`（或已下线事件的 `OutboxWriter`），从结构上杜绝绕过 Outbox 直发 MQ |
 
@@ -74,7 +74,7 @@
 2. **请求层真实联调检查（`test/run-request-check.mjs` + `test/request-refresh.check.ts`）**：
    - **为什么不用 Vitest**：项目锁定的 `vite@5.2.8` 与 `vitest@4.1.x` 存在 `vite/module-runner` 子路径导出不兼容（`ERR_PACKAGE_PATH_NOT_EXPORTED`），因此采用纯 Node + Vite `createServer({ configFile: false })` + `ssrLoadModule` 直接加载真实的 `@/utils/request.ts`、`@/stores/user.ts`、`@/api/auth.ts`。
    - **假微信服务与最小 `uni` 适配**：脚本内置 `node:http` 假微信 `code2session` 服务（监听 `127.0.0.1:18081`，返回固定 `openid = 'mock-openid-frontend-check'`），并将 `globalThis.uni.request` 映射到 Node 原生 `fetch`，其余 `showToast` / `navigateTo` / Storage 仅做内存记录。
-   - **验证的跨端不变量**：并发 4 个 401 请求收敛为单飞刷新（`POST /api/auth/refresh` 仅触发 1 次、不触发后端重放吊销）、凭证真失效时清空会话并只跳 1 次登录页、transient 网络异常不踢下线、429 限流不自动重试并展示 `Retry-After` 提示。
+   - **验证前后端配合时的行为**。4 个请求同时收到 401 时，只调用一次 `POST /api/auth/refresh`，避免后端把重复刷新判成重放并吊销会话。凭证失效时清空会话，只跳转一次登录页。短暂的网络故障保留登录状态。收到 429 时显示 `Retry-After` 提示，不自动重试。
    - **事后清理**：该脚本会真实登录小程序后端并在 `tj_user.mp_account` 写入 1 条测试账号，验证完成后手动执行：
 
 ```sql
@@ -210,14 +210,14 @@ void swallowsDownstreamGrpcExceptionsSafely() throws Exception {
 
 ---
 
-### 2.4 虚拟线程异步与并发扇出测试
+### 2.4 虚拟线程异步与并发调用测试
 
-仓库使用 `AsyncTasks`（`tj-common`）与 `ThreadContextSnapshot` / `ThreadContextExecutor` 在虚拟线程并发扇出或异步派发时透传 `UserContext` 和 `MDC`。测试时按验证目标选择执行器：
+仓库使用 `AsyncTasks`（`tj-common`）与 `ThreadContextSnapshot` / `ThreadContextExecutor` 在虚拟线程并发执行多项任务或派发异步任务时透传 `UserContext` 和 `MDC`。测试时按验证目标选择执行器：
 
 | 执行器选择 | 适用场景 | 参考用例 |
 | --- | --- | --- |
 | `Runnable::run`（或 `null` 退化） | 验证纯业务拼接、异常解包、调用方上下文不被任务内部修改破坏（零并发不确定性） | [`AsyncTasksTest`](../../tj-common/src/test/java/com/tjxt/tjcommon/Utils/AsyncTasksTest.java)、[`MessageGrpcClientAsyncTest`](../../tj-message/message-api/src/test/java/com/tjxt/messageapi/Client/MessageGrpcClientAsyncTest.java) |
-| `Executors.newVirtualThreadPerTaskExecutor()`（配合 `try-with-resources`） | 验证**真实多路并发扇出**、**虚拟线程执行**（`Thread.currentThread().isVirtual()`）、**非阻塞返回**与**跨线程上下文透传** | [`CourseQueryServiceFanOutTest`](../../tj-course/src/test/java/com/tjxt/tjcourse/Service/Impl/CourseQueryServiceFanOutTest.java)、[`NoteServiceFanOutTest`](../../tj-learning/src/test/java/com/tjxt/tjlearning/Service/Impl/NoteServiceFanOutTest.java)、[`LikedRecordAsyncNoticeTest`](../../tj-remark/src/test/java/com/tjxt/tjremark/Service/Impl/LikedRecordAsyncNoticeTest.java) |
+| `Executors.newVirtualThreadPerTaskExecutor()`（配合 `try-with-resources`） | 验证**实际并发执行多项任务**、**虚拟线程执行**（`Thread.currentThread().isVirtual()`）、**非阻塞返回**与**跨线程上下文透传** | [`CourseQueryServiceFanOutTest`](../../tj-course/src/test/java/com/tjxt/tjcourse/Service/Impl/CourseQueryServiceFanOutTest.java)、[`NoteServiceFanOutTest`](../../tj-learning/src/test/java/com/tjxt/tjlearning/Service/Impl/NoteServiceFanOutTest.java)、[`LikedRecordAsyncNoticeTest`](../../tj-remark/src/test/java/com/tjxt/tjremark/Service/Impl/LikedRecordAsyncNoticeTest.java) |
 | `Executors.newSingleThreadExecutor()` | 模拟**池化线程复用**，验证任务结束后原有上下文准确还原、不会残留到下一个任务 | [`AsyncTasksTest`](../../tj-common/src/test/java/com/tjxt/tjcommon/Utils/AsyncTasksTest.java)、[`UserContextPropagationTest`](../../tj-microservice-sdk/src/test/java/com/tjxt/tjmicroservice/Context/UserContextPropagationTest.java) |
 
 #### 确定性验证 N 路真并发的 `CountDownLatch` 范式
@@ -314,7 +314,7 @@ try {
 }
 ```
 
-3. **结合 H2 + `TransactionTemplate` 做真实提交/回滚闭环**：参考 [`ExamReviewServiceTest`](../../tj-exam/src/test/java/com/tjxt/tjxeam/Service/Impl/ExamReviewServiceTest.java)，构造 `new TransactionTemplate(new DataSourceTransactionManager(dataSource))`，`transaction.execute(status -> reviewService.submitReview(...))` 正常提交时 Spring 自动执行 `afterCommit` 触发 `messageGrpcClient.createInboxNoticeAsync(...)`，异常回滚时则不会发出通知。
+3. **用 H2 和 `TransactionTemplate` 验证事务提交与回滚**：参考 [`ExamReviewServiceTest`](../../tj-exam/src/test/java/com/tjxt/tjxeam/Service/Impl/ExamReviewServiceTest.java)，构造 `new TransactionTemplate(new DataSourceTransactionManager(dataSource))`，`transaction.execute(status -> reviewService.submitReview(...))` 正常提交时 Spring 自动执行 `afterCommit` 触发 `messageGrpcClient.createInboxNoticeAsync(...)`，异常回滚时则不会发出通知。
 
 ---
 
@@ -403,11 +403,11 @@ Windows PowerShell 5.1 额外注意事项：
 | `tj-gateway` | 13 | `GatewaySensitivePathParityTest`、`GatewayWhitelistParityTest`、`DefaultExcludePathTest`、`ExcludePathMatcherTest`、`DpopFilterTest`、`DpopFilterJtiTtlTest`、`JwksPublicKeyProviderTest`、`JwtTokenVerifierTest`、`PrivilegeAuthorizationManagerTest`、`PrivilegeRuleMatcherTest`、`SignEnableConditionTest`、`RequestIdRelayFilterTest`、`SecurityHeadersWebFilterTest` | 本地与 Nacos 敏感路径及白名单逐条一致；DPoP 防重放与 JTI TTL；JWKS 公钥拉取与 JWT 验签；权限规则匹配与授权决策；安全响应头与请求 ID 中继 |
 | `tj-auth` | 23 | `AccountServiceImplLoginTest`、`SpringSecurityAuthenticationTest`、`PhoneUserDetailsServiceTest`、`LegacyPasswordEncoderTest`、`AuthenticationAuditAlignmentTest`、`LoginAttemptGuardTest`、`LoginRateLimitFilterTest`、`RefreshRateLimiterTest`、`RefreshRateLimitFilterTest`、`DpopProofServiceTest`、`JwtIssuerReuseTest`、`JwtKeyIdTest`、`RefreshCookieWriterTest`、`JwkControllerTest`、`SecurityAuditLogControllerTest`、`SecurityAuditLogWriterTest`、`SecurityAuditSanitizerTest`、`SecurityAuditLogCleanerTest`、`ClientErrorLogControllerTest`、`ClientErrorLogServiceImplTest`、`ClientErrorLogMetricsTest`、`ClientErrorLogCleanerTest`、`MyBatisAutoFillRegistrationTest` | 登录/刷新限流与锁定防护；Spring Security 认证链与审计对齐；JWT 签发/`kid`/JWKS/Refresh Cookie；DPoP 证明校验；安全审计日志脱敏与留存清理；前端错误上报限流/指标/清理；实体自动填充注册 |
 | `tj-user` | 7 | `UserServiceImplEmailTest`、`UserServiceImplPasswordTest`、`UserServiceImplRehashTest`、`PasswordEncoderConfigTest`、`UserControllerAccessTest`、`UserMaskTest`、`MyBatisAutoFillRegistrationTest` | 邮箱绑定与解绑（显式置空列 + 提交后清缓存）；密码修改与旧哈希无缝升级（rehash）；接口权限守卫与敏感信息脱敏；实体自动填充注册 |
-| `tj-course` | 8 | `CqrsConventionTest`、`CourseQueryMapperXmlTest`、`CourseQueryServiceFanOutTest`、`CourseOptimisticLockTest`、`CourseViewFlushJobTest`、`CourseViewFlushServiceTest`、`CourseAccessGuardTest`、`MyBatisAutoFillRegistrationTest` | CQRS 读写边界守卫；读侧 Mapper XML 契约；课程分页多路虚拟线程并发扇出；草稿并发编辑乐观锁；浏览量聚合刷库任务；课程权限守卫；实体自动填充注册 |
+| `tj-course` | 8 | `CqrsConventionTest`、`CourseQueryMapperXmlTest`、`CourseQueryServiceFanOutTest`、`CourseOptimisticLockTest`、`CourseViewFlushJobTest`、`CourseViewFlushServiceTest`、`CourseAccessGuardTest`、`MyBatisAutoFillRegistrationTest` | CQRS 读写边界守卫；读侧 Mapper XML 契约；课程分页使用多个虚拟线程并发查询；草稿并发编辑乐观锁；浏览量聚合刷库任务；课程权限守卫；实体自动填充注册 |
 | `tj-trade` | 6 | `OrderServiceImplOutboxTest`、`OrderServiceImplPayCloseRaceTest`、`RefundApplyServiceImplTest`、`PayMessageListenerTest`、`OwnerGuardTest`、`MyBatisAutoFillRegistrationTest` | 订单取消/超时/免费报名先改状态再写 Outbox；支付成功与超时关单并发竞态；退款申请校验；支付/退款 MQ 消费幂等去重；订单归属守卫；实体自动填充注册 |
 | `tj-pay` | 7 | `PayOrderStateTest`、`PayOutboxEventTest`、`NotifyServiceImplIdempotencyTest`、`RefundOrderServiceImplIdempotencyTest`、`PaySecurityConfigTest`、`PayServiceDefaultSecurityChainTest`、`MyBatisAutoFillRegistrationTest` | 支付单状态机与 H2 事务写 Outbox；渠道回调与退款单幂等防重；支付服务 Web 安全链放行回归；实体自动填充注册 |
 | `tj-promotion` | 4 | `CouponServiceImplTest`、`UserCouponServiceImplTest`、`PromotionMqHandlerTest`、`MyBatisAutoFillRegistrationTest` | 发券状态流转、缓存写入与提交后清缓存；Lua 校验领券/兑换码写 `coupon.receive` Outbox、唯一键重复投递幂等；禁止依赖 `StreamMqHelper` 结构守卫；MQ 消费与自动填充注册 |
-| `tj-learning` | 3 | `NoteServiceFanOutTest`、`PointsRecordServiceTest`、`LessonChangeListenerTest` | 管理端 4 路与学员端 3 路笔记分页虚拟线程并发扇出；积分记录写入与上限；课表变更 MQ 监听处理 |
+| `tj-learning` | 3 | `NoteServiceFanOutTest`、`PointsRecordServiceTest`、`LessonChangeListenerTest` | 管理端 4 路与学员端 3 路笔记分页用虚拟线程并发查询；积分记录写入与上限；课表变更 MQ 监听处理 |
 | `tj-exam` | 4 | `ExamRecordSubmissionTest`、`ExamRecordGradingTest`、`ExamReviewServiceTest`、`MyBatisAutoFillRegistrationTest` | H2 并发交卷竞态与明细失败回滚；客观题/主观题评分；教师并发抢占批阅、事务后通知学员、AI 建议分夹紧；实体自动填充注册 |
 | `tj-remark` | 4 | `LikeBizTypeContractTest`、`RedisConstantsTest`、`LikedRecordDispatchTest`、`LikedRecordAsyncNoticeTest` | 跨端点赞业务类型契约与 Redis Key 规范；`StreamBridge` 发布确认（ACK 删快照 / NACK 保快照并放锁）；点赞后虚拟线程异步查归属并发站内信 |
 | `tj-media` | 7 | `MediaServiceImplTest`、`FileServiceImplTest`、`MediaControllerAccessTest`、`FileAccessGuardTest`、`AliMediaStorageTest`、`PlayUrlUtilsTest`、`MyBatisAutoFillRegistrationTest` | 媒资/文件归属写入与删除权限校验（含课程引用拦截）；OSS/VOD 存储封装与播放地址签名；实体自动填充注册 |
@@ -422,10 +422,10 @@ Windows PowerShell 5.1 额外注意事项：
 | --- | --- | --- | --- |
 | `TJ_Project_Protal` | Vitest 单测（12 + 1 垫片） | `setup.ts`、`unoClasses.spec.ts`、`routing.spec.ts`、`pageSeo.spec.ts`、`usePageSeo.spec.ts`、`seoFiles.spec.ts`、`layouts.spec.ts`、`session-sync.spec.ts`、`sanitizeHtml.spec.ts`、`aigc.spec.ts`、`primevueLicense.spec.ts`、`vueHooksPlus.spec.ts`、`App.spec.ts` | UnoCSS 静态类名有效性；路由重定向与 404 顺序；页面 canonical/robots/JSON-LD 与 `robots.txt`/`sitemap.xml`；多标签页会话同步；HTML XSS 清洗；AI 助手逻辑；PrimeVue 环境垫片与布局外壳 |
 | `TJ_Project_Protal` | Playwright E2E（4） | `e2e/smoke.spec.ts`、`e2e/assistant.spec.ts`、`e2e/portal-enhancements.spec.ts`、`e2e/vue.spec.ts` | 登录、搜索、课程加购/下单参数、AI 流式回复与登录回跳、无限加载/重试/骨架屏/响应式（前 3 份均 `page.route` 全量 Mock） |
-| `TJ_Project_Admin` | Vitest 单测（9） | `permission.spec.ts`、`menu.spec.ts`、`build-routes.spec.ts`、`tabs-router.spec.ts`、`sanitizeHtml.spec.ts`、`aigc.spec.ts`、`use-user-page.spec.ts`、`datetime.spec.ts`、`format.spec.ts` | JWT `roleId`/`perm` 解析容错与菜单/子路由权限裁剪；首页重定向与兜底 404 顺序；多页签同步；XSS 清洗；AIGC 与通用格式化工具 |
-| `TJ_Project_Admin` | Playwright E2E（1） | `e2e/admin.spec.ts` | 未登录跳转登录页、图形验证码校验与键盘登录、新标签页会话恢复、可解码假 JWT 挂载主布局与今日数据降级保留、404 兜底 |
+| `TJ_Project_Admin` | Vitest 单测（9） | `permission.spec.ts`、`menu.spec.ts`、`build-routes.spec.ts`、`tabs-router.spec.ts`、`sanitizeHtml.spec.ts`、`aigc.spec.ts`、`use-user-page.spec.ts`、`datetime.spec.ts`、`format.spec.ts` | JWT `roleId`/`perm` 解析容错与菜单/子路由权限裁剪；首页重定向与 404 路由的匹配顺序；多页签同步；XSS 清洗；AIGC 与通用格式化工具 |
+| `TJ_Project_Admin` | Playwright E2E（1） | `e2e/admin.spec.ts` | 未登录跳转登录页、图形验证码校验与键盘登录、新标签页会话恢复、可解码假 JWT 挂载主布局与今日数据降级保留、未知地址显示 404 |
 | `TJ_Project_Mp` | H5 预览 Mock（4） | `src/preview/mode.ts`、`account.ts`、`orders.ts`、`assistant.ts` | 仅 `H5` + `h5-local` 模式生效的本地 Storage 演示学员、课程、下单/支付与 AI 会话 |
-| `TJ_Project_Mp` | 请求层检查（2） | `test/run-request-check.mjs`、`test/request-refresh.check.ts` | 内建假微信服务 + 真打小程序后端，验证并发 401 单飞刷新、真失效登出、网络抖动保态与 429 限流提示 |
+| `TJ_Project_Mp` | 请求层检查（2） | `test/run-request-check.mjs`、`test/request-refresh.check.ts` | 内建假微信服务 + 真打小程序后端，验证并发收到 401 时共用一次刷新请求、会话失效后登出、网络异常时保留登录态，以及 429 限流提示 |
 
 ---
 
@@ -458,14 +458,14 @@ mvn -pl tj-search -am "-DexcludedGroups=" test
 
 以下脚本均对应 [`.github/workflows/ci.yaml`](../../.github/workflows/ci.yaml) 中的自动化检查步骤：
 
-| 脚本命令 | CI 门禁级别 | 检查内容 |
+| 脚本命令 | 检查失败时的行为 | 检查内容 |
 | --- | --- | --- |
-| `node scripts/check-permission-codes.mjs` | 硬门禁 | 校验 `@PreAuthorize` 权限码在 `db/schema.sql` 权限种子中全部存在 |
-| `node scripts/generate-flyway-baselines.mjs --check` | 硬门禁 | 校验 Flyway V1 基线脚本与 `db/schema.sql` 一致 |
-| `node scripts/check-docs-drift.mjs --model-only` | 硬门禁（`--report-only` 仅报告接口漂移） | 校验 `db/schema.sql` 与 `db/ER/*.dbml` 表结构对账；不带参数或 `--report-only` 时同时检查 OpenAPI 漂移 |
-| `node scripts/check-docs-links.mjs` | 硬门禁 | 校验全仓 Markdown 相对路径链接与页内锚点零断链 |
-| `node scripts/generate-nacos-configmap.mjs --check` | 硬门禁 | 校验 `docker/nacos/` 与 `k8s/infra/nacos-config-source.yaml` 一致 |
-| `node scripts/check-config-drift.mjs`（加 `--strict` 为硬门禁） | 报告（本地可用 `--strict` 严检） | 校验各模块本地 `application.yaml` 与 Nacos 配置的键级漂移 |
+| `node scripts/check-permission-codes.mjs` | CI 失败 | 校验 `@PreAuthorize` 权限码在 `db/schema.sql` 权限种子中全部存在 |
+| `node scripts/generate-flyway-baselines.mjs --check` | CI 失败 | 校验 Flyway V1 基线脚本与 `db/schema.sql` 一致 |
+| `node scripts/check-docs-drift.mjs --model-only` | 表结构有差异时 CI 失败 | 比对 `db/schema.sql` 与 `db/ER/*.dbml` 中的表结构。省略 `--model-only` 时也会比对实现与 OpenAPI 文档。使用 `--report-only` 时，发现差异只输出报告 |
+| `node scripts/check-docs-links.mjs` | CI 失败 | 校验全仓 Markdown 相对路径链接与页内锚点零断链 |
+| `node scripts/generate-nacos-configmap.mjs --check` | CI 失败 | 校验 `docker/nacos/` 与 `k8s/infra/nacos-config-source.yaml` 一致 |
+| `node scripts/check-config-drift.mjs` | 默认报告差异，加 `--strict` 时有未列入白名单的差异就以失败状态退出 | 逐项比对各模块本地 `application.yaml` 与 Nacos 的配置键 |
 
 ### 4.3 Portal / Admin / MP 常用命令
 
@@ -476,7 +476,7 @@ pnpm run type-check                                     # 全量 TypeScript 类�
 pnpm run check                                          # lint + format 检查
 pnpm exec playwright install chromium                   # 首次本地跑 E2E 前安装浏览器
 pnpm test:e2e --project=chromium                        # 仅跑 Chromium E2E（CI 同款）
-pnpm test:e2e e2e/smoke.spec.ts --project=chromium      # Portal 仅跑冒烟 E2E（加 --headed 看有头模式）
+pnpm test:e2e e2e/smoke.spec.ts --project=chromium      # 门户只跑基本端到端测试（加 --headed 显示浏览器窗口）
 pnpm run build-only                                     # CI=true 跑 E2E 前必须先构建 dist/
 
 # ===== TJ_Project_Mp（在 TJ_Project_Mp 根目录执行） =====

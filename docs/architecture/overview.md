@@ -233,7 +233,7 @@ tj:
 - `lettuce.pool.*` 需要 `commons-pool2` 才生效（缺了不报错但**静默不池化**）。
 - `tj-media` 显式排除了 `spring-data-redis` / `redisson`（它不需要 Redis）。
 - 普通读缓存使用 `tj-common` 的 `RedisCacheHelper`；Redis 整体故障期间所有请求都会回源，
-  此时需要 Sentinel 和数据库容量限制兜底，不能把“缓存故障可降级”等同于“数据库不会被压垮”。
+  此时需要用 Sentinel 限制请求量，并控制数据库并发，避免回到数据库的请求超出容量。
   缓存策略见 [`cache.md`](../data/cache.md)。
 
 ### 7.8 PowerJob 按需启用

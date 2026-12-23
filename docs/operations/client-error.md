@@ -15,11 +15,11 @@
 | `POST` | `/v2/client-errors` | 匿名 | `text/plain` 入口，解析其中的 JSON 字符串，专供 `navigator.sendBeacon`（避免跨域预检） |
 | `GET` | `/v2/client-errors` | `system:error:view` 或 `ADMIN` | 管理端分页查询，经网关为 `GET /auth/v2/client-errors` |
 
-写入侧是"尽力而为"的旁路能力：
+上报请求会尝试保存错误。
 
 - `app` 只允许 `portal` / `admin`，其他值静默丢弃；
 - `message` / `stack` / `url` / `user_agent` 分别按 `500` / `4000` / `255` / `255` 字符截断；
-- 无论成功、被限流、`app` 非法还是写库失败，一律返回 `204`，不回显原因（避免上报接口自身在前端制造二次噪音，也避免暴露表结构）。
+- 无论成功、被限流、`app` 非法还是写库失败，一律返回 `204`，不回显原因（避免上报失败再次触发前端错误上报，也避免暴露表结构）。
 
 ## 2. 匿名接口的放大风险
 
@@ -34,19 +34,19 @@
 
 | 层次 | 手段 | 位置 |
 | :-- | :-- | :-- |
-| 入口收敛 | 只允许 `portal` / `admin`；字段截断；异常一律吞掉返回 204 | `ClientErrorLogController`、`ClientErrorLogServiceImpl` |
+| 接收条件与响应 | 只接收 `portal` 或 `admin` 的错误，长字段会截断。遇到异常也返回 204。 | `ClientErrorLogController`、`ClientErrorLogServiceImpl` |
 | 限流 | 同一 IP 每分钟最多 `30` 条（Redis 固定窗口，key 前缀 `tj:auth:rl:client-error:ip:`），超限静默丢弃 | `RefreshRateLimiter` |
 | 保留期 | 每天按 cron 删除 `created_at < now - retention_days` 的行，默认保留 `30` 天 | `ClientErrorLogCleaner` |
 | 总量指标 | `tj.client.error.rows`（表行数）、`tj.client.error.cleanup.deleted`（累计删除行数） | `ClientErrorLogMetrics` |
 
-限流的已知边界：Redis 不可用时限流器**按放行处理**（`RefreshRateLimiter.allow` 捕获异常返回 `true`），即 Redis 故障期间匿名写入口失去速率保护，只剩保留期兜底。这是"限流故障不阻断匿名上报"的取舍，不是遗漏。
+限流的已知边界：Redis 不可用时限流器**按放行处理**（`RefreshRateLimiter.allow` 捕获异常返回 `true`），即 Redis 故障期间匿名写入口失去速率保护，已保存的上报记录仍按保留期清理。这是"限流故障不阻断匿名上报"的取舍，不是遗漏。
 
 ## 4. 保留期与清理任务
 
 `ClientErrorLogCleaner` 复用 `@Scheduled`（项目统一用 Spring 调度，`AuthApplication` 上有 `@EnableScheduling`）：
 
 - **触发方式**：cron，默认每天 `03:45`；`cron` 只在到达下一次触发点时才执行，**应用启动阶段不执行、不阻塞**；
-- **删除条件**：`created_at < now - retention_days`（`retention_days <= 0` 时按 `1` 天兜底，避免把全表删空）；
+- **删除条件**：`created_at < now - retention_days`（`retention_days <= 0` 时按 `1` 天计算，保留最近一天的数据）。
 - **分批**：每批 `batch_size` 行（`DELETE ... LIMIT`），单轮最多 `max_batches_per_run` 批，不满一批时提前结束，避免一次删太多锁表；
 - **日志**：成功打 `INFO`，包含 `retentionDays`、`threshold`、`deleted`（本次实际删除行数）；失败只打 `WARN`，不抛出，下一轮继续；
 - **索引**：`client_error_log` 已有 `idx_created_at(created_at)`，清理走该索引（见 `db/schema.sql`）。
@@ -92,7 +92,7 @@ tj_client_error_rows > 5e6
 .\mvnw.cmd -pl tj-auth -am test
 ```
 
-清理逻辑的单测在 `tj-auth/src/test/java/com/tjxt/tjauth/Service/ClientErrorLogCleanerTest.java`（按保留期计算截止时间、分批、批数上限、异常吞掉）与 `ClientErrorLogMetricsTest.java`（Gauge/Counter），`deleteBefore` / `countAll` 到 Mapper 的参数透传在 `ClientErrorLogServiceImplTest.java`。
+清理逻辑的单测在 `tj-auth/src/test/java/com/tjxt/tjauth/Service/ClientErrorLogCleanerTest.java`（按保留期计算截止时间、分批、批数上限和异常处理）与 `ClientErrorLogMetricsTest.java`（Gauge/Counter），`deleteBefore` / `countAll` 到 Mapper 的参数透传在 `ClientErrorLogServiceImplTest.java`。
 
 ## 7. 尚未做的部分
 

@@ -339,7 +339,7 @@ Loki 会长期保存 tj 的容器 stdout，**日志内容等同于数据泄露�
   {namespace="tj"} |~ "(?i)(authorization|bearer|access[_-]?token|refresh[_-]?token)"
   ```
 
-- Grafana 的查看权限要收敛：只给需要排障的人 Viewer，不给 Editor；管理员密码不要用默认值。
+- 仅为需要排障的人授予 Grafana Viewer 权限，管理员使用自定义密码。
 
 ## 已知限制
 

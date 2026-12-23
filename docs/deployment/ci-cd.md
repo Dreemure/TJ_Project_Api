@@ -2,15 +2,15 @@
 
 > **状态**：现行
 > **最后核对**：2026-12-13
-> **适用**：GitHub Actions 的编译、测试、打包与 kind 冒烟验证，以及构建产物、工作流字段和 Dependabot 配置的查阅。
+> **适用**：GitHub Actions 的编译、测试、打包与 kind 集群启动检查，以及构建产物、工作流字段和 Dependabot 配置的查阅。
 
 GitHub Actions 的 CI 编译、测试和打包 Java 模块，校验 Compose 构建文件，渲染 Kubernetes 清单，并构建一个代表性服务镜像。本文先给验证流程，再记录构建产物的配额策略和两份 `.github/` 配置的字段字典。
 
-- [CI 与集群冒烟](#ci-与集群冒烟)
+- [CI 与集群启动检查](#ci-与集群启动检查)
 - [构建产物](#构建产物)
 - [工作流参考](#工作流参考)
 
-## CI 与集群冒烟
+## CI 与集群启动检查
 
 手动运行 CI 时勾选 `run_k8s_smoke`，可在临时单节点 kind 集群验证中间件、初始化 Job 和 Elasticsearch 课程索引。完整应用部署与业务验收见 [Kubernetes 部署手册](kubernetes.md)。
 
@@ -104,10 +104,10 @@ GitHub Actions 从 `.github/workflows/` 读取工作流，Dependabot 的配置�
 
 | 文件 | 谁读取 | 什么时候生效 | 最终产出 |
 | --- | --- | --- | --- |
-| [`.github/workflows/ci.yaml`](../../.github/workflows/ci.yaml) | GitHub Actions | 符合条件的 push、PR 或手动运行时 | Maven 编译和测试结果、Compose 与 K8s 清单校验结果、构建日志。按条件还会跑依赖审查和 kind 冒烟测试 |
+| [`.github/workflows/ci.yaml`](../../.github/workflows/ci.yaml) | GitHub Actions | 符合条件的 push、PR 或手动运行时 | Maven 编译和测试结果、Compose 与 K8s 清单校验结果、构建日志。按条件还会跑依赖审查和 kind 集群启动检查 |
 | [`.github/dependabot.yml`](../../.github/dependabot.yml) | GitHub Dependabot | 按配置的周期检查普通版本更新。安全更新还取决于仓库的安全设置和依赖告警 | 提交建议升级的 PR，供团队查看、验证和合并 |
 
-两份文件会在依赖更新 PR 上接起来。比如 Dependabot 发现 `actions/checkout@v4` 有可升级版本，就可以提出修改 `ci.yaml` 的 PR。这个 PR 的目标分支是配置里的 `master`，符合 CI 的 `pull_request.branches` 筛选条件，随后由 GitHub Actions 运行检查。需要合并门禁时，由仓库的分支保护规则或规则集把对应检查设为必需。[工作流事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows) · [Dependabot 版本更新](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/configure-version-updates) · [必需状态检查](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
+两份文件会在依赖更新 PR 上接起来。比如 Dependabot 发现 `actions/checkout@v4` 有可升级版本，就可以提出修改 `ci.yaml` 的 PR。这个 PR 的目标分支是配置里的 `master`，符合 CI 的 `pull_request.branches` 筛选条件，随后由 GitHub Actions 运行检查。如果希望检查失败时阻止合并，可以在分支保护规则或规则集中将对应检查设为必需。[工作流事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows) · [Dependabot 版本更新](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/configure-version-updates) · [必需状态检查](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
 
 ~~~text
 提交代码或 Dependabot 提出更新 PR
@@ -156,7 +156,7 @@ GitHub Actions 从 `.github/workflows/` 读取工作流，Dependabot 的配置�
 | --- | --- |
 | `jobs.<id>.name` | Job 在网页中的显示名，例如 `Build & Test` |
 | `runs-on` | 选择 Runner 类型。当前三个 Job 都用 GitHub 托管的 `ubuntu-latest` |
-| `timeout-minutes` | 限制运行时间。这里构建、依赖审查和 K8s 冒烟 Job 分别是 40、10 和 45 分钟 |
+| `timeout-minutes` | 构建、依赖审查和 K8s 集群启动检查的运行时间上限分别是 40、10 和 45 分钟 |
 | `needs` | 声明前置 Job，默认等它们成功后才运行。还可以通过 `needs` 上下文取前置 Job 的输出或结果 |
 | `strategy.matrix` | 将 Job 展开成多组参数，例如用多个 Java 版本跑同一套测试，步骤里通过 `matrix` 读取当前值 |
 | `if` | 控制 Job 或 Step 是否运行。项目用 PR 条件控制依赖审查，用手动输入控制 kind 作业 |

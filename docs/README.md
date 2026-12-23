@@ -12,14 +12,14 @@
 | --- | --- |
 | 现行 | 与当前代码/配置一致，可以直接照做 |
 | 部分过时 | 主体仍然有效，但标注处与现状有出入，改动前先核对 |
-| 历史记录 | 阶段性留痕，只读；不要据此判断当前行为 |
+| 历史记录 | 记录当时的结论和决定，当前做法请查现行文档 |
 | 预留方案 | 未启用或未验收，只能当设计参考 |
 
 代码、配置与生成脚本是最终事实来源。文档与它们冲突时，先改文档；涉及表结构、配置键、事件绑定时，以以下检查为准：
 
-- `node scripts/check-docs-drift.mjs --model-only`：`schema.sql` 与 DBML 模型对账（CI 硬门禁）。
+- `node scripts/check-docs-drift.mjs --model-only`：比较 `schema.sql` 与 DBML 的表结构。有差异时 CI 构建失败。
 - `node scripts/check-docs-drift.mjs`：再对账 OpenAPI 与实现（只报告）。
-- `node scripts/check-config-drift.mjs --strict`：本地配置与 Nacos 配置的键级漂移。
+- `node scripts/check-config-drift.mjs --strict` 逐项比对本地配置与 Nacos 的配置键，发现未列入白名单的差异时以失败状态退出。
 - `node scripts/generate-flyway-baselines.mjs --check`：V1 基线是否与 `schema.sql` 一致。
 - `node scripts/check-docs-links.mjs`：文档相对链接与页内锚点是否存在。
 
@@ -56,7 +56,7 @@
 | [key-rotation.md](security/key-rotation.md) | 签名密钥与 JWKS 轮换演练 | 现行 |
 | [spring-security-impl.md](security/spring-security-impl.md) | Spring Security 过滤器链与权限码 | 现行 |
 | [security-hardening.md](security/security-hardening.md) | 上线前安全加固清单 | 现行 |
-| [security-audit.md](security/security-audit.md) | 安全基线审计留痕 | 历史记录 |
+| [security-audit.md](security/security-audit.md) | 历史安全审计记录 | 历史记录 |
 
 ### deployment/ — 部署与运行
 

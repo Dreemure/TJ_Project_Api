@@ -2,7 +2,7 @@
 
 > **状态**：现行
 > **最后核对**：2026-12-18
-> **适用**：写新的写接口、MQ 消费者、定时任务或跨服务调用前，用来自查「要不要事务 / 要不要手动事务 / 要不要幂等 / 怎么兜底」。模型分层见 [layering-and-models.md](layering-and-models.md)；outbox 细节见 [../data/outbox.md](../data/outbox.md)；跨库事务见 [../data/seata.md](../data/seata.md)。
+> **适用**：写新的写接口、MQ 消费者、定时任务或跨服务调用前，用来自查「要不要事务 / 要不要手动事务 / 要不要幂等 / 发生重复执行或失败时怎么处理」。模型分层见 [layering-and-models.md](layering-and-models.md)；outbox 细节见 [../data/outbox.md](../data/outbox.md)；跨库事务见 [../data/seata.md](../data/seata.md)。
 
 ## 0. 一分钟判断
 
@@ -15,7 +15,7 @@
      └─ 跨服务但能接受短暂不一致 ────────────────── 本地事务 + outbox + 幂等消费 + 补偿
 
 这个动作可能被执行两次吗？（MQ 至少一次、支付回调重发、重复提交、定时重跑、重试）
-├─ 会 ── 需要幂等：唯一约束 / processed_event / 状态机条件更新 / 业务唯一键兜底
+├─ 会 ── 需要幂等：用业务唯一键、processed_event 或按当前状态限制更新
 └─ 不会、纯读、天然幂等 ── 不需要额外处理
 ```
 
@@ -91,14 +91,14 @@
 
 不需要：只读查询；天然幂等（按主键 delete、`SET 固定值`）；无副作用。
 
-> **已补上（2026-12-18）**：下单接口 `POST /trade/v2/orders/placeOrder` 增加了客户端幂等键 `requestId`（`PlaceOrderDTO.requestId`，≤ 64 字符）：`tj_trade.order` 新列 `request_id` + 唯一索引 `uk_order_user_request(user_id, request_id)`（NULL 可重复），旧客户端不传时退回按预下单 `orderId` 主键幂等。先查后返；并发撞唯一键 → 捕获 `DuplicateKeyException` → `selectByRequestIdForUpdate` 当前读回先到的那一单；他人订单号按「订单不存在」拒绝。前端 Protal 在 `utils/order-request-id.ts` 按「排序后的课程 id」在 sessionStorage 固定请求号，成功才清。领券 / 兑换仍由 `(user_id, coupon_id)` 唯一键兜底。
+> **已补上（2026-12-18）**：下单接口 `POST /trade/v2/orders/placeOrder` 增加了客户端幂等键 `requestId`（`PlaceOrderDTO.requestId`，≤ 64 字符）：`tj_trade.order` 新列 `request_id` + 唯一索引 `uk_order_user_request(user_id, request_id)`（NULL 可重复），旧客户端不传时退回按预下单 `orderId` 主键幂等。先查后返；并发撞唯一键 → 捕获 `DuplicateKeyException` → `selectByRequestIdForUpdate` 当前读回先到的那一单；他人订单号按「订单不存在」拒绝。前端 Protal 在 `utils/order-request-id.ts` 按「排序后的课程 id」在 sessionStorage 固定请求号，成功才清。领券 / 兑换仍由 `(user_id, coupon_id)` 唯一键防止重复领券。
 
 ### 四件武器（从最可靠开始）
 
 1. **唯一约束（最后防线）**：`processed_event` 主键（去重登记表）、`user_coupon(user_id, coupon_id)`（`uk_user_coupon_user_coupon`）、`user_course(user_id, course_id)`（`uk_user_course`）、`pay_order(pay_order_no)` 等，见 `db/schema.sql`。
 2. **去重表 + `IdempotentConsumer.tryConsume`**：以 MQ 消息头 `outboxEventId` 为键，按「service / eventType / eventId」登记（`IdempotentConsumer.java:52-57`）。第一次插入成功 → 继续；`DuplicateKeyException` → 已处理，返回 false（`:27-39`）。**必须与业务同事务**（见 §1 坑 2）。
 3. **状态机 / 条件更新（CAS）**：`UPDATE ... SET status=新 WHERE id=? AND status=旧`，看影响行数，0 行就是别人做过。例：`PayOrderServiceImpl.updateCurrentPayAttempt`；`handlePaySuccess` 对已支付订单直接返回、不重发事件（`OrderServiceImpl:580-583`）。
-4. **业务唯一键兜底**：没有 `outboxEventId` 的手工回放只 WARN 一次然后照常处理，靠唯一键 / `DuplicateKeyException` 视为「已发放」（`PromotionMqHandler:72-75` 的注释、`UserCouponServiceImpl` 的 DuplicateKey 处理）。
+4. **用业务唯一键防重**：没有 `outboxEventId` 的手工回放只 WARN 一次然后照常处理，靠唯一键 / `DuplicateKeyException` 视为「已发放」（`PromotionMqHandler:72-75` 的注释、`UserCouponServiceImpl` 的 DuplicateKey 处理）。
 
 ### 本项目的幂等清单
 
@@ -111,7 +111,7 @@
 | 退款 → 退课 | `outboxEventId` | `tryConsume("learning","order.refund",id)` | `LessonChangeListener` 的退款消费者 |
 | 支付 / 退款对账 | 支付单状态 | `updateCurrentPayAttempt` 条件更新；成功才 append outbox | `PayOrderServiceImpl:433-447` |
 
-> `processed_event` 默认只保留 7 天（每天 04:20 清理，`ProcessedEventCleaner`）；更早的重复投递只剩业务唯一键兜底。见 [../data/outbox.md](../data/outbox.md)。
+> `processed_event` 默认只保留 7 天（每天 04:20 清理，`ProcessedEventCleaner`）；比保留期更晚到达的重投可能需要依赖业务唯一键防重。见 [../data/outbox.md](../data/outbox.md)。
 
 ### 锁与重试（别把锁当幂等）
 
@@ -124,7 +124,7 @@
 1. 这个动作写了几处？只有一张表单行 → 不用事务；≥ 2 处 → `@Transactional` + `rollbackFor`。
 2. 有没有写库之外的副作用（MQ / 缓存 / ES / 远程）？能进同一事务的只有 DB 与 outbox；其余放提交之后，或补偿。
 3. 跨服务吗？必须同生共死且不可补偿 → Seata；否则 → outbox + 幂等消费（默认）。
-4. 可能被重复执行吗（消息重投 / 回调重发 / 双击 / 重跑 / 重试）？→ 选幂等键：外部消息用 `outboxEventId`，用户请求用请求号，业务唯一键兜底。
+4. 可能被重复执行吗（消息重投 / 回调重发 / 双击 / 重跑 / 重试）？→ 选幂等键：外部消息用 `outboxEventId`，用户请求用请求号，再用业务唯一键限制重复写入。
 5. 事务方法会被同类自调用、或放进 lambda 吗？→ 是就改 `TransactionTemplate`。
 6. 事务里有没有 HTTP / gRPC / 长耗时？→ 移到事务外；Seata 链路要短并设超时。
 

@@ -113,7 +113,7 @@ Web 会话的最长有效期从首次登录算起。密码、手机号、角色�
 
 Web 前端和 API 网关需使用同站点地址，以便浏览器随刷新请求发送 `SameSite=Lax` Cookie。
 
-**角色口径统一**：`com.tjxt.tjcommon.Utils.RoleUtils` 是唯一映射入口（type/roleName → `ROLE_*`），
+**统一角色映射**。`com.tjxt.tjcommon.Utils.RoleUtils` 是唯一映射入口（type/roleName → `ROLE_*`），
 网关、auth 服务、SDK 三处共用，避免各写一份导致权限判断不一致。
 
 ---
@@ -143,7 +143,7 @@ Web 前端和 API 网关需使用同站点地址，以便浏览器随刷新请�
 
 网关还需要 Redis 连接配置：`application.yaml` 已 import `optional:nacos:shared-redis.yaml`（`PrivilegeCache` 依赖）。
 
-> 权限表里没有该路径的规则时：命中 `sensitive-paths` 的按默认角色收紧（拒绝会记 `forbidden` 审计），其余路径仍是"登录即可访问"。这是为了给漏配权限的新接口兜底。
+> 权限表里没有该路径的规则时：命中 `sensitive-paths` 的按默认角色收紧（拒绝会记 `forbidden` 审计），其余路径仍是"登录即可访问"。这条默认规则用于保护尚未配置权限的新敏感接口。
 >
 > ✅ 两份 yaml 已于 2026-12-13 对齐（各 33 条）：新增 message/promotion/data/exam/learning 管理写接口、pay-channels、媒资删除、auth 管理端；`GatewaySensitivePathParityTest` 钉住两份一致，部署前无需再手工同步。
 
@@ -292,7 +292,7 @@ mvn -pl tj-common,tj-microservice-sdk,tj-gateway,tj-auth test
 
 | 测试类                                  | 覆盖内容                                                                        |
 | --------------------------------------- | ------------------------------------------------------------------------------- |
-| `tj-auth` `SpringSecurityAuthenticationTest` / `AccountServiceImplLoginTest` / `PhoneUserDetailsServiceTest` / `LegacyPasswordEncoderTest` / `AuthenticationAuditAlignmentTest` | `AuthenticationManager` 登录链路（成功/密码错/账号不存在/禁用/锁定）、gRPC 取用户、`{bcrypt}` 与裸 bcrypt 兼容、认证事件审计对齐 |
+| `tj-auth` `SpringSecurityAuthenticationTest` / `AccountServiceImplLoginTest` / `PhoneUserDetailsServiceTest` / `LegacyPasswordEncoderTest` / `AuthenticationAuditAlignmentTest` | `AuthenticationManager` 登录链路（成功/密码错/账号不存在/禁用/锁定）、gRPC 取用户、`{bcrypt}` 与无算法前缀的 bcrypt 散列兼容、认证事件审计对齐 |
 | `tj-auth` `JwtIssuerReuseTest` / `JwtKeyIdTest` / `JwkControllerTest` / `RefreshCookieWriterTest` / `DpopProofServiceTest` | refresh 重放与 30s 宽限、`kid` 派生、JWKS 发布、refresh Cookie 写入、DPoP proof |
 | `tj-auth` `LoginAttemptGuardTest` / `LoginRateLimitFilterTest` / `RefreshRateLimitFilterTest` | 失败锁定、登录/刷新限流阈值与 429 响应                                           |
 | `tj-auth` `SecurityAuditLogWriterTest` / `SecurityAuditLogCleanerTest` / `SecurityAuditSanitizerTest` / `SecurityAuditLogControllerTest` | 审计批写与队列降级、30 天清理、字段脱敏、查询接口                               |

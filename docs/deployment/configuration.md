@@ -66,7 +66,7 @@ tj-exam、tj-learning、tj-message、tj-trade、tj-search、tj-remark、tj-promo
 
 所以：
 
-- 本地 `application.yaml` 只是**兜底默认值**，线上以 Nacos 为准；
+- 线上以 Nacos 配置为准。`application.yaml` 提供缺少远程配置时使用的默认值。
 - 新增共享配置优先放 `shared-*.yaml`，不要抄进每个服务；
 - 无论 `${TJ_*}` 写在哪个配置源里，最终都从**环境变量**取值（有就覆盖默认值）。
 
@@ -181,7 +181,7 @@ kubectl wait job -n tj tj-nacos-config-init --for=condition=complete --timeout=1
 
 ## 7. 本地默认值 vs Nacos：漂移检查
 
-`docker/nacos/` 是运行时配置的唯一来源；各服务 `application.yaml` 的 `tj.*` 只是兜底。
+`docker/nacos/` 是运行时配置的唯一来源；各服务 `application.yaml` 的 `tj.*` 提供默认值。
 两边各改各的，就会出现「本地改了、线上还是旧值」。`scripts/check-config-drift.mjs`
 把每个服务的 `tj.*` 与 `docker/nacos/<spring.application.name>.yaml` 按点号键对比：
 
@@ -205,7 +205,7 @@ node scripts/check-config-drift.mjs --whitelist scripts/config-drift-whitelist.j
 
 | 服务 | 键 | 说明 |
 | :--- | :--- | :--- |
-| `aigc-service` | `tj.ai.*`（20 个） | **2026-12-13 决定保持本地**：AI 模型/端点/额度只在模块 `application.yaml` 兜底，不进 Nacos；已加入 `scripts/config-drift-whitelist.json`，`--strict` 不再报。新增 AI 配置继续留在模块内。 |
+| `aigc-service` | `tj.ai.*`（20 个） | **2026-12-13 决定保持本地**：AI 模型、端点和额度由模块 `application.yaml` 提供；已加入 `scripts/config-drift-whitelist.json`，`--strict` 不再报。新增 AI 配置继续留在模块内。 |
 | `auth-service` | `tj.auth.jwt.private-key-path` / `public-key-path` / `allow-default-key` | `application-local.yaml` 的 local profile 覆盖，已在白名单声明；部署仍按 Nacos 的 `file:/app/keys` 或环境变量。 |
 
 CI 在「Check Nacos config is generated from source」之后运行报告模式；
