@@ -18,6 +18,13 @@ data:
   aigc-service.yaml: |
     server:
       port: 10024
+    spring:
+      datasource:
+        url: jdbc:mysql://${TJ_MYSQL_HOST:127.0.0.1}:${TJ_MYSQL_PORT:3306}/tj_aigc?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useCursorFetch=true&defaultFetchSize=32
+        username: ${TJ_MYSQL_USERNAME:tj_aigc}
+        password: ${TJ_MYSQL_PASSWORD:}
+        hikari:
+          connection-timeout: 3000
     tj:
       swagger:
         package-path: com.tjxt.tjaigc

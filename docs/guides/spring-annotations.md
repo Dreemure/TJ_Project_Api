@@ -1,7 +1,7 @@
 # 天机学堂 Spring 注解速查
 
 > **状态**：现行
-> **最后核对**：2026-12-13
+> **最后核对**：2026-12-24
 > **适用**：阅读或改动后端代码的开发者，按场景快速定位注解含义；每个注解给出仓库内实际入口，不替代框架官方文档。
 
 按阅读后端代码时遇到的场景整理，覆盖 Spring Boot、Spring Framework，以及项目用到的 Web、Security、MQ、gRPC 和参数校验。每节给出实际代码入口。遇到同名注解时，先看文件开头的 `import`，它决定这个注解由哪个框架解释。
@@ -34,7 +34,26 @@
 | `@NestedConfigurationProperty` | 给配置元数据生成器标记嵌套属性对象，便于 IDE 展示子属性。 |
 | `@EnableDiscoveryClient` | 启用 Spring Cloud 服务发现相关注册。实际使用哪个注册中心，继续看依赖与配置。 |
 
-[AIGC 属性注册](../../tj-aigc/src/main/java/com/tjxt/tjaigc/AigcApplication.java) · [AI 属性类](../../tj-aigc/src/main/java/com/tjxt/tjaigc/Config/AiProperties.java) · [公共模块自动配置入口](../../tj-common/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports)
+### 全局自动配置如何登记
+
+学习助手的 [`AigcApplication.main`](../../tj-aigc/src/main/java/com/tjxt/tjaigc/AigcApplication.java) 调用 `SpringApplication.run(AigcApplication.class, args)` 启动应用。启动类用 `@EnableConfigurationProperties(AiProperties.class)` 显式注册 [`AiProperties`](../../tj-aigc/src/main/java/com/tjxt/tjaigc/Config/AiProperties.java)，绑定 `tj.ai.*`。要看 Spring Boot 如何找到公共模块里的配置类，可以从 `@SpringBootApplication` 开启的两种机制入手。
+
+- **组件扫描**默认只扫启动类所在的 `com.tjxt.tjaigc` 包及其子包，扫不到同级的 `com.tjxt.tjcommon`。
+- **自动配置**由 `@EnableAutoConfiguration` 开启。[`tj-aigc`](../../tj-aigc/pom.xml) 通过 [`tj-microservice-sdk`](../../tj-microservice-sdk/pom.xml) 引入 `tj-common`，Spring Boot 就能从运行时类路径（ClassPath）读取公共模块的自动配置清单，无需扩大扫描范围。
+
+新增公共配置时，在 [`tj-common/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`](../../tj-common/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports) 中每行写一个配置类的全限定名，大小写与源码一致。以下两行登记的都是标有 `@Configuration` 的类。
+
+```text
+com.tjxt.tjcommon.Autoconfigure.Mq.MqConfig
+com.tjxt.tjcommon.Autoconfigure.Redisson.RedissonConfig
+```
+
+**清单只列出候选类。** “全局”指各服务复用同一套配置代码。每个服务启动时独立判断条件，单例 Bean 只在各自的 Spring 容器内共享。
+
+- [`RedissonConfig`](../../tj-common/src/main/java/com/tjxt/tjcommon/Autoconfigure/Redisson/RedissonConfig.java) 要求类路径中有 `RedissonClient` 和 `Config`，且显式配置了 `spring.data.redis.host`。`@EnableConfigurationProperties` 注册 `RedisConnectionProperties`，`@ConfigurationProperties` 将 `spring.data.redis.*` 绑定到这个对象。容器中缺少 `RedissonClient` 时，Spring 将该对象传给 `@Bean` 方法 `redissonClient(props)`，把返回的客户端注册为 Bean。
+- [`MqConfig`](../../tj-common/src/main/java/com/tjxt/tjcommon/Autoconfigure/Mq/MqConfig.java) 要求类路径中有 `StreamBridge` 和 `MessageConverter`。容器中缺少 `StreamMqHelper` 时，Spring 调用 `streamMqHelper(...)`，按类型注入 `StreamBridge`，再用 `@Qualifier("virtualThreadExecutor")` 选中 [`VirtualThreadConfig` 提供的执行器](../../tj-common/src/main/java/com/tjxt/tjcommon/Autoconfigure/VirtualThread/VirtualThreadConfig.java)。注册好的 `StreamMqHelper` 由 Spring 注入[课程服务的构造器](../../tj-course/src/main/java/com/tjxt/tjcourse/Service/Impl/CourseCommandServiceImpl.java)。
+
+配置值放在哪里、如何通过 Nacos 下发，见[本地 YAML、Nacos 与 Spring Boot 自动配置](../deployment/configuration.md)。
 
 ## 3. HTTP 接口、异常和参数校验
 

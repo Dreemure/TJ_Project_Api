@@ -179,7 +179,7 @@ mvn -pl tj-search -am test -DexcludedGroups= -Dgroups=integration
 | 文档 | 讲什么 |
 | :--- | :--- |
 | [`docs/architecture/overview.md`](docs/architecture/overview.md) | 整体架构：模块依赖关系、一次请求的完整链路、包结构与自动装配约定 |
-| [`docs/deployment/configuration.md`](docs/deployment/configuration.md) | **Nacos 配置体系**：18 个配置文件的分工、优先级、`shared-*` 该放什么 |
+| [`docs/deployment/configuration.md`](docs/deployment/configuration.md) | 本地 YAML、Nacos 与 Spring Boot 自动配置的分工，共享配置的发布、导入和生效过程 |
 | [`docs/data/cache.md`](docs/data/cache.md) | **Redis 缓存策略**：TTL 抖动、空值墓碑、并发重建、业务缓存与监控指标 |
 | [`docs/security/security-hardening.md`](docs/security/security-hardening.md) | **安全加固**：独立数据库账号、集群内网边界、安全响应头与字段加密 |
 | [`docs/deployment/local-development.md`](docs/deployment/local-development.md) | **Docker 本地依赖环境**：36 个服务、启动顺序、环境变量清单、重置数据库 |

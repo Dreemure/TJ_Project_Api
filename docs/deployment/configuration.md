@@ -1,40 +1,40 @@
-# Nacos 配置体系
+# 本地 YAML、Nacos 与 Spring Boot 自动配置
 
 > **状态**：现行
-> **最后核对**：2026-12-13
-> **适用**：基于 `docker/nacos/` 的配置发布、优先级、设备漂移检查与排查。
+> **最后核对**：2026-12-24
+> **适用**：决定配置放在哪里，跟踪共享配置从发布到生效的过程，排查服务启动时缺少配置的问题。
 
-> 所有服务的配置都在 `docker/nacos/` 下的 YAML 里，通过 Nacos 下发。
-> 各模块自己的 `src/main/resources/application.yaml` **只写"没连 Nacos 也能起"的默认值**。
->
-> 发布方式与本地环境见 [`local-development.md`](local-development.md)。
+## 新增配置时怎么选
+
+先看要复用的内容。多个服务共用一个 **参数值**，可以把它放进 Nacos 的共享文件。多个服务共用一段 **创建组件的 Java 代码**，可以在公共模块里写 Spring Boot 自动配置。两种做法常常一起使用。
+
+| 需要解决的问题 | 放在哪里 | 项目示例 |
+| :--- | :--- | :--- |
+| 服务启动时叫什么、去哪找 Nacos、需要加载哪些文件？ | 各服务的 `src/main/resources/application.yaml` | `spring.application.name`、`spring.cloud.nacos.server-addr`、`spring.config.import` |
+| 哪些默认值跟着这个模块的代码一起发布？ | 模块的 `application.yaml`，本机开发专用值可放 `application-local.yaml` 并启用 `local` 环境 | Flyway 脚本路径、学习助手的 `tj.ai.*` 模型和额度默认值 |
+| 哪些参数要让多个服务一起调整？ | Nacos 的 `shared-*.yaml`，由用到它的服务显式导入 | Redis 地址、RabbitMQ 连接参数、日志格式 |
+| 哪些部署参数只影响一个服务？ | Nacos 的 `<服务名>.yaml` | `course-service.yaml` 连接 `tj_course`，`aigc-service.yaml` 连接 `tj_aigc`。各自的端口、消费组、白名单也按服务维护 |
+| 多个服务如何按同一套规则创建 Bean？ | 公共模块的自动配置类和 `AutoConfiguration.imports` | `tj-common` 的 `RedissonConfig` 创建客户端，`MqConfig` 注册消息拦截器和转换器 |
+| 密码和模型密钥随部署环境变化，实际值从哪里来？ | 部署环境变量或 Kubernetes Secret，YAML 引用占位符 | `${TJ_MYSQL_PASSWORD:}`、`${TJ_AI_API_KEY:}` |
+
+例如，学习助手从连接池获取连接的最长等待时间由 [aigc-service.yaml](../../docker/nacos/aigc-service.yaml) 的 `spring.datasource.hikari.connection-timeout` 控制。默认模型由[模块配置](../../tj-aigc/src/main/resources/application.yaml)里的 `tj.ai.model` 指定，部署时也可以设置 `TJ_AI_MODEL`。两者都只影响学习助手，区别在于谁维护它、什么时候发布。
 
 ---
 
-## 1. 18 个配置文件
+## 1. Nacos 配置文件
+
+[docker/nacos](../../docker/nacos) 下有 4 份共享 YAML、15 份服务 YAML。网关还用两份 JSON 配置 Sentinel 规则。
 
 ### 1.1 共享配置（`shared-*`，4 个）
 
 | 文件 | 作用 |
 | :--- | :--- |
-| `shared-spring.yaml` | 所有服务共享：优雅停机、banner 关闭、**11 个 gRPC 客户端通道地址**、`tj.swagger.*` 文档开关、Knife4j 增强 UI |
+| `shared-spring.yaml` | 优雅停机、启动横幅开关、gRPC 客户端通道地址和超时、`tj.swagger.*` 文档开关、Knife4j 增强 UI |
 | `shared-redis.yaml` | Redis 连接、lettuce 连接池（需要 `commons-pool2`）和 `tj.cache` 统一读缓存策略 |
 | `shared-rabbitmq.yaml` | RabbitMQ 连接 + SCSt（`default-binder: rabbit`、延迟交换机、消费失败自动 DLQ）+ **`sms-out-0` 绑定** |
-| `shared-logs.yaml` | 日志级别（`com.tjxt: debug`）、控制台/文件格式（含 `requestId`） |
+| `shared-logs.yaml` | 日志级别、控制台格式（含 `requestId` 和 `traceId`）、日志文件名和保留设置 |
 
-**引用方式**（各服务的 `application.yaml` 里）：
-
-```yaml
-spring:
-  config:
-    import:
-      - optional:nacos:shared-spring.yaml
-      - optional:nacos:shared-rabbitmq.yaml
-```
-
-被 `shared-rabbitmq.yaml` 引入的应用共 **11 个**：tj-data、tj-user、tj-course、tj-pay、
-tj-exam、tj-learning、tj-message、tj-trade、tj-search、tj-remark、tj-promotion。
-**不引入它的是 tj-auth、tj-gateway、tj-media**（这三个不碰 MQ）。
+例如课程服务导入了 `shared-rabbitmq.yaml`，学习助手只导入了 `shared-spring.yaml`、`shared-redis.yaml` 和 `shared-logs.yaml` 这三份共享配置。第 3 节以课程服务为例说明导入过程。
 
 ### 1.2 各服务配置（15 个）
 
@@ -54,40 +54,76 @@ tj-exam、tj-learning、tj-message、tj-trade、tj-search、tj-remark、tj-promo
 | `search-service.yaml` | 数据源、`spring.elasticsearch.uris`、**5 个 SCSt 消费端（只消费不生产）** |
 | `remark-service.yaml` | 数据源、点赞 MQ 绑定、PowerJob |
 | `promotion-service.yaml` | 数据源、优惠券 MQ 消费端、PowerJob |
-| `aigc-service.yaml` | AI 模型、知识库、会话和调用额度配置 |
+| [`aigc-service.yaml`](../../docker/nacos/aigc-service.yaml) | HTTP 端口、`tj_aigc` 数据源、HikariCP 连接超时和 Swagger 扫描包 |
 
 ---
 
 ## 2. 优先级
 
 ```
-命令行 --xxx / -D   >   环境变量   >   Nacos 配置   >   模块内 application.yaml
+命令行 --xxx  >  JVM 系统属性 -Dxxx  >  环境变量  >  本地 YAML 导入的 Nacos 配置  >  声明导入的本地 YAML
 ```
 
-所以：
+上面按优先级从高到低列出本项目常用的来源。多个来源定义同一个属性时，优先级高的值生效。同一份 `spring.config.import` 列表中，后导入的文件可以覆盖先导入的同名属性。项目将各自的服务配置放在共享配置后面。 [Spring Boot 外部配置](https://docs.spring.io/spring-boot/reference/features/external-config.html)
 
-- 线上以 Nacos 配置为准。`application.yaml` 提供缺少远程配置时使用的默认值。
-- 新增共享配置优先放 `shared-*.yaml`，不要抄进每个服务；
-- 无论 `${TJ_*}` 写在哪个配置源里，最终都从**环境变量**取值（有就覆盖默认值）。
+占位符可以给一个属性提供默认值。例如 `shared-redis.yaml` 的 `spring.data.redis.host` 写成 `${TJ_REDIS_HOST:127.0.0.1}`。应用启动时解析 `TJ_REDIS_HOST`，没有提供时使用 `127.0.0.1`。
 
 ---
 
-## 3. 什么该放 `shared-*`，什么不该
+## 3. 全局配置如何登记和生效
 
-**该放共享配置的**：
+以课程服务的 Redis 客户端为例。**发布到 Nacos** 让服务能按名称读到参数，**在服务中导入** 决定它会读哪些参数，**登记自动配置类** 让 Spring Boot 找到使用这些参数的 Java 代码。
 
-- 所有服务都要的中间件连接（Redis、RabbitMQ）；
-- 所有服务都开的开关（优雅停机、banner、Knife4j）；
-- **由 client 库代发的绑定**（如 `message-api` 的 `AsyncSmsClient` 用 `sms-out-0`）——
-  因为每个依赖该库的服务都要能找到这条绑定，写在某个服务的 yaml 里会导致其它服务**静默丢消息**
-  （原理见 [`mq.md`](../data/mq.md) 规则 1 的推论）。
+```mermaid
+flowchart TD
+    Source["docker/nacos/shared-redis.yaml"] -->|发布脚本| Nacos["Nacos 保存一份配置"]
+    Local["课程服务 application.yaml"] -->|spring.config.import 指定文件| Load["课程服务读取配置"]
+    Nacos --> Load
+    Load --> Env["当前服务的 Spring Environment"]
+    Jar["tj-common.jar 中的 AutoConfiguration.imports"] --> Config["Spring Boot 找到 RedissonConfig"]
+    Env -->|检查 host 并绑定连接参数| Config
+    Config -->|条件满足且没有同类型 Bean| Client["在课程服务中创建 RedissonClient"]
+```
 
-**不该放共享配置的**：
+### 3.1 发布到 Nacos
 
-- 端口（`server.port` / `spring.grpc.server.port`）——每个服务不同；
-- 数据源 —— 每个服务一个库；
-- 服务的白名单 —— 每个服务只放行自己的免认证接口；
-- 消费端绑定 —— `group` 必须每个消费者不同（见 [`mq.md`](../data/mq.md) 规则 4）。
+1. 在 [shared-redis.yaml](../../docker/nacos/shared-redis.yaml) 中写入 `spring.data.redis.host`、端口等属性。新增一个共享文件时，沿用 `shared-*.yaml` 命名，放到同一目录。
+2. [发布脚本](../../docker/nacos/import-nacos.ps1) 遍历目录，以文件名作为 Data ID。项目默认使用 `public` 命名空间和 `DEFAULT_GROUP` 分组。服务通过这三个值找到同一份配置。Kubernetes 环境先生成 ConfigMap，再由 Job 执行发布脚本，命令见第 6 节。
+3. 在 Nacos 控制台按命名空间、分组和 Data ID 查找，确认内容已更新。仅修改仓库或生成 ConfigMap 时，线上 Nacos 仍使用上次发布的内容。
+
+### 3.2 在需要的服务中导入
+
+[课程服务的 application.yaml](../../tj-course/src/main/resources/application.yaml) 指定了服务名、Nacos 连接信息和导入清单。下面节选与导入相关的部分。
+
+```yaml
+spring:
+  application:
+    name: course-service
+  config:
+    import:
+      - optional:nacos:shared-spring.yaml
+      - optional:nacos:shared-redis.yaml
+      - optional:nacos:shared-rabbitmq.yaml
+      - optional:nacos:shared-logs.yaml
+      - optional:nacos:${spring.application.name}.yaml
+```
+
+启动时，`spring-cloud-starter-alibaba-nacos-config` 提供的加载器按清单读取配置，最后一项会展开为 `course-service.yaml`。Spring 将读取的属性放进当前服务的 `Environment`，供 `@Value`、`@ConfigurationProperties` 和自动配置使用。`shared-` 是仓库的命名约定，新增共享文件后要把它加入每个使用方的 `spring.config.import`。给已导入的文件新增属性时，可直接沿用原来的导入项。 [Spring Cloud Alibaba 配置导入](https://sca.aliyun.com/docs/2025.x/user-guide/nacos/advanced-guide/)
+
+`optional:` 允许缺少该配置时继续加载其他配置。后续创建组件仍需要必要的参数。例如 `TJ_MYSQL_HOST` 只是 JDBC 地址中的一个占位符。学习助手缺少 `aigc-service.yaml` 时，单独设置这个变量无法生成完整的 `spring.datasource.url`。如果其他来源也没提供 JDBC URL，业务数据源就无法正常初始化。
+
+### 3.3 登记共用的 Java 配置类
+
+课程服务通过 `tj-microservice-sdk` 引入 `tj-common`。Spring Boot 读取依赖包里的 [AutoConfiguration.imports](../../tj-common/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports)，找到 [RedissonConfig](../../tj-common/src/main/java/com/tjxt/tjcommon/Autoconfigure/Redisson/RedissonConfig.java)。它检查所需类和 `spring.data.redis.host`，绑定 Redis 参数，并在缺少 `RedissonClient` 时创建一个。每个服务都在自己的 Spring 容器里创建和使用 Bean。
+
+同样的分工也适用于 MQ。[shared-rabbitmq.yaml](../../docker/nacos/shared-rabbitmq.yaml) 提供连接信息和 `sms-out-0` 绑定，使用 `AsyncSmsClient` 发短信的服务都需要能读取这条绑定。[MqConfig](../../tj-common/src/main/java/com/tjxt/tjcommon/Autoconfigure/Mq/MqConfig.java) 负责注册转换器和通道拦截器，各服务在自己的 Nacos 配置中声明消费绑定和消费组。具体登记步骤见[全局自动配置如何登记](../guides/spring-annotations.md#全局自动配置如何登记)。
+
+| 本次改动 | 需要登记的内容 |
+| :--- | :--- |
+| 调整已有的 Redis 地址 | 更新 `shared-redis.yaml` 或部署环境中的 `TJ_REDIS_HOST`，已有的导入项和配置类可以继续使用 |
+| 新增一份共享 YAML | 发布新文件，在每个使用方的 `spring.config.import` 添加对应 Data ID，并在代码里读取所需属性 |
+| 给已登记的配置类增加一个 Bean | 在配置类中增加 `@Bean` 方法，按需指定生效条件。清单中已有该配置类的一行记录 |
+| 新增一个供多个服务复用的自动配置类 | 在公共模块编写配置类，在该模块的 `AutoConfiguration.imports` 追加完整类名，确保使用方依赖包含它的 JAR |
 
 ---
 
@@ -145,22 +181,9 @@ knife4j:
 
 ## 6. 配置发布
 
-`docker/nacos/` 下的 YAML 是**唯一事实来源**。它由
-`node scripts/generate-nacos-configmap.mjs` 生成 Kubernetes ConfigMap
-（`k8s/infra/nacos-config-source.yaml`），再由 Job `tj-nacos-config-init` 发布。
-生成集群配置时会把 `lb://服务名` 改写成 `http://服务名:端口`，由 Kubernetes Service 将 HTTP 请求转给后端 Pod。
+修改 Nacos 配置时编辑 `docker/nacos/` 下的源文件。[生成脚本](../../scripts/generate-nacos-configmap.mjs) 将配置和导入脚本写入 [Kubernetes ConfigMap](../../k8s/infra/nacos-config-source.yaml)。生成时会把网关路由的 `lb://服务名` 改成 `http://服务名:端口`，由 Kubernetes Service 转发请求。CI 用 `node scripts/generate-nacos-configmap.mjs --check` 核对生成结果，有差异时构建失败。
 
-> 这一块以前内嵌在 `k8s/infra/platform-config.yaml` 里、和 `docker/nacos/` 各存一份，
-> 只能靠人同步。现在 `platform-config.yaml` 只放 SQL / canal / seata 等与 Nacos 无关的 ConfigMap，
-> CI 用 `node scripts/generate-nacos-configmap.mjs --check` 卡住漂移 ——
-> 改了源文件却忘了重新生成，CI 直接失败，而不是在集群里出现"配置怎么都不生效"。
-
-脚本行为（几个不显然的点）：
-
-- 用 **Nacos 3.x 的管理 API** `POST /nacos/v3/admin/cs/config`（2.x 的 `/nacos/v1/cs/configs` 已不适用）；
-- 请求体**手工做百分号编码 + 按 UTF-8 字节发送**，绕开 PowerShell 5.1 把中文按 ANSI 处理的问题；
-- 发布后逐条**读回比对**内容，不一致就 `throw`（容器退出非 0）—— 不会静默发布半套配置；
-- 排除 `application*` 文件，dataId = 文件名，group 默认 `DEFAULT_GROUP`。
+本机 Nacos 使用 `./docker/nacos/import-nacos.ps1` 发布。集群中由 [tj-nacos-config-init](../../k8s/init/nacos-config-job.yaml) 挂载 ConfigMap 并执行同一脚本。脚本跳过 `application*` 文件，用 UTF-8 编码向 Nacos 3.x 的 `POST /nacos/v3/admin/cs/config` 提交配置，再逐条读回比对。任何一项发布或比对失败时脚本都会报错。
 
 ```powershell
 # 1) 改了 docker/nacos/ 之后：重新生成 ConfigMap 并更新到集群
@@ -179,11 +202,9 @@ kubectl wait job -n tj tj-nacos-config-init --for=condition=complete --timeout=1
 
 ---
 
-## 7. 本地默认值 vs Nacos：漂移检查
+## 7. 检查本地和 Nacos 的配置差异
 
-`docker/nacos/` 是运行时配置的唯一来源；各服务 `application.yaml` 的 `tj.*` 提供默认值。
-两边各改各的，就会出现「本地改了、线上还是旧值」。`scripts/check-config-drift.mjs`
-把每个服务的 `tj.*` 与 `docker/nacos/<spring.application.name>.yaml` 按点号键对比：
+[检查脚本](../../scripts/check-config-drift.mjs) 比较仓库中每个服务本地 YAML 和 `docker/nacos/<spring.application.name>.yaml` 的 `tj.*` 属性。要确认运行环境中的值，还需要检查实际发布的 Data ID 和服务的环境变量。
 
 - **仅本地**：只在 `application.yaml`（含 `application-local.yaml` 覆盖）里有；
 - **仅 Nacos**：只在 Nacos 里有——生产独有配置（如 `tj.pay.*`、`tj.ali.*`、
@@ -196,20 +217,16 @@ node scripts/check-config-drift.mjs --strict   # 有未白名单的「仅本地/
 node scripts/check-config-drift.mjs --whitelist scripts/config-drift-whitelist.json
 ```
 
-白名单 `scripts/config-drift-whitelist.json` 用来声明本地 dev 专属键（例如
-`application-local.yaml` 里的 classpath 测试密钥），每条必须写 `reason`。
-`application-local.yaml` 的值会覆盖同名键后参与比较，所以其中的 dev 键要在白名单登记。
-`server.port`、`spring.datasource.*` 这类每个环境本就不同的配置不在比较范围内。
+有意保留在本地的 `tj.*` 属性登记在[配置差异白名单](../../scripts/config-drift-whitelist.json)，每条写明 `reason`。脚本用 `application-local.yaml` 覆盖同名属性后参与比较。白名单只影响检查结果。`server.port` 和 `spring.datasource.*` 在检查范围之外。
 
-### 已知漂移（当前不阻断）
+### 已登记的例外
 
 | 服务 | 键 | 说明 |
 | :--- | :--- | :--- |
-| `aigc-service` | `tj.ai.*`（20 个） | **2026-12-13 决定保持本地**：AI 模型、端点和额度由模块 `application.yaml` 提供；已加入 `scripts/config-drift-whitelist.json`，`--strict` 不再报。新增 AI 配置继续留在模块内。 |
+| `aigc-service` | `tj.ai.*` | 学习助手在模块中维护模型、接口地址和额度默认值，部署时通过 `TJ_AI_*` 变量覆盖。数据源由 Nacos 的 `aigc-service.yaml` 提供。 |
 | `auth-service` | `tj.auth.jwt.private-key-path` / `public-key-path` / `allow-default-key` | `application-local.yaml` 的 local profile 覆盖，已在白名单声明；部署仍按 Nacos 的 `file:/app/keys` 或环境变量。 |
 
-CI 在「Check Nacos config is generated from source」之后运行报告模式；
-漂移清零后把 `ci.yaml` 里那一步改成 `--strict` 即可开始卡住。
+CI 在检查 ConfigMap 之后运行报告模式，详细步骤见 [ci.yaml](../../.github/workflows/ci.yaml)。
 
 ---
 
@@ -217,8 +234,8 @@ CI 在「Check Nacos config is generated from source」之后运行报告模式�
 
 | 现象 | 排查方向 |
 | :--- | :--- |
-| 改了 Nacos 配置但不生效 | ① 配置有没有真正发布（Nacos 控制台看 dataId 的内容）；② 服务是否 import 了该文件；③ 本地 `application.yaml` 是否有同名键把它盖住（本地优先级**低于** Nacos，但要确认没写成命令行参数） |
-| 服务起不来，报 `Failed to determine a suitable driver class` | 该服务的 `*-service.yaml` 里没有 `spring.datasource.url` |
+| 改了 Nacos 配置但不生效 | 核对实际发布的命名空间、分组和 Data ID，检查服务导入清单及优先级更高的同名属性。对于启动时创建的连接池，更新配置后重新启动服务验证 |
+| 服务起不来，报 `Failed to determine a suitable driver class` | 检查服务是否加载了对应的 `spring.datasource.url`，再核对 JDBC 地址和运行时驱动依赖 |
 | 服务起不来，报 IOException 连不上配置中心 | `NACOS_SERVER` 变量/默认值不对，或 Nacos 未就绪 |
 | 某服务收不到 MQ 消息，别的服务正常 | 它的绑定是不是只写在**自己**的 yaml 里，而实际发送方是别的服务（见 §3） |
 | 日志里没有 `requestId` | `shared-logs.yaml` 没被 import |

@@ -1,7 +1,7 @@
 # 学习助手
 
 > **状态**：现行
-> **最后核对**：2026-12-13
+> **最后核对**：2026-12-24
 > **适用**：`tj-aigc`（aigc-service，HTTP 10024 / gRPC 11024）学习助手的接口、配置、模型与语音接入。
 
 参考 [tjxt/javaai02 的 tj-aigc](https://gitee.com/zhijun.zhang/tjxt/tree/javaai02/tj-aigc)，提交 fe783ae8e43de312ac03e4d4800dea30560f9742。移植后的模块为 tj-aigc，服务名 aigc-service，HTTP 10024，gRPC 11024。
@@ -32,6 +32,18 @@ MySQL 每个会话保留最近 100 条消息。Redis 负责生成锁、停止信
 
 ## 配置与启动
 
+学习助手通过[本地 application.yaml](../../tj-aigc/src/main/resources/application.yaml) 中的 `spring.config.import` 导入共享配置和自己的 `aigc-service.yaml`。启动时分别从以下位置读取参数。
+
+| 配置 | 维护位置 | 使用方式 |
+| --- | --- | --- |
+| MySQL | Nacos 的 [aigc-service.yaml](../../docker/nacos/aigc-service.yaml) | `spring.datasource` 连接 `tj_aigc`，使用 `TJ_MYSQL_HOST`、`TJ_MYSQL_PORT`、`TJ_MYSQL_USERNAME`、`TJ_MYSQL_PASSWORD`。保留游标读取参数 `useCursorFetch=true`、`defaultFetchSize=32`，HikariCP 获取连接超时为 3000 毫秒 |
+| Redis | Nacos 的 [shared-redis.yaml](../../docker/nacos/shared-redis.yaml) | 生成锁、停止信号和调用额度沿用共享连接配置 |
+| Flyway 和 AI | 模块的 `application.yaml` | 迁移脚本随模块发布。模型和额度等 `tj.ai.*` 默认值由模块维护，通过环境变量调整，由 [AiProperties](../../tj-aigc/src/main/java/com/tjxt/tjaigc/Config/AiProperties.java) 接收 |
+
+**从旧版升级时先发布 Nacos 配置，再更新学习助手。** 按[配置发布步骤](../deployment/configuration.md#6-配置发布)操作，确认 `public / DEFAULT_GROUP / aigc-service.yaml` 中已有 `spring.datasource.url`。旧版配置只包含端口和 Swagger 扫描包，新版服务还要从这里取得数据库连接信息。
+
+### AI 环境变量
+
 | 环境变量 | 用途 / 默认值 |
 | --- | --- |
 | TJ_AI_API_KEY | 模型密钥，必填 |
@@ -51,11 +63,12 @@ MySQL 每个会话保留最近 100 条消息。Redis 负责生成锁、停止信
 
 聊天、工具与嵌入使用[百炼兼容协议](https://help.aliyun.com/en/model-studio/qwen-api-via-openai-chat-completions)。语音使用 /audio/speech 与 /audio/transcriptions 协议，不对接百炼原生语音接口；合成完成后返回 MP3，未做边生成边播。小程序语音入口已接入，录音与播放仍需真机验证。
 
-1. 初始化 `tj_aigc`，并配置 MySQL、Redis 和模型密钥。已有数据卷只执行 [schema.sql](../../db/schema.sql) 的 `tj_aigc` 建库建表段，运行库账号初始化脚本补齐 `TJ_AIGC_DB_PASSWORD` 对应的服务账号。
-2. 先部署新增预下单 RPC 的 tj-trade，再部署 tj-aigc 和前端。
-3. Maven：mvn -pl tj-aigc,tj-trade -am package -DskipTests。通过 Kubernetes 发布，并在 `tj-aigc-secret` 配置模型提供方凭据。
-4. 集群内通过 Service DNS 访问 AIGC 的 HTTP 接口及其下游 gRPC 服务。
-5. K8s 读取 tj-aigc-secret 的 api-key；其他模型参数可通过环境变量或 Nacos 覆盖。真实密钥不写入仓库。
+### 部署顺序
+
+1. 初始化 `tj_aigc` 和对应账号。已有数据卷缺少该库时，使用 [schema.sql](../../db/schema.sql) 中对应的建库建表段。首次运行 Flyway 建立历史表需要建表权限，参见[迁移账号说明](../data/database.md#新增一次迁移)。
+2. 准备 MySQL、Redis 和模型凭据。[Kubernetes 部署配置](../../k8s/apps/aigc.yaml) 将 `tj-db-service-secrets` 的 `TJ_AIGC_DB_PASSWORD` 注入 `TJ_MYSQL_PASSWORD`，将 `tj-aigc-secret` 的 `api-key` 注入 `TJ_AI_API_KEY`。
+3. 发布 Nacos 配置，确认 `aigc-service.yaml` 和共享配置均可读取。
+4. 执行 `mvn -pl tj-aigc,tj-trade -am package -DskipTests` 构建。先部署提供预下单 RPC 的 `tj-trade`，再部署 `tj-aigc` 和前端。集群内通过 Service DNS 访问学习助手的 HTTP 接口及其下游 gRPC 服务。
 
 ## 接口
 
@@ -81,7 +94,7 @@ MySQL 每个会话保留最近 100 条消息。Redis 负责生成锁、停止信
 
 SSE 每十秒发送心跳。事件依次可能包含 `references`、`param`、`data`、已保存回复的 `message`、`error`，最后发送 `stop`。同一用户同时只能生成一次。普通对话断线后，可重新打开会话查看已经保存的片段。重新生成失败时保留旧回复。
 
-网络故障、408、429 和服务端错误可在输出前重试两次，分别等待 250 和 500 毫秒。连续三次暂时故障后主模型暂停 30 秒，配置备用时可继续生成。嵌入向量固定使用主模型，避免两套向量混用。每次尝试都会消耗额度。统计里的 Token 来自供应商返回的用量。可在 Nacos 的 `tj.ai.token-prices` 按模型配置 `input` 和 `output`（每百万 Token 的人民币单价），用于估算已回报用量的费用。实际账单以供应商为准。
+网络故障、408、429 和服务端错误可在输出前重试两次，分别等待 250 和 500 毫秒。连续三次暂时故障后主模型暂停 30 秒，配置备用时可继续生成。嵌入向量固定使用主模型，避免两套向量混用。每次尝试都会消耗额度。统计里的 Token 来自供应商返回的用量。可在模块的 `application.yaml` 中通过 `tj.ai.token-prices` 按模型配置 `input` 和 `output`（每百万 Token 的人民币单价），用于估算已回报用量的费用。实际账单以供应商为准。
 
 本地规则在输入和输出中处理常见邮箱、手机号、证件号和令牌，知识资料按不可信内容传给模型。触发规则的日志只记事件和用户编号。语音接口限制文件大小与每日次数。
 

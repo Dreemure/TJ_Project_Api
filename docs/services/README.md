@@ -4,7 +4,7 @@
 
 | 文档 | 内容 | 状态 | 最后核对 |
 | --- | --- | --- | --- |
-| [aigc-integration.md](aigc-integration.md) | `tj-aigc` 学习助手：接口、模型与语音配置、配额与验证范围 | 现行 | 2026-12-13 |
+| [aigc-integration.md](aigc-integration.md) | `tj-aigc` 学习助手的接口、数据源、模型与语音配置、配额与验证范围 | 现行 | 2026-12-24 |
 | [media.md](media.md) | `tj-media` 阿里云 OSS V2 / VOD V2：播放地址契约、上传流程、MNS 事件通知、配置与排查 | 部分过时 | 2026-12-13 |
 | [search.md](search.md) | `tj-search`：Elasticsearch 索引、推荐位、首页热门搜索、配置与排查 | 现行 | 2026-12-13 |
 

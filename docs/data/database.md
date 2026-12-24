@@ -1,7 +1,7 @@
 # 数据库
 
 > **状态**：现行
-> **最后核对**：2026-12-13
+> **最后核对**：2026-12-24
 > **适用**：业务库划分、库表关系与迁移纪律；表数以 `db/schema.sql` 与 `scripts/check-docs-drift.mjs` 的输出为准。
 
 > 14 个业务库维护 **79 张业务表（另有 12 张 LIKE 复制表）和 3 个报表视图**。Nacos 和 Seata 的 14 张基础设施表也收录在 ER 图中。
@@ -60,10 +60,9 @@ Java 业务库的 Flyway 迁移由各服务启动时触发。[初始化 Job](../
 
 课程浏览量使用 `course_view_flush_log` 记录 Redis 已处理批次。它和 `course.view_count` 的累加在同一个 MySQL 事务中完成，定时任务重复执行同一批次时不会重复增加。每轮默认最多处理 200 个批次（`tj.course.views.flush-max-batches`），积压时先处理已生成的批次，新浏览继续按课程累计。已有数据库需要先执行 `db/schema.sql` 中该表的建表段，再发布课程服务。
 
-各业务服务使用上表对应的数据源。学习助手的数据源在 `tj-aigc` 的 `application.yaml`，其他业务服务主要由 Nacos 下发。网关无需数据库。
+上表中的 14 个 Java 业务服务分别从 Nacos 的 `<服务名>.yaml` 加载 `spring.datasource`。例如课程服务从 [course-service.yaml](../../docker/nacos/course-service.yaml) 读取 `tj_course` 的连接参数，学习助手从 [aigc-service.yaml](../../docker/nacos/aigc-service.yaml) 读取 `tj_aigc` 的连接参数。网关无需业务数据库。
 
-所以"某个服务起不来、报 `Failed to determine a suitable driver class`"时，
-先检查这个服务的 Nacos 配置里有没有 `spring.datasource.url`。
+各模块的 `application.yaml` 指定服务名、导入清单和 Flyway 迁移脚本路径。服务启动时先加载参数，Spring Boot 创建数据源后，Flyway 才能在对应的库里执行迁移。详见[配置选择与导入流程](../deployment/configuration.md)。
 
 ---
 
@@ -143,7 +142,7 @@ DrawDB 会提示六张表没有主键。四张 Seata `undo_log` 使用 `(xid, br
 
 | 现象 | 排查方向 |
 | :--- | :--- |
-| 服务起不来：`Failed to determine a suitable driver class` | 该服务的 Nacos 配置缺 `spring.datasource.url` |
+| 启动时报 `Failed to determine a suitable driver class` | 检查服务名对应的 Nacos 配置是否已发布并导入，再检查 `spring.datasource.url` 和运行时 JDBC 驱动 |
 | `tj-auth` 执行 Flyway V2 时提示 `Unknown column 'code' in 'privilege'` | 旧库缺少 V2 依赖的 `privilege.code`。备份后检查 V2 已执行到哪一步，补齐前置列和种子数据，再按[迁移失败与校验和不一致](#迁移失败与校验和不一致)处理后重试。 |
 | 改了 `db/schema.sql` 但库里没变化 | 初始化脚本只在空数据卷首次启动时执行。已有业务库需要新增对应版本的 Flyway 迁移。 |
 | ES 里按 `publishTime` 排序报 `Fielddata is disabled on text fields` | `course` 索引不是用 `init-course-index.ps1` 建的（被动态映射成了 `text`），删掉索引重跑该脚本 |

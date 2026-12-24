@@ -1,7 +1,7 @@
 # 后端文档
 
 > **状态**：现行
-> **最后核对**：2026-12-14
+> **最后核对**：2026-12-24
 > **适用**：Java 后端（TJ_Project_Api）的开发、部署、运维与安全审计入口。
 
 文档按类型分目录，每个目录都有自己的 `README.md` 索引。先在本页找主题，再进子目录；子目录索引里有每篇文档的状态和最后核对日期。
@@ -65,7 +65,7 @@
 | [kubernetes.md](deployment/kubernetes.md) | 集群部署、发布顺序、回滚、迁移清单 | 现行 |
 | [ingress-tls.md](deployment/ingress-tls.md) | 入口 TLS 证书与三条落地方案 | 现行 |
 | [ci-cd.md](deployment/ci-cd.md) | GitHub Actions、产物与工作流参考 | 现行 |
-| [configuration.md](deployment/configuration.md) | 配置源、Nacos 与漂移检查 | 现行 |
+| [configuration.md](deployment/configuration.md) | 本地 YAML、Nacos 和自动配置如何分工，共享配置如何生效 | 现行 |
 | [runtime-tuning.md](deployment/runtime-tuning.md) | JVM 调优与 GraalVM 原生镜像 | 现行 |
 | [local-development.md](deployment/local-development.md) | 本地开发与集群更新流程 | 现行 |
 | [public-repository.md](deployment/public-repository.md) | 公开仓库前的敏感信息检查 | 现行 |
@@ -84,7 +84,7 @@
 | 文档 | 内容 | 状态 |
 | --- | --- | --- |
 | [lombok-conventions.md](guides/lombok-conventions.md) | Lombok 注解使用约定 | 现行 |
-| [spring-annotations.md](guides/spring-annotations.md) | Spring 注解速查 | 现行 |
+| [spring-annotations.md](guides/spring-annotations.md) | Spring 注解速查、公共自动配置类与 Bean 的登记过程 | 现行 |
 | [functional-programming.md](guides/functional-programming.md) | 函数式写法与边界 | 现行 |
 | [documentation.md](guides/documentation.md) | 文档规范：状态头、索引、命名 | 现行 |
 | [testing-and-mock.md](guides/testing-and-mock.md) | Mock 范式、测试分层、套件清单与校验命令 | 现行 |

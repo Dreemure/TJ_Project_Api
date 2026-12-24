@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | [kubernetes.md](kubernetes.md) | 脚本/手动部署整套服务、镜像来源、节点与端口、现状速览、后续步骤、迁移执行清单 | 现行 | 2026-12-13 |
 | [ci-cd.md](ci-cd.md) | GitHub Actions 编译/测试/打包与 kind 集群启动检查、构建产物、工作流字段与 Dependabot 配置 | 现行 | 2026-12-13 |
-| [configuration.md](configuration.md) | Nacos 配置体系、发布方式、优先级、设备配置漂移检查与排查 | 现行 | 2026-12-13 |
+| [configuration.md](configuration.md) | 选择配置位置、登记全局配置、发布到 Nacos、排查配置差异 | 现行 | 2026-12-24 |
 | [ingress-tls.md](ingress-tls.md) | 入口 HTTPS/TLS 的启用步骤、演练与回滚（仓库默认只提供 HTTP） | 现行 | 2026-12-13 |
 | [runtime-tuning.md](runtime-tuning.md) | JDK 25 容器内存/GC/OOM、AOT cache、GraalVM JDK 容器与 native-image 边界 | 现行 | 2026-12-13 |
 | [local-development.md](local-development.md) | 本机开发环境启动、网关转发、镜像构建与 `kubectl set image` 更新 | 现行 | 2026-12-13 |
