@@ -13,7 +13,7 @@
 | [crypto-algorithms.md](crypto-algorithms.md) | ES256 / RS256 的分层与命名、签名流程、JWK/JWKS、密钥文件结构 | 现行 | 2026-12-13 |
 | [key-rotation.md](key-rotation.md) | auth-service RS256 密钥的手工轮换演练、双钥窗口、回滚与检查清单 | 现行 | 2026-12-13 |
 | [spring-security-impl.md](spring-security-impl.md) | Spring Security 实现现状、三档结论、上线前 checklist | 现行 | 2026-12-13 |
-| [security-hardening.md](security-hardening.md) | 现行加固清单：数据库最小权限、字段加密、安全响应头、ES 基础认证、整体评价 | 现行 | 2026-12-13 |
+| [security-hardening.md](security-hardening.md) | 现行加固清单：数据库最小权限、字段加密、安全响应头、ES 基础认证、整体评价 | 现行 | 2026-12-24 |
 | [security-audit.md](security-audit.md) | 历史安全基线审计记录、平台硬限制、对象级授权复审、审计落库现状 | 历史记录（审计基线，只读） | 2026-12-13 |
 
 ## 维护约定

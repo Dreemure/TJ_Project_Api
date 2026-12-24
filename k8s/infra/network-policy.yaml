@@ -3,12 +3,36 @@ kind: NetworkPolicy
 metadata:
   name: tj-namespace-ingress
 spec:
-  podSelector: {}
+  # 同一 Pod 的多条放行规则会叠加，因此通用规则必须排除自动添加认证头的代理。
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: NotIn
+        values: [tj-es-auth-proxy]
   policyTypes:
     - Ingress
   ingress:
     - from:
         - podSelector: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tj-es-auth-proxy-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: tj-es-auth-proxy
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: tj-canal-adapter
+      ports:
+        - port: 9201
+          protocol: TCP
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

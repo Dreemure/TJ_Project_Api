@@ -1,7 +1,7 @@
 # 安全加固落地说明
 
 > **状态**：现行
-> **最后核对**：2026-12-13
+> **最后核对**：2026-12-24
 > **适用**：现行加固清单——数据库最小权限、字段加密与盲索引、安全响应头、ES 基础认证、整体评价与部署边界。
 
 本项目按“本地学习环境也能一键启用”的方式落地以下安全能力：
@@ -121,7 +121,8 @@ Redis 缓存值同样整体加密。验证码 Redis key 使用手机号盲索引
 
 - 镜像：`docker/Dockerfile.elasticsearch` 设置 `xpack.security.enabled=true`、`xpack.security.http.ssl.enabled=false`、`xpack.security.transport.ssl.enabled=false`，首次启动读取 `ELASTIC_PASSWORD`。
 - Secret：`k8s/generate-security-secrets.ps1` 在 `tj-security-secret` 中写入 `TJ_ELASTICSEARCH_USERNAME=elastic` 与随机 `TJ_ELASTICSEARCH_PASSWORD`，并把密码回写 `docker/.env`，重复执行不会更换。
-- K8s：`middleware.yaml` 的 ES 注入上述环境变量；就绪探针改为 TCP（HTTP 探针会被 401 挡住）；canal-adapter 通过 `properties.security.auth: elastic:<密码>` 认证，init 检查接受 200/401。
+- Kubernetes 中的 ES 使用 TCP 就绪探针。`tj-es-auth-proxy` 从 Secret 读取密码，向 ES 转发请求时添加 Basic 认证头。Adapter 不再接收 ES 密码，启动时通过代理请求 `HEAD /course`，仅接受 HTTP 200。
+- `k8s/infra/network-policy.yaml` 将代理排除在命名空间通用放行规则之外，只允许同一命名空间的 `tj-canal-adapter` Pod 访问代理的 TCP 9201 端口。集群网络插件必须支持 NetworkPolicy，否则其他 Pod 也可能通过该代理以 `elastic` 身份访问 ES。
 - 业务服务：`tj-search` 读取 `TJ_ELASTICSEARCH_USERNAME/PASSWORD`（`docker/nacos/search-service.yaml` 已提供占位）；本地直连 ES 时需自行设置这两个变量。
 - 验证状态：本地 8.11.4 镜像已验证基础行为（匿名 `_cluster/health` 返回 401，`elastic:<密码>` 返回 200）；2026-12 已构建 8.19.0 + IK 镜像并在 kind 中与 canal-adapter（经 `es-auth-proxy` 注入 Basic 认证）联调通过，`course` 索引可写、可查。
 

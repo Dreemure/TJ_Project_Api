@@ -649,15 +649,15 @@ spec:
             - /usr/bin/bash
             - -c
             - |
-              check_course() {
-                exec 3<>/dev/tcp/tj-elasticsearch/9200 || return 1
-                printf 'HEAD /course HTTP/1.1\r\nHost: tj-elasticsearch\r\nConnection: close\r\n\r\n' >&3
-                IFS= read -r status <&3
-                exec 3>&-
-                [[ "$status" == *" 200 "* || "$status" == *" 401 "* ]]
-              }
-              until (echo > /dev/tcp/tj-canal/11111) 2>/dev/null && (echo > /dev/tcp/tj-elasticsearch/9200) 2>/dev/null && check_course; do
-                echo waiting for canal and the course index
+              # 通过 Adapter 实际使用的代理检查认证和索引，子进程退出时自动关闭连接。
+              check_course() (
+                exec 3<>/dev/tcp/tj-es-auth-proxy/9201 || exit 1
+                printf 'HEAD /course HTTP/1.1\r\nHost: tj-es-auth-proxy\r\nConnection: close\r\n\r\n' >&3 || exit 1
+                IFS=' ' read -r -t 5 protocol status reason <&3 || exit 1
+                [[ "$protocol" == HTTP/* && "$status" == 200 ]]
+              )
+              until (echo > /dev/tcp/tj-canal/11111) 2>/dev/null && check_course; do
+                echo waiting for canal and the course index via tj-es-auth-proxy
                 sleep 5
               done
       containers:
@@ -674,22 +674,6 @@ spec:
               value: "-Xms128m -Xmx512m -XX:MaxMetaspaceSize=192m"
             - name: canal.adapter.admin.manager
               value: tj-canal:11111
-            - name: canal.adapter.elasticsearch.hosts
-              value: tj-elasticsearch:9200
-            - name: canal.adapter.elasticsearch.cluster.name
-              value: elasticsearch
-            - name: canal.adapter.elasticsearch.username
-              value: "elastic"
-            - name: canal.adapter.elasticsearch.password
-              valueFrom:
-                secretKeyRef:
-                  name: tj-security-secret
-                  key: TJ_ELASTICSEARCH_PASSWORD
-            - name: TJ_ELASTICSEARCH_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: tj-security-secret
-                  key: TJ_ELASTICSEARCH_PASSWORD
           startupProbe:
             tcpSocket:
               port: http

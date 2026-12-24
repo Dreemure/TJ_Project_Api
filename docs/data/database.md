@@ -93,8 +93,18 @@ DrawDB 会提示六张表没有主键。四张 Seata `undo_log` 使用 `(xid, br
 ### 4.1 Canal（行字段）
 
 `k8s/infra/middleware.yaml` 中的 Canal 只监听 `tj_course\..*`，
-由 `docker/canal-adapter/es7/course.yml` 把 `course` 表的**行字段** upsert 进 ES
-（`_index: course`、`_id: id`、`WHERE deleted = 0`）。
+Canal Adapter 按 `docker/canal-adapter/es7/course.yml` 把 `course` 表的**行字段**写入 ES 的 `course` 索引，
+用课程 `id` 作为文档 `_id`。软删除也会同步 `deleted = 1`，供搜索服务过滤。
+
+在 Kubernetes 中，Adapter 通过 `tj-es-auth-proxy:9201` 访问 ES。启动时先等 Canal 可连接，
+再通过代理请求 `HEAD /course`。只有返回 HTTP 200 才会开始同步。若一直等待，先查代理日志，
+401 通常表示认证失败，404 通常表示索引尚未建好。
+
+**写入失败怎么处理？** `docker/canal-adapter/application.yaml` 配置了 `retries: -1`。
+Adapter 1.1.7 写入抛出异常时，会回滚本批次的消费进度并重试，成功后才确认。
+回滚不会撤销已经写入 ES 的文档。若同一条数据持续报错，后续批次会等待，需要排查 Adapter 日志并修复原因。
+即使重试次数耗尽，`terminateOnException: true` 也会让同步暂停，保留未确认的批次。
+ES 批量响应中单条记录的 404 只记日志，不会触发这套重试。
 
 它的 SQL **故意不含** `sold` / `teacher`：
 
@@ -146,7 +156,7 @@ DrawDB 会提示六张表没有主键。四张 Seata `undo_log` 使用 `(xid, br
 | `tj-auth` 执行 Flyway V2 时提示 `Unknown column 'code' in 'privilege'` | 旧库缺少 V2 依赖的 `privilege.code`。备份后检查 V2 已执行到哪一步，补齐前置列和种子数据，再按[迁移失败与校验和不一致](#迁移失败与校验和不一致)处理后重试。 |
 | 改了 `db/schema.sql` 但库里没变化 | 初始化脚本只在空数据卷首次启动时执行。已有业务库需要新增对应版本的 Flyway 迁移。 |
 | ES 里按 `publishTime` 排序报 `Fielddata is disabled on text fields` | `course` 索引不是用 `init-course-index.ps1` 建的（被动态映射成了 `text`），删掉索引重跑该脚本 |
-| 课程改名了但 ES 没更新 | Canal / canal-adapter 是否在跑、binlog 是否开启（compose 里 MySQL 已配 `binlog ROW`） |
+| 课程改名了但 ES 没更新 | 检查 MySQL 的 ROW 格式 binlog、Canal 订阅、Adapter 的 `Error sync and rollback` 日志和代理返回的状态码 |
 | 课程销量不对 | `sold` **不归 Canal 管**，由订单事件（`order.pay` / `order.refund`）自增自减，检查 `order.topic` 的消费端 |
 | 下架了但还能搜到 | `course.down` 的消费端（`listenCourseDown-in-0`）是否正常，见 `mq.md` |
 

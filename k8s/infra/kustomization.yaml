@@ -15,6 +15,7 @@ resources:
   - storage.yaml
   - databases.yaml
   - middleware.yaml
+  - es-auth-proxy.yaml
   - nacos.yaml
   # 日志栈（Loki + Fluent Bit + Grafana）；依赖 namespace.yaml 先创建 tj。
   - logging

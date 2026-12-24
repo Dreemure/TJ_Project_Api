@@ -3859,7 +3859,9 @@ data:
       canalServerHost: tj-canal:11111
       batchSize: 500
       syncBatchSize: 1000
-      retries: 0
+      # Adapter 1.1.7 写入抛异常时回滚并持续重试。即使耗尽重试次数，也暂停同步而不确认失败批次。
+      retries: -1
+      terminateOnException: true
       timeout:
       accessKey:
       secretKey:
@@ -3881,11 +3883,10 @@ data:
               outerAdapters:
                 - name: es7
                   key: esKey
-                  hosts: tj-es-auth-proxy:9201
+                  hosts: tj-es-auth-proxy:9201 # 由代理添加 ES 认证头
                   properties:
                     mode: rest
                     cluster.name: elasticsearch
-                    security.auth: "elastic:${TJ_ELASTICSEARCH_PASSWORD:}"
 
   logback.xml: |-
     <?xml version="1.0" encoding="UTF-8"?>

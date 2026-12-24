@@ -1,5 +1,4 @@
-# canal-adapter 的 ES7 客户端（1.1.7）不支持 Basic 认证，
-# 这里起一个 nginx 反代补 Authorization 头，ES 侧继续保留 xpack 安全。
+# 由 nginx 统一添加 ES 认证头，Canal Adapter 无需持有 ES 密码。
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -39,6 +38,7 @@ spec:
       labels:
         app: tj-es-auth-proxy
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: nginx
           image: nginx:1.28-alpine
@@ -52,9 +52,10 @@ spec:
             - sh
             - -c
             - |
+              set -eu
               AUTH=$(printf 'elastic:%s' "$ES_PASS" | base64 | tr -d '\n')
               sed "s|__AUTH__|Basic $AUTH|" /etc/nginx/nginx.template > /etc/nginx/nginx.conf
-              nginx -g 'daemon off;'
+              exec nginx -g 'daemon off;'
           ports:
             - containerPort: 9201
           volumeMounts:
